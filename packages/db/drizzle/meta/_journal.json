@@ -29,6 +29,13 @@
       "when": 1796976869415,
       "tag": "0003_bom_avl",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796981577195,
+      "tag": "0004_onboarding",
+      "breakpoints": true
     }
   ]
 }

@@ -94,6 +94,16 @@ const envSchema = z.object({
   /** Issuer label shown in authenticator apps. */
   PORTAL_TOTP_ISSUER: z.string().default('Zaidentia SRM'),
 
+  /** Where uploaded files are kept: `db` (PostgreSQL, default; backed up with the database) or `fs`. */
+  FILE_STORAGE: z.enum(['db', 'fs']).default('db'),
+  /** Directory for FILE_STORAGE=fs (a persistent volume shared by all replicas). */
+  FILE_STORAGE_DIR: z.string().optional(),
+  FILE_MAX_MB: z.coerce.number().int().min(1).max(100).default(20),
+
+  /** Outgoing mail, e.g. smtp://user:pass@mail.example.com:587 (smtps:// for implicit TLS). Unset: no mail is sent. */
+  SMTP_URL: z.string().optional(),
+  MAIL_FROM: z.string().default('Zaidentia SRM <no-reply@localhost>'),
+
   SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(12),
 
   /** Bootstrap: this email becomes system_admin on first boot (must exist at the IdP). */

@@ -25,13 +25,13 @@
 
 One container image. `SRM_ROLE` selects which surfaces a process serves:
 
-| Role      | Serves                                                            | Typical exposure                                    |
-| --------- | ----------------------------------------------------------------- | --------------------------------------------------- |
-| `mcp`     | `/mcp`, OAuth protected-resource metadata, health                 | Internet / DMZ (MCP hosts call it from their cloud) |
-| `console` | `/console/` SPA and `/console/api`                                | Internal network only                               |
-| `portal`  | `/portal/` SPA and `/portal/api`                                  | Internet (suppliers)                                |
-| `worker`  | BullMQ jobs (session purge, and later deadline/notification jobs) | None                                                |
-| `all`     | Everything (development, small installations)                     | —                                                   |
+| Role      | Serves                                                                                      | Typical exposure                                    |
+| --------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `mcp`     | `/mcp`, OAuth protected-resource metadata, health                                           | Internet / DMZ (MCP hosts call it from their cloud) |
+| `console` | `/console/` SPA and `/console/api`                                                          | Internal network only                               |
+| `portal`  | `/portal/` SPA and `/portal/api`                                                            | Internet (suppliers)                                |
+| `worker`  | BullMQ jobs: session purge, mail outbox delivery (30 s), certificate expiry reminders (6 h) | None                                                |
+| `all`     | Everything (development, small installations)                                               | —                                                   |
 
 Because console and portal are separate processes, an installation can keep the admin console off the internet. Only the MCP endpoint and the supplier portal have to be exposed.
 
@@ -65,6 +65,7 @@ Views are React bundles compiled into single HTML files (`apps/mcp-ui`). The ser
 - Migrations run under a PostgreSQL advisory lock, so several replicas can start at once.
 - Health endpoints: `/healthz` (liveness) and `/readyz` (DB and Redis).
 - Rate limits are backed by Redis.
+- Uploaded files are stored in PostgreSQL by default (or a shared volume), and e-mail goes through a transactional outbox (ADR-0007).
 - Shutdown is graceful: the HTTP server stops, then workers, then the DB and Redis connections.
 - Logs are structured (pino) and redact secrets, cookies and authorization headers.
 - The MCP transport is stateless (`legacy: 'stateless'`), so MCP replicas scale horizontally behind any load balancer.

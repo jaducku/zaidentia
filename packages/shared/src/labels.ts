@@ -53,3 +53,70 @@ export const AVL_STATUS_LABELS: Record<AvlStatus, string> = {
   conditional: '조건부 승인',
   suspended: '사용중지',
 };
+
+export const SUPPLIER_DOC_TYPES = [
+  'business_license',
+  'bank_account',
+  'corporate_registry',
+  'financial_statement',
+  'iso9001',
+  'iso14001',
+  'iatf16949',
+  'iso45001',
+  'other_cert',
+  'other',
+] as const;
+export type SupplierDocType = (typeof SUPPLIER_DOC_TYPES)[number];
+export const SUPPLIER_DOC_TYPE_LABELS: Record<SupplierDocType, string> = {
+  business_license: '사업자등록증',
+  bank_account: '통장 사본',
+  corporate_registry: '법인 등기부등본',
+  financial_statement: '재무제표',
+  iso9001: 'ISO 9001 (품질)',
+  iso14001: 'ISO 14001 (환경)',
+  iatf16949: 'IATF 16949 (자동차 품질)',
+  iso45001: 'ISO 45001 (안전보건)',
+  other_cert: '기타 인증서',
+  other: '기타',
+};
+/** Documents an onboarding application cannot be submitted (or approved) without. */
+export const REQUIRED_ONBOARDING_DOCS: readonly SupplierDocType[] = ['business_license', 'bank_account'];
+/** Certificates are only meaningful with a validity end date. */
+export const EXPIRING_DOC_TYPES: readonly SupplierDocType[] = [
+  'iso9001',
+  'iso14001',
+  'iatf16949',
+  'iso45001',
+  'other_cert',
+];
+
+export const DOC_STATUSES = ['submitted', 'verified', 'rejected', 'superseded'] as const;
+export type DocStatus = (typeof DOC_STATUSES)[number];
+export const DOC_STATUS_LABELS: Record<DocStatus, string> = {
+  submitted: '검토 대기',
+  verified: '확인 완료',
+  rejected: '반려',
+  superseded: '이전 버전',
+};
+
+export const APPLICATION_STATUSES = ['draft', 'submitted', 'returned', 'approved', 'rejected'] as const;
+export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
+export const APPLICATION_STATUS_LABELS: Record<ApplicationStatus, string> = {
+  draft: '작성중',
+  submitted: '심사 대기',
+  returned: '보완 요청',
+  approved: '승인',
+  rejected: '반려',
+};
+
+export const INVITATION_STATUSES = ['sent', 'registered', 'revoked', 'expired'] as const;
+export type InvitationStatus = (typeof INVITATION_STATUSES)[number];
+export const INVITATION_STATUS_LABELS: Record<InvitationStatus, string> = {
+  sent: '초대됨',
+  registered: '가입 완료',
+  revoked: '취소',
+  expired: '만료',
+};
+
+/** Days before expiry at which suppliers are reminded to renew a certificate. */
+export const DOC_REMINDER_DAYS = [60, 30, 7] as const;

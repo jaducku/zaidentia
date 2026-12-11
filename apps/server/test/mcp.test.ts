@@ -47,6 +47,7 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
         ['items', '<html>items</html>'],
         ['bom', '<html>bom</html>'],
         ['avl', '<html>avl</html>'],
+        ['onboarding', '<html>onboarding</html>'],
       ]),
       logger: createLogger('silent', false),
       version: 'test',
@@ -143,6 +144,42 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
     ).toBe('draft');
     const text = (created.content as Array<{ text: string }>)[0]!.text;
     expect(text).toContain(child);
+  });
+
+  it('exposes onboarding review to buyers and keeps decisions in the view', async () => {
+    const buyer = await connect(await userWithRole('buyer'));
+    const tools = (await buyer.listTools()).tools;
+    const names = tools.map((t) => t.name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'onboarding_invite',
+        'onboarding_queue',
+        'onboarding_get',
+        'supplier_documents',
+      ]),
+    );
+    // buyers cannot approve: the account-number reveal needs supplier:approve
+    expect(names).not.toContain('onboarding_reveal_account');
+    const decide = tools.find((t) => t.name === 'onboarding_decide');
+    expect((decide?._meta as { ui?: { visibility?: string[] } })?.ui?.visibility).toEqual(['app']);
+    const engineerNames = (await (await connect(await userWithRole('engineer'))).listTools()).tools.map(
+      (t) => t.name,
+    );
+    expect(engineerNames).not.toContain('onboarding_invite');
+    expect(engineerNames).toContain('supplier_documents');
+
+    const res = await buyer.callTool({
+      name: 'onboarding_invite',
+      arguments: {
+        companyName: 'MCP 초대 테스트',
+        email: `mcp${Date.now()}@vendor.example`,
+        contactName: '담당',
+      },
+    });
+    expect(res.isError).toBeFalsy();
+    const text = (res.content as Array<{ text: string }>)[0]!.text;
+    expect(text).toContain('/portal/register?token=');
+    expect(text).toContain('메일 서버가 설정되지 않아');
   });
 
   it('hides tools disabled by the administrator', async () => {

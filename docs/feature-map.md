@@ -18,17 +18,17 @@ Status: ✅ implemented · 🚧 next · ⏳ planned
 
 ## P1 — Master data & supplier lifecycle
 
-| Function                                                                                                                                            | MCP App / tools                | Portal              | Status |
-| --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ------------------- | ------ |
-| Supplier master (search with fuzzy name/biz no., detail, register with duplicate check, edit)                                                       | `suppliers` view; `supplier_*` | Company profile     | ✅     |
-| Supplier status lifecycle (잠재→심사중→승인→거래정지/거래불가) with reasons                                                                         | in-view confirmation           | Status shown        | ✅     |
-| Item master (raw, component, semi, finished, service, MRO) with category and UoM                                                                    | `items` view; `item_*`         | —                   | ✅     |
-| Reference codes (currencies, UoM, payment terms, categories)                                                                                        | `masterdata_reference`         | —                   | ✅     |
-| Supplier onboarding: invitation → self-registration → document upload (business license, bank account, certifications) → review → approval workflow | onboarding queue view          | Registration wizard | 🚧     |
-| Supplier documents with expiry tracking (ISO 9001/14001, IATF 16949) and reminders                                                                  | document panel                 | Upload & renew      | 🚧     |
-| Approved Vendor List (AVL) per item/category, source share                                                                                          | `avl` view; `avl_*`            | —                   | ✅     |
-| BOM management: multi-level BOM, revisions/ECO, where-used, BOM ↔ AVL coverage                                                                      | `bom` view; `bom_*`            | —                   | ✅     |
-| Bulk import (Excel) for suppliers/items/BOM with validation report                                                                                  | import tool                    | —                   | 🚧     |
+| Function                                                                                                                                            | MCP App / tools                         | Portal                     | Status |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | -------------------------- | ------ |
+| Supplier master (search with fuzzy name/biz no., detail, register with duplicate check, edit)                                                       | `suppliers` view; `supplier_*`          | Company profile            | ✅     |
+| Supplier status lifecycle (잠재→심사중→승인→거래정지/거래불가) with reasons                                                                         | in-view confirmation                    | Status shown               | ✅     |
+| Item master (raw, component, semi, finished, service, MRO) with category and UoM                                                                    | `items` view; `item_*`                  | —                          | ✅     |
+| Reference codes (currencies, UoM, payment terms, categories)                                                                                        | `masterdata_reference`                  | —                          | ✅     |
+| Supplier onboarding: invitation → self-registration → document upload (business license, bank account, certifications) → review → approval workflow | `onboarding` view; `onboarding_*`       | Registration + application | ✅     |
+| Supplier documents with expiry tracking (ISO 9001/14001, IATF 16949) and reminders                                                                  | `onboarding` view; `supplier_documents` | Upload & renew             | ✅     |
+| Approved Vendor List (AVL) per item/category, source share                                                                                          | `avl` view; `avl_*`                     | —                          | ✅     |
+| BOM management: multi-level BOM, revisions/ECO, where-used, BOM ↔ AVL coverage                                                                      | `bom` view; `bom_*`                     | —                          | ✅     |
+| Bulk import (Excel) for suppliers/items/BOM with validation report                                                                                  | import tool                             | —                          | 🚧     |
 
 ## P2 — Sourcing (RFx) and pricing
 

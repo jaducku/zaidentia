@@ -58,6 +58,8 @@ Then:
 | `KEYCLOAK_SETUP_ON_START`, `KEYCLOAK_URL`, `KEYCLOAK_ADMIN_*` | Idempotent realm setup                                               |
 | `KEYCLOAK_TRUSTED_HOSTS`                                      | DCR redirect hosts (default `claude.ai,claude.com,chatgpt.com`)      |
 | `RUN_MIGRATIONS_ON_START`, `EMBEDDED_WORKER`                  | Startup behaviour                                                    |
+| `FILE_STORAGE` (`db`/`fs`), `FILE_STORAGE_DIR`, `FILE_MAX_MB` | Uploaded supplier documents (ADR-0007)                               |
+| `SMTP_URL`, `MAIL_FROM`                                       | Outgoing mail; unset keeps mail in the outbox (ADR-0007)             |
 
 ## Using Okta
 

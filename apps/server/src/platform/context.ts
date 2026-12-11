@@ -13,6 +13,10 @@ export interface AppContext {
     cookie: Buffer;
     /** Encrypts portal TOTP secrets at rest. */
     totp: Buffer;
+    /** Encrypts sensitive supplier fields (bank account numbers) at rest. */
+    field: Buffer;
+    /** Signs short-lived file download links. */
+    fileLink: Buffer;
   };
   close(): Promise<void>;
 }
@@ -38,6 +42,8 @@ export function createContext(config: AppConfig, logger: Logger): AppContext {
     keys: {
       cookie: deriveKey(config.APP_SECRET, 'session-cookie'),
       totp: deriveKey(config.APP_SECRET, 'portal-totp'),
+      field: deriveKey(config.APP_SECRET, 'field-encryption'),
+      fileLink: deriveKey(config.APP_SECRET, 'file-link'),
     },
     async close() {
       await Promise.allSettled([client.end({ timeout: 5 }), redis.quit()]);

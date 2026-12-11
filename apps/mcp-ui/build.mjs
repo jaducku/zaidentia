@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 
-const VIEWS = ['suppliers', 'items', 'bom', 'avl'];
+const VIEWS = ['suppliers', 'items', 'bom', 'avl', 'onboarding'];
 rmSync('dist', { recursive: true, force: true });
 for (const view of VIEWS) {
   execFileSync('npx', ['vite', 'build', '--logLevel', 'warn'], {

@@ -15,8 +15,9 @@ import { createMcpServerFactory } from '../mcp/server.js';
 import { loadViews } from '../mcp/views.js';
 import type { AppContext } from '../platform/context.js';
 import { DomainError, HTTP_STATUS } from '../platform/errors.js';
-import { createServices } from '../services.js';
+import { createServices, serviceOptionsFrom } from '../services.js';
 import { registerConsoleApi } from './console-api.js';
+import { registerSignedFiles } from './files.js';
 import { registerHealth } from './health.js';
 import { registerMcpEndpoint } from './mcp.js';
 import { registerPortalApi } from './portal-api.js';
@@ -83,7 +84,7 @@ export async function buildApp(ctx: AppContext, opts: { version: string }): Prom
   registerHealth(app, ctx);
 
   const discovery = new OidcDiscovery(config);
-  const services = createServices(ctx.db);
+  const services = createServices(ctx.db, serviceOptionsFrom(ctx));
   const sessions = new SessionStore(
     ctx.db,
     config.SESSION_TTL_HOURS,
@@ -117,6 +118,7 @@ export async function buildApp(ctx: AppContext, opts: { version: string }): Prom
       requiredScope: config.MCP_REQUIRED_SCOPE,
     });
     await registerMcpEndpoint(app, ctx, { verifier, factory });
+    await registerSignedFiles(app, ctx, services);
   }
 
   if (has(config.SRM_ROLE, 'console')) {

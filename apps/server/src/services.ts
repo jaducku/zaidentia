@@ -3,19 +3,72 @@ import { AvlService } from './modules/masterdata/avl.service.js';
 import { BomService } from './modules/masterdata/bom.service.js';
 import { ItemService } from './modules/masterdata/items.service.js';
 import { SupplierService } from './modules/masterdata/suppliers.service.js';
+import { DocumentService } from './modules/onboarding/documents.service.js';
+import { OnboardingService } from './modules/onboarding/onboarding.service.js';
+import type { AppContext } from './platform/context.js';
+import { deriveKey } from './platform/crypto.js';
+import { FileStore, type FileStoreOptions } from './platform/files.js';
 
 export interface Services {
   suppliers: SupplierService;
   items: ItemService;
   bom: BomService;
   avl: AvlService;
+  documents: DocumentService;
+  onboarding: OnboardingService;
+  options: ServiceOptions;
 }
 
-export function createServices(db: Db): Services {
+export interface ServiceOptions {
+  fieldKey: Buffer;
+  fileLinkKey: Buffer;
+  files: FileStoreOptions;
+  portalUrl: string;
+  publicUrl: string;
+  /** Whether outgoing mail is configured (SMTP); otherwise links are handed to the user. */
+  mailEnabled: boolean;
+}
+
+/** Options for tests and tools that run without a full AppContext. */
+export function defaultServiceOptions(secret = 'test-secret-test-secret-test-secret'): ServiceOptions {
   return {
+    fieldKey: deriveKey(secret, 'field-encryption'),
+    fileLinkKey: deriveKey(secret, 'file-link'),
+    files: { driver: 'db', maxBytes: 20 * 1024 * 1024 },
+    portalUrl: 'http://localhost:3000',
+    publicUrl: 'http://localhost:3000',
+    mailEnabled: false,
+  };
+}
+
+export function serviceOptionsFrom(ctx: AppContext): ServiceOptions {
+  const { config } = ctx;
+  return {
+    fieldKey: ctx.keys.field,
+    fileLinkKey: ctx.keys.fileLink,
+    files: {
+      driver: config.FILE_STORAGE,
+      dir: config.FILE_STORAGE_DIR,
+      maxBytes: config.FILE_MAX_MB * 1024 * 1024,
+    },
+    portalUrl: config.portalUrl,
+    publicUrl: config.PUBLIC_URL,
+    mailEnabled: Boolean(config.SMTP_URL),
+  };
+}
+
+export function createServices(db: Db, options: ServiceOptions = defaultServiceOptions()): Services {
+  const documents = new DocumentService(db, new FileStore(options.files));
+  return {
+    options,
     suppliers: new SupplierService(db),
     items: new ItemService(db),
     bom: new BomService(db),
     avl: new AvlService(db),
+    documents,
+    onboarding: new OnboardingService(db, documents, {
+      fieldKey: options.fieldKey,
+      portalUrl: options.portalUrl,
+    }),
   };
 }

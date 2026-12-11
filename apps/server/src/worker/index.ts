@@ -1,6 +1,9 @@
 import { type Job, Queue, Worker } from 'bullmq';
 import { SessionStore } from '../auth/sessions.js';
 import type { AppContext } from '../platform/context.js';
+import { deliverQueuedMail } from '../platform/mail.js';
+import { createSmtpTransport } from '../platform/smtp.js';
+import { createServices, serviceOptionsFrom } from '../services.js';
 
 export const MAINTENANCE_QUEUE = 'zsrm-maintenance';
 
@@ -17,7 +20,18 @@ export async function startWorkers(ctx: AppContext) {
     { name: 'purge-expired-sessions' },
   );
 
+  await queue.upsertJobScheduler('deliver-mail', { every: 30 * 1000 }, { name: 'deliver-mail' });
+  // Reminder stages make the expiry scan idempotent; running it a few times a day is harmless.
+  await queue.upsertJobScheduler(
+    'document-expiry',
+    { every: 6 * 60 * 60 * 1000 },
+    { name: 'document-expiry' },
+  );
+
   const sessions = new SessionStore(ctx.db, ctx.config.SESSION_TTL_HOURS, true);
+  const services = createServices(ctx.db, serviceOptionsFrom(ctx));
+  const smtp = createSmtpTransport(ctx.config.SMTP_URL);
+  if (!smtp) ctx.logger.warn('SMTP_URL is not set: e-mails are kept in the outbox and not sent');
   const worker = new Worker(
     MAINTENANCE_QUEUE,
     async (job: Job) => {
@@ -26,6 +40,10 @@ export async function startWorkers(ctx: AppContext) {
           const n = await sessions.purgeExpired();
           return { purged: n };
         }
+        case 'deliver-mail':
+          return ctx.db.transaction((tx) => deliverQueuedMail(tx, smtp, ctx.config.MAIL_FROM, ctx.logger));
+        case 'document-expiry':
+          return services.documents.sendExpiryReminders();
         default:
           ctx.logger.warn({ job: job.name }, 'unknown maintenance job');
           return null;

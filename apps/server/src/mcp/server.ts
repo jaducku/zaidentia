@@ -22,6 +22,7 @@ export const SERVER_INSTRUCTIONS = `Zaidentia SRM (제조업 협력사 관리) �
 - 신규 협력사 등록 전에는 supplier_check_duplicates, 신규 품목 등록 전에는 item_search로 중복을 확인하세요.
 - BOM은 작성중(draft)일 때만 수정할 수 있습니다. 확정본을 바꾸려면 bom_revise로 새 리비전을 만드세요. 소싱 리스크는 bom_sourcing_coverage로 확인합니다.
 - AVL에서 usable=true인 협력사만 견적·발주 대상으로 제안하세요.
+- 신규 협력사는 직접 등록하기보다 onboarding_invite로 초대해 협력사가 포털에서 정보·서류를 직접 제출하게 하세요. 심사는 onboarding_queue → onboarding_get 화면에서 합니다.
 - 승인/낙찰/개찰처럼 되돌리기 어려운 결정은 화면(MCP App)에서 사용자가 직접 수행합니다. 대신 처리할 수 없다고 안내하세요.
 - 사용자에게 권한이 없는 도구는 노출되지 않습니다. 필요한 업무가 안 보이면 srm_whoami로 권한을 확인하세요.`;
 

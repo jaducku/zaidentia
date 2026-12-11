@@ -2,31 +2,50 @@
 
 Tools are registered per user: a tool appears only if the user's roles grant its permission and an administrator has not disabled it (console → MCP 도구 카탈로그).
 
-| Tool                        | Title                    | Permission                                                        | Kind            | View      |
-| --------------------------- | ------------------------ | ----------------------------------------------------------------- | --------------- | --------- |
-| `srm_whoami`                | 내 정보 및 권한          | masterdata:read                                                   | read            | —         |
-| `supplier_search`           | 협력사 검색              | supplier:read                                                     | read            | suppliers |
-| `supplier_get`              | 협력사 상세              | supplier:read                                                     | read            | suppliers |
-| `supplier_check_duplicates` | 협력사 중복 확인         | supplier:read                                                     | read            | —         |
-| `supplier_create`           | 협력사 등록              | supplier:write                                                    | write           | suppliers |
-| `supplier_update`           | 협력사 정보 수정         | supplier:write                                                    | write           | suppliers |
-| `supplier_change_status`    | 협력사 상태 변경         | supplier:write (+ supplier:approve for approval transitions)      | write, app-only | suppliers |
-| `item_search`               | 품목 검색                | masterdata:read                                                   | read            | items     |
-| `item_create`               | 품목 등록                | masterdata:write                                                  | write           | items     |
-| `masterdata_reference`      | 기준정보 코드 조회       | masterdata:read                                                   | read            | —         |
-| `bom_get`                   | BOM 조회                 | bom:read                                                          | read            | bom       |
-| `bom_explode`               | BOM 정전개               | bom:read                                                          | read            | bom       |
-| `bom_where_used`            | BOM 역전개 (사용처)      | bom:read                                                          | read            | bom       |
-| `bom_compare`               | BOM 리비전 비교          | bom:read                                                          | read            | bom       |
-| `bom_sourcing_coverage`     | BOM 소싱 커버리지        | bom:read + supplier:read                                          | read            | bom       |
-| `bom_create`                | BOM 작성                 | bom:write                                                         | write           | bom       |
-| `bom_edit_lines`            | BOM 라인 수정 (작성중만) | bom:write                                                         | write           | bom       |
-| `bom_revise`                | BOM 새 리비전            | bom:write                                                         | write           | bom       |
-| `bom_release`               | BOM 확정                 | bom:write                                                         | write, app-only | bom       |
-| `bom_discard_draft`         | 작성중 BOM 삭제          | bom:write                                                         | write, app-only | bom       |
-| `avl_list`                  | AVL(승인 협력사) 조회    | supplier:read                                                     | read            | avl       |
-| `avl_upsert`                | AVL 등록/수정            | supplier:write                                                    | write           | avl       |
-| `avl_change_status`         | AVL 상태 변경            | supplier:write (+ supplier:approve except restoring to candidate) | write, app-only | avl       |
+| Tool                           | Title                    | Permission                                                        | Kind                        | View       |
+| ------------------------------ | ------------------------ | ----------------------------------------------------------------- | --------------------------- | ---------- |
+| `srm_whoami`                   | 내 정보 및 권한          | masterdata:read                                                   | read                        | —          |
+| `supplier_search`              | 협력사 검색              | supplier:read                                                     | read                        | suppliers  |
+| `supplier_get`                 | 협력사 상세              | supplier:read                                                     | read                        | suppliers  |
+| `supplier_check_duplicates`    | 협력사 중복 확인         | supplier:read                                                     | read                        | —          |
+| `supplier_create`              | 협력사 등록              | supplier:write                                                    | write                       | suppliers  |
+| `supplier_update`              | 협력사 정보 수정         | supplier:write                                                    | write                       | suppliers  |
+| `supplier_change_status`       | 협력사 상태 변경         | supplier:write (+ supplier:approve for approval transitions)      | write, app-only             | suppliers  |
+| `item_search`                  | 품목 검색                | masterdata:read                                                   | read                        | items      |
+| `item_create`                  | 품목 등록                | masterdata:write                                                  | write                       | items      |
+| `masterdata_reference`         | 기준정보 코드 조회       | masterdata:read                                                   | read                        | —          |
+| `bom_get`                      | BOM 조회                 | bom:read                                                          | read                        | bom        |
+| `bom_explode`                  | BOM 정전개               | bom:read                                                          | read                        | bom        |
+| `bom_where_used`               | BOM 역전개 (사용처)      | bom:read                                                          | read                        | bom        |
+| `bom_compare`                  | BOM 리비전 비교          | bom:read                                                          | read                        | bom        |
+| `bom_sourcing_coverage`        | BOM 소싱 커버리지        | bom:read + supplier:read                                          | read                        | bom        |
+| `bom_create`                   | BOM 작성                 | bom:write                                                         | write                       | bom        |
+| `bom_edit_lines`               | BOM 라인 수정 (작성중만) | bom:write                                                         | write                       | bom        |
+| `bom_revise`                   | BOM 새 리비전            | bom:write                                                         | write                       | bom        |
+| `bom_release`                  | BOM 확정                 | bom:write                                                         | write, app-only             | bom        |
+| `bom_discard_draft`            | 작성중 BOM 삭제          | bom:write                                                         | write, app-only             | bom        |
+| `avl_list`                     | AVL(승인 협력사) 조회    | supplier:read                                                     | read                        | avl        |
+| `avl_upsert`                   | AVL 등록/수정            | supplier:write                                                    | write                       | avl        |
+| `onboarding_invite`            | 협력사 등록 초대         | supplier:write                                                    | write                       | onboarding |
+| `onboarding_invitations`       | 협력사 초대 현황         | supplier:read                                                     | read                        | onboarding |
+| `onboarding_invitation_resend` | 협력사 초대 재발송       | supplier:write                                                    | write                       | onboarding |
+| `onboarding_invitation_revoke` | 협력사 초대 취소         | supplier:write                                                    | write, app-only             | onboarding |
+| `onboarding_queue`             | 협력사 등록 심사 목록    | supplier:read                                                     | read                        | onboarding |
+| `onboarding_get`               | 협력사 등록 신청서 상세  | supplier:read                                                     | read                        | onboarding |
+| `onboarding_decide`            | 협력사 등록 심사 결정    | supplier:write (+ supplier:approve for approve/reject)            | write, app-only             | onboarding |
+| `onboarding_reveal_account`    | 대금 계좌번호 확인       | supplier:approve                                                  | read, app-only, audited     | onboarding |
+| `supplier_documents`           | 협력사 서류 조회         | supplier:read                                                     | read                        | onboarding |
+| `supplier_document_review`     | 협력사 서류 확인/반려    | supplier:write                                                    | write, app-only             | onboarding |
+| `supplier_document_open`       | 협력사 서류 파일 열기    | supplier:read                                                     | read (5-minute signed link) | onboarding |
+| `avl_change_status`            | AVL 상태 변경            | supplier:write (+ supplier:approve except restoring to candidate) | write, app-only             | avl        |
+
+## Onboarding rules
+
+- Flow: `onboarding_invite` → the supplier registers from the link (company + own portal account) → fills the application in the portal (company details, categories, bank account, documents) → submits. The supplier moves from 잠재 to 심사중 (pending).
+- Submission needs: CEO and address, one contact, one category, the bank account, and a business licence and bank statement (not rejected).
+- Approval also needs both required documents verified, and makes the supplier 승인 (approved). 보완 요청 (return) sends it back for edits; 반려 (reject) closes the application and the supplier returns to 잠재.
+- Certificates (ISO/IATF/other) need an expiry date. Suppliers get reminders 60, 30 and 7 days before expiry and on expiry, once per threshold. A renewal supersedes the previous document.
+- An invitation link is single-use. Re-sending issues a new link and invalidates the old one. An invitation cannot be used to take over an existing approved supplier or someone else's business number.
 
 ## BOM and AVL rules
 

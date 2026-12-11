@@ -9,6 +9,7 @@ import { recordAudit } from '../platform/audit.js';
 import type { AppContext } from '../platform/context.js';
 import type { Services } from '../services.js';
 import { registerPortalAuth } from './portal-auth.js';
+import { registerPortalOnboarding, registerPortalRegistration } from './portal-onboarding.js';
 import { actorFrom, principalView, registerSessionAuth } from './session-auth.js';
 
 const passwordChange = z.object({
@@ -24,6 +25,7 @@ export async function registerPortalApi(
 ) {
   // Suppliers sign in with their own portal ID/password (+ TOTP), not the corporate IdP.
   await registerPortalAuth(app, ctx, { sessions: deps.sessions, portalAuth: deps.portalAuth });
+  await registerPortalRegistration(app, ctx, deps.services);
   const requireSession = await registerSessionAuth(app, ctx, {
     app: 'portal',
     userType: 'supplier',
@@ -74,4 +76,7 @@ export async function registerPortalApi(
     },
     { prefix: '/portal/api' },
   );
+  await app.register(async (api) => registerPortalOnboarding(api, ctx, deps.services, requireSession), {
+    prefix: '/portal/api',
+  });
 }

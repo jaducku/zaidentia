@@ -2,7 +2,10 @@ import { SUPPLIER_STATUS_LABELS, type SupplierStatus } from '@zaidentia/shared/l
 import { ApiError, Badge, createApi, fmtDateTime, PageHead, useLoad } from '@zaidentia/ui';
 import { type ReactNode, useState } from 'react';
 import { Account } from './Account';
+import { ApplicationPage } from './Application';
+import { DocumentPanel, type PortalDoc } from './Documents';
 import { Login } from './Login';
+import { Register } from './Register';
 
 const api = createApi('portal');
 interface Me {
@@ -47,6 +50,13 @@ const STATUS_TONE: Record<SupplierStatus, 'ok' | 'warn' | 'bad' | 'info' | 'neut
 };
 
 export function App() {
+  if (window.location.pathname.startsWith('/portal/register')) {
+    return <Register onDone={() => window.location.assign('/portal/')} />;
+  }
+  return <SignedInApp />;
+}
+
+function SignedInApp() {
   const me = useLoad(() =>
     api.get<Me>('/me').catch((err: unknown) => {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) return null;
@@ -61,7 +71,11 @@ export function App() {
 
 function Portal({ me }: { me: Me }) {
   const company = useLoad(() => api.get<Company>('/company'));
-  const [page, setPage] = useState<'company' | 'account'>('company');
+  const [chosen, setPage] = useState<Page | null>(null);
+  const c0 = company.data;
+  // Suppliers still onboarding land on their application; approved ones on the company page.
+  const page: Page =
+    chosen ?? (c0 && (c0.status === 'prospect' || c0.status === 'pending') ? 'application' : 'company');
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const c = company.data;
@@ -76,6 +90,22 @@ function Portal({ me }: { me: Me }) {
           </div>
         </div>
         <div className="nav-label">우리 회사</div>
+        <button
+          type="button"
+          className="nav-item"
+          aria-current={page === 'application' ? 'page' : undefined}
+          onClick={() => setPage('application')}
+        >
+          등록 신청
+        </button>
+        <button
+          type="button"
+          className="nav-item"
+          aria-current={page === 'documents' ? 'page' : undefined}
+          onClick={() => setPage('documents')}
+        >
+          서류
+        </button>
         <button
           type="button"
           className="nav-item"
@@ -106,6 +136,10 @@ function Portal({ me }: { me: Me }) {
       <main className="main">
         {page === 'account' ? (
           <Account loginId={me.loginId} mfaEnabled={me.mfaEnabled} />
+        ) : page === 'application' ? (
+          <ApplicationPage onStatusChange={() => void company.reload()} />
+        ) : page === 'documents' ? (
+          <DocumentsPage />
         ) : (
           <>
             <PageHead
@@ -138,6 +172,29 @@ function Portal({ me }: { me: Me }) {
         )}
       </main>
     </div>
+  );
+}
+
+type Page = 'company' | 'account' | 'application' | 'documents';
+
+function DocumentsPage() {
+  const docs = useLoad(() => api.get<{ items: PortalDoc[] }>('/documents'));
+  const expiring = (docs.data?.items ?? []).filter((d) => d.expiry === 'expiring' || d.expiry === 'expired');
+  return (
+    <>
+      <PageHead
+        title="서류"
+        description="사업자등록증, 통장 사본, 인증서 등 제출 서류입니다. 인증서는 만료 전에 갱신본을 올려 주세요."
+      />
+      {docs.error && <div className="notice error">{docs.error}</div>}
+      {expiring.length > 0 && (
+        <div className="notice error">
+          만료되었거나 60일 안에 만료되는 서류가 {expiring.length}건 있습니다:{' '}
+          {expiring.map((d) => d.docTypeLabel).join(', ')}
+        </div>
+      )}
+      {docs.data && <DocumentPanel docs={docs.data.items} onChanged={() => void docs.reload()} />}
+    </>
   );
 }
 

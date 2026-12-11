@@ -81,5 +81,45 @@ export function useSrmView<T extends Record<string, unknown>>(name: string) {
     [app],
   );
 
-  return { app, isConnected, connectError, data, setData, error, setError, call, informModel };
+  /** Like `call`, but also returns the view-only `_meta.viewOnly` payload (never shown to the model). */
+  const callWithMeta = useCallback(
+    async <R = Record<string, unknown>, M = Record<string, unknown>>(
+      tool: string,
+      args: Record<string, unknown>,
+    ): Promise<{ data: R; viewOnly: M }> => {
+      if (!app) throw new ToolCallError('호스트와 연결되지 않았습니다.', 'DISCONNECTED');
+      const result = (await app.callServerTool({ name: tool, arguments: args })) as ToolResultLike & {
+        _meta?: { viewOnly?: M };
+      };
+      return { data: unwrap<R>(result), viewOnly: (result._meta?.viewOnly ?? {}) as M };
+    },
+    [app],
+  );
+
+  /** Opens a URL through the host (views run sandboxed and cannot navigate themselves). */
+  const openLink = useCallback(
+    async (url: string) => {
+      try {
+        const res = await app?.openLink({ url });
+        if (res && (res as { isError?: boolean }).isError) throw new Error('denied');
+      } catch {
+        window.open(url, '_blank', 'noopener');
+      }
+    },
+    [app],
+  );
+
+  return {
+    app,
+    isConnected,
+    connectError,
+    data,
+    setData,
+    error,
+    setError,
+    call,
+    callWithMeta,
+    informModel,
+    openLink,
+  };
 }
