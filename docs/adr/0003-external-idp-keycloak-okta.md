@@ -17,7 +17,7 @@ MCP hosts need OAuth 2.1 with discovery and, ideally, dynamic client registratio
 - **Okta** works through generic OIDC. Okta does not offer anonymous DCR. Two options:
   1. **Recommended:** keep Keycloak as the MCP-facing authorization server and broker Okta as an identity provider (Keycloak Identity Brokering). Users sign in with Okta, and DCR keeps working.
   2. Point `OIDC_ISSUER` at an Okta custom authorization server and register the Claude and ChatGPT connectors manually as Okta apps, with an audience equal to the MCP URL. Set `IDP_ADMIN=none` and create users in Okta.
-- **Roles and permissions stay in SRM.** IdP accounts are linked to SRM users by `sub`, initially matched by a *verified* email.
+- **Roles and permissions stay in SRM.** IdP accounts are linked to SRM users by `sub`, initially matched by a _verified_ email.
 
 ## Consequences
 

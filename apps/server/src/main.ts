@@ -1,4 +1,4 @@
-import { bootstrap } from './bootstrap.js';
+import { bootstrap, seedDemo } from './bootstrap.js';
 import { loadConfig } from './config.js';
 import { buildApp } from './http/app.js';
 import { keycloakSetupFromConfig, setupKeycloak } from './idp/keycloak-setup.js';
@@ -7,7 +7,10 @@ import { migrateWithLock } from './migrate.js';
 import { createContext } from './platform/context.js';
 import { startWorkers } from './worker/index.js';
 
-const VERSION = process.env.APP_VERSION ?? '0.1.0-dev';
+const VERSION =
+  process.env.APP_VERSION && process.env.APP_VERSION !== 'dev'
+    ? process.env.APP_VERSION
+    : (process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) ?? '0.1.0-dev');
 
 async function main() {
   const config = loadConfig();
@@ -19,6 +22,7 @@ async function main() {
   }
   const ctx = createContext(config, logger);
   await bootstrap(ctx.db, config, logger);
+  if (config.SEED_DEMO_ON_START) await seedDemo(ctx.db, logger);
 
   const closers: Array<() => Promise<void>> = [];
 

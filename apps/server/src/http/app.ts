@@ -114,6 +114,7 @@ export async function buildApp(ctx: AppContext, opts: { version: string }): Prom
   if (has(config.SRM_ROLE, 'console')) {
     const idpAdmin = createIdpAdmin(config, discovery, ctx.logger);
     await registerConsoleApi(app, ctx, {
+      version: opts.version,
       sessions,
       discovery,
       idpAdmin,

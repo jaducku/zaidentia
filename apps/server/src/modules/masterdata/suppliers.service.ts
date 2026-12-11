@@ -242,7 +242,7 @@ export class SupplierService {
         return this.get(supplier.id, tx);
       });
     } catch (err) {
-      if (isUniqueViolation(err)) {
+      if (isUniqueViolation(err, 'suppliers_biz_reg_no_uq')) {
         throw conflict(`이미 등록된 사업자등록번호입니다: ${bizRegNo}`, { bizRegNo });
       }
       throw err;

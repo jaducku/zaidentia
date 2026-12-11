@@ -154,6 +154,6 @@ export class ItemService {
   }
 }
 
-function itemPrefix(type: ItemType): string {
+export function itemPrefix(type: ItemType): string {
   return { raw: 'RM', component: 'CP', semi: 'SA', finished: 'FG', service: 'SV', mro: 'MR' }[type];
 }

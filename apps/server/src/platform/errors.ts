@@ -46,7 +46,8 @@ export function pgErrorOf(err: unknown): { code: string; constraint_name?: strin
   return undefined;
 }
 
-/** Postgres unique_violation (23505), however deeply wrapped. */
-export function isUniqueViolation(err: unknown): boolean {
-  return pgErrorOf(err)?.code === '23505';
+/** Postgres unique_violation (23505), however deeply wrapped; optionally of one constraint. */
+export function isUniqueViolation(err: unknown, constraint?: string): boolean {
+  const pg = pgErrorOf(err);
+  return pg?.code === '23505' && (!constraint || pg.constraint_name === constraint);
 }

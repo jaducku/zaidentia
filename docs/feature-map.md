@@ -6,62 +6,62 @@ Status: ✅ implemented · 🚧 next · ⏳ planned
 
 ## P0 — Platform (✅)
 
-| Function | Notes |
-| --- | --- |
-| OAuth login from MCP hosts (Claude, ChatGPT) | Keycloak DCR + audience-bound JWT; Okta supported |
-| MFA (TOTP) for all users | Enforced at the IdP |
-| RBAC: roles × permissions, tool filtering | 6 system roles + custom roles |
-| Admin console | Dashboard, users (IdP provisioning, temporary password), roles, MCP tool catalog with on/off switches and 7-day usage stats, call log, connection guide, audit log with chain verification, system info |
-| Supplier portal shell | Separate login, company profile, self-service contact maintenance |
-| Hash-chained audit log, MCP call log | |
-| Single image, multi-role deployment, migrations with locking | |
+| Function                                                     | Notes                                                                                                                                                                                                   |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OAuth login from MCP hosts (Claude, ChatGPT)                 | Keycloak DCR + audience-bound JWT; Okta supported                                                                                                                                                       |
+| MFA (TOTP) for all users                                     | Enforced at the IdP                                                                                                                                                                                     |
+| RBAC: roles × permissions, tool filtering                    | 6 system roles + custom roles                                                                                                                                                                           |
+| Admin console                                                | Dashboard, users (IdP provisioning, temporary password), roles, MCP tool catalog with on/off switches and 7-day usage stats, call log, connection guide, audit log with chain verification, system info |
+| Supplier portal shell                                        | Separate login, company profile, self-service contact maintenance                                                                                                                                       |
+| Hash-chained audit log, MCP call log                         |                                                                                                                                                                                                         |
+| Single image, multi-role deployment, migrations with locking |                                                                                                                                                                                                         |
 
 ## P1 — Master data & supplier lifecycle
 
-| Function | MCP App / tools | Portal | Status |
-| --- | --- | --- | --- |
-| Supplier master (search with fuzzy name/biz no., detail, register with duplicate check, edit) | `suppliers` view; `supplier_*` | Company profile | ✅ |
-| Supplier status lifecycle (잠재→심사중→승인→거래정지/거래불가) with reasons | in-view confirmation | Status shown | ✅ |
-| Item master (raw, component, semi, finished, service, MRO) with category and UoM | `items` view; `item_*` | — | ✅ |
-| Reference codes (currencies, UoM, payment terms, categories) | `masterdata_reference` | — | ✅ |
-| Supplier onboarding: invitation → self-registration → document upload (business license, bank account, certifications) → review → approval workflow | onboarding queue view | Registration wizard | 🚧 |
-| Supplier documents with expiry tracking (ISO 9001/14001, IATF 16949) and reminders | document panel | Upload & renew | 🚧 |
-| Approved Vendor List (AVL) per item/category, source share | AVL view | — | 🚧 |
-| BOM management: multi-level BOM, revisions/ECO, where-used, BOM ↔ AVL coverage | `bom` view (tree) | — | 🚧 |
-| Bulk import (Excel) for suppliers/items/BOM with validation report | import tool | — | 🚧 |
+| Function                                                                                                                                            | MCP App / tools                | Portal              | Status |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ------------------- | ------ |
+| Supplier master (search with fuzzy name/biz no., detail, register with duplicate check, edit)                                                       | `suppliers` view; `supplier_*` | Company profile     | ✅     |
+| Supplier status lifecycle (잠재→심사중→승인→거래정지/거래불가) with reasons                                                                         | in-view confirmation           | Status shown        | ✅     |
+| Item master (raw, component, semi, finished, service, MRO) with category and UoM                                                                    | `items` view; `item_*`         | —                   | ✅     |
+| Reference codes (currencies, UoM, payment terms, categories)                                                                                        | `masterdata_reference`         | —                   | ✅     |
+| Supplier onboarding: invitation → self-registration → document upload (business license, bank account, certifications) → review → approval workflow | onboarding queue view          | Registration wizard | 🚧     |
+| Supplier documents with expiry tracking (ISO 9001/14001, IATF 16949) and reminders                                                                  | document panel                 | Upload & renew      | 🚧     |
+| Approved Vendor List (AVL) per item/category, source share                                                                                          | AVL view                       | —                   | 🚧     |
+| BOM management: multi-level BOM, revisions/ECO, where-used, BOM ↔ AVL coverage                                                                      | `bom` view (tree)              | —                   | 🚧     |
+| Bulk import (Excel) for suppliers/items/BOM with validation report                                                                                  | import tool                    | —                   | 🚧     |
 
 ## P2 — Sourcing (RFx) and pricing
 
-| Function | MCP App / tools | Portal | Status |
-| --- | --- | --- | --- |
-| RFI / RFQ / RFP creation from items or BOM lines, supplier selection from AVL | `rfx` view | Invitations | ⏳ |
-| Q&A and clarifications during the RFx | thread panel | Q&A | ⏳ |
-| Sealed bids, opening (`rfx:open`), multi-round negotiation | bid comparison view | Quote submission | ⏳ |
-| Bid comparison: price, lead time, MOQ, TCO, should-cost reference | comparison matrix | — | ⏳ |
-| Award, split award, award approval (`rfx:award`, `approval:act`) | award view | Award notice | ⏳ |
-| Price master (unit price history, validity, price conditions, currency) | price view | Price agreements | ⏳ |
-| Cost breakdown (material/process/overhead) for components | cost view | Cost breakdown form | ⏳ |
+| Function                                                                      | MCP App / tools     | Portal              | Status |
+| ----------------------------------------------------------------------------- | ------------------- | ------------------- | ------ |
+| RFI / RFQ / RFP creation from items or BOM lines, supplier selection from AVL | `rfx` view          | Invitations         | ⏳     |
+| Q&A and clarifications during the RFx                                         | thread panel        | Q&A                 | ⏳     |
+| Sealed bids, opening (`rfx:open`), multi-round negotiation                    | bid comparison view | Quote submission    | ⏳     |
+| Bid comparison: price, lead time, MOQ, TCO, should-cost reference             | comparison matrix   | —                   | ⏳     |
+| Award, split award, award approval (`rfx:award`, `approval:act`)              | award view          | Award notice        | ⏳     |
+| Price master (unit price history, validity, price conditions, currency)       | price view          | Price agreements    | ⏳     |
+| Cost breakdown (material/process/overhead) for components                     | cost view           | Cost breakdown form | ⏳     |
 
 ## P3 — Auction, contracts, evaluation
 
-| Function | MCP App / tools | Portal | Status |
-| --- | --- | --- | --- |
-| Reverse auction (English/rank-only, decrement rules, extension) | auction monitor | Live bidding | ⏳ |
-| Contract management: templates, clauses, versions, e-signature hook, renewal alerts | contract view | Review & sign | ⏳ |
-| Supplier evaluation: periodic scorecards (QCDD+ESG), evaluators, weightings, grading | scorecard view | Result & improvement plan | ⏳ |
-| Corrective action requests tied to evaluation | CAR view | Response | ⏳ |
+| Function                                                                             | MCP App / tools | Portal                    | Status |
+| ------------------------------------------------------------------------------------ | --------------- | ------------------------- | ------ |
+| Reverse auction (English/rank-only, decrement rules, extension)                      | auction monitor | Live bidding              | ⏳     |
+| Contract management: templates, clauses, versions, e-signature hook, renewal alerts  | contract view   | Review & sign             | ⏳     |
+| Supplier evaluation: periodic scorecards (QCDD+ESG), evaluators, weightings, grading | scorecard view  | Result & improvement plan | ⏳     |
+| Corrective action requests tied to evaluation                                        | CAR view        | Response                  | ⏳     |
 
 ## P4 — Execution, quality, risk, analytics
 
-| Function | MCP App / tools | Portal | Status |
-| --- | --- | --- | --- |
-| PO collaboration: confirmation, delivery schedule, ASN, change requests | PO view | PO inbox, ASN | ⏳ |
-| Quality: incoming inspection results, NCR/8D, PPAP/ISIR approval | quality view | 8D responses, PPAP submission | ⏳ |
-| Risk & ESG: financial risk, single-source exposure, ESG self-assessment, conflict minerals | risk dashboard | ESG questionnaire | ⏳ |
-| Spend & performance analytics (spend cube, savings, OTD, PPM) | analytics views | Own KPIs | ⏳ |
-| Approval workflow engine (multi-step, delegation) used by RFx, contracts, onboarding | approvals inbox | — | ⏳ |
-| Notifications (email, in-portal), deadlines, reminders via the worker | — | Notifications | ⏳ |
-| ERP integration (items, suppliers, POs, GR, invoices) | — | — | Deferred by decision |
+| Function                                                                                   | MCP App / tools | Portal                        | Status               |
+| ------------------------------------------------------------------------------------------ | --------------- | ----------------------------- | -------------------- |
+| PO collaboration: confirmation, delivery schedule, ASN, change requests                    | PO view         | PO inbox, ASN                 | ⏳                   |
+| Quality: incoming inspection results, NCR/8D, PPAP/ISIR approval                           | quality view    | 8D responses, PPAP submission | ⏳                   |
+| Risk & ESG: financial risk, single-source exposure, ESG self-assessment, conflict minerals | risk dashboard  | ESG questionnaire             | ⏳                   |
+| Spend & performance analytics (spend cube, savings, OTD, PPM)                              | analytics views | Own KPIs                      | ⏳                   |
+| Approval workflow engine (multi-step, delegation) used by RFx, contracts, onboarding       | approvals inbox | —                             | ⏳                   |
+| Notifications (email, in-portal), deadlines, reminders via the worker                      | —               | Notifications                 | ⏳                   |
+| ERP integration (items, suppliers, POs, GR, invoices)                                      | —               | —                             | Deferred by decision |
 
 ## Cross-cutting rules
 

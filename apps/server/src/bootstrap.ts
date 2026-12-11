@@ -15,7 +15,9 @@ import { SYSTEM_ROLES } from '@zaidentia/shared';
 import { eq, sql } from 'drizzle-orm';
 import type { AppConfig } from './config.js';
 import type { Logger } from './logger.js';
+import { itemPrefix } from './modules/masterdata/items.service.js';
 import { recordAudit } from './platform/audit.js';
+import { nextNumber } from './platform/numbering.js';
 
 const CURRENCIES = [
   { code: 'KRW', name: '대한민국 원', decimals: 0 },
@@ -149,7 +151,6 @@ export async function seedDemo(db: Db, logger: Logger) {
 
   const demoSuppliers = [
     {
-      code: 'SUP-000001',
       name: '대한정밀(주)',
       bizRegNo: '220-81-62517',
       ceoName: '김정밀',
@@ -158,7 +159,6 @@ export async function seedDemo(db: Db, logger: Logger) {
       cats: ['CP-MCH', 'CP-FST'],
     },
     {
-      code: 'SUP-000002',
       name: '세진사출',
       bizRegNo: '120-86-27356',
       ceoName: '이세진',
@@ -167,7 +167,6 @@ export async function seedDemo(db: Db, logger: Logger) {
       cats: ['CP-INJ'],
     },
     {
-      code: 'SUP-000003',
       name: '한빛전자부품(주)',
       bizRegNo: '107-87-11437',
       ceoName: '박한빛',
@@ -176,7 +175,6 @@ export async function seedDemo(db: Db, logger: Logger) {
       cats: ['CP-ELE', 'CP-PCB'],
     },
     {
-      code: 'SUP-000004',
       name: '동양스틸',
       bizRegNo: '104-81-53114',
       ceoName: '최동양',
@@ -185,7 +183,6 @@ export async function seedDemo(db: Db, logger: Logger) {
       cats: ['RM-STL'],
     },
     {
-      code: 'SUP-000005',
       name: '미래표면처리',
       bizRegNo: '138-81-29875',
       ceoName: '정미래',
@@ -198,7 +195,7 @@ export async function seedDemo(db: Db, logger: Logger) {
     const [row] = await db
       .insert(suppliers)
       .values({
-        code: s.code,
+        code: await nextNumber(db, 'supplier', { prefix: 'SUP' }),
         name: s.name,
         bizRegNo: s.bizRegNo,
         ceoName: s.ceoName,
@@ -218,7 +215,6 @@ export async function seedDemo(db: Db, logger: Logger) {
   }
   const demoItems = [
     {
-      code: 'CP-0000001',
       name: '브라켓 하우징',
       spec: 'AL6061 T6, 120x80x15',
       itemType: 'component' as const,
@@ -227,7 +223,6 @@ export async function seedDemo(db: Db, logger: Logger) {
       drawingNo: 'DWG-1001',
     },
     {
-      code: 'CP-0000002',
       name: '커버 케이스 (사출)',
       spec: 'PC+ABS, 블랙',
       itemType: 'component' as const,
@@ -236,7 +231,6 @@ export async function seedDemo(db: Db, logger: Logger) {
       drawingNo: 'DWG-1002',
     },
     {
-      code: 'CP-0000003',
       name: '육각볼트 M6x20',
       spec: 'SUS304',
       itemType: 'component' as const,
@@ -245,7 +239,6 @@ export async function seedDemo(db: Db, logger: Logger) {
       drawingNo: null,
     },
     {
-      code: 'CP-0000004',
       name: '메인 PCB 어셈블리',
       spec: '4층 FR-4, 100x60',
       itemType: 'component' as const,
@@ -254,7 +247,6 @@ export async function seedDemo(db: Db, logger: Logger) {
       drawingNo: 'DWG-2001',
     },
     {
-      code: 'RM-0000001',
       name: '냉연강판',
       spec: 'SPCC 1.2t x 1219 x 2438',
       itemType: 'raw' as const,
@@ -263,7 +255,6 @@ export async function seedDemo(db: Db, logger: Logger) {
       drawingNo: null,
     },
     {
-      code: 'FG-0000001',
       name: '산업용 제어기 ZC-100',
       spec: '24VDC, IP54',
       itemType: 'finished' as const,
@@ -276,7 +267,7 @@ export async function seedDemo(db: Db, logger: Logger) {
     await db
       .insert(items)
       .values({
-        code: i.code,
+        code: await nextNumber(db, `item:${i.itemType}`, { prefix: itemPrefix(i.itemType), pad: 7 }),
         name: i.name,
         spec: i.spec,
         itemType: i.itemType,

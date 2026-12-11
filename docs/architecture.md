@@ -25,13 +25,13 @@
 
 One container image. `SRM_ROLE` selects which surfaces a process serves:
 
-| Role | Serves | Typical exposure |
-| --- | --- | --- |
-| `mcp` | `/mcp`, OAuth protected-resource metadata, health | Internet / DMZ (MCP hosts call it from their cloud) |
-| `console` | `/console/` SPA and `/console/api` | Internal network only |
-| `portal` | `/portal/` SPA and `/portal/api` | Internet (suppliers) |
-| `worker` | BullMQ jobs (session purge, and later deadline/notification jobs) | None |
-| `all` | Everything (development, small installations) | — |
+| Role      | Serves                                                            | Typical exposure                                    |
+| --------- | ----------------------------------------------------------------- | --------------------------------------------------- |
+| `mcp`     | `/mcp`, OAuth protected-resource metadata, health                 | Internet / DMZ (MCP hosts call it from their cloud) |
+| `console` | `/console/` SPA and `/console/api`                                | Internal network only                               |
+| `portal`  | `/portal/` SPA and `/portal/api`                                  | Internet (suppliers)                                |
+| `worker`  | BullMQ jobs (session purge, and later deadline/notification jobs) | None                                                |
+| `all`     | Everything (development, small installations)                     | —                                                   |
 
 Because console and portal are separate processes, an installation can keep the admin console off the internet. Only the MCP endpoint and the supplier portal have to be exposed.
 

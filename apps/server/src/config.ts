@@ -47,6 +47,8 @@ const envSchema = z.object({
   RUN_MIGRATIONS_ON_START: bool(true),
   /** Run BullMQ workers inside the web process (single-process installs). */
   EMBEDDED_WORKER: bool(false),
+  /** Load demo suppliers/items on startup when the database has no suppliers (evaluation installs). */
+  SEED_DEMO_ON_START: bool(false),
 
   /**
    * OpenID Connect issuer that authenticates every person (Keycloak realm or Okta

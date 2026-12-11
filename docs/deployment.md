@@ -2,13 +2,13 @@
 
 ## Requirements
 
-| Component | Version | Notes |
-| --- | --- | --- |
-| SRM image | this repo's `Dockerfile` | Node 24, non-root, `HEALTHCHECK` on `/healthz` |
-| PostgreSQL | 16+ | `pg_trgm` extension (created by the first migration) |
-| Redis / Valkey | 7+ / 8+ | `maxmemory-policy noeviction` (BullMQ) |
-| Keycloak | 26.x | Or another OIDC provider; see ADR-0003 for Okta |
-| TLS reverse proxy | — | Claude and ChatGPT only connect to public **HTTPS** MCP URLs |
+| Component         | Version                  | Notes                                                        |
+| ----------------- | ------------------------ | ------------------------------------------------------------ |
+| SRM image         | this repo's `Dockerfile` | Node 24, non-root, `HEALTHCHECK` on `/healthz`               |
+| PostgreSQL        | 16+                      | `pg_trgm` extension (created by the first migration)         |
+| Redis / Valkey    | 7+ / 8+                  | `maxmemory-policy noeviction` (BullMQ)                       |
+| Keycloak          | 26.x                     | Or another OIDC provider; see ADR-0003 for Okta              |
+| TLS reverse proxy | —                        | Claude and ChatGPT only connect to public **HTTPS** MCP URLs |
 
 Network exposure:
 
@@ -43,20 +43,20 @@ Then:
 
 ### Key environment variables
 
-| Variable | Purpose |
-| --- | --- |
-| `SRM_ROLE` | `all`, `mcp`, `console`, `portal`, `worker` |
-| `PUBLIC_URL` / `CONSOLE_URL` / `PORTAL_URL` | Public origins (used for redirects, token audience, cookies) |
-| `DATABASE_URL`, `REDIS_URL` | Data stores |
-| `APP_SECRET` | ≥32 chars; signs cookies and derives encryption keys |
-| `OIDC_ISSUER` | IdP issuer, for example `https://login.example.com/realms/zaidentia` |
-| `MCP_TOKEN_AUDIENCE` | Defaults to `${PUBLIC_URL}/mcp` |
-| `MCP_REQUIRED_SCOPE` | Optional scope every MCP token must carry |
-| `CONSOLE_OIDC_CLIENT_SECRET`, `PORTAL_OIDC_CLIENT_SECRET` | Confidential client secrets |
-| `IDP_ADMIN` (`keycloak`/`none`), `IDP_ADMIN_CLIENT_SECRET` | User provisioning at the IdP |
-| `KEYCLOAK_SETUP_ON_START`, `KEYCLOAK_URL`, `KEYCLOAK_ADMIN_*` | Idempotent realm setup |
-| `KEYCLOAK_TRUSTED_HOSTS` | DCR redirect hosts (default `claude.ai,claude.com,chatgpt.com`) |
-| `RUN_MIGRATIONS_ON_START`, `EMBEDDED_WORKER` | Startup behaviour |
+| Variable                                                      | Purpose                                                              |
+| ------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `SRM_ROLE`                                                    | `all`, `mcp`, `console`, `portal`, `worker`                          |
+| `PUBLIC_URL` / `CONSOLE_URL` / `PORTAL_URL`                   | Public origins (used for redirects, token audience, cookies)         |
+| `DATABASE_URL`, `REDIS_URL`                                   | Data stores                                                          |
+| `APP_SECRET`                                                  | ≥32 chars; signs cookies and derives encryption keys                 |
+| `OIDC_ISSUER`                                                 | IdP issuer, for example `https://login.example.com/realms/zaidentia` |
+| `MCP_TOKEN_AUDIENCE`                                          | Defaults to `${PUBLIC_URL}/mcp`                                      |
+| `MCP_REQUIRED_SCOPE`                                          | Optional scope every MCP token must carry                            |
+| `CONSOLE_OIDC_CLIENT_SECRET`, `PORTAL_OIDC_CLIENT_SECRET`     | Confidential client secrets                                          |
+| `IDP_ADMIN` (`keycloak`/`none`), `IDP_ADMIN_CLIENT_SECRET`    | User provisioning at the IdP                                         |
+| `KEYCLOAK_SETUP_ON_START`, `KEYCLOAK_URL`, `KEYCLOAK_ADMIN_*` | Idempotent realm setup                                               |
+| `KEYCLOAK_TRUSTED_HOSTS`                                      | DCR redirect hosts (default `claude.ai,claude.com,chatgpt.com`)      |
+| `RUN_MIGRATIONS_ON_START`, `EMBEDDED_WORKER`                  | Startup behaviour                                                    |
 
 ## Using Okta
 

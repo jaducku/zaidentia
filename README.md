@@ -12,16 +12,16 @@ An AI-first Supplier Relationship Management (SRM) solution for manufacturers.
 
 ## Repository layout
 
-| Path | Contents |
-| --- | --- |
-| `apps/server` | Fastify server: MCP endpoint, console/portal APIs, OIDC, worker (BullMQ) |
-| `apps/mcp-ui` | MCP App views (React, bundled as single-file HTML) |
-| `apps/console` | Admin console SPA |
-| `apps/portal` | Supplier portal SPA |
-| `packages/db` | Drizzle schema and SQL migrations (PostgreSQL) |
-| `packages/shared` | Permissions, labels, Zod input schemas, validators |
-| `packages/ui` | Shared styles, components and API client for the console and portal |
-| `docs/` | Architecture, ADRs, feature map, deployment |
+| Path              | Contents                                                                 |
+| ----------------- | ------------------------------------------------------------------------ |
+| `apps/server`     | Fastify server: MCP endpoint, console/portal APIs, OIDC, worker (BullMQ) |
+| `apps/mcp-ui`     | MCP App views (React, bundled as single-file HTML)                       |
+| `apps/console`    | Admin console SPA                                                        |
+| `apps/portal`     | Supplier portal SPA                                                      |
+| `packages/db`     | Drizzle schema and SQL migrations (PostgreSQL)                           |
+| `packages/shared` | Permissions, labels, Zod input schemas, validators                       |
+| `packages/ui`     | Shared styles, components and API client for the console and portal      |
+| `docs/`           | Architecture, ADRs, feature map, deployment                              |
 
 ## Local development
 

@@ -50,7 +50,13 @@ const roleInput = z.object({
 export async function registerConsoleApi(
   app: FastifyInstance,
   ctx: AppContext,
-  deps: { sessions: SessionStore; discovery: OidcDiscovery; idpAdmin: IdpAdmin; invalidateMcp?: () => void },
+  deps: {
+    version: string;
+    sessions: SessionStore;
+    discovery: OidcDiscovery;
+    idpAdmin: IdpAdmin;
+    invalidateMcp?: () => void;
+  },
 ) {
   const { db } = ctx;
   const requireSession = await registerSessionAuth(app, ctx, {
@@ -506,7 +512,7 @@ export async function registerConsoleApi(
       api.get('/system', async (request, reply) => {
         if (!requirePerm(request, reply, 'admin:system')) return;
         return {
-          version: process.env.APP_VERSION ?? 'dev',
+          version: deps.version,
           role: ctx.config.SRM_ROLE,
           nodeVersion: process.version,
           publicUrl: ctx.config.PUBLIC_URL,
