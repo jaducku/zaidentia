@@ -1,12 +1,14 @@
 # syntax=docker/dockerfile:1.7
 # One image, every role: SRM_ROLE=all | mcp | console | portal | worker
 
-ARG NODE_VERSION=24.11
-FROM node:${NODE_VERSION}-bookworm-slim AS base
+ARG NODE_IMAGE=node:24.11-bookworm-slim@sha256:48abc13a19400ca3985071e287bd405a1d99306770eb81d61202fb6b65cf0b57
+FROM ${NODE_IMAGE} AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true
-# Optional corporate/proxy CA: docker build --secret id=extra_ca,src=ca.crt .
-RUN --mount=type=secret,id=extra_ca,required=false \
-    [ -f /run/secrets/extra_ca ] && export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; \
+# Optional extra CA for TLS-intercepting corporate proxies (public certificate, not a secret):
+#   docker build --build-arg EXTRA_CA_PEM_B64="$(base64 -w0 proxy-ca.crt)" .
+ARG EXTRA_CA_PEM_B64=""
+RUN if [ -n "$EXTRA_CA_PEM_B64" ]; then echo "$EXTRA_CA_PEM_B64" | base64 -d > /etc/extra-ca.pem; fi; \
+    [ -s /etc/extra-ca.pem ] && export NODE_EXTRA_CA_CERTS=/etc/extra-ca.pem; \
     npm install -g pnpm@10.28.0 && pnpm config set store-dir /pnpm/store
 WORKDIR /repo
 
@@ -20,20 +22,18 @@ COPY apps/portal/package.json apps/portal/
 COPY packages/db/package.json packages/db/
 COPY packages/shared/package.json packages/shared/
 COPY packages/ui/package.json packages/ui/
-RUN --mount=type=secret,id=extra_ca,required=false \
-    [ -f /run/secrets/extra_ca ] && export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; \
+RUN [ -s /etc/extra-ca.pem ] && export NODE_EXTRA_CA_CERTS=/etc/extra-ca.pem; \
     pnpm install --frozen-lockfile
 
 # ---- build server bundle + MCP App views + console/portal SPAs ----
 FROM deps AS build
 COPY . .
 RUN pnpm --filter @zaidentia/server --filter @zaidentia/mcp-ui --filter @zaidentia/console --filter @zaidentia/portal run build
-RUN --mount=type=secret,id=extra_ca,required=false \
-    [ -f /run/secrets/extra_ca ] && export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; \
+RUN [ -s /etc/extra-ca.pem ] && export NODE_EXTRA_CA_CERTS=/etc/extra-ca.pem; \
     pnpm --filter @zaidentia/server deploy --prod --legacy /out
 
 # ---- runtime ----
-FROM node:${NODE_VERSION}-bookworm-slim AS runtime
+FROM ${NODE_IMAGE} AS runtime
 ARG APP_VERSION=dev
 ENV NODE_ENV=production \
     APP_VERSION=${APP_VERSION} \
