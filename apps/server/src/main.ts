@@ -19,9 +19,6 @@ async function main() {
   }
   const ctx = createContext(config, logger);
   await bootstrap(ctx.db, config, logger);
-  if (config.KEYCLOAK_SETUP_ON_START) {
-    await setupKeycloakWithRetry(config, logger);
-  }
 
   const closers: Array<() => Promise<void>> = [];
 
@@ -41,6 +38,14 @@ async function main() {
     health.get('/healthz', async () => ({ status: 'ok' }));
     await health.listen({ host: config.HOST, port: config.PORT });
     closers.unshift(() => health.close());
+  }
+
+  // The IdP may start after (or much slower than) this service. Configure it in the background so
+  // health checks pass meanwhile; logins simply fail until the realm is ready.
+  if (config.KEYCLOAK_SETUP_ON_START) {
+    void setupKeycloakWithRetry(config, logger).catch((err) =>
+      logger.error({ err }, 'keycloak setup gave up; run `cli idp:keycloak-setup` manually'),
+    );
   }
 
   let shuttingDown = false;
@@ -69,9 +74,13 @@ async function setupKeycloakWithRetry(
       await setupKeycloak(options, logger);
       return;
     } catch (err) {
-      if (attempt >= 20) throw err;
-      logger.warn({ err: (err as Error).message, attempt }, 'keycloak setup failed, retrying in 6s');
-      await new Promise((r) => setTimeout(r, 6000));
+      if (attempt >= 40) throw err; // ~30 minutes in total
+      const delay = Math.min(60_000, 5_000 * attempt);
+      logger.warn(
+        { err: (err as Error).message, attempt, delayMs: delay },
+        'keycloak setup failed, retrying',
+      );
+      await new Promise((r) => setTimeout(r, delay));
     }
   }
 }
