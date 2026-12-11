@@ -161,6 +161,7 @@ export const SYSTEM_ROLES: ReadonlyArray<{
       'evaluation:write',
       'car:read',
       'car:write',
+      'po:read',
     ],
   },
   {

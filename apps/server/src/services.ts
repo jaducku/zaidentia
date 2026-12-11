@@ -11,6 +11,7 @@ import { SupplierService } from './modules/masterdata/suppliers.service.js';
 import { DocumentService } from './modules/onboarding/documents.service.js';
 import { OnboardingService } from './modules/onboarding/onboarding.service.js';
 import { PriceService } from './modules/pricing/price.service.js';
+import { PoService } from './modules/procurement/po.service.js';
 import { AuctionService } from './modules/sourcing/auction.service.js';
 import { RfxService } from './modules/sourcing/rfx.service.js';
 import type { AppContext } from './platform/context.js';
@@ -31,6 +32,7 @@ export interface Services {
   contracts: ContractService;
   evaluations: EvaluationService;
   cars: CarService;
+  orders: PoService;
   prices: PriceService;
   options: ServiceOptions;
 }
@@ -108,5 +110,9 @@ export function createServices(db: Db, options: ServiceOptions = defaultServiceO
     }),
     cars,
     evaluations: new EvaluationService(db, approvals, cars, { portalUrl: options.portalUrl }),
+    orders: new PoService(db, approvals, fileStore, {
+      portalUrl: options.portalUrl,
+      companyName: options.companyName,
+    }),
   };
 }

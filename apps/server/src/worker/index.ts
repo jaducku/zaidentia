@@ -41,6 +41,8 @@ export async function startWorkers(ctx: AppContext) {
     { every: 60 * 60 * 1000 },
     { name: 'performance-clock' },
   );
+  // Order confirmation and delivery reminders (ADR-0014).
+  await queue.upsertJobScheduler('po-clock', { every: 60 * 60 * 1000 }, { name: 'po-clock' });
 
   const sessions = new SessionStore(ctx.db, ctx.config.SESSION_TTL_HOURS, true);
   const services = createServices(ctx.db, serviceOptionsFrom(ctx));
@@ -69,6 +71,8 @@ export async function startWorkers(ctx: AppContext) {
             evaluations: await services.evaluations.tick(),
             cars: await services.cars.tick(),
           };
+        case 'po-clock':
+          return services.orders.tick();
         default:
           ctx.logger.warn({ job: job.name }, 'unknown maintenance job');
           return null;

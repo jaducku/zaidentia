@@ -136,6 +136,24 @@ export const DEFAULT_APPROVAL_POLICIES = [
       { roleCode: 'executive', label: '임원' },
     ],
   },
+  // Orders that do not just repeat an approved award (ADR-0014).
+  {
+    subjectType: 'purchase_order',
+    name: '발주 (1억 원 미만)',
+    currency: 'KRW',
+    minAmount: 0,
+    steps: [{ roleCode: 'purchasing_manager', label: '구매 팀장' }],
+  },
+  {
+    subjectType: 'purchase_order',
+    name: '발주 (1억 원 이상)',
+    currency: 'KRW',
+    minAmount: 100_000_000,
+    steps: [
+      { roleCode: 'purchasing_manager', label: '구매 팀장' },
+      { roleCode: 'executive', label: '임원' },
+    ],
+  },
 ];
 
 /**

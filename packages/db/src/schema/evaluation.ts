@@ -34,6 +34,8 @@ export const EVALUATION_METRIC_SOURCES = [
   'contract_coverage',
   'rfx_response_rate',
   'rfx_price_index',
+  'po_otd',
+  'receipt_ppm',
 ] as const;
 export type EvaluationMetricSource = (typeof EVALUATION_METRIC_SOURCES)[number];
 

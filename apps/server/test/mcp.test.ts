@@ -343,6 +343,32 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
     expect(executive).not.toContain('evaluation_score_save');
     const sheets = await buyer.callTool({ name: 'evaluation_template_list', arguments: {} });
     expect(JSON.stringify(sheets.content)).toContain('STD-ANNUAL');
+
+    // Purchase orders: drafting, editing and change requests by conversation; submitting,
+    // cancelling, closing, deciding supplier proposals and receiving goods in the view.
+    for (const name of [
+      'po_list',
+      'po_get',
+      'po_delivery',
+      'po_create',
+      'po_update',
+      'po_change_request',
+      'asn_list',
+      'asn_get',
+      'asn_packing_open',
+    ]) {
+      expect(ui(name)?.visibility, name).toBeUndefined();
+    }
+    for (const name of ['po_submit', 'po_cancel', 'po_close', 'po_change_decide', 'po_receive']) {
+      expect(ui(name)?.visibility, name).toEqual(['app']);
+    }
+    expect(quality).toEqual(expect.arrayContaining(['po_get', 'asn_get', 'po_delivery']));
+    expect(quality).not.toContain('po_create');
+    expect(quality).not.toContain('po_receive');
+    expect(executive).toContain('po_list');
+    expect(executive).not.toContain('po_create');
+    const orders = await buyer.callTool({ name: 'po_list', arguments: {} });
+    expect(orders.isError).toBeFalsy();
   });
 
   it('hides tools disabled by the administrator', async () => {

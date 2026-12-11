@@ -613,3 +613,7 @@ td.diff-del-cell {
 tbody tr.weak td:first-child {
   box-shadow: inset 3px 0 0 var(--bad-fg);
 }
+
+.nowrap {
+  white-space: nowrap;
+}

@@ -9,6 +9,7 @@ import { ContractsPage } from './Contracts';
 import { DocumentPanel, type PortalDoc } from './Documents';
 import { EvaluationsPage } from './Evaluations';
 import { Login } from './Login';
+import { OrdersPage, ShipmentsPage } from './Orders';
 import { PricesPage } from './Prices';
 import { Register } from './Register';
 import { RfxPage } from './Rfx';
@@ -93,18 +94,23 @@ function Portal({ me }: { me: Me }) {
   const [carId, setCarId] = useState<string | null>(() =>
     new URLSearchParams(window.location.search).get('car'),
   );
+  const [poId, setPoId] = useState<string | null>(() =>
+    new URLSearchParams(window.location.search).get('po'),
+  );
   const [chosen, setPage] = useState<Page | null>(
-    rfxId
-      ? 'rfx'
-      : auctionId
-        ? 'auctions'
-        : contractId
-          ? 'contracts'
-          : evaluationId
-            ? 'evaluations'
-            : carId
-              ? 'car'
-              : null,
+    poId
+      ? 'orders'
+      : rfxId
+        ? 'rfx'
+        : auctionId
+          ? 'auctions'
+          : contractId
+            ? 'contracts'
+            : evaluationId
+              ? 'evaluations'
+              : carId
+                ? 'car'
+                : null,
   );
   const c0 = company.data;
   // Suppliers still onboarding land on their application; approved ones on the company page.
@@ -164,6 +170,26 @@ function Portal({ me }: { me: Me }) {
           onClick={() => setPage('prices')}
         >
           단가
+        </button>
+        <div className="nav-label">납품</div>
+        <button
+          type="button"
+          className="nav-item"
+          aria-current={page === 'orders' ? 'page' : undefined}
+          onClick={() => {
+            setPoId(null);
+            setPage('orders');
+          }}
+        >
+          발주
+        </button>
+        <button
+          type="button"
+          className="nav-item"
+          aria-current={page === 'shipments' ? 'page' : undefined}
+          onClick={() => setPage('shipments')}
+        >
+          출하
         </button>
         <div className="nav-label">성과 관리</div>
         <button
@@ -278,6 +304,22 @@ function Portal({ me }: { me: Me }) {
               window.history.replaceState(null, '', id ? `/portal/?car=${id}` : '/portal/');
             }}
           />
+        ) : page === 'orders' ? (
+          <OrdersPage
+            openId={poId}
+            onOpen={(id) => {
+              setPoId(id);
+              window.history.replaceState(null, '', id ? `/portal/?po=${id}` : '/portal/');
+            }}
+          />
+        ) : page === 'shipments' ? (
+          <ShipmentsPage
+            onOpenPo={(id) => {
+              setPoId(id);
+              setPage('orders');
+              window.history.replaceState(null, '', `/portal/?po=${id}`);
+            }}
+          />
         ) : page === 'prices' ? (
           <PricesPage />
         ) : page === 'account' ? (
@@ -331,7 +373,9 @@ type Page =
   | 'auctions'
   | 'contracts'
   | 'evaluations'
-  | 'car';
+  | 'car'
+  | 'orders'
+  | 'shipments';
 
 function DocumentsPage() {
   const docs = useLoad(() => api.get<{ items: PortalDoc[] }>('/documents'));

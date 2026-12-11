@@ -219,6 +219,7 @@ function Snapshot({ a }: { a: Approval }) {
   if (a.subjectType === 'auction_award') return <AuctionSnapshot a={a} />;
   if (a.subjectType === 'contract') return <ContractSnapshot a={a} />;
   if (a.subjectType === 'evaluation') return <EvaluationSnapshot a={a} />;
+  if (a.subjectType === 'purchase_order') return <PurchaseOrderSnapshot a={a} />;
   if (a.subjectType !== 'rfx_award' || !s.lines) {
     return <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12 }}>{JSON.stringify(a.snapshot, null, 2)}</pre>;
   }
@@ -440,6 +441,82 @@ function ContractSnapshot({ a }: { a: Approval }) {
           </ul>
         </div>
       )}
+    </>
+  );
+}
+
+/** Purchase order: terms and each line against the price master and the award. */
+function PurchaseOrderSnapshot({ a }: { a: Approval }) {
+  const s = a.snapshot as {
+    poCode: string;
+    supplier: string;
+    source: string;
+    currency: string;
+    total: number;
+    paymentTerms: string | null;
+    deliveryTerms: string | null;
+    aboveMaster: number;
+    withoutMaster: number;
+    lines: Array<{
+      lineNo: number;
+      item: string;
+      qty: number;
+      uom: string;
+      unitPrice: number;
+      amount: number;
+      needDate: string;
+      masterPrice: number | null;
+      diffPct: number | null;
+      awardPrice: number | null;
+    }>;
+  };
+  return (
+    <>
+      <div className="row">
+        <span className="muted">
+          {s.poCode} · {s.supplier} · {s.source} · {money(s.total)} {s.currency}
+          {s.paymentTerms ? ` · 결제 ${s.paymentTerms}` : ''}
+          {s.deliveryTerms ? ` · 인도 ${s.deliveryTerms}` : ''}
+        </span>
+        {s.aboveMaster > 0 && <Badge tone="warn">단가 마스터 초과 {s.aboveMaster}건</Badge>}
+        {s.withoutMaster > 0 && <Badge tone="neutral">마스터 단가 없음 {s.withoutMaster}건</Badge>}
+      </div>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>라인</th>
+              <th>품목</th>
+              <th className="num">수량</th>
+              <th className="num">단가</th>
+              <th className="num">금액</th>
+              <th>납기</th>
+              <th className="num">마스터 / 낙찰 단가</th>
+              <th className="num">차이</th>
+            </tr>
+          </thead>
+          <tbody>
+            {s.lines.map((l) => (
+              <tr key={l.lineNo}>
+                <td className="mono">{l.lineNo}</td>
+                <td>{l.item}</td>
+                <td className="num">
+                  {fmtQty(l.qty)} {l.uom}
+                </td>
+                <td className="num">{money(l.unitPrice)}</td>
+                <td className="num">{money(l.amount)}</td>
+                <td>{l.needDate}</td>
+                <td className="num muted">
+                  {money(l.masterPrice)} / {money(l.awardPrice)}
+                </td>
+                <td className={`num${l.diffPct !== null && l.diffPct > 0 ? ' warn-text' : ''}`}>
+                  {l.diffPct === null ? '-' : `${l.diffPct > 0 ? '+' : ''}${l.diffPct}%`}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }

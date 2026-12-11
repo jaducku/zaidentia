@@ -212,6 +212,7 @@ export const APPROVAL_SUBJECT_LABELS: Record<string, string> = {
   auction_award: '역경매 낙찰',
   contract: '계약 체결',
   evaluation: '협력사 평가 결과 확정',
+  purchase_order: '발주',
 };
 
 export const COST_CATEGORIES = ['material', 'process', 'overhead', 'logistics', 'profit', 'other'] as const;
@@ -373,6 +374,8 @@ export const EVALUATION_METRIC_SOURCES = [
   'contract_coverage',
   'rfx_response_rate',
   'rfx_price_index',
+  'po_otd',
+  'receipt_ppm',
 ] as const;
 export type EvaluationMetricSource = (typeof EVALUATION_METRIC_SOURCES)[number];
 export const EVALUATION_METRIC_LABELS: Record<EvaluationMetricSource, string> = {
@@ -382,6 +385,8 @@ export const EVALUATION_METRIC_LABELS: Record<EvaluationMetricSource, string> = 
   contract_coverage: '기본거래·품질보증 계약 체결률',
   rfx_response_rate: '견적 참여율 (초대 대비 제출)',
   rfx_price_index: '견적 가격 경쟁력 (최저가 ÷ 자사 단가)',
+  po_otd: '납기 준수율 (발주 라인 납기일+1일 안에 전량 입고)',
+  receipt_ppm: '입고 불량률 PPM (불합격 수량 ÷ 입고 수량)',
 };
 
 export const EVALUATION_CYCLE_STATUSES = [
@@ -472,3 +477,46 @@ export const CAR_PORTAL_STATUS_LABELS: Record<CarStatus, string> = {
 /** Reminder thresholds (days before the due date) for the plan and for completion. */
 export const CAR_PLAN_REMINDER_DAYS = 3;
 export const CAR_COMPLETION_REMINDER_DAYS = 7;
+
+// ---------------------------------------------------------------- purchase orders (ADR-0014)
+
+export const PO_STATUSES = ['draft', 'approving', 'issued', 'confirmed', 'closed', 'cancelled'] as const;
+export type PoStatus = (typeof PO_STATUSES)[number];
+export const PO_STATUS_LABELS: Record<PoStatus, string> = {
+  draft: '작성중',
+  approving: '결재중',
+  issued: '협력사 확인 대기',
+  confirmed: '납품 진행',
+  closed: '완료',
+  cancelled: '취소',
+};
+export const PO_PORTAL_STATUS_LABELS: Record<PoStatus, string> = {
+  draft: '-',
+  approving: '-',
+  issued: '확인 필요',
+  confirmed: '납품 진행',
+  closed: '완료',
+  cancelled: '취소됨',
+};
+export const PO_SOURCE_LABELS: Record<'manual' | 'rfx' | 'auction', string> = {
+  manual: '직접 발주',
+  rfx: 'RFx 낙찰',
+  auction: '역경매 낙찰',
+};
+export const PO_CHANGE_STATUS_LABELS: Record<'open' | 'accepted' | 'rejected' | 'withdrawn', string> = {
+  open: '검토 대기',
+  accepted: '수락',
+  rejected: '거절',
+  withdrawn: '철회',
+};
+export const ASN_STATUS_LABELS: Record<'shipped' | 'received' | 'cancelled', string> = {
+  shipped: '출하',
+  received: '입고 완료',
+  cancelled: '취소',
+};
+/** Days the supplier has to confirm a new order. */
+export const PO_ACK_DAYS = 3;
+/** Remind the supplier this many days before a line's due date when nothing is shipped yet. */
+export const PO_DELIVERY_REMINDER_DAYS = 3;
+/** A line counts as on time if fully received by its due date plus this many days. */
+export const PO_OTD_GRACE_DAYS = 1;

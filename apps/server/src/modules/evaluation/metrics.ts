@@ -3,6 +3,10 @@ import {
   type DbOrTx,
   type EvaluationMetricSource,
   type EvaluationMetricValue,
+  goodsReceiptLines,
+  goodsReceipts,
+  poLines,
+  purchaseOrders,
   rfxEvents,
   rfxQuoteLines,
   rfxQuotes,
@@ -10,7 +14,7 @@ import {
   rfxSuppliers,
   supplierDocuments,
 } from '@zaidentia/db';
-import { SUPPLIER_DOC_TYPE_LABELS, type SupplierDocType } from '@zaidentia/shared';
+import { PO_OTD_GRACE_DAYS, SUPPLIER_DOC_TYPE_LABELS, type SupplierDocType } from '@zaidentia/shared';
 import { and, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { addDays } from '../pricing/price.service.js';
 
@@ -202,6 +206,78 @@ export async function measureMetrics(
               detail: `개찰된 RFx ${rfxs.size}건 ${ratios.length}개 품목 (최저가 ${ratios.filter((r) => r === 1).length}개)`,
             }
           : { value: null, detail: '평가 기간에 개찰된 견적 없음' },
+      );
+    }
+  }
+
+  if (sources.has('po_otd')) {
+    // Order lines due in the period: on time when fully received by the due date + grace.
+    // Lines left open on a short-closed order are not counted (the buyer stopped them).
+    const due = sql<string>`coalesce(${poLines.promisedDate}, ${poLines.needDate})`;
+    const rows = await db
+      .select({
+        supplierId: purchaseOrders.supplierId,
+        due,
+        completedOn: poLines.completedOn,
+        poStatus: purchaseOrders.status,
+      })
+      .from(poLines)
+      .innerJoin(purchaseOrders, eq(purchaseOrders.id, poLines.poId))
+      .where(
+        and(
+          inArray(purchaseOrders.supplierId, supplierIds),
+          inArray(purchaseOrders.status, ['issued', 'confirmed', 'closed']),
+          eq(poLines.status, 'open'),
+          sql`${due} >= ${period.start}`,
+          sql`${due} <= ${period.end}`,
+        ),
+      );
+    for (const id of supplierIds) {
+      const mine = rows.filter((r) => r.supplierId === id && (r.completedOn || r.poStatus !== 'closed'));
+      const onTime = mine.filter((r) => r.completedOn && r.completedOn <= addDays(r.due, PO_OTD_GRACE_DAYS));
+      set(
+        id,
+        'po_otd',
+        mine.length
+          ? {
+              value: pct((onTime.length / mine.length) * 100),
+              detail: `납기 라인 ${mine.length}개 중 ${onTime.length}개 정시 입고`,
+            }
+          : { value: null, detail: '평가 기간에 납기인 발주 라인 없음' },
+      );
+    }
+  }
+
+  if (sources.has('receipt_ppm')) {
+    const rows = await db
+      .select({
+        supplierId: goodsReceipts.supplierId,
+        accepted: sql<string>`sum(${goodsReceiptLines.acceptedQty})`,
+        rejected: sql<string>`sum(${goodsReceiptLines.rejectedQty})`,
+        receipts: sql<string>`count(distinct ${goodsReceipts.id})`,
+      })
+      .from(goodsReceiptLines)
+      .innerJoin(goodsReceipts, eq(goodsReceipts.id, goodsReceiptLines.receiptId))
+      .where(
+        and(
+          inArray(goodsReceipts.supplierId, supplierIds),
+          gte(goodsReceipts.receivedOn, period.start),
+          lte(goodsReceipts.receivedOn, period.end),
+        ),
+      )
+      .groupBy(goodsReceipts.supplierId);
+    for (const id of supplierIds) {
+      const r = rows.find((x) => x.supplierId === id);
+      const total = r ? Number(r.accepted) + Number(r.rejected) : 0;
+      set(
+        id,
+        'receipt_ppm',
+        total > 0
+          ? {
+              value: Math.round((Number(r!.rejected) / total) * 1_000_000),
+              detail: `입고 ${r!.receipts}건, 수량 ${total.toLocaleString('ko-KR')} 중 불합격 ${Number(r!.rejected).toLocaleString('ko-KR')}`,
+            }
+          : { value: null, detail: '평가 기간 입고 없음' },
       );
     }
   }

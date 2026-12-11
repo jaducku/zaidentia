@@ -6,4 +6,5 @@ export * from './masterdata.js';
 export * from './onboarding.js';
 export * from './platform.js';
 export * from './pricing.js';
+export * from './procurement.js';
 export * from './sourcing.js';

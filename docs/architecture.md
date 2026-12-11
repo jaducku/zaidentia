@@ -72,6 +72,7 @@ Views are React bundles compiled into single HTML files (`apps/mcp-ui`). The ser
 - Reverse auctions bid live from the portal (polling), serialise bids under a row lock with soft close, and award through the same approval engine (ADR-0011).
 - Contracts are built from a clause library into immutable, hashed versions; they are approved through the approval engine, signed click-to-sign in the portal against the same hash, and renewed or expired by the hourly `contract-clock` job (ADR-0012).
 - Supplier evaluations copy a weighted QCDD+ESG template into a cycle, combine measured metrics with evaluators' scores, and publish grades through the approval engine; low grades draft corrective action requests that suppliers answer in the portal. The hourly `performance-clock` job sends reminders (ADR-0013).
+- Purchase orders come from awards or the price master and are issued directly when the award covers them, else through the approval engine. Suppliers confirm, propose changes and register shipping notices in the portal; changes are revisioned requests accepted by the other party. Goods receipts close orders and feed OTD and PPM into evaluations. The hourly `po-clock` job sends acknowledgement and delivery reminders (ADR-0014).
 - Shutdown is graceful: the HTTP server stops, then workers, then the DB and Redis connections.
 - Logs are structured (pino) and redact secrets, cookies and authorization headers.
 - The MCP transport is stateless (`legacy: 'stateless'`), so MCP replicas scale horizontally behind any load balancer.
