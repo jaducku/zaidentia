@@ -85,6 +85,13 @@
       "when": 1797013673508,
       "tag": "0011_procurement",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797027343252,
+      "tag": "0012_quality",
+      "breakpoints": true
     }
   ]
 }

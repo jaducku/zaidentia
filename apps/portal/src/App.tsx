@@ -11,6 +11,7 @@ import { EvaluationsPage } from './Evaluations';
 import { Login } from './Login';
 import { OrdersPage, ShipmentsPage } from './Orders';
 import { PricesPage } from './Prices';
+import { NcrPage, PpapPage } from './Quality';
 import { Register } from './Register';
 import { RfxPage } from './Rfx';
 
@@ -97,20 +98,30 @@ function Portal({ me }: { me: Me }) {
   const [poId, setPoId] = useState<string | null>(() =>
     new URLSearchParams(window.location.search).get('po'),
   );
+  const [ncrId, setNcrId] = useState<string | null>(() =>
+    new URLSearchParams(window.location.search).get('ncr'),
+  );
+  const [ppapId, setPpapId] = useState<string | null>(() =>
+    new URLSearchParams(window.location.search).get('ppap'),
+  );
   const [chosen, setPage] = useState<Page | null>(
-    poId
-      ? 'orders'
-      : rfxId
-        ? 'rfx'
-        : auctionId
-          ? 'auctions'
-          : contractId
-            ? 'contracts'
-            : evaluationId
-              ? 'evaluations'
-              : carId
-                ? 'car'
-                : null,
+    ncrId
+      ? 'ncr'
+      : ppapId
+        ? 'ppap'
+        : poId
+          ? 'orders'
+          : rfxId
+            ? 'rfx'
+            : auctionId
+              ? 'auctions'
+              : contractId
+                ? 'contracts'
+                : evaluationId
+                  ? 'evaluations'
+                  : carId
+                    ? 'car'
+                    : null,
   );
   const c0 = company.data;
   // Suppliers still onboarding land on their application; approved ones on the company page.
@@ -214,6 +225,29 @@ function Portal({ me }: { me: Me }) {
         >
           시정조치
         </button>
+        <div className="nav-label">품질</div>
+        <button
+          type="button"
+          className="nav-item"
+          aria-current={page === 'ncr' ? 'page' : undefined}
+          onClick={() => {
+            setNcrId(null);
+            setPage('ncr');
+          }}
+        >
+          부적합(NCR)
+        </button>
+        <button
+          type="button"
+          className="nav-item"
+          aria-current={page === 'ppap' ? 'page' : undefined}
+          onClick={() => {
+            setPpapId(null);
+            setPage('ppap');
+          }}
+        >
+          초도품 승인(PPAP)
+        </button>
         <div className="nav-label">우리 회사</div>
         <button
           type="button"
@@ -312,6 +346,32 @@ function Portal({ me }: { me: Me }) {
               window.history.replaceState(null, '', id ? `/portal/?po=${id}` : '/portal/');
             }}
           />
+        ) : page === 'ncr' ? (
+          <NcrPage
+            openId={ncrId}
+            onOpen={(id) => {
+              setNcrId(id);
+              window.history.replaceState(null, '', id ? `/portal/?ncr=${id}` : '/portal/');
+            }}
+            onOpenCar={(id) => {
+              setCarId(id);
+              setPage('car');
+              window.history.replaceState(null, '', `/portal/?car=${id}`);
+            }}
+            onOpenPo={(id) => {
+              setPoId(id);
+              setPage('orders');
+              window.history.replaceState(null, '', `/portal/?po=${id}`);
+            }}
+          />
+        ) : page === 'ppap' ? (
+          <PpapPage
+            openId={ppapId}
+            onOpen={(id) => {
+              setPpapId(id);
+              window.history.replaceState(null, '', id ? `/portal/?ppap=${id}` : '/portal/');
+            }}
+          />
         ) : page === 'shipments' ? (
           <ShipmentsPage
             onOpenPo={(id) => {
@@ -375,7 +435,9 @@ type Page =
   | 'evaluations'
   | 'car'
   | 'orders'
-  | 'shipments';
+  | 'shipments'
+  | 'ncr'
+  | 'ppap';
 
 function DocumentsPage() {
   const docs = useLoad(() => api.get<{ items: PortalDoc[] }>('/documents'));

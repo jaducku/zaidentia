@@ -5,6 +5,7 @@ import {
   type EvaluationMetricValue,
   goodsReceiptLines,
   goodsReceipts,
+  inspectionLots,
   poLines,
   purchaseOrders,
   rfxEvents,
@@ -278,6 +279,40 @@ export async function measureMetrics(
               detail: `입고 ${r!.receipts}건, 수량 ${total.toLocaleString('ko-KR')} 중 불합격 ${Number(r!.rejected).toLocaleString('ko-KR')}`,
             }
           : { value: null, detail: '평가 기간 입고 없음' },
+      );
+    }
+  }
+
+  if (sources.has('inspection_lar')) {
+    // Lots judged in the period (by inspection date); pending lots do not count yet.
+    const rows = await db
+      .select({
+        supplierId: inspectionLots.supplierId,
+        judged: sql<string>`count(*)`,
+        accepted: sql<string>`count(*) filter (where ${inspectionLots.status} = 'accepted')`,
+      })
+      .from(inspectionLots)
+      .where(
+        and(
+          inArray(inspectionLots.supplierId, supplierIds),
+          inArray(inspectionLots.status, ['accepted', 'rejected']),
+          gte(inspectionLots.receivedOn, period.start),
+          lte(inspectionLots.receivedOn, period.end),
+        ),
+      )
+      .groupBy(inspectionLots.supplierId);
+    for (const id of supplierIds) {
+      const r = rows.find((x) => x.supplierId === id);
+      const judged = r ? Number(r.judged) : 0;
+      set(
+        id,
+        'inspection_lar',
+        judged > 0
+          ? {
+              value: Math.round((Number(r!.accepted) / judged) * 1000) / 10,
+              detail: `수입검사 ${judged}로트 중 합격 ${r!.accepted}로트`,
+            }
+          : { value: null, detail: '평가 기간 수입검사 없음' },
       );
     }
   }

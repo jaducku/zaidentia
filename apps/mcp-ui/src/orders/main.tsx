@@ -94,6 +94,14 @@ interface Receipt {
     rejectedQty: number;
     rejectReason: string | null;
     lotNo: string | null;
+    inspection: {
+      lotId: string;
+      code: string;
+      status: 'pending' | 'accepted' | 'rejected';
+      statusLabel: string;
+      ncrCode: string | null;
+      disposition: string | null;
+    } | null;
   }>;
 }
 interface PoSummary {
@@ -739,6 +747,50 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
                             </span>
                           )}
                           {l.lotNo && <span className="muted"> LOT {l.lotNo}</span>}
+                          {l.inspection && (
+                            <span>
+                              {' '}
+                              <Badge
+                                tone={
+                                  l.inspection.status === 'accepted'
+                                    ? 'ok'
+                                    : l.inspection.status === 'rejected'
+                                      ? 'bad'
+                                      : 'warn'
+                                }
+                              >
+                                수입검사 {l.inspection.statusLabel}
+                              </Badge>
+                              <span className="muted">
+                                {' '}
+                                {l.inspection.code}
+                                {l.inspection.ncrCode ? ` · ${l.inspection.ncrCode}` : ''}
+                                {l.inspection.disposition ? ` · ${l.inspection.disposition}` : ''}
+                              </span>
+                            </span>
+                          )}
+                          {l.inspection && (
+                            <span>
+                              {' '}
+                              <Badge
+                                tone={
+                                  l.inspection.status === 'accepted'
+                                    ? 'ok'
+                                    : l.inspection.status === 'rejected'
+                                      ? 'bad'
+                                      : 'warn'
+                                }
+                              >
+                                수입검사 {l.inspection.statusLabel}
+                              </Badge>
+                              <span className="muted">
+                                {' '}
+                                {l.inspection.code}
+                                {l.inspection.ncrCode ? ` · ${l.inspection.ncrCode}` : ''}
+                                {l.inspection.disposition ? ` · ${l.inspection.disposition}` : ''}
+                              </span>
+                            </span>
+                          )}
                         </div>
                       ))}
                       {r.note && <div className="muted">{r.note}</div>}

@@ -36,6 +36,7 @@ export const EVALUATION_METRIC_SOURCES = [
   'rfx_price_index',
   'po_otd',
   'receipt_ppm',
+  'inspection_lar',
 ] as const;
 export type EvaluationMetricSource = (typeof EVALUATION_METRIC_SOURCES)[number];
 

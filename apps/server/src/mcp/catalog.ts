@@ -8,6 +8,7 @@ import { itemTools, supplierTools } from './tools/masterdata.js';
 import { onboardingTools } from './tools/onboarding.js';
 import { orderTools } from './tools/orders.js';
 import { priceTools } from './tools/prices.js';
+import { qualityTools } from './tools/quality.js';
 import { rfxTools } from './tools/rfx.js';
 import { systemTools } from './tools/system.js';
 import type { ToolDefinition } from './types.js';
@@ -29,6 +30,7 @@ export const TOOL_CATALOG: ReadonlyArray<ToolDefinition> = [
   ...evaluationTools,
   ...carTools,
   ...orderTools,
+  ...qualityTools,
 ] as unknown as ReadonlyArray<ToolDefinition>;
 
 export const TOOL_GROUPS: Record<string, string> = {
@@ -50,6 +52,9 @@ export const TOOL_GROUPS: Record<string, string> = {
   car: '시정조치(CAR)',
   po: '발주',
   asn: '출하 통지(ASN)',
+  inspection: '수입검사',
+  ncr: '부적합(NCR)',
+  ppap: '초도품 승인(PPAP)',
 };
 
 export function toolGroup(name: string): string {

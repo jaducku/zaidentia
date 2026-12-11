@@ -355,6 +355,42 @@ export class CarService {
     requirePermission(actor, 'car:write');
     return this.db.transaction(async (tx) => {
       const car = await this.lock(tx, input.carId);
+      return this.detail(tx, await this.issueRow(tx, car, input, actor));
+    });
+  }
+
+  /**
+   * Drafts a CAR for a nonconformance report (8D request), inside the caller's transaction.
+   * The NCR service issues it right away with {@link issueRow}.
+   */
+  async draftForNcr(
+    tx: DbOrTx,
+    input: {
+      supplierId: string;
+      title: string;
+      description: string;
+      findings: CarFinding[];
+      severity: CarSeverity;
+      ownerId: string | null;
+    },
+    actor: Actor,
+  ): Promise<CarRow> {
+    return this.insert(
+      tx,
+      { ...input, source: 'quality', scorecardId: null, responseDueDate: null },
+      actor,
+      input.ownerId,
+    );
+  }
+
+  /** Sends a draft CAR to the supplier (caller holds the row lock). */
+  async issueRow(
+    tx: DbOrTx,
+    car: CarRow,
+    input: { responseDueDate?: string; reason?: string },
+    actor: Actor,
+  ): Promise<CarRow> {
+    {
       if (car.status !== 'draft')
         throw invalidState(`${CAR_STATUS_LABELS[car.status]} 상태에서는 발행할 수 없습니다.`);
       const due = input.responseDueDate ?? car.responseDueDate ?? addDays(today(), DEFAULT_PLAN_DAYS);
@@ -390,8 +426,8 @@ export class CarService {
         summary: `시정조치 요구 발행 ${car.code} → ${supplier.name} (회신 기한 ${due})`,
         data: { reason: input.reason ?? null },
       });
-      return this.detail(tx, next!);
-    });
+      return next!;
+    }
   }
 
   async review(input: CarReviewInput, actor: Actor): Promise<CarDetail> {

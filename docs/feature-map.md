@@ -53,15 +53,15 @@ Status: ✅ implemented · 🚧 next · ⏳ planned
 
 ## P4 — Execution, quality, risk, analytics
 
-| Function                                                                                   | MCP App / tools | Portal                        | Status                                  |
-| ------------------------------------------------------------------------------------------ | --------------- | ----------------------------- | --------------------------------------- |
-| PO collaboration: confirmation, delivery schedule, ASN, change requests, goods receipt     | `orders` view   | Orders, shipments (ASN)       | ✅                                      |
-| Quality: incoming inspection results, NCR/8D, PPAP/ISIR approval                           | quality view    | 8D responses, PPAP submission | ⏳                                      |
-| Risk & ESG: financial risk, single-source exposure, ESG self-assessment, conflict minerals | risk dashboard  | ESG questionnaire             | ⏳                                      |
-| Spend & performance analytics (spend cube, savings, OTD, PPM)                              | analytics views | Own KPIs                      | ⏳                                      |
-| Approval workflow engine (multi-step, delegation) used by RFx, contracts, onboarding       | approvals inbox | —                             | ✅ multi-step (ADR-0009); delegation ⏳ |
-| Notifications (email, in-portal), deadlines, reminders via the worker                      | —               | Notifications                 | ⏳                                      |
-| ERP integration (items, suppliers, POs, GR, invoices)                                      | —               | —                             | Deferred by decision                    |
+| Function                                                                                   | MCP App / tools | Portal                  | Status                                  |
+| ------------------------------------------------------------------------------------------ | --------------- | ----------------------- | --------------------------------------- |
+| PO collaboration: confirmation, delivery schedule, ASN, change requests, goods receipt     | `orders` view   | Orders, shipments (ASN) | ✅                                      |
+| Quality: incoming inspection results, NCR/8D, PPAP/ISIR approval                           | `quality` view  | NCR, PPAP submission    | ✅                                      |
+| Risk & ESG: financial risk, single-source exposure, ESG self-assessment, conflict minerals | risk dashboard  | ESG questionnaire       | ⏳                                      |
+| Spend & performance analytics (spend cube, savings, OTD, PPM)                              | analytics views | Own KPIs                | ⏳                                      |
+| Approval workflow engine (multi-step, delegation) used by RFx, contracts, onboarding       | approvals inbox | —                       | ✅ multi-step (ADR-0009); delegation ⏳ |
+| Notifications (email, in-portal), deadlines, reminders via the worker                      | —               | Notifications           | ⏳                                      |
+| ERP integration (items, suppliers, POs, GR, invoices)                                      | —               | —                       | Deferred by decision                    |
 
 ## Cross-cutting rules
 

@@ -7,4 +7,5 @@ export * from './onboarding.js';
 export * from './platform.js';
 export * from './pricing.js';
 export * from './procurement.js';
+export * from './quality.js';
 export * from './sourcing.js';

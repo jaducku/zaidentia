@@ -129,6 +129,31 @@ Tools are registered per user: a tool appears only if the user's roles grant its
 | `asn_list`                     | 출하 통지 목록             | po:read                                                           | read                                                 | orders      |
 | `asn_get`                      | 출하 통지 보기             | po:read                                                           | read                                                 | orders      |
 | `asn_packing_open`             | 포장 명세서 열기           | po:read                                                           | read (signed link)                                   | orders      |
+| `inspection_plan_list`         | 수입검사 기준 목록         | quality:read                                                      | read                                                 | quality     |
+| `inspection_plan_get`          | 수입검사 기준 보기         | quality:read                                                      | read (supplier plan first)                           | quality     |
+| `inspection_plan_save`         | 수입검사 기준 저장         | quality:manage                                                    | write (aql/fixed/full/skip, characteristics)         | quality     |
+| `inspection_sampling`          | 샘플링 계산                | quality:read                                                      | read (ISO 2859-1 level II)                           | quality     |
+| `inspection_list`              | 수입검사 로트              | quality:read                                                      | read (`statuses`, `poId`)                            | quality     |
+| `inspection_get`               | 검사 로트 보기             | quality:read                                                      | read                                                 | quality     |
+| `inspection_record`            | 검사 결과 입력             | quality:write                                                     | write, app-only (rejection opens an NCR)             | quality     |
+| `ncr_list`                     | 부적합 보고서 목록         | quality:read                                                      | read (`open`, `source`)                              | quality     |
+| `ncr_get`                      | 부적합 보고서 보기         | quality:read                                                      | read                                                 | quality     |
+| `ncr_create`                   | 부적합 보고서 작성         | quality:write                                                     | write (process/customer/other)                       | quality     |
+| `ncr_update`                   | 부적합 보고서 수정         | quality:write                                                     | write (claim changes mail the supplier)              | quality     |
+| `ncr_dispose`                  | 부적합 처분                | quality:manage                                                    | write, app-only (moves quantities on the PO)         | quality     |
+| `ncr_issue`                    | 협력사 통보                | quality:write                                                     | write, app-only (optional 8D CAR)                    | quality     |
+| `ncr_close`                    | 부적합 종결                | quality:write                                                     | write, app-only                                      | quality     |
+| `ncr_cancel`                   | 부적합 취소                | quality:write                                                     | write, app-only (not for incoming)                   | quality     |
+| `ncr_attachment_add`           | 부적합 사진·자료 첨부      | quality:write                                                     | write, app-only                                      | quality     |
+| `ncr_attachment_open`          | 부적합 첨부 열기           | quality:read                                                      | read (signed link)                                   | quality     |
+| `ppap_list`                    | PPAP 목록                  | quality:read                                                      | read (`open`)                                        | quality     |
+| `ppap_get`                     | PPAP 보기                  | quality:read                                                      | read                                                 | quality     |
+| `ppap_create`                  | PPAP 작성                  | quality:write                                                     | write (draft, level 1–5)                             | quality     |
+| `ppap_update`                  | PPAP 수정                  | quality:write                                                     | write                                                | quality     |
+| `ppap_request`                 | PPAP 요청 발송             | quality:write                                                     | write, app-only (mails the supplier)                 | quality     |
+| `ppap_review`                  | PPAP 판정                  | quality:manage                                                    | write, app-only (AVL approved/conditional)           | quality     |
+| `ppap_cancel`                  | PPAP 취소                  | quality:write                                                     | write, app-only                                      | quality     |
+| `ppap_file_open`               | PPAP 자료 열기             | quality:read                                                      | read (signed link)                                   | quality     |
 | `approval_list`                | 결재함                     | rfx:read (inbox/all also approval:act)                            | read                                                 | approvals   |
 | `approval_get`                 | 결재 문서                  | rfx:read (requester or approval:act)                              | read                                                 | approvals   |
 | `approval_decide`              | 결재 승인/반려             | approval:act                                                      | write, app-only                                      | approvals   |
@@ -191,7 +216,7 @@ Tools are registered per user: a tool appears only if the user's roles grant its
 
 - Flow: `evaluation_cycle_create` (template, period, suppliers, evaluators per area) → [평가 시작] in the view → evaluators fill `evaluation_sheet` / `evaluation_score_save` → [입력 마감] → review: `evaluation_adjust` and `evaluation_feedback` → [결재 올리기] → `approvals` view → published to suppliers.
 - Weights add up to 100. Ratings 1–5 become 0–100; metrics map to scores through bands. Several evaluators on one area are averaged; N/A criteria drop out of the total instead of counting as zero.
-- Automatic metrics (certificates, contract coverage, RFx response rate and price index, PO on-time delivery `po_otd` and receipt PPM `receipt_ppm`) are measured at start and at close. The seeded templates still take PPM and OTD as manual entries; switch a criterion's source to measure them from orders.
+- Automatic metrics (certificates, contract coverage, RFx response rate and price index, PO on-time delivery `po_otd`, receipt PPM `receipt_ppm` and lot acceptance rate `inspection_lar`) are measured at start and at close. The seeded templates still take PPM and OTD as manual entries; switch a criterion's source to measure them from orders.
 - Every adjustment needs a reason and keeps the original value. Only complete scorecards can be submitted.
 - Publication updates the supplier grade, mails suppliers, and drafts a CAR for each CAR grade, prefilled with the weak criteria. Drafts are reviewed and issued by a person ([발행]).
 - Suppliers can object within the objection period, one open objection at a time; an accepted objection may adjust scores and recomputes the grade. Evaluator names and comments are never shown in the portal.
@@ -205,6 +230,14 @@ Tools are registered per user: a tool appears only if the user's roles grant its
 - Suppliers propose promised dates, never requested dates. Lines with shipped or received goods cannot be cancelled or split, and their quantity cannot drop below what has moved.
 - Receipts take accepted and rejected quantities (rejects need a reason). The order closes when every open line is complete; [잔량 마감] ends the remainder with a reason.
 - Reminders: acknowledgement overdue, due in 3 days (unless covered by receipts and shipments), and late, each sent once. OTD (`po_otd`, 1 day of grace) and PPM (`receipt_ppm`) feed supplier evaluations. See ADR-0014.
+
+## Quality rules
+
+- Inspection: `inspection_plan_save` per item (optionally per supplier) → a receipt opens a lot for each line with an active plan → [검사 결과 입력] in the `quality` view. Out-of-spec measurements count as defects; the lot is rejected at Re or on any critical defect.
+- The order cannot complete or be short-closed while a lot is pending or a rejected lot has no disposition.
+- A rejected lot opens an incoming NCR. [처분]: return and scrap reject the lot, sort rejects the defectives found, rework and use-as-is keep it. Rejected quantity reopens the line for a replacement.
+- [협력사 통보] mails the supplier and can issue an 8D CAR. The supplier acknowledges or disputes in the portal. An NCR closes after its disposition and its CAR are done.
+- PPAP: `ppap_create` → [협력사에 요청] → the supplier uploads per element and submits → [판정] per element: approve (AVL approved), interim with an expiry (AVL conditional), or reject (new round). Reminders 5 days before due, overdue, and 14 days before interim expiry. See ADR-0015.
 
 ## Conventions
 

@@ -92,7 +92,7 @@ The due date is the promised date, or the requested date when none is promised.
 - The receiving dock sees incoming shipments with LOTs before they arrive.
 - OTD and PPM in supplier evaluations are measured instead of typed.
 - Not implemented yet:
-  - incoming inspection with sampling plans and NCRs (P4 quality); rejects are recorded with a reason only;
+  - incoming inspection with sampling plans and NCRs has since been added (ADR-0015);
   - invoices and three-way match (with ERP integration);
   - blanket orders and scheduling agreements;
   - partial-line delivery schedules other than splits.

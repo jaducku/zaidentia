@@ -395,3 +395,52 @@ function isValidToday(from: string | null, to: string | null) {
   const d = new Date().toISOString().slice(0, 10);
   return (!from || from <= d) && (!to || to >= d);
 }
+
+/**
+ * Records a part qualification (PPAP) on the item's AVL inside the caller's transaction:
+ * approval makes the supplier an approved source, an interim approval a conditional one until
+ * `validTo`. A suspended entry is left alone. Returns what happened, for the caller's message.
+ */
+export async function qualifyItemSource(
+  tx: DbOrTx,
+  v: {
+    supplierId: string;
+    itemId: string;
+    status: 'approved' | 'conditional';
+    validTo: string | null;
+    reason: string;
+    userId: string | null;
+  },
+): Promise<'added' | 'updated' | 'unchanged' | 'suspended' | 'share'> {
+  await lockTarget(tx, v.itemId, null);
+  const [e] = await tx
+    .select()
+    .from(avlEntries)
+    .where(and(eq(avlEntries.itemId, v.itemId), eq(avlEntries.supplierId, v.supplierId)))
+    .for('update')
+    .limit(1);
+  const set = {
+    status: v.status,
+    statusReason: v.reason,
+    approvedAt: new Date(),
+    approvedBy: v.userId,
+    validTo: v.status === 'conditional' ? v.validTo : null,
+  };
+  if (!e) {
+    await tx.insert(avlEntries).values({ supplierId: v.supplierId, itemId: v.itemId, ...set });
+    return 'added';
+  }
+  if (e.status === 'suspended') return 'suspended';
+  if (e.status === v.status && (e.validTo ?? null) === set.validTo) return 'unchanged';
+  if (!USABLE.includes(e.status)) {
+    try {
+      await assertShare(tx, eq(avlEntries.itemId, v.itemId), e.id, e.sharePct);
+    } catch {
+      return 'share';
+    }
+  }
+  // A full approval never downgrades an approved entry to conditional.
+  if (e.status === 'approved' && v.status === 'conditional') return 'unchanged';
+  await tx.update(avlEntries).set(set).where(eq(avlEntries.id, e.id));
+  return 'updated';
+}

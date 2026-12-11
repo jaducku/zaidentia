@@ -12,6 +12,7 @@ import { DocumentService } from './modules/onboarding/documents.service.js';
 import { OnboardingService } from './modules/onboarding/onboarding.service.js';
 import { PriceService } from './modules/pricing/price.service.js';
 import { PoService } from './modules/procurement/po.service.js';
+import { QualityService } from './modules/quality/quality.service.js';
 import { AuctionService } from './modules/sourcing/auction.service.js';
 import { RfxService } from './modules/sourcing/rfx.service.js';
 import type { AppContext } from './platform/context.js';
@@ -33,6 +34,7 @@ export interface Services {
   evaluations: EvaluationService;
   cars: CarService;
   orders: PoService;
+  quality: QualityService;
   prices: PriceService;
   options: ServiceOptions;
 }
@@ -87,6 +89,10 @@ export function createServices(db: Db, options: ServiceOptions = defaultServiceO
   const approvals = new ApprovalService(db);
   const prices = new PriceService(db);
   const cars = new CarService(db, fileStore, { portalUrl: options.portalUrl });
+  const orders = new PoService(db, approvals, fileStore, {
+    portalUrl: options.portalUrl,
+    companyName: options.companyName,
+  });
   const rfx = new RfxService(db, approvals, avl, bom, prices, { portalUrl: options.portalUrl });
   return {
     options,
@@ -110,7 +116,8 @@ export function createServices(db: Db, options: ServiceOptions = defaultServiceO
     }),
     cars,
     evaluations: new EvaluationService(db, approvals, cars, { portalUrl: options.portalUrl }),
-    orders: new PoService(db, approvals, fileStore, {
+    orders,
+    quality: new QualityService(db, fileStore, cars, orders, {
       portalUrl: options.portalUrl,
       companyName: options.companyName,
     }),

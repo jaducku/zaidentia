@@ -176,7 +176,42 @@ export interface ReceiptView {
     rejectedQty: number;
     rejectReason: string | null;
     lotNo: string | null;
+    /** Incoming inspection of this line, if the item has an inspection plan (ADR-0015). */
+    inspection: ReceiptInspection | null;
   }>;
+}
+
+export interface ReceiptInspection {
+  lotId: string;
+  code: string;
+  status: 'pending' | 'accepted' | 'rejected';
+  statusLabel: string;
+  ncrCode: string | null;
+  disposition: string | null;
+}
+
+/** Hooks the quality service sets (ADR-0015). */
+export interface PoQualityHooks {
+  /** Opens inspection lots for received lines; returns their codes. */
+  afterReceipt(
+    tx: DbOrTx,
+    receipt: {
+      po: { id: string; code: string; supplierId: string; ownerId: string | null };
+      receiptId: string;
+      receivedOn: string;
+      lines: Array<{
+        receiptLineId: string;
+        poLineId: string;
+        itemId: string;
+        qty: number;
+        lotNo: string | null;
+      }>;
+    },
+    actor: Actor,
+  ): Promise<string[]>;
+  /** Why the order cannot close yet (inspection pending or rejected lots without disposition). */
+  holdsClose(db: DbOrTx, poId: string): Promise<string | null>;
+  receiptInspections(db: DbOrTx, receiptLineIds: string[]): Promise<Map<string, ReceiptInspection>>;
 }
 
 export interface PoSummary {
@@ -272,6 +307,9 @@ export class PoService {
       onClosed: (tx, req, outcome, actor) => this.onApprovalClosed(tx, req, outcome, actor),
     });
   }
+
+  /** Set by the quality service. */
+  quality?: PoQualityHooks;
 
   // ================================================================ buyer: read
 
@@ -846,6 +884,8 @@ export class PoService {
         .limit(1);
       if (shipped)
         throw invalidState(`입고 처리되지 않은 출하 통지(${shipped.code})가 있습니다. 먼저 입고하세요.`);
+      const held = await this.quality?.holdsClose(tx, po.id);
+      if (held) throw invalidState(held);
       const now = new Date();
       await tx
         .update(purchaseOrders)
@@ -1108,9 +1148,10 @@ export class PoService {
           receivedBy: actor.userId,
         })
         .returning();
-      await tx
+      const inserted = await tx
         .insert(goodsReceiptLines)
-        .values(rows.map(({ line: _l, ...r }) => ({ ...r, receiptId: gr!.id })));
+        .values(rows.map(({ line: _l, ...r }) => ({ ...r, receiptId: gr!.id })))
+        .returning();
       for (const { line, acceptedQty, rejectedQty } of rows) {
         const received = r6(line.receivedQty + (acceptedQty as number));
         await tx
@@ -1129,16 +1170,27 @@ export class PoService {
           .where(eq(asns.id, asn.id));
       }
       const rejected = rows.filter((r) => (r.rejectedQty as number) > 0);
-      const after = await this.lineRows(tx, po.id);
-      const done = after.filter((l) => l.status === 'open').every((l) => l.completedOn);
-      if (done) {
-        const now = new Date();
-        await tx
-          .update(purchaseOrders)
-          .set({ status: 'closed', closedAt: now, updatedAt: now })
-          .where(eq(purchaseOrders.id, po.id));
-        await this.closeOpenChanges(tx, po.id, '전량 입고로 발주 완료');
-      } else {
+      const lots =
+        (await this.quality?.afterReceipt(
+          tx,
+          {
+            po,
+            receiptId: gr!.id,
+            receivedOn,
+            lines: inserted
+              .filter((x) => x.acceptedQty > 0)
+              .map((x) => ({
+                receiptLineId: x.id,
+                poLineId: x.poLineId,
+                itemId: rows.find((r) => r.line.id === x.poLineId)!.line.itemId,
+                qty: x.acceptedQty,
+                lotNo: x.lotNo,
+              })),
+          },
+          actor,
+        )) ?? [];
+      const done = await this.completeIfDone(tx, po.id, '전량 입고로 발주 완료');
+      if (!done) {
         await tx.update(purchaseOrders).set({ updatedAt: new Date() }).where(eq(purchaseOrders.id, po.id));
       }
       if (rejected.length || done) {
@@ -1171,10 +1223,70 @@ export class PoService {
         entityId: po.id,
         summary: `입고 ${code} ${po.code}${asn ? ` (${asn.code})` : ''}: ${rows.length}개 라인${
           rejected.length ? `, 불합격 ${rejected.length}개 라인` : ''
-        }${done ? ', 발주 완료' : ''}`,
+        }${lots.length ? `, 수입검사 ${lots.join(', ')}` : ''}${done ? ', 발주 완료' : ''}`,
       });
       return this.detail(tx, await this.row(tx, po.id));
     });
+  }
+
+  /**
+   * Closes a live order whose open lines are all received, unless inspection still holds it.
+   * Returns whether it closed.
+   */
+  async completeIfDone(tx: DbOrTx, poId: string, reason: string): Promise<boolean> {
+    const [po] = await tx.select().from(purchaseOrders).where(eq(purchaseOrders.id, poId));
+    if (!po || !LIVE.includes(po.status)) return false;
+    const after = await this.lineRows(tx, poId);
+    if (!after.filter((l) => l.status === 'open').every((l) => l.completedOn)) return false;
+    if (await this.quality?.holdsClose(tx, poId)) return false;
+    const now = new Date();
+    await tx
+      .update(purchaseOrders)
+      .set({ status: 'closed', closedAt: now, updatedAt: now })
+      .where(eq(purchaseOrders.id, poId));
+    await this.closeOpenChanges(tx, poId, reason);
+    return true;
+  }
+
+  /**
+   * Moves quantity of a receipt line from accepted to rejected after an inspection disposition
+   * (return, sort, scrap). The order line reopens for a replacement delivery.
+   */
+  async rejectReceived(
+    tx: DbOrTx,
+    receiptLineId: string,
+    qty: number,
+    reason: string,
+  ): Promise<{ poId: string; lineNo: number }> {
+    const [rl] = await tx
+      .select()
+      .from(goodsReceiptLines)
+      .where(eq(goodsReceiptLines.id, receiptLineId))
+      .for('update');
+    if (!rl) throw notFound('입고 라인', receiptLineId);
+    const move = r6(Math.min(qty, rl.acceptedQty));
+    const [line] = await tx.select().from(poLines).where(eq(poLines.id, rl.poLineId)).for('update');
+    if (!line) throw notFound('발주 라인', rl.poLineId);
+    if (move > 0) {
+      await tx
+        .update(goodsReceiptLines)
+        .set({
+          acceptedQty: r6(rl.acceptedQty - move),
+          rejectedQty: r6(rl.rejectedQty + move),
+          rejectReason: rl.rejectReason ? `${rl.rejectReason} / ${reason}` : reason,
+        })
+        .where(eq(goodsReceiptLines.id, rl.id));
+      const received = r6(line.receivedQty - move);
+      await tx
+        .update(poLines)
+        .set({
+          receivedQty: received,
+          rejectedQty: r6(line.rejectedQty + move),
+          completedOn: received >= line.qty - 1e-9 ? line.completedOn : null,
+        })
+        .where(eq(poLines.id, line.id));
+    }
+    return { poId: line.poId, lineNo: line.lineNo };
   }
 
   // ================================================================ clock
@@ -2251,6 +2363,10 @@ export class PoService {
       warnings.push(`요청일보다 늦게 확약된 라인: ${lateLines.map((l) => l.lineNo).join(', ')}`);
     if (po.status === 'issued' && po.ackDueDate && po.ackDueDate < today())
       warnings.push(`확인 기한(${po.ackDueDate})이 지났습니다.`);
+    if (LIVE.includes(po.status)) {
+      const held = await this.quality?.holdsClose(db, po.id);
+      if (held) warnings.push(held);
+    }
     const shipped = asnRows.some((a) => a.status === 'shipped');
     const anyReceived = lines.some((l) => l.receivedQty > 0 || l.rejectedQty > 0);
     return {
@@ -2364,6 +2480,11 @@ export class PoService {
           rows.map((r) => r.gr.id),
         ),
       );
+    const inspections =
+      (await this.quality?.receiptInspections(
+        db,
+        rl.map((x) => x.id),
+      )) ?? new Map<string, ReceiptInspection>();
     return rows.map(({ gr, asnCode, by }) => ({
       id: gr.id,
       code: gr.code,
@@ -2382,6 +2503,7 @@ export class PoService {
             rejectedQty: x.rejectedQty,
             rejectReason: x.rejectReason,
             lotNo: x.lotNo,
+            inspection: inspections.get(x.id) ?? null,
           };
         })
         .sort((a, b) => a.lineNo - b.lineNo),

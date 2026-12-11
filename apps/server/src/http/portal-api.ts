@@ -20,6 +20,7 @@ import { registerPortalAuth } from './portal-auth.js';
 import { registerPortalOnboarding, registerPortalRegistration } from './portal-onboarding.js';
 import { registerPortalOrders } from './portal-orders.js';
 import { registerPortalPerformance } from './portal-performance.js';
+import { registerPortalQuality } from './portal-quality.js';
 import { actorFrom, principalView, registerSessionAuth } from './session-auth.js';
 
 const rfxParams = z.object({ id: z.uuid() });
@@ -185,6 +186,9 @@ export async function registerPortalApi(
     prefix: '/portal/api',
   });
   await app.register(async (api) => registerPortalOrders(api, ctx, deps.services, requireSession), {
+    prefix: '/portal/api',
+  });
+  await app.register(async (api) => registerPortalQuality(api, ctx, deps.services, requireSession), {
     prefix: '/portal/api',
   });
 }

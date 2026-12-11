@@ -90,6 +90,6 @@ draft ──issue──▶ issued ──plan──▶ plan_submitted ──accep
 - Every number on a scorecard is traceable: measured, entered by whom, or adjusted with a reason. The approval snapshot is what the executive signed.
 - Suppliers get a structured channel for objections and improvement plans instead of e-mail.
 - Not implemented yet:
-  - PPM and OTD were entered manually at first. Purchase orders and receipts now provide them as the `po_otd` and `receipt_ppm` sources (ADR-0014); incoming inspection results will follow with P4 quality;
+  - PPM and OTD were entered manually at first. Purchase orders and receipts now provide them as the `po_otd` and `receipt_ppm` sources (ADR-0014); incoming inspection adds the lot acceptance rate `inspection_lar` (ADR-0015);
   - supplier self-assessment questionnaires (P4 ESG);
   - automatic sourcing restrictions by grade (the consequence is text for now).

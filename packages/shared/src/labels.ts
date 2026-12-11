@@ -376,6 +376,7 @@ export const EVALUATION_METRIC_SOURCES = [
   'rfx_price_index',
   'po_otd',
   'receipt_ppm',
+  'inspection_lar',
 ] as const;
 export type EvaluationMetricSource = (typeof EVALUATION_METRIC_SOURCES)[number];
 export const EVALUATION_METRIC_LABELS: Record<EvaluationMetricSource, string> = {
@@ -387,6 +388,7 @@ export const EVALUATION_METRIC_LABELS: Record<EvaluationMetricSource, string> = 
   rfx_price_index: '견적 가격 경쟁력 (최저가 ÷ 자사 단가)',
   po_otd: '납기 준수율 (발주 라인 납기일+1일 안에 전량 입고)',
   receipt_ppm: '입고 불량률 PPM (불합격 수량 ÷ 입고 수량)',
+  inspection_lar: '수입검사 로트 합격률 (합격 로트 ÷ 판정 로트)',
 };
 
 export const EVALUATION_CYCLE_STATUSES = [
@@ -520,3 +522,156 @@ export const PO_ACK_DAYS = 3;
 export const PO_DELIVERY_REMINDER_DAYS = 3;
 /** A line counts as on time if fully received by its due date plus this many days. */
 export const PO_OTD_GRACE_DAYS = 1;
+
+// ================================================================ quality (ADR-0015)
+
+export const INSPECTION_MODES = ['aql', 'fixed', 'full', 'skip'] as const;
+export type InspectionMode = (typeof INSPECTION_MODES)[number];
+export const INSPECTION_MODE_LABELS: Record<InspectionMode, string> = {
+  aql: 'AQL 샘플링 (KS Q ISO 2859-1, 보통검사 일반수준 II)',
+  fixed: '고정 샘플',
+  full: '전수 검사',
+  skip: '무검사 (검사 생략)',
+};
+/** AQL values offered for sampling plans (percent nonconforming). */
+export const INSPECTION_AQLS = [0.065, 0.1, 0.15, 0.25, 0.4, 0.65, 1.0, 1.5, 2.5, 4.0, 6.5] as const;
+
+export const INSPECTION_LOT_STATUSES = ['pending', 'accepted', 'rejected'] as const;
+export type InspectionLotStatus = (typeof INSPECTION_LOT_STATUSES)[number];
+export const INSPECTION_LOT_STATUS_LABELS: Record<InspectionLotStatus, string> = {
+  pending: '검사 대기',
+  accepted: '합격',
+  rejected: '불합격',
+};
+
+export const NCR_SOURCES = ['incoming', 'process', 'customer', 'other'] as const;
+export type NcrSource = (typeof NCR_SOURCES)[number];
+export const NCR_SOURCE_LABELS: Record<NcrSource, string> = {
+  incoming: '수입검사',
+  process: '공정 불량',
+  customer: '고객 불만',
+  other: '기타',
+};
+export const NCR_STATUSES = ['open', 'issued', 'closed', 'cancelled'] as const;
+export type NcrStatus = (typeof NCR_STATUSES)[number];
+export const NCR_STATUS_LABELS: Record<NcrStatus, string> = {
+  open: '처리중',
+  issued: '협력사 통보',
+  closed: '종결',
+  cancelled: '취소',
+};
+export const NCR_DEFECT_TYPES = [
+  'dimension',
+  'appearance',
+  'function',
+  'material',
+  'packaging',
+  'labeling',
+  'documentation',
+  'other',
+] as const;
+export type NcrDefectType = (typeof NCR_DEFECT_TYPES)[number];
+export const NCR_DEFECT_TYPE_LABELS: Record<NcrDefectType, string> = {
+  dimension: '치수',
+  appearance: '외관',
+  function: '기능·성능',
+  material: '재질',
+  packaging: '포장',
+  labeling: '표시·라벨',
+  documentation: '서류·성적서',
+  other: '기타',
+};
+export const NCR_DISPOSITIONS = ['return', 'sort', 'rework', 'use_as_is', 'scrap'] as const;
+export type NcrDisposition = (typeof NCR_DISPOSITIONS)[number];
+export const NCR_DISPOSITION_LABELS: Record<NcrDisposition, string> = {
+  return: '반품 (로트 전량)',
+  sort: '선별 (불량만 반품)',
+  rework: '수리·재작업 후 사용',
+  use_as_is: '특채 (그대로 사용)',
+  scrap: '폐기',
+};
+
+export const PPAP_LEVELS = [1, 2, 3, 4, 5] as const;
+export const PPAP_LEVEL_LABELS: Record<number, string> = {
+  1: '1수준 — PSW만 제출',
+  2: '2수준 — PSW + 샘플 + 일부 자료',
+  3: '3수준 — PSW + 샘플 + 전체 자료 (기본)',
+  4: '4수준 — PSW + 발주사 지정 자료',
+  5: '5수준 — PSW + 협력사 현장 심사',
+};
+export const PPAP_REASONS = [
+  'new_part',
+  'engineering_change',
+  'tooling',
+  'supplier_change',
+  'process_change',
+  'other',
+] as const;
+export type PpapReason = (typeof PPAP_REASONS)[number];
+export const PPAP_REASON_LABELS: Record<PpapReason, string> = {
+  new_part: '신규 부품',
+  engineering_change: '설계 변경',
+  tooling: '금형·설비 신규/이전',
+  supplier_change: '협력사·재료 변경',
+  process_change: '공정·작업장 변경',
+  other: '기타',
+};
+/** The 18 PPAP elements (AIAG PPAP 4th edition). */
+export const PPAP_ELEMENTS: Record<number, { name: string; physical?: boolean }> = {
+  1: { name: '설계 기록 (도면·사양)' },
+  2: { name: '설계 변경 문서' },
+  3: { name: '고객 엔지니어링 승인' },
+  4: { name: '설계 FMEA' },
+  5: { name: '공정 흐름도' },
+  6: { name: '공정 FMEA' },
+  7: { name: '관리계획서' },
+  8: { name: '측정시스템 분석 (MSA)' },
+  9: { name: '치수 측정 결과' },
+  10: { name: '재료·성능 시험 결과' },
+  11: { name: '초기 공정 능력 (Ppk/Cpk)' },
+  12: { name: '공인 시험소 문서' },
+  13: { name: '외관 승인 보고서 (AAR)' },
+  14: { name: '샘플 제품', physical: true },
+  15: { name: '마스터 샘플', physical: true },
+  16: { name: '검사 보조구 (체킹 픽스처)', physical: true },
+  17: { name: '고객 특별 요구사항 적합 기록' },
+  18: { name: '부품 제출 보증서 (PSW)' },
+};
+/** Elements submitted by default at each level (the buyer can change the list). */
+export const PPAP_LEVEL_ELEMENTS: Record<number, number[]> = {
+  1: [18],
+  2: [1, 2, 9, 10, 14, 18],
+  3: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 17, 18],
+  4: [1, 2, 9, 10, 11, 18],
+  5: [18],
+};
+export const PPAP_STATUSES = ['draft', 'requested', 'submitted', 'interim', 'approved', 'cancelled'] as const;
+export type PpapStatus = (typeof PPAP_STATUSES)[number];
+export const PPAP_STATUS_LABELS: Record<PpapStatus, string> = {
+  draft: '작성중',
+  requested: '제출 대기',
+  submitted: '검토중',
+  interim: '임시 승인',
+  approved: '승인',
+  cancelled: '취소',
+};
+export const PPAP_PORTAL_STATUS_LABELS: Record<PpapStatus, string> = {
+  draft: '-',
+  requested: '제출 필요',
+  submitted: '검토중',
+  interim: '임시 승인',
+  approved: '승인',
+  cancelled: '취소됨',
+};
+export const PPAP_ELEMENT_STATUS_LABELS: Record<'pending' | 'submitted' | 'accepted' | 'rejected', string> = {
+  pending: '미제출',
+  submitted: '제출',
+  accepted: '적합',
+  rejected: '보완 필요',
+};
+/** Default days the supplier has for a PPAP submission. */
+export const PPAP_DEFAULT_DAYS = 21;
+/** Remind the supplier this many days before the PPAP due date. */
+export const PPAP_REMINDER_DAYS = 5;
+/** Remind the owner this many days before an interim approval expires. */
+export const PPAP_INTERIM_REMINDER_DAYS = 14;

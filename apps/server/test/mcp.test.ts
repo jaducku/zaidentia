@@ -369,6 +369,57 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
     expect(executive).not.toContain('po_create');
     const orders = await buyer.callTool({ name: 'po_list', arguments: {} });
     expect(orders.isError).toBeFalsy();
+
+    // Quality: plans, NCR drafting and PPAP drafting by conversation; recording results,
+    // dispositions, notifying suppliers and PPAP decisions in the view.
+    const qTools = (await (await connect(await userWithRole('quality'))).listTools()).tools;
+    const qui = (name: string) =>
+      (qTools.find((t) => t.name === name)?._meta as { ui?: { visibility?: string[] } } | undefined)?.ui;
+    for (const name of [
+      'inspection_plan_list',
+      'inspection_plan_get',
+      'inspection_plan_save',
+      'inspection_list',
+      'inspection_get',
+      'ncr_list',
+      'ncr_get',
+      'ncr_create',
+      'ncr_update',
+      'ncr_attachment_open',
+      'ppap_list',
+      'ppap_get',
+      'ppap_create',
+      'ppap_update',
+      'ppap_file_open',
+    ]) {
+      expect(qui(name)?.visibility, name).toBeUndefined();
+    }
+    for (const name of [
+      'inspection_record',
+      'ncr_dispose',
+      'ncr_issue',
+      'ncr_close',
+      'ncr_cancel',
+      'ncr_attachment_add',
+      'ppap_request',
+      'ppap_review',
+      'ppap_cancel',
+    ]) {
+      expect(qui(name)?.visibility, name).toEqual(['app']);
+    }
+    expect(quality).toEqual(
+      expect.arrayContaining(['inspection_record', 'ncr_dispose', 'ppap_review', 'inspection_plan_save']),
+    );
+    const buyerTools = (await buyer.listTools()).tools.map((t) => t.name);
+    expect(buyerTools).toEqual(expect.arrayContaining(['ncr_list', 'ppap_get', 'inspection_list']));
+    expect(buyerTools).not.toContain('ncr_create');
+    expect(executive).toContain('ncr_list');
+    expect(executive).not.toContain('ncr_create');
+    const sampling = await buyer.callTool({
+      name: 'inspection_sampling',
+      arguments: { lotSize: 1000, aql: 2.5 },
+    });
+    expect(JSON.stringify(sampling.content)).toContain('샘플 80개');
   });
 
   it('hides tools disabled by the administrator', async () => {
