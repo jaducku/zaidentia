@@ -20,7 +20,7 @@ COPY apps/portal/package.json apps/portal/
 COPY packages/db/package.json packages/db/
 COPY packages/shared/package.json packages/shared/
 COPY packages/ui/package.json packages/ui/
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store --mount=type=secret,id=extra_ca,required=false \
+RUN --mount=type=secret,id=extra_ca,required=false \
     [ -f /run/secrets/extra_ca ] && export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; \
     pnpm install --frozen-lockfile
 
@@ -28,7 +28,7 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store --mount=type=secret,id=extra_c
 FROM deps AS build
 COPY . .
 RUN pnpm --filter @zaidentia/server --filter @zaidentia/mcp-ui --filter @zaidentia/console --filter @zaidentia/portal run build
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store --mount=type=secret,id=extra_ca,required=false \
+RUN --mount=type=secret,id=extra_ca,required=false \
     [ -f /run/secrets/extra_ca ] && export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; \
     pnpm --filter @zaidentia/server deploy --prod --legacy /out
 
