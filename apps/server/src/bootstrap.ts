@@ -16,6 +16,7 @@ import { eq, sql } from 'drizzle-orm';
 import type { AppConfig } from './config.js';
 import { seedDemoBomAvl } from './demo-bom.js';
 import type { Logger } from './logger.js';
+import { seedApprovalPolicies } from './modules/approvals/approval.service.js';
 import { itemPrefix } from './modules/masterdata/items.service.js';
 import { recordAudit } from './platform/audit.js';
 import { nextNumber } from './platform/numbering.js';
@@ -110,6 +111,7 @@ export async function bootstrap(
         set: { permissions: r.permissions, name: r.name, description: r.description, isSystem: true },
       });
   }
+  await seedApprovalPolicies(db);
 
   if (config.INITIAL_ADMIN_EMAIL) {
     const email = config.INITIAL_ADMIN_EMAIL.toLowerCase();

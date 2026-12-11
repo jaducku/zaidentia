@@ -150,3 +150,63 @@ export const IMPORT_ROW_ACTION_LABELS: Record<ImportRowAction, string> = {
 /** Largest import accepted at once (rows), and largest file (bytes). */
 export const IMPORT_MAX_ROWS = 2000;
 export const IMPORT_MAX_FILE_BYTES = 5 * 1024 * 1024;
+
+export const RFX_TYPES = ['rfi', 'rfq', 'rfp'] as const;
+export type RfxType = (typeof RFX_TYPES)[number];
+export const RFX_TYPE_LABELS: Record<RfxType, string> = {
+  rfi: '정보요청(RFI)',
+  rfq: '견적요청(RFQ)',
+  rfp: '제안요청(RFP)',
+};
+export const RFX_CODE_PREFIX: Record<RfxType, string> = { rfi: 'RFI', rfq: 'RFQ', rfp: 'RFP' };
+
+export const RFX_STATUSES = [
+  'draft',
+  'published',
+  'closed',
+  'opened',
+  'awarding',
+  'awarded',
+  'cancelled',
+] as const;
+export type RfxStatus = (typeof RFX_STATUSES)[number];
+export const RFX_STATUS_LABELS: Record<RfxStatus, string> = {
+  draft: '작성중',
+  published: '견적 접수중',
+  closed: '마감 (개찰 대기)',
+  opened: '개찰 완료',
+  awarding: '낙찰 결재중',
+  awarded: '낙찰 확정',
+  cancelled: '취소',
+};
+/** What a supplier sees for the same states (sealed details stay internal). */
+export const RFX_PORTAL_STATUS_LABELS: Record<RfxStatus, string> = {
+  draft: '작성중',
+  published: '견적 접수중',
+  closed: '마감',
+  opened: '검토중',
+  awarding: '검토중',
+  awarded: '결과 발표',
+  cancelled: '취소',
+};
+
+export const RFX_SUPPLIER_STATUSES = ['invited', 'viewed', 'declined', 'quoted'] as const;
+export type RfxSupplierStatus = (typeof RFX_SUPPLIER_STATUSES)[number];
+export const RFX_SUPPLIER_STATUS_LABELS: Record<RfxSupplierStatus, string> = {
+  invited: '초대됨',
+  viewed: '확인함',
+  declined: '불참',
+  quoted: '견적 제출',
+};
+
+export const APPROVAL_STATUSES = ['pending', 'approved', 'rejected', 'withdrawn'] as const;
+export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
+export const APPROVAL_STATUS_LABELS: Record<ApprovalStatus, string> = {
+  pending: '결재중',
+  approved: '승인',
+  rejected: '반려',
+  withdrawn: '회수',
+};
+export const APPROVAL_SUBJECT_LABELS: Record<string, string> = {
+  rfx_award: 'RFx 낙찰',
+};

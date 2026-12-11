@@ -1,7 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const VIEW_NAMES = ['suppliers', 'items', 'bom', 'avl', 'onboarding', 'imports'] as const;
+export const VIEW_NAMES = [
+  'suppliers',
+  'items',
+  'bom',
+  'avl',
+  'onboarding',
+  'imports',
+  'rfx',
+  'approvals',
+] as const;
 export type ViewName = (typeof VIEW_NAMES)[number];
 
 export const viewUri = (view: string) => `ui://zaidentia/${view}.html`;

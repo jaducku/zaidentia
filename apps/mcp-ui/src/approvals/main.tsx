@@ -1,0 +1,456 @@
+import { StrictMode, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { ToolCallError, useSrmView } from '../shared/bridge.js';
+import { Badge, Field, fmtQty, Loading, Pager } from '../shared/ui.js';
+import '../shared/styles.css';
+
+type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
+type Status = 'pending' | 'approved' | 'rejected' | 'withdrawn';
+type StepStatus = 'waiting' | 'pending' | 'approved' | 'rejected' | 'cancelled';
+
+interface Approval {
+  id: string;
+  code: string;
+  subjectType: string;
+  subjectLabel: string;
+  subjectId: string;
+  title: string;
+  amount: number | null;
+  currency: string | null;
+  status: Status;
+  statusLabel: string;
+  currentStep: number;
+  requestedBy: string | null;
+  reason: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+  steps: Array<{
+    stepNo: number;
+    roleCode: string;
+    label: string;
+    status: StepStatus;
+    decidedBy: string | null;
+    decidedAt: string | null;
+    comment: string | null;
+  }>;
+  snapshot: Record<string, unknown>;
+  canDecide: boolean;
+  canWithdraw: boolean;
+}
+
+type Box = 'inbox' | 'requested' | 'all';
+type Page<T> = { items: T[]; page: number; pageSize: number; total: number };
+type ViewData =
+  | { kind: 'approval_list'; page: Page<Approval>; query: { box: Box } & Record<string, unknown> }
+  | { kind: 'approval'; approval: Approval };
+
+const TONE: Record<Status, Tone> = { pending: 'info', approved: 'ok', rejected: 'bad', withdrawn: 'neutral' };
+const STEP_LABEL: Record<StepStatus, string> = {
+  waiting: '대기',
+  pending: '결재중',
+  approved: '승인',
+  rejected: '반려',
+  cancelled: '취소',
+};
+const STEP_TONE: Record<StepStatus, Tone> = {
+  waiting: 'neutral',
+  pending: 'info',
+  approved: 'ok',
+  rejected: 'bad',
+  cancelled: 'neutral',
+};
+const BOXES: Array<[Box, string]> = [
+  ['inbox', '결재할 문서'],
+  ['requested', '내가 올린 문서'],
+  ['all', '전체'],
+];
+
+const money = (n: number | null | undefined) =>
+  n === null || n === undefined ? '-' : n.toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+const when = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' }) : '-';
+const errText = (err: unknown) =>
+  err instanceof ToolCallError ? err.message : '요청을 처리하지 못했습니다.';
+
+function ApprovalsApp() {
+  const view = useSrmView<ViewData>('approvals');
+  const { data, error } = view;
+  if (!data) return error ? <div className="app notice error">{error}</div> : <Loading />;
+  return (
+    <main className="app">
+      {error && (
+        <div className="notice error" role="alert">
+          {error}
+        </div>
+      )}
+      {data.kind === 'approval_list' ? (
+        <ListView data={data} view={view} />
+      ) : (
+        <DocView a={data.approval} view={view} />
+      )}
+    </main>
+  );
+}
+
+type View = ReturnType<typeof useSrmView<ViewData>>;
+
+function ListView({ data, view }: { data: Extract<ViewData, { kind: 'approval_list' }>; view: View }) {
+  const [busy, setBusy] = useState(false);
+  async function go(tool: string, args: Record<string, unknown>) {
+    setBusy(true);
+    try {
+      view.setData(await view.call<ViewData>(tool, args));
+      view.setError(null);
+    } catch (err) {
+      view.setError(errText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const { page, query } = data;
+  return (
+    <>
+      <div className="header">
+        <div>
+          <h1 className="title">결재함</h1>
+          <p className="subtitle">문서를 눌러 내용과 결재선을 확인하고 승인·반려합니다.</p>
+        </div>
+      </div>
+      <div className="chips">
+        {BOXES.map(([box, label]) => (
+          <button
+            key={box}
+            type="button"
+            className="chip"
+            aria-pressed={query.box === box}
+            disabled={busy}
+            onClick={() => void go('approval_list', { box })}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {page.items.length === 0 ? (
+        <div className="empty">
+          {query.box === 'inbox' ? '결재할 문서가 없습니다.' : '결재 문서가 없습니다.'}
+        </div>
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>문서</th>
+                <th>제목</th>
+                <th className="num">금액</th>
+                <th>상태</th>
+                <th>요청</th>
+              </tr>
+            </thead>
+            <tbody>
+              {page.items.map((a) => (
+                <tr
+                  key={a.id}
+                  className="clickable"
+                  onClick={() => void go('approval_get', { requestId: a.id })}
+                >
+                  <td className="mono">{a.code}</td>
+                  <td>
+                    <strong>{a.title}</strong>
+                    <div className="muted" style={{ fontSize: 12 }}>
+                      {a.subjectLabel} · {a.steps.map((s) => s.label).join(' → ')}
+                    </div>
+                  </td>
+                  <td className="num">
+                    {money(a.amount)} {a.currency ?? ''}
+                  </td>
+                  <td>
+                    <div className="row" style={{ gap: 4 }}>
+                      <Badge tone={TONE[a.status]}>{a.statusLabel}</Badge>
+                      {a.canDecide && <Badge tone="warn">내 차례</Badge>}
+                    </div>
+                  </td>
+                  <td className="muted">
+                    {a.requestedBy ?? '-'} · {when(a.createdAt)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <Pager
+        page={page.page}
+        pageSize={page.pageSize}
+        total={page.total}
+        busy={busy}
+        onPage={(p) => void go('approval_list', { ...query, page: p })}
+      />
+    </>
+  );
+}
+
+interface AwardLine {
+  lineNo: number;
+  item: string;
+  supplier: string;
+  qty: number;
+  uom: string;
+  unitPrice: number;
+  amount: number;
+  rank: number | null;
+  lowestUnitPrice: number | null;
+  targetPrice: number | null;
+  lastAwardPrice: number | null;
+}
+
+/** Renders the snapshot taken when the request was submitted (what the approver signs off). */
+function Snapshot({ a }: { a: Approval }) {
+  const s = a.snapshot as {
+    lines?: AwardLine[];
+    rounds?: number[];
+    invitedSuppliers?: number;
+    quotedSuppliers?: number;
+    unawardedLines?: number[];
+    notLowestLines?: number;
+  };
+  if (a.subjectType !== 'rfx_award' || !s.lines) {
+    return <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12 }}>{JSON.stringify(a.snapshot, null, 2)}</pre>;
+  }
+  return (
+    <>
+      <div className="row">
+        <span className="muted">
+          초대 {s.invitedSuppliers ?? '-'}곳 · 견적 {s.quotedSuppliers ?? '-'}곳 · {s.rounds?.join(', ')}차
+          개찰
+        </span>
+        {(s.notLowestLines ?? 0) > 0 && <Badge tone="warn">최저가 아닌 낙찰 {s.notLowestLines}건</Badge>}
+        {(s.unawardedLines?.length ?? 0) > 0 && (
+          <Badge tone="neutral">미낙찰 라인 {s.unawardedLines!.join(', ')}</Badge>
+        )}
+      </div>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>라인</th>
+              <th>품목</th>
+              <th>협력사</th>
+              <th className="num">수량</th>
+              <th className="num">단가</th>
+              <th className="num">금액</th>
+              <th className="num">순위</th>
+              <th className="num">최저 / 목표 / 최근 낙찰</th>
+            </tr>
+          </thead>
+          <tbody>
+            {s.lines.map((l) => (
+              <tr key={`${l.lineNo}-${l.supplier}`}>
+                <td className="mono">{l.lineNo}</td>
+                <td>{l.item}</td>
+                <td>
+                  <strong>{l.supplier}</strong>
+                </td>
+                <td className="num">
+                  {fmtQty(l.qty)} {l.uom}
+                </td>
+                <td className="num">{money(l.unitPrice)}</td>
+                <td className="num">{money(l.amount)}</td>
+                <td className="num">
+                  {l.rank === 1 ? <Badge tone="ok">최저</Badge> : l.rank ? `#${l.rank}` : '-'}
+                </td>
+                <td className="num muted">
+                  {money(l.lowestUnitPrice)} / {money(l.targetPrice)} / {money(l.lastAwardPrice)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function DocView({ a, view }: { a: Approval; view: View }) {
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [mode, setMode] = useState<'none' | 'approve' | 'reject' | 'withdraw'>('none');
+  const [comment, setComment] = useState('');
+
+  async function act(tool: string, args: Record<string, unknown>, done: string, tell: string) {
+    setBusy(true);
+    try {
+      view.setData(await view.call<ViewData>(tool, args));
+      view.setError(null);
+      setNotice(done);
+      setMode('none');
+      setComment('');
+      if (tell) await view.informModel(tell);
+    } catch (err) {
+      view.setError(errText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const decide = (decision: 'approve' | 'reject') =>
+    act(
+      'approval_decide',
+      { requestId: a.id, decision, ...(comment.trim() ? { comment: comment.trim() } : {}) },
+      decision === 'approve' ? '승인했습니다.' : '반려했습니다.',
+      `사용자가 결재 ${a.code}(${a.title})를 ${decision === 'approve' ? '승인' : '반려'}했습니다.${comment.trim() ? ` 의견: ${comment.trim()}` : ''}`,
+    );
+
+  return (
+    <>
+      {notice && <div className="notice success">{notice}</div>}
+      <div className="header">
+        <div>
+          <div className="row">
+            <h1 className="title">{a.title}</h1>
+            <Badge tone={TONE[a.status]}>{a.statusLabel}</Badge>
+          </div>
+          <p className="subtitle mono">
+            {a.code} · {a.subjectLabel} · 요청 {a.requestedBy ?? '-'} · {when(a.createdAt)}
+          </p>
+        </div>
+        <div className="row">
+          {a.canDecide && (
+            <>
+              <button
+                type="button"
+                className="btn primary"
+                disabled={busy}
+                onClick={() => setMode('approve')}
+              >
+                승인
+              </button>
+              <button type="button" className="btn danger" disabled={busy} onClick={() => setMode('reject')}>
+                반려
+              </button>
+            </>
+          )}
+          {a.canWithdraw && (
+            <button type="button" className="btn" disabled={busy} onClick={() => setMode('withdraw')}>
+              회수
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn ghost"
+            disabled={busy}
+            onClick={() => void act('approval_list', { box: 'inbox' }, '', '')}
+          >
+            결재함
+          </button>
+        </div>
+      </div>
+
+      {(mode === 'approve' || mode === 'reject') && (
+        <form
+          className="confirm"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void decide(mode);
+          }}
+        >
+          <strong>
+            {a.steps.find((s) => s.stepNo === a.currentStep)?.label} 단계{' '}
+            {mode === 'approve' ? '승인' : '반려'}
+          </strong>
+          <span className="muted">
+            {mode === 'approve'
+              ? a.currentStep < a.steps.length
+                ? '승인하면 다음 결재자에게 넘어갑니다.'
+                : '최종 승인입니다. 승인하면 낙찰이 확정되고 협력사에게 결과가 통보됩니다.'
+              : '반려하면 요청자에게 돌아가고 남은 결재 단계는 취소됩니다.'}
+          </span>
+          <textarea
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder={mode === 'reject' ? '반려 사유 (필수)' : '의견 (선택)'}
+            required={mode === 'reject'}
+          />
+          <div className="row">
+            <button
+              type="submit"
+              className={`btn ${mode === 'approve' ? 'primary' : 'danger'}`}
+              disabled={busy || (mode === 'reject' && !comment.trim())}
+            >
+              {mode === 'approve' ? '승인 확정' : '반려 확정'}
+            </button>
+            <button type="button" className="btn" onClick={() => setMode('none')}>
+              닫기
+            </button>
+          </div>
+        </form>
+      )}
+      {mode === 'withdraw' && (
+        <div className="confirm">
+          <strong>결재를 회수합니다.</strong>
+          <span className="muted">회수하면 진행중인 결재가 취소되고 RFx는 개찰 완료 상태로 돌아갑니다.</span>
+          <div className="row">
+            <button
+              type="button"
+              className="btn danger"
+              disabled={busy}
+              onClick={() =>
+                act(
+                  'approval_withdraw',
+                  { requestId: a.id },
+                  '회수했습니다.',
+                  `사용자가 결재 ${a.code}를 회수했습니다.`,
+                )
+              }
+            >
+              회수 확정
+            </button>
+            <button type="button" className="btn" onClick={() => setMode('none')}>
+              닫기
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="grid">
+        <Field label="금액">
+          {money(a.amount)} {a.currency ?? ''}
+        </Field>
+        <Field label="상신 사유">{a.reason}</Field>
+        {a.decidedAt && <Field label="완료">{when(a.decidedAt)}</Field>}
+      </div>
+
+      <div className="section">
+        <h3>결재선</h3>
+        <div className="steps">
+          {a.steps.map((s) => (
+            <div key={s.stepNo} className={`step${s.status === 'pending' ? ' current' : ''}`}>
+              <div className="row" style={{ gap: 6 }}>
+                <strong>
+                  {s.stepNo}. {s.label}
+                </strong>
+                <Badge tone={STEP_TONE[s.status]}>{STEP_LABEL[s.status]}</Badge>
+              </div>
+              {s.decidedBy && (
+                <div className="muted" style={{ fontSize: 12 }}>
+                  {s.decidedBy} · {when(s.decidedAt)}
+                </div>
+              )}
+              {s.comment && <div style={{ fontSize: 12 }}>“{s.comment}”</div>}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="section">
+        <h3>결재 내용 (상신 시점 기준)</h3>
+        <Snapshot a={a} />
+      </div>
+    </>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <ApprovalsApp />
+  </StrictMode>,
+);

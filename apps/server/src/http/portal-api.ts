@@ -1,5 +1,10 @@
 import { sessions } from '@zaidentia/db';
-import { supplierSelfProfileInput } from '@zaidentia/shared';
+import {
+  portalDeclineInput,
+  portalQuestionInput,
+  portalQuoteInput,
+  supplierSelfProfileInput,
+} from '@zaidentia/shared';
 import { and, eq, ne } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -11,6 +16,8 @@ import type { Services } from '../services.js';
 import { registerPortalAuth } from './portal-auth.js';
 import { registerPortalOnboarding, registerPortalRegistration } from './portal-onboarding.js';
 import { actorFrom, principalView, registerSessionAuth } from './session-auth.js';
+
+const rfxParams = z.object({ id: z.uuid() });
 
 const passwordChange = z.object({
   currentPassword: z.string().min(1).max(200),
@@ -72,6 +79,37 @@ export async function registerPortalApi(
       api.patch('/company', async (request) => {
         const input = supplierSelfProfileInput.parse(request.body);
         return deps.services.suppliers.updateOwnProfile(input, actorFrom(request, 'portal'));
+      });
+
+      // Quotation requests addressed to this supplier. Never exposes target prices or competitors.
+      api.get('/rfx', async (request) => ({
+        items: await deps.services.rfx.portalList(actorFrom(request, 'portal')),
+      }));
+
+      api.get('/rfx/:id', async (request) => {
+        const { id } = rfxParams.parse(request.params);
+        return deps.services.rfx.portalGet(id, actorFrom(request, 'portal'));
+      });
+
+      api.put('/rfx/:id/quote', async (request) => {
+        const { id } = rfxParams.parse(request.params);
+        return deps.services.rfx.portalSubmitQuote(
+          id,
+          portalQuoteInput.parse(request.body),
+          actorFrom(request, 'portal'),
+        );
+      });
+
+      api.post('/rfx/:id/decline', async (request) => {
+        const { id } = rfxParams.parse(request.params);
+        const { reason } = portalDeclineInput.parse(request.body);
+        return deps.services.rfx.portalDecline(id, reason, actorFrom(request, 'portal'));
+      });
+
+      api.post('/rfx/:id/questions', async (request) => {
+        const { id } = rfxParams.parse(request.params);
+        const { body } = portalQuestionInput.parse(request.body);
+        return deps.services.rfx.portalAsk(id, body, actorFrom(request, 'portal'));
       });
     },
     { prefix: '/portal/api' },

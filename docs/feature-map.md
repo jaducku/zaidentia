@@ -10,7 +10,7 @@ Status: ✅ implemented · 🚧 next · ⏳ planned
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | OAuth login from MCP hosts (Claude, ChatGPT)                 | Keycloak DCR + audience-bound JWT; Okta supported                                                                                                                                                       |
 | MFA (TOTP) for all users                                     | Internal users: enforced at the IdP. Supplier portal: built-in TOTP (ADR-0006)                                                                                                                          |
-| RBAC: roles × permissions, tool filtering                    | 6 system roles + custom roles                                                                                                                                                                           |
+| RBAC: roles × permissions, tool filtering                    | 7 system roles + custom roles                                                                                                                                                                           |
 | Admin console                                                | Dashboard, users (IdP provisioning, temporary password), roles, MCP tool catalog with on/off switches and 7-day usage stats, call log, connection guide, audit log with chain verification, system info |
 | Supplier portal shell                                        | Own ID/password login (ADR-0006), company profile, contacts, account settings                                                                                                                           |
 | Hash-chained audit log, MCP call log                         |                                                                                                                                                                                                         |
@@ -34,13 +34,13 @@ Status: ✅ implemented · 🚧 next · ⏳ planned
 
 | Function                                                                      | MCP App / tools     | Portal              | Status |
 | ----------------------------------------------------------------------------- | ------------------- | ------------------- | ------ |
-| RFI / RFQ / RFP creation from items or BOM lines, supplier selection from AVL | `rfx` view          | Invitations         | ⏳     |
-| Q&A and clarifications during the RFx                                         | thread panel        | Q&A                 | ⏳     |
-| Sealed bids, opening (`rfx:open`), multi-round negotiation                    | bid comparison view | Quote submission    | ⏳     |
-| Bid comparison: price, lead time, MOQ, TCO, should-cost reference             | comparison matrix   | —                   | ⏳     |
-| Award, split award, award approval (`rfx:award`, `approval:act`)              | award view          | Award notice        | ⏳     |
-| Price master (unit price history, validity, price conditions, currency)       | price view          | Price agreements    | ⏳     |
-| Cost breakdown (material/process/overhead) for components                     | cost view           | Cost breakdown form | ⏳     |
+| RFI / RFQ / RFP creation from items or BOM lines, supplier selection from AVL | `rfx` view          | Invitations         | ✅     |
+| Q&A and clarifications during the RFx                                         | `rfx` view (Q&A)    | Q&A                 | ✅     |
+| Sealed bids, opening (`rfx:open`), multi-round negotiation                    | `rfx` view          | Quote submission    | ✅     |
+| Bid comparison: price, lead time, MOQ, TCO, should-cost reference             | comparison matrix   | —                   | ✅ (should-cost: 🚧) |
+| Award, split award, award approval (`rfx:award`, `approval:act`)              | comparison + `approvals` view | Award notice | ✅     |
+| Price master (unit price history, validity, price conditions, currency)       | price view          | Price agreements    | 🚧     |
+| Cost breakdown (material/process/overhead) for components                     | cost view           | Cost breakdown form | 🚧     |
 
 ## P3 — Auction, contracts, evaluation
 
@@ -59,7 +59,7 @@ Status: ✅ implemented · 🚧 next · ⏳ planned
 | Quality: incoming inspection results, NCR/8D, PPAP/ISIR approval                           | quality view    | 8D responses, PPAP submission | ⏳                   |
 | Risk & ESG: financial risk, single-source exposure, ESG self-assessment, conflict minerals | risk dashboard  | ESG questionnaire             | ⏳                   |
 | Spend & performance analytics (spend cube, savings, OTD, PPM)                              | analytics views | Own KPIs                      | ⏳                   |
-| Approval workflow engine (multi-step, delegation) used by RFx, contracts, onboarding       | approvals inbox | —                             | ⏳                   |
+| Approval workflow engine (multi-step, delegation) used by RFx, contracts, onboarding       | approvals inbox | —                             | ✅ multi-step (ADR-0009); delegation ⏳ |
 | Notifications (email, in-portal), deadlines, reminders via the worker                      | —               | Notifications                 | ⏳                   |
 | ERP integration (items, suppliers, POs, GR, invoices)                                      | —               | —                             | Deferred by decision |
 

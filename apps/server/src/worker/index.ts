@@ -27,6 +27,8 @@ export async function startWorkers(ctx: AppContext) {
     { every: 6 * 60 * 60 * 1000 },
     { name: 'document-expiry' },
   );
+  // Closes RFx rounds whose deadline passed; the deadline check is re-done under a row lock.
+  await queue.upsertJobScheduler('rfx-deadlines', { every: 60 * 1000 }, { name: 'rfx-deadlines' });
 
   const sessions = new SessionStore(ctx.db, ctx.config.SESSION_TTL_HOURS, true);
   const services = createServices(ctx.db, serviceOptionsFrom(ctx));
@@ -44,6 +46,8 @@ export async function startWorkers(ctx: AppContext) {
           return ctx.db.transaction((tx) => deliverQueuedMail(tx, smtp, ctx.config.MAIL_FROM, ctx.logger));
         case 'document-expiry':
           return services.documents.sendExpiryReminders();
+        case 'rfx-deadlines':
+          return services.rfx.closeDue();
         default:
           ctx.logger.warn({ job: job.name }, 'unknown maintenance job');
           return null;

@@ -223,6 +223,37 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
     expect(denied.isError).toBe(true);
   });
 
+  it('lets buyers draft RFx by conversation and keeps outward actions and approvals in the views', async () => {
+    const buyer = await connect(await userWithRole('buyer'));
+    const tools = (await buyer.listTools()).tools;
+    const ui = (name: string) =>
+      (tools.find((t) => t.name === name)?._meta as { ui?: { visibility?: string[] } } | undefined)?.ui;
+    for (const name of ['rfx_create', 'rfx_get', 'rfx_compare', 'rfx_answer', 'approval_list']) {
+      expect(ui(name)?.visibility, name).toBeUndefined();
+    }
+    for (const name of ['rfx_publish', 'rfx_new_round', 'rfx_cancel', 'approval_withdraw']) {
+      expect(ui(name)?.visibility, name).toEqual(['app']);
+    }
+    // Opening, awarding and deciding belong to managers.
+    const names = tools.map((t) => t.name);
+    expect(names).not.toContain('rfx_open');
+    expect(names).not.toContain('approval_decide');
+    const manager = (await (await connect(await userWithRole('purchasing_manager'))).listTools()).tools.map(
+      (t) => t.name,
+    );
+    expect(manager).toEqual(expect.arrayContaining(['rfx_open', 'rfx_award_propose', 'approval_decide']));
+    const executive = (await (await connect(await userWithRole('executive'))).listTools()).tools.map(
+      (t) => t.name,
+    );
+    expect(executive).toEqual(expect.arrayContaining(['approval_list', 'approval_decide', 'rfx_get']));
+    expect(executive).not.toContain('rfx_create');
+
+    const list = await buyer.callTool({ name: 'rfx_list', arguments: {} });
+    expect(list.isError).toBeFalsy();
+    const inbox = await buyer.callTool({ name: 'approval_list', arguments: { box: 'requested' } });
+    expect(inbox.isError).toBeFalsy();
+  });
+
   it('hides tools disabled by the administrator', async () => {
     await db.insert(mcpToolPolicies).values({ toolName: 'supplier_search', enabled: false });
     factory.invalidate();

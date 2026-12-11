@@ -465,3 +465,38 @@ textarea.input {
     padding: 20px;
   }
 }
+.kv {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 0 0 12px;
+}
+.kv dt {
+  color: var(--fg-2);
+}
+.kv dd {
+  margin: 0;
+}
+button.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  cursor: pointer;
+  text-align: left;
+  font-weight: 500;
+}
+button.link:hover {
+  text-decoration: underline;
+}
+.qa {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+.qa-reply {
+  margin: 8px 0 0 16px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--accent);
+  background: var(--panel-2);
+  border-radius: 0 6px 6px 0;
+}

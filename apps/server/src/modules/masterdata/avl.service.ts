@@ -44,6 +44,7 @@ export interface ItemCoverage {
   candidateCount: number;
   risk: SourcingRisk;
   suppliers: Array<{
+    id: string;
     name: string;
     code: string;
     status: AvlStatus;
@@ -338,6 +339,7 @@ export class AvlService {
         suppliers: all
           .sort((a, b) => Number(b.usable) - Number(a.usable) || a.priority - b.priority)
           .map((v) => ({
+            id: v.supplier.id,
             name: v.supplier.name,
             code: v.supplier.code,
             status: v.status,

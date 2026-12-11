@@ -47,6 +47,23 @@ Tools are registered per user: a tool appears only if the user's roles grant its
 | `import_commit`                | 일괄 등록 반영             | masterdata:read + write permission of the kind                    | write, app-only                        | imports    |
 | `import_discard`               | 일괄 등록 취소             | masterdata:read + write permission of the kind                    | write, app-only                        | imports    |
 | `import_report_link`           | 검증 결과 파일             | masterdata:read                                                   | read, app-only (10-minute signed link) | imports    |
+| `rfx_list`                     | RFx 목록                   | rfx:read                                                          | read                                   | rfx        |
+| `rfx_get`                      | RFx 상세                   | rfx:read                                                          | read (amounts hidden until opened)     | rfx        |
+| `rfx_suggest_suppliers`        | RFx 협력사 추천            | rfx:read                                                          | read                                   | —          |
+| `rfx_create`                   | RFx 작성                   | rfx:write                                                         | write (draft)                          | rfx        |
+| `rfx_update`                   | RFx 수정 (작성중)          | rfx:write                                                         | write (draft)                          | rfx        |
+| `rfx_publish`                  | RFx 발송                   | rfx:write                                                         | write, app-only (mails suppliers)      | rfx        |
+| `rfx_answer`                   | RFx 질문 답변·공지         | rfx:write                                                         | write (mails suppliers)                | rfx        |
+| `rfx_extend`                   | RFx 마감 변경              | rfx:write                                                         | write (mails suppliers)                | rfx        |
+| `rfx_open`                     | RFx 개찰                   | rfx:open                                                          | write, app-only                        | rfx        |
+| `rfx_compare`                  | RFx 견적 비교              | rfx:read                                                          | read (opened rounds only)              | rfx        |
+| `rfx_new_round`                | RFx 재견적 (다음 차수)     | rfx:write                                                         | write, app-only                        | rfx        |
+| `rfx_award_propose`            | RFx 낙찰 상신              | rfx:award                                                         | write, app-only (starts approval)      | rfx        |
+| `rfx_cancel`                   | RFx 취소                   | rfx:write                                                         | write, app-only                        | rfx        |
+| `approval_list`                | 결재함                     | rfx:read (inbox/all also approval:act)                            | read                                   | approvals  |
+| `approval_get`                 | 결재 문서                  | rfx:read (requester or approval:act)                              | read                                   | approvals  |
+| `approval_decide`              | 결재 승인/반려             | approval:act                                                      | write, app-only                        | approvals  |
+| `approval_withdraw`            | 결재 회수                  | rfx:read (requester only)                                         | write, app-only                        | approvals  |
 
 ## Onboarding rules
 
@@ -71,6 +88,15 @@ Tools are registered per user: a tool appears only if the user's roles grant its
 - `import_stage` / `import_stage_file` only validate. The view shows every row as 신규/수정/건너뜀/오류 with messages; the person commits with `import_commit` (all-or-nothing, or excluding error rows). Commit re-validates against current data; a batch expires 24 hours after validation.
 - Suppliers: registered business numbers are skipped; new suppliers start as 잠재. Items: an existing code updates non-empty cells; type and unit are fixed. BOM: rows with the same parent/type/revision form one BOM, imported whole; a draft revision is replaced, a released one is refused; cycles in the file are reported.
 - Template and validation report (the uploaded rows plus result columns, re-uploadable) are xlsx files behind signed links. See ADR-0008.
+
+## RFx and approval rules
+
+- Flow: `rfx_create` (draft, by conversation) → [발송] in the view → suppliers quote, decline or ask in the portal → the round closes at the deadline (worker) → [개찰] by a holder of `rfx:open` → `rfx_compare` → [재견적] or [결재 올리기] → `approvals` view → awarded.
+- RFQ/RFP are sealed: before opening, buyers see who submitted, not amounts. Early opening is allowed once everyone in the round has responded. Suppliers can resubmit until the deadline.
+- RFQ/RFP invite approved suppliers only; an RFI may also invite prospects and suppliers under review. `inviteAvl` invites the usable AVL sources of the lines' items.
+- TCO per line = unit price × max(quantity, MOQ) + one-time cost. Ranks use TCO.
+- Award: per-line supplier choice, split quantities allowed up to the requested quantity. Default approval steps: purchasing manager; from KRW 100M, purchasing manager → executive. The requester cannot approve, one person decides at most one step, and a rejection needs a comment. Rejected or withdrawn awards return the RFx to 개찰 완료. See ADR-0009.
+- The portal never shows target prices, other suppliers' participation or prices, or who asked a publicly answered question.
 
 ## Conventions
 

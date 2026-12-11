@@ -1,4 +1,5 @@
 import type { Db } from '@zaidentia/db';
+import { ApprovalService } from './modules/approvals/approval.service.js';
 import { ImportService } from './modules/imports/import.service.js';
 import { AvlService } from './modules/masterdata/avl.service.js';
 import { BomService } from './modules/masterdata/bom.service.js';
@@ -6,6 +7,7 @@ import { ItemService } from './modules/masterdata/items.service.js';
 import { SupplierService } from './modules/masterdata/suppliers.service.js';
 import { DocumentService } from './modules/onboarding/documents.service.js';
 import { OnboardingService } from './modules/onboarding/onboarding.service.js';
+import { RfxService } from './modules/sourcing/rfx.service.js';
 import type { AppContext } from './platform/context.js';
 import { deriveKey } from './platform/crypto.js';
 import { FileStore, type FileStoreOptions } from './platform/files.js';
@@ -18,6 +20,8 @@ export interface Services {
   documents: DocumentService;
   onboarding: OnboardingService;
   imports: ImportService;
+  approvals: ApprovalService;
+  rfx: RfxService;
   options: ServiceOptions;
 }
 
@@ -61,17 +65,22 @@ export function serviceOptionsFrom(ctx: AppContext): ServiceOptions {
 
 export function createServices(db: Db, options: ServiceOptions = defaultServiceOptions()): Services {
   const documents = new DocumentService(db, new FileStore(options.files));
+  const bom = new BomService(db);
+  const avl = new AvlService(db);
+  const approvals = new ApprovalService(db);
   return {
     options,
     suppliers: new SupplierService(db),
     items: new ItemService(db),
-    bom: new BomService(db),
-    avl: new AvlService(db),
+    bom,
+    avl,
     documents,
     onboarding: new OnboardingService(db, documents, {
       fieldKey: options.fieldKey,
       portalUrl: options.portalUrl,
     }),
     imports: new ImportService(db),
+    approvals,
+    rfx: new RfxService(db, approvals, avl, bom, { portalUrl: options.portalUrl }),
   };
 }

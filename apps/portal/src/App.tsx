@@ -6,6 +6,7 @@ import { ApplicationPage } from './Application';
 import { DocumentPanel, type PortalDoc } from './Documents';
 import { Login } from './Login';
 import { Register } from './Register';
+import { RfxPage } from './Rfx';
 
 const api = createApi('portal');
 interface Me {
@@ -71,7 +72,11 @@ function SignedInApp() {
 
 function Portal({ me }: { me: Me }) {
   const company = useLoad(() => api.get<Company>('/company'));
-  const [chosen, setPage] = useState<Page | null>(null);
+  // Mail links point at /portal/?rfx=<id>.
+  const [rfxId, setRfxId] = useState<string | null>(() =>
+    new URLSearchParams(window.location.search).get('rfx'),
+  );
+  const [chosen, setPage] = useState<Page | null>(rfxId ? 'rfx' : null);
   const c0 = company.data;
   // Suppliers still onboarding land on their application; approved ones on the company page.
   const page: Page =
@@ -89,6 +94,18 @@ function Portal({ me }: { me: Me }) {
             <small>{c?.name ?? ''}</small>
           </div>
         </div>
+        <div className="nav-label">거래</div>
+        <button
+          type="button"
+          className="nav-item"
+          aria-current={page === 'rfx' ? 'page' : undefined}
+          onClick={() => {
+            setRfxId(null);
+            setPage('rfx');
+          }}
+        >
+          견적 요청
+        </button>
         <div className="nav-label">우리 회사</div>
         <button
           type="button"
@@ -134,7 +151,15 @@ function Portal({ me }: { me: Me }) {
         </div>
       </aside>
       <main className="main">
-        {page === 'account' ? (
+        {page === 'rfx' ? (
+          <RfxPage
+            openId={rfxId}
+            onOpen={(id) => {
+              setRfxId(id);
+              window.history.replaceState(null, '', id ? `/portal/?rfx=${id}` : '/portal/');
+            }}
+          />
+        ) : page === 'account' ? (
           <Account loginId={me.loginId} mfaEnabled={me.mfaEnabled} />
         ) : page === 'application' ? (
           <ApplicationPage onStatusChange={() => void company.reload()} />
@@ -175,7 +200,7 @@ function Portal({ me }: { me: Me }) {
   );
 }
 
-type Page = 'company' | 'account' | 'application' | 'documents';
+type Page = 'company' | 'account' | 'application' | 'documents' | 'rfx';
 
 function DocumentsPage() {
   const docs = useLoad(() => api.get<{ items: PortalDoc[] }>('/documents'));

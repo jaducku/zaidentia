@@ -389,3 +389,40 @@ tbody tr.clickable:hover {
 .issue.warn {
   color: var(--warn-fg);
 }
+.matrix tbody tr td {
+  vertical-align: top;
+}
+.matrix td.best {
+  background: color-mix(in srgb, var(--ok-bg, #e7f6ed) 60%, transparent);
+}
+.matrix td.picked {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.rank {
+  margin-left: 6px;
+  font-size: 11px;
+  color: var(--fg-2);
+}
+.reply {
+  margin: 6px 0 0 14px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--accent);
+  background: var(--bg-2);
+}
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.step {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 6px 10px;
+  min-width: 130px;
+}
+.step.current {
+  border-color: var(--accent);
+  background: var(--info-bg);
+}

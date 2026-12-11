@@ -152,6 +152,22 @@ export const SYSTEM_ROLES: ReadonlyArray<{
     ],
   },
   {
+    code: 'executive',
+    name: '임원',
+    description: '고액 결재 및 현황 조회',
+    permissions: [
+      'masterdata:read',
+      'supplier:read',
+      'bom:read',
+      'rfx:read',
+      'price:read',
+      'contract:read',
+      'po:read',
+      'analytics:read',
+      'approval:act',
+    ],
+  },
+  {
     code: 'supplier_user',
     name: '협력사 사용자',
     description: '협력사 포털 사용',

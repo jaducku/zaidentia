@@ -51,7 +51,9 @@ describeDb('BOM and AVL', () => {
     await item('FG', 'finished');
     await item('SA', 'semi');
     await item('BRK', 'component', 'CP-MCH');
-    await item('BOLT', 'component', 'CP-FST');
+    // Own fastener category: the demo seed (another test file) adds sources to CP-FST concurrently.
+    await db.insert(itemCategories).values({ code: `T-FST-${run}`, name: '테스트 체결부품' });
+    await item('BOLT', 'component', `T-FST-${run}`);
     await item('PCB', 'component', 'CP-PCB');
     await item('STEEL', 'raw', 'RM-STL', 'KG');
   });
@@ -193,7 +195,12 @@ describeDb('BOM and AVL', () => {
     const a = await supplier('정밀A', 'approved', 1);
     const b = await supplier('정밀B', 'approved', 2);
     const p = await supplier('심사중C', 'pending', 3);
-    const fst = (await db.select().from(itemCategories).where(eq(itemCategories.code, 'CP-FST')))[0]!;
+    const fst = (
+      await db
+        .select()
+        .from(itemCategories)
+        .where(eq(itemCategories.code, `T-FST-${run}`))
+    )[0]!;
 
     const ea = await svc.avl.upsert(
       { supplierId: a.id, itemId: it_.BRK!.id, priority: 1, sharePct: 70 } as never,
