@@ -17,6 +17,7 @@ import type { AppConfig } from './config.js';
 import { seedDemoBomAvl } from './demo-bom.js';
 import type { Logger } from './logger.js';
 import { seedApprovalPolicies } from './modules/approvals/approval.service.js';
+import { seedContractLibrary } from './modules/contracts/library.js';
 import { itemPrefix } from './modules/masterdata/items.service.js';
 import { recordAudit } from './platform/audit.js';
 import { nextNumber } from './platform/numbering.js';
@@ -112,6 +113,7 @@ export async function bootstrap(
       });
   }
   await seedApprovalPolicies(db);
+  await seedContractLibrary(db);
 
   if (config.INITIAL_ADMIN_EMAIL) {
     const email = config.INITIAL_ADMIN_EMAIL.toLowerCase();

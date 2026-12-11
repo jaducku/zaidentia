@@ -60,6 +60,7 @@ Then:
 | `RUN_MIGRATIONS_ON_START`, `EMBEDDED_WORKER`                  | Startup behaviour                                                    |
 | `FILE_STORAGE` (`db`/`fs`), `FILE_STORAGE_DIR`, `FILE_MAX_MB` | Uploaded supplier documents (ADR-0007)                               |
 | `SMTP_URL`, `MAIL_FROM`                                       | Outgoing mail; unset keeps mail in the outbox (ADR-0007)             |
+| `COMPANY_NAME`                                                | Legal name of the buying company: party "갑" in contracts (ADR-0012) |
 
 ## Using Okta
 

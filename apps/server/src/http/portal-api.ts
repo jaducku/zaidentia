@@ -1,6 +1,8 @@
 import { sessions } from '@zaidentia/db';
 import {
   portalBidInput,
+  portalContractChangeInput,
+  portalContractSignInput,
   portalDeclineInput,
   portalQuestionInput,
   portalQuoteInput,
@@ -127,6 +129,35 @@ export async function registerPortalApi(
         return deps.services.auctions.portalBid(
           id,
           portalBidInput.parse(request.body),
+          actorFrom(request, 'portal'),
+        );
+      });
+
+      // Contracts sent for signature (never internal drafts). Signing records the exact text hash.
+      api.get('/contracts', async (request) => ({
+        items: await deps.services.contracts.portalList(actorFrom(request, 'portal')),
+      }));
+
+      api.get('/contracts/:id', async (request) => {
+        const { id } = rfxParams.parse(request.params);
+        return deps.services.contracts.portalGet(id, actorFrom(request, 'portal'));
+      });
+
+      api.post('/contracts/:id/sign', async (request) => {
+        const { id } = rfxParams.parse(request.params);
+        return deps.services.contracts.portalSign(
+          id,
+          portalContractSignInput.parse(request.body),
+          actorFrom(request, 'portal'),
+          { userAgent: request.headers['user-agent'] },
+        );
+      });
+
+      api.post('/contracts/:id/changes', async (request) => {
+        const { id } = rfxParams.parse(request.params);
+        return deps.services.contracts.portalRequestChanges(
+          id,
+          portalContractChangeInput.parse(request.body),
           actorFrom(request, 'portal'),
         );
       });

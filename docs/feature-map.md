@@ -44,12 +44,12 @@ Status: ✅ implemented · 🚧 next · ⏳ planned
 
 ## P3 — Auction, contracts, evaluation
 
-| Function                                                                             | MCP App / tools | Portal                    | Status |
-| ------------------------------------------------------------------------------------ | --------------- | ------------------------- | ------ |
-| Reverse auction (English/rank-only, decrement rules, extension)                      | `auctions` view | Live bidding              | ✅     |
-| Contract management: templates, clauses, versions, e-signature hook, renewal alerts  | contract view   | Review & sign             | ⏳     |
-| Supplier evaluation: periodic scorecards (QCDD+ESG), evaluators, weightings, grading | scorecard view  | Result & improvement plan | ⏳     |
-| Corrective action requests tied to evaluation                                        | CAR view        | Response                  | ⏳     |
+| Function                                                                             | MCP App / tools  | Portal                    | Status |
+| ------------------------------------------------------------------------------------ | ---------------- | ------------------------- | ------ |
+| Reverse auction (English/rank-only, decrement rules, extension)                      | `auctions` view  | Live bidding              | ✅     |
+| Contract management: templates, clauses, versions, e-signature hook, renewal alerts  | `contracts` view | Review & sign             | ✅     |
+| Supplier evaluation: periodic scorecards (QCDD+ESG), evaluators, weightings, grading | scorecard view   | Result & improvement plan | ⏳     |
+| Corrective action requests tied to evaluation                                        | CAR view         | Response                  | ⏳     |
 
 ## P4 — Execution, quality, risk, analytics
 

@@ -274,6 +274,32 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
     expect(manager).toContain('auction_award_propose');
     expect(executive).toContain('auction_get');
     expect(executive).not.toContain('auction_create');
+
+    // Contracts: drafting, revising and comparing by conversation; submitting, cancelling and
+    // terminating in the view. Executives read contracts but do not write them.
+    for (const name of [
+      'contract_list',
+      'contract_get',
+      'contract_create',
+      'contract_update',
+      'contract_diff',
+      'contract_renew',
+      'contract_amend',
+      'contract_clause_list',
+      'contract_template_get',
+    ]) {
+      expect(ui(name)?.visibility, name).toBeUndefined();
+    }
+    for (const name of ['contract_submit', 'contract_cancel', 'contract_terminate']) {
+      expect(ui(name)?.visibility, name).toEqual(['app']);
+    }
+    expect(executive).toEqual(expect.arrayContaining(['contract_list', 'contract_get', 'contract_diff']));
+    expect(executive).not.toContain('contract_create');
+    const templates = await buyer.callTool({ name: 'contract_template_list', arguments: {} });
+    expect(templates.isError).toBeFalsy();
+    expect(JSON.stringify(templates.content)).toContain('STD-MASTER');
+    const expiring = await buyer.callTool({ name: 'contract_list', arguments: { expiringWithinDays: 90 } });
+    expect(expiring.isError).toBeFalsy();
   });
 
   it('hides tools disabled by the administrator', async () => {

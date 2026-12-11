@@ -104,6 +104,9 @@ const envSchema = z.object({
   SMTP_URL: z.string().optional(),
   MAIL_FROM: z.string().default('Zaidentia SRM <no-reply@localhost>'),
 
+  /** Legal name of the buying company: party "갑" in contracts and the sender in supplier mails. */
+  COMPANY_NAME: z.string().trim().min(1).default('(주)발주사'),
+
   SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(12),
 
   /** Bootstrap: this email becomes system_admin on first boot (must exist at the IdP). */

@@ -74,6 +74,22 @@ Tools are registered per user: a tool appears only if the user's roles grant its
 | `auction_extend`               | 역경매 연장                | auction:manage                                                    | write, app-only (mails suppliers)      | auctions   |
 | `auction_cancel`               | 역경매 취소                | auction:manage                                                    | write, app-only                        | auctions   |
 | `auction_award_propose`        | 역경매 낙찰 상신           | rfx:award                                                         | write, app-only (starts approval)      | auctions   |
+| `contract_clause_list`         | 계약 조항 라이브러리       | contract:read                                                     | read                                   | contracts  |
+| `contract_clause_save`         | 계약 조항 등록·수정        | contract:write                                                    | write (library)                        | contracts  |
+| `contract_template_list`       | 계약 템플릿 목록           | contract:read                                                     | read                                   | contracts  |
+| `contract_template_get`        | 계약 템플릿 보기           | contract:read                                                     | read                                   | contracts  |
+| `contract_template_save`       | 계약 템플릿 등록·수정      | contract:write                                                    | write (library)                        | contracts  |
+| `contract_list`                | 계약 목록                  | contract:read                                                     | read (`expiringWithinDays`)            | contracts  |
+| `contract_get`                 | 계약 보기                  | contract:read                                                     | read (any version)                     | contracts  |
+| `contract_create`              | 계약 작성                  | contract:write                                                    | write (draft v1 from a template)       | contracts  |
+| `contract_update`              | 계약 수정 (새 버전)        | contract:write                                                    | write (draft / changes requested)      | contracts  |
+| `contract_diff`                | 계약 버전 비교             | contract:read                                                     | read                                   | contracts  |
+| `contract_comment`             | 계약 의견 남기기           | contract:write                                                    | write (mails the supplier once sent)   | contracts  |
+| `contract_submit`              | 계약 결재 상신             | contract:write                                                    | write, app-only (starts approval)      | contracts  |
+| `contract_cancel`              | 계약 진행 취소             | contract:write                                                    | write, app-only                        | contracts  |
+| `contract_terminate`           | 계약 해지                  | contract:write                                                    | write, app-only (mails the supplier)   | contracts  |
+| `contract_renew`               | 갱신 계약 작성             | contract:write                                                    | write (draft)                          | contracts  |
+| `contract_amend`               | 변경 계약 작성             | contract:write                                                    | write (draft)                          | contracts  |
 | `approval_list`                | 결재함                     | rfx:read (inbox/all also approval:act)                            | read                                   | approvals  |
 | `approval_get`                 | 결재 문서                  | rfx:read (requester or approval:act)                              | read                                   | approvals  |
 | `approval_decide`              | 결재 승인/반려             | approval:act                                                      | write, app-only                        | approvals  |
@@ -124,6 +140,13 @@ Tools are registered per user: a tool appears only if the user's roles grant its
 - Flow: `auction_create` (draft; `fromRfxId` takes lines and full bidders from an opened RFQ) → [공지] in the view → suppliers accept the rules and bid in the portal → the auction closes by the clock (soft close extends it) → [결재 올리기] → `approvals` view → awarded, and prices go to the price master.
 - Lot auction: every bid prices all lines and the total ranks it. A new bid must be at or below the ceiling and at least the decrement below the supplier's own previous best.
 - Suppliers see their rank (and the best total with `visibility: price`), never competitors or target prices. See ADR-0011.
+
+## Contract rules
+
+- Flow: `contract_create` (from a template; v1) → `contract_update` (each change is a new version) → [결재 올리기] in the view → `approvals` view → the supplier reviews in the portal and signs or requests changes → revise and resubmit, or active.
+- Placeholders (`{{supplier.name}}`, `{{contract.paymentTerms}}`, `{{var.보증기간}}`, …) are filled from the contract; a version with unresolved ones cannot be submitted. Mandatory template clauses cannot be removed; clauses that differ from the library are flagged to approvers.
+- Approvals and signatures refer to the version's SHA-256; the supplier can only sign the exact text the page showed. Contracts without an amount take the strictest approval line.
+- The hourly clock reminds the owner 90/30/7 days before the notice deadline (auto-renewing) or the end date, renews auto-renewing contracts and expires the rest. See ADR-0012.
 
 ## Conventions
 

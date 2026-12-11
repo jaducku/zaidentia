@@ -12,6 +12,7 @@ const VIEWS = [
   'approvals',
   'prices',
   'auctions',
+  'contracts',
 ];
 rmSync('dist', { recursive: true, force: true });
 for (const view of VIEWS) {

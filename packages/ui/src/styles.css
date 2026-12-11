@@ -537,3 +537,59 @@ tbody tr.cost-row td {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+.consent {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 12px;
+  font-size: 13px;
+}
+.consent input {
+  margin-top: 3px;
+}
+.contract-doc {
+  max-width: 860px;
+  line-height: 1.75;
+}
+.contract-title {
+  text-align: center;
+  font-size: 22px;
+  margin: 8px 0 18px;
+}
+.contract-parties {
+  margin: 0 0 14px;
+}
+.contract-clause h3 {
+  font-size: 14px;
+  margin: 16px 0 4px;
+}
+.contract-clause p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.contract-sign {
+  margin-top: 28px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.contract-hash {
+  margin-top: 18px;
+  word-break: break-all;
+}
+@media print {
+  .side,
+  .no-print {
+    display: none;
+  }
+  .shell {
+    display: block;
+  }
+  .main {
+    padding: 0;
+  }
+  .contract-doc {
+    border: 0;
+    box-shadow: none;
+    max-width: none;
+  }
+}

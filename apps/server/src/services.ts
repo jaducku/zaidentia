@@ -1,5 +1,6 @@
 import type { Db } from '@zaidentia/db';
 import { ApprovalService } from './modules/approvals/approval.service.js';
+import { ContractService } from './modules/contracts/contract.service.js';
 import { ImportService } from './modules/imports/import.service.js';
 import { AvlService } from './modules/masterdata/avl.service.js';
 import { BomService } from './modules/masterdata/bom.service.js';
@@ -25,6 +26,7 @@ export interface Services {
   approvals: ApprovalService;
   rfx: RfxService;
   auctions: AuctionService;
+  contracts: ContractService;
   prices: PriceService;
   options: ServiceOptions;
 }
@@ -35,6 +37,8 @@ export interface ServiceOptions {
   files: FileStoreOptions;
   portalUrl: string;
   publicUrl: string;
+  /** Party "갑" in contracts. */
+  companyName: string;
   /** Whether outgoing mail is configured (SMTP); otherwise links are handed to the user. */
   mailEnabled: boolean;
 }
@@ -47,6 +51,7 @@ export function defaultServiceOptions(secret = 'test-secret-test-secret-test-sec
     files: { driver: 'db', maxBytes: 20 * 1024 * 1024 },
     portalUrl: 'http://localhost:3000',
     publicUrl: 'http://localhost:3000',
+    companyName: '(주)테스트발주사',
     mailEnabled: false,
   };
 }
@@ -63,6 +68,7 @@ export function serviceOptionsFrom(ctx: AppContext): ServiceOptions {
     },
     portalUrl: config.portalUrl,
     publicUrl: config.PUBLIC_URL,
+    companyName: config.COMPANY_NAME,
     mailEnabled: Boolean(config.SMTP_URL),
   };
 }
@@ -90,5 +96,9 @@ export function createServices(db: Db, options: ServiceOptions = defaultServiceO
     prices,
     rfx,
     auctions: new AuctionService(db, approvals, rfx, prices, { portalUrl: options.portalUrl }),
+    contracts: new ContractService(db, approvals, {
+      portalUrl: options.portalUrl,
+      companyName: options.companyName,
+    }),
   };
 }

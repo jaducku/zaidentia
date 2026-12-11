@@ -210,6 +210,7 @@ export const APPROVAL_STATUS_LABELS: Record<ApprovalStatus, string> = {
 export const APPROVAL_SUBJECT_LABELS: Record<string, string> = {
   rfx_award: 'RFx 낙찰',
   auction_award: '역경매 낙찰',
+  contract: '계약 체결',
 };
 
 export const COST_CATEGORIES = ['material', 'process', 'overhead', 'logistics', 'profit', 'other'] as const;
@@ -277,3 +278,77 @@ export const AUCTION_VISIBILITY_LABELS: Record<AuctionVisibility, string> = {
 };
 export const AUCTION_DECREMENT_TYPES = ['percent', 'amount'] as const;
 export type AuctionDecrementType = (typeof AUCTION_DECREMENT_TYPES)[number];
+
+export const CONTRACT_KINDS = ['master', 'quality', 'nda', 'price', 'consignment', 'other'] as const;
+export type ContractKind = (typeof CONTRACT_KINDS)[number];
+export const CONTRACT_KIND_LABELS: Record<ContractKind, string> = {
+  master: '기본거래계약',
+  quality: '품질보증협약',
+  nda: '비밀유지계약',
+  price: '단가계약',
+  consignment: '제조위탁(하도급)계약',
+  other: '기타 계약',
+};
+
+export const CONTRACT_STATUSES = [
+  'draft',
+  'approving',
+  'signing',
+  'changes_requested',
+  'active',
+  'expired',
+  'terminated',
+  'superseded',
+  'cancelled',
+] as const;
+export type ContractStatus = (typeof CONTRACT_STATUSES)[number];
+export const CONTRACT_STATUS_LABELS: Record<ContractStatus, string> = {
+  draft: '작성중',
+  approving: '결재중',
+  signing: '서명 대기',
+  changes_requested: '수정 요청',
+  active: '체결',
+  expired: '만료',
+  terminated: '해지',
+  superseded: '변경계약으로 대체',
+  cancelled: '취소',
+};
+/** What a supplier sees for the same states (internal drafting and approval stay internal). */
+export const CONTRACT_PORTAL_STATUS_LABELS: Record<ContractStatus, string> = {
+  ...CONTRACT_STATUS_LABELS,
+  draft: '수정중',
+  approving: '수정중',
+  signing: '서명 요청',
+  changes_requested: '수정 요청함',
+};
+export const CONTRACT_RELATION_LABELS = { new: '신규', renewal: '갱신', amendment: '변경계약' } as const;
+
+export const CONTRACT_CLAUSE_CATEGORIES = [
+  'general',
+  'term',
+  'order',
+  'payment',
+  'quality',
+  'liability',
+  'ip',
+  'confidentiality',
+  'compliance',
+  'dispute',
+  'other',
+] as const;
+export type ContractClauseCategory = (typeof CONTRACT_CLAUSE_CATEGORIES)[number];
+export const CONTRACT_CLAUSE_CATEGORY_LABELS: Record<ContractClauseCategory, string> = {
+  general: '총칙',
+  term: '기간·해지',
+  order: '발주·납품·검수',
+  payment: '대금·지급',
+  quality: '품질·보증',
+  liability: '책임·배상',
+  ip: '지식재산',
+  confidentiality: '비밀유지',
+  compliance: '법규·윤리',
+  dispute: '분쟁해결',
+  other: '기타',
+};
+/** Days before a contract ends at which its owner is reminded. */
+export const CONTRACT_REMINDER_DAYS = [90, 30, 7] as const;

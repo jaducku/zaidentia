@@ -217,6 +217,7 @@ function Snapshot({ a }: { a: Approval }) {
     notLowestLines?: number;
   };
   if (a.subjectType === 'auction_award') return <AuctionSnapshot a={a} />;
+  if (a.subjectType === 'contract') return <ContractSnapshot a={a} />;
   if (a.subjectType !== 'rfx_award' || !s.lines) {
     return <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12 }}>{JSON.stringify(a.snapshot, null, 2)}</pre>;
   }
@@ -278,6 +279,91 @@ function Snapshot({ a }: { a: Approval }) {
 }
 
 /** Reverse-auction award: final ranking and the winner's unit prices. */
+function ContractSnapshot({ a }: { a: Approval }) {
+  const s = a.snapshot as {
+    contractCode: string;
+    kind: string;
+    relation: string;
+    previousCode: string | null;
+    supplier: string;
+    versionNo: number;
+    sha256: string;
+    period: string;
+    autoRenew: boolean;
+    renewalMonths: number | null;
+    noticeDays: number;
+    amount: number | null;
+    currency: string;
+    paymentTerms: string | null;
+    deliveryTerms: string | null;
+    template: string | null;
+    clauseCount: number;
+    deviations: Array<{ no: number; title: string; text: string; custom: boolean }>;
+    changesSinceSent: {
+      fromVersion: number;
+      added: number;
+      removed: number;
+      changed: number;
+      moved: number;
+      header: string[];
+    } | null;
+    supplierComments: number;
+  };
+  return (
+    <>
+      <div className="grid">
+        <Field label="협력사">{s.supplier}</Field>
+        <Field label="유형">
+          {s.kind} · {s.relation}
+          {s.previousCode ? ` (${s.previousCode})` : ''}
+        </Field>
+        <Field label="기간">
+          {s.period}
+          {s.autoRenew ? ` · ${s.renewalMonths}개월 자동 갱신 (통지 ${s.noticeDays}일 전)` : ''}
+        </Field>
+        <Field label="계약 금액">{s.amount !== null ? `${money(s.amount)} ${s.currency}` : '없음'}</Field>
+        <Field label="지급 조건">{s.paymentTerms}</Field>
+        <Field label="납품 조건">{s.deliveryTerms}</Field>
+        <Field label="본문">
+          {s.contractCode} v{s.versionNo} · 조항 {s.clauseCount}개 · {s.template ?? '직접 구성'}
+        </Field>
+        <Field label="본문 해시">
+          <span className="mono" title={s.sha256}>
+            {s.sha256.slice(0, 16)}…
+          </span>
+        </Field>
+      </div>
+      {s.changesSinceSent && (
+        <div className="notice info">
+          협력사 의견 {s.supplierComments}건을 받아 v{s.changesSinceSent.fromVersion}에서 고쳤습니다: 추가{' '}
+          {s.changesSinceSent.added} · 삭제 {s.changesSinceSent.removed} · 변경 {s.changesSinceSent.changed}
+          {s.changesSinceSent.header.length ? ` · 조건 ${s.changesSinceSent.header.join(', ')}` : ''}
+        </div>
+      )}
+      {s.deviations.length === 0 ? (
+        <div className="notice success">모든 조항이 표준 조항 그대로입니다.</div>
+      ) : (
+        <div className="section">
+          <h3>표준과 다른 조항 {s.deviations.length}개</h3>
+          <ul className="list">
+            {s.deviations.map((d) => (
+              <li key={d.no}>
+                <strong>
+                  제{d.no}조 {d.title}
+                </strong>
+                <Badge tone="warn">{d.custom ? '직접 작성' : '수정됨'}</Badge>
+                <div className="clause-text" style={{ flexBasis: '100%' }}>
+                  {d.text}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  );
+}
+
 function AuctionSnapshot({ a }: { a: Approval }) {
   const s = a.snapshot as {
     currency: string;
@@ -506,7 +592,7 @@ function DocView({ a, view }: { a: Approval; view: View }) {
 
       <div className="grid">
         <Field label="금액">
-          {money(a.amount)} {a.currency ?? ''}
+          {a.amount !== null ? `${money(a.amount)} ${a.currency ?? ''}` : '없음 (가장 엄격한 결재선 적용)'}
         </Field>
         <Field label="상신 사유">{a.reason}</Field>
         {a.decidedAt && <Field label="완료">{when(a.decidedAt)}</Field>}

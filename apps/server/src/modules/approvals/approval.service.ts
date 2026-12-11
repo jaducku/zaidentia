@@ -107,6 +107,24 @@ export const DEFAULT_APPROVAL_POLICIES = [
       { roleCode: 'executive', label: '임원' },
     ],
   },
+  // Contracts without an amount (e.g. master agreements) take the strictest line.
+  {
+    subjectType: 'contract',
+    name: '계약 체결 (1억 원 미만)',
+    currency: 'KRW',
+    minAmount: 0,
+    steps: [{ roleCode: 'purchasing_manager', label: '구매 팀장' }],
+  },
+  {
+    subjectType: 'contract',
+    name: '계약 체결 (1억 원 이상·금액 없음)',
+    currency: 'KRW',
+    minAmount: 100_000_000,
+    steps: [
+      { roleCode: 'purchasing_manager', label: '구매 팀장' },
+      { roleCode: 'executive', label: '임원' },
+    ],
+  },
 ];
 
 /**

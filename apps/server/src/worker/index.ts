@@ -32,6 +32,9 @@ export async function startWorkers(ctx: AppContext) {
   // Starts and closes reverse auctions; bids re-check the clock under a row lock, so this only
   // persists the state and mails the owner.
   await queue.upsertJobScheduler('auction-clock', { every: 20 * 1000 }, { name: 'auction-clock' });
+  // Contract reminders, auto-renewals and expiry. Reminder stages and the row lock make
+  // repeated runs harmless; hourly keeps the day boundary close.
+  await queue.upsertJobScheduler('contract-clock', { every: 60 * 60 * 1000 }, { name: 'contract-clock' });
 
   const sessions = new SessionStore(ctx.db, ctx.config.SESSION_TTL_HOURS, true);
   const services = createServices(ctx.db, serviceOptionsFrom(ctx));
@@ -53,6 +56,8 @@ export async function startWorkers(ctx: AppContext) {
           return services.rfx.closeDue();
         case 'auction-clock':
           return services.auctions.tick();
+        case 'contract-clock':
+          return services.contracts.tick();
         default:
           ctx.logger.warn({ job: job.name }, 'unknown maintenance job');
           return null;
