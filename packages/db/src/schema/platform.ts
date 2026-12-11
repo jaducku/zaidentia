@@ -85,6 +85,37 @@ export const sessions = pgTable(
   (t) => [index('sessions_user_idx').on(t.userId), index('sessions_expires_idx').on(t.expiresAt)],
 );
 
+/**
+ * Supplier-portal credentials. Suppliers sign in with an SRM-managed ID/password (+ TOTP),
+ * independent of the corporate IdP used by internal users.
+ */
+export const portalCredentials = pgTable(
+  'portal_credentials',
+  {
+    userId: uuid()
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Login ID, stored lowercased. Defaults to the user's email. */
+    loginId: text().notNull(),
+    /** scrypt$N$r$p$salt$hash (base64url). */
+    passwordHash: text().notNull(),
+    /** Hashes of the previous passwords (most recent first) to block reuse. */
+    passwordHistory: jsonb().$type<string[]>().notNull().default([]),
+    mustChangePassword: boolean().notNull().default(true),
+    passwordChangedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    failedAttempts: integer().notNull().default(0),
+    lockedUntil: timestamp({ withTimezone: true }),
+    /** TOTP secret, AES-GCM encrypted with a key derived from APP_SECRET. */
+    totpSecretEnc: text(),
+    totpEnabledAt: timestamp({ withTimezone: true }),
+    /** Last accepted TOTP time step (replay protection). */
+    totpLastStep: integer(),
+    lastLoginAt: timestamp({ withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex('portal_credentials_login_id_uq').on(t.loginId)],
+);
+
 export const systemSettings = pgTable('system_settings', {
   key: text().primaryKey(),
   value: jsonb().notNull(),

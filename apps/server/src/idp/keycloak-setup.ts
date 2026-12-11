@@ -11,7 +11,6 @@ export interface KeycloakSetupOptions {
   /** Redirect-URI hosts dynamically registered MCP clients may use (Claude, ChatGPT). */
   trustedHosts: string[];
   console: { clientId: string; secret: string; baseUrl: string };
-  portal: { clientId: string; secret: string; baseUrl: string };
   admin: { clientId: string; secret: string };
   initialUser?: { email: string; name: string; temporaryPassword: string } | undefined;
 }
@@ -23,7 +22,7 @@ const CRP_TYPE = 'org.keycloak.services.clientregistration.policy.ClientRegistra
  *  - realm security settings (brute-force protection, password policy, OTP required for everyone)
  *  - `srm` client scope that stamps the MCP audience into access tokens (default for all clients)
  *  - anonymous Dynamic Client Registration limited to trusted redirect hosts (Claude / ChatGPT)
- *  - confidential web clients for the admin console and supplier portal
+ *  - a confidential web client for the admin console (suppliers use SRM-managed portal logins)
  *  - a service-account client the SRM server uses to provision users
  * Safe to re-run on every deploy.
  */
@@ -203,7 +202,7 @@ export async function setupKeycloak(opts: KeycloakSetupOptions, logger: Logger):
     });
   }
 
-  // 5. Web clients (console / portal) and the provisioning service account.
+  // 5. Console web client and the provisioning service account.
   const upsertClient = async (rep: Record<string, unknown> & { clientId: string }) => {
     const found = await api<Array<{ id: string }>>(
       'GET',
@@ -220,7 +219,7 @@ export async function setupKeycloak(opts: KeycloakSetupOptions, logger: Logger):
   };
   const webClient = (
     c: { clientId: string; secret: string; baseUrl: string },
-    app: 'console' | 'portal',
+    app: 'console',
     name: string,
   ) => ({
     clientId: c.clientId,
@@ -243,7 +242,16 @@ export async function setupKeycloak(opts: KeycloakSetupOptions, logger: Logger):
     },
   });
   await upsertClient(webClient(opts.console, 'console', 'Zaidentia 관리 콘솔'));
-  await upsertClient(webClient(opts.portal, 'portal', 'Zaidentia 협력사 포털'));
+  // Earlier versions signed suppliers in through Keycloak; that client is no longer used.
+  const legacyPortal = await api<Array<{ id: string; enabled?: boolean } & Record<string, unknown>>>(
+    'GET',
+    `${r}/clients?clientId=srm-portal`,
+  );
+  const legacy = legacyPortal.data[0];
+  if (legacy?.enabled) {
+    await api('PUT', `${r}/clients/${legacy.id}`, { ...legacy, enabled: false });
+    logger.info('disabled legacy keycloak client srm-portal (portal now uses its own logins)');
+  }
   const adminClientId = await upsertClient({
     clientId: opts.admin.clientId,
     name: 'Zaidentia SRM provisioning',
@@ -316,11 +324,6 @@ export function keycloakSetupFromConfig(config: import('../config.js').AppConfig
       clientId: config.CONSOLE_OIDC_CLIENT_ID,
       secret: required('CONSOLE_OIDC_CLIENT_SECRET', config.CONSOLE_OIDC_CLIENT_SECRET),
       baseUrl: config.consoleUrl,
-    },
-    portal: {
-      clientId: config.PORTAL_OIDC_CLIENT_ID,
-      secret: required('PORTAL_OIDC_CLIENT_SECRET', config.PORTAL_OIDC_CLIENT_SECRET),
-      baseUrl: config.portalUrl,
     },
     admin: {
       clientId: config.IDP_ADMIN_CLIENT_ID ?? 'srm-admin',

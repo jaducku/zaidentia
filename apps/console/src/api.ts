@@ -28,6 +28,14 @@ export interface UserRow {
   lastLoginAt: string | null;
   createdAt: string;
   roles: RoleRef[];
+  /** Supplier users: their SRM-managed portal account (null when none was issued). */
+  portal: {
+    loginId: string;
+    mustChangePassword: boolean;
+    totpEnabled: boolean;
+    locked: boolean;
+    lastLoginAt: string | null;
+  } | null;
 }
 export interface Role extends RoleRef {
   description: string | null;

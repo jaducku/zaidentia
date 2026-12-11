@@ -66,8 +66,6 @@ const envSchema = z.object({
 
   CONSOLE_OIDC_CLIENT_ID: z.string().default('srm-console'),
   CONSOLE_OIDC_CLIENT_SECRET: z.string().optional(),
-  PORTAL_OIDC_CLIENT_ID: z.string().default('srm-portal'),
-  PORTAL_OIDC_CLIENT_SECRET: z.string().optional(),
 
   /** Identity provider admin integration for user provisioning: keycloak | none */
   IDP_ADMIN: z.enum(['keycloak', 'none']).default('none'),
@@ -84,6 +82,17 @@ const envSchema = z.object({
   KEYCLOAK_TRUSTED_HOSTS: csv(['claude.ai', 'claude.com', 'chatgpt.com']),
   /** Temporary password for INITIAL_ADMIN_EMAIL at Keycloak (must be changed at first login). */
   KEYCLOAK_INITIAL_ADMIN_PASSWORD: z.string().min(12).optional(),
+
+  /**
+   * Supplier portal: suppliers sign in with SRM-managed ID/password. TOTP (authenticator app)
+   * is enrolled at first login and required on every login when this is on.
+   */
+  PORTAL_MFA_REQUIRED: bool(true),
+  /** Failed sign-ins (password or OTP) before the portal account is locked. */
+  PORTAL_LOCKOUT_THRESHOLD: z.coerce.number().int().min(3).max(20).default(5),
+  PORTAL_LOCKOUT_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+  /** Issuer label shown in authenticator apps. */
+  PORTAL_TOTP_ISSUER: z.string().default('Zaidentia SRM'),
 
   SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(12),
 

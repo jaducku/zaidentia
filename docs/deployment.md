@@ -52,7 +52,8 @@ Then:
 | `OIDC_ISSUER`                                                 | IdP issuer, for example `https://login.example.com/realms/zaidentia` |
 | `MCP_TOKEN_AUDIENCE`                                          | Defaults to `${PUBLIC_URL}/mcp`                                      |
 | `MCP_REQUIRED_SCOPE`                                          | Optional scope every MCP token must carry                            |
-| `CONSOLE_OIDC_CLIENT_SECRET`, `PORTAL_OIDC_CLIENT_SECRET`     | Confidential client secrets                                          |
+| `CONSOLE_OIDC_CLIENT_SECRET`                                  | Console confidential client secret                                   |
+| `PORTAL_MFA_REQUIRED`, `PORTAL_LOCKOUT_THRESHOLD`/`_MINUTES`  | Supplier portal login policy (portal has its own ID/password + OTP)  |
 | `IDP_ADMIN` (`keycloak`/`none`), `IDP_ADMIN_CLIENT_SECRET`    | User provisioning at the IdP                                         |
 | `KEYCLOAK_SETUP_ON_START`, `KEYCLOAK_URL`, `KEYCLOAK_ADMIN_*` | Idempotent realm setup                                               |
 | `KEYCLOAK_TRUSTED_HOSTS`                                      | DCR redirect hosts (default `claude.ai,claude.com,chatgpt.com`)      |
@@ -68,7 +69,7 @@ See ADR-0003.
 
 1. Create a custom authorization server with audience `https://<mcp-host>/mcp`.
 2. Set `OIDC_ISSUER=https://<okta>/oauth2/<id>`.
-3. Create web apps for the console and portal.
+3. Create a web app for the console (the supplier portal does not use the IdP).
 4. Set `IDP_ADMIN=none` and `KEYCLOAK_SETUP_ON_START=false`.
 5. Register the Claude and ChatGPT connectors as Okta OIDC apps manually and enter their client IDs and secrets in the hosts.
 

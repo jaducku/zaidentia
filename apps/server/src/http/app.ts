@@ -6,6 +6,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { ZodError } from 'zod';
 import { createAccessTokenVerifier } from '../auth/access-token.js';
 import { OidcDiscovery } from '../auth/oidc.js';
+import { PortalAuthService } from '../auth/portal-auth.js';
 import { SessionStore } from '../auth/sessions.js';
 import type { ServerRole } from '../config.js';
 import { createIdpAdmin } from '../idp/idp-admin.js';
@@ -88,6 +89,13 @@ export async function buildApp(ctx: AppContext, opts: { version: string }): Prom
     config.SESSION_TTL_HOURS,
     config.consoleUrl.startsWith('https://'),
   );
+  const portalAuth = new PortalAuthService(ctx.db, {
+    totpKey: ctx.keys.totp,
+    mfaRequired: config.PORTAL_MFA_REQUIRED,
+    lockoutThreshold: config.PORTAL_LOCKOUT_THRESHOLD,
+    lockoutMinutes: config.PORTAL_LOCKOUT_MINUTES,
+    totpIssuer: config.PORTAL_TOTP_ISSUER,
+  });
   let invalidateMcp: (() => void) | undefined;
 
   if (has(config.SRM_ROLE, 'mcp')) {
@@ -118,13 +126,14 @@ export async function buildApp(ctx: AppContext, opts: { version: string }): Prom
       sessions,
       discovery,
       idpAdmin,
+      portalAuth,
       ...(invalidateMcp ? { invalidateMcp } : {}),
     });
     await registerSpa(app, config.STATIC_ROOT, 'console');
   }
 
   if (has(config.SRM_ROLE, 'portal')) {
-    await registerPortalApi(app, ctx, { sessions, discovery, services });
+    await registerPortalApi(app, ctx, { sessions, portalAuth, services });
     await registerSpa(app, config.STATIC_ROOT, 'portal');
   }
 

@@ -1,15 +1,17 @@
 import { SUPPLIER_STATUS_LABELS, type SupplierStatus } from '@zaidentia/shared/labels';
-import { ApiError, Badge, createApi, fmtDateTime, LOGIN_ERRORS, PageHead, useLoad } from '@zaidentia/ui';
+import { ApiError, Badge, createApi, fmtDateTime, PageHead, useLoad } from '@zaidentia/ui';
 import { type ReactNode, useState } from 'react';
+import { Account } from './Account';
+import { Login } from './Login';
 
 const api = createApi('portal');
-const BASE = '/portal/';
-
 interface Me {
   id: string;
   email: string;
   name: string;
   supplierId: string | null;
+  loginId: string | null;
+  mfaEnabled: boolean;
 }
 interface Contact {
   name: string;
@@ -52,36 +54,14 @@ export function App() {
     }),
   );
   if (me.loading && !me.data) return null;
-  if (!me.data) return <Login error={me.error ?? undefined} />;
+  if (me.error) return <div className="login notice error">{me.error}</div>;
+  if (!me.data) return <Login onSignedIn={() => void me.reload()} />;
   return <Portal me={me.data} />;
-}
-
-function Login({ error }: { error?: string | undefined }) {
-  const code = new URLSearchParams(window.location.search).get('login_error');
-  const message = code ? (LOGIN_ERRORS[code] ?? `로그인 실패 (${code})`) : error;
-  return (
-    <div className="login">
-      <div className="card">
-        <div className="brand-mark">Z</div>
-        <h1>협력사 포털</h1>
-        <p className="muted" style={{ marginTop: 0 }}>
-          발주사에서 발급받은 계정으로 로그인하세요. 처음 로그인하면 비밀번호 변경과 OTP 등록을 진행합니다.
-        </p>
-        {message && <div className="notice error">{message}</div>}
-        <a
-          className="btn primary"
-          style={{ display: 'grid', placeItems: 'center' }}
-          href={api.loginUrl(BASE)}
-        >
-          로그인
-        </a>
-      </div>
-    </div>
-  );
 }
 
 function Portal({ me }: { me: Me }) {
   const company = useLoad(() => api.get<Company>('/company'));
+  const [page, setPage] = useState<'company' | 'account'>('company');
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const c = company.data;
@@ -96,12 +76,26 @@ function Portal({ me }: { me: Me }) {
           </div>
         </div>
         <div className="nav-label">우리 회사</div>
-        <button type="button" className="nav-item" aria-current="page">
+        <button
+          type="button"
+          className="nav-item"
+          aria-current={page === 'company' ? 'page' : undefined}
+          onClick={() => setPage('company')}
+        >
           회사 정보
+        </button>
+        <div className="nav-label">내 계정</div>
+        <button
+          type="button"
+          className="nav-item"
+          aria-current={page === 'account' ? 'page' : undefined}
+          onClick={() => setPage('account')}
+        >
+          계정 보안
         </button>
         <div className="side-foot">
           <strong>{me.name}</strong>
-          {me.email}
+          {me.loginId ?? me.email}
           <div style={{ marginTop: 8 }}>
             <button type="button" className="btn sm" onClick={() => void api.logout()}>
               로그아웃
@@ -110,31 +104,37 @@ function Portal({ me }: { me: Me }) {
         </div>
       </aside>
       <main className="main">
-        <PageHead
-          title="회사 정보"
-          description="발주사에 등록된 우리 회사 정보입니다. 연락처와 담당자는 직접 최신으로 유지해 주세요."
-          actions={
-            c &&
-            !editing && (
-              <button type="button" className="btn primary" onClick={() => setEditing(true)}>
-                연락처·담당자 수정
-              </button>
-            )
-          }
-        />
-        {company.error && <div className="notice error">{company.error}</div>}
-        {notice && <div className="notice success">{notice}</div>}
-        {c && !editing && <CompanyView c={c} />}
-        {c && editing && (
-          <CompanyEdit
-            c={c}
-            onCancel={() => setEditing(false)}
-            onSaved={(next) => {
-              company.setData(next);
-              setEditing(false);
-              setNotice('저장했습니다. 변경 내용은 발주사 담당자에게 바로 보입니다.');
-            }}
-          />
+        {page === 'account' ? (
+          <Account loginId={me.loginId} mfaEnabled={me.mfaEnabled} />
+        ) : (
+          <>
+            <PageHead
+              title="회사 정보"
+              description="발주사에 등록된 우리 회사 정보입니다. 연락처와 담당자는 직접 최신으로 유지해 주세요."
+              actions={
+                c &&
+                !editing && (
+                  <button type="button" className="btn primary" onClick={() => setEditing(true)}>
+                    연락처·담당자 수정
+                  </button>
+                )
+              }
+            />
+            {company.error && <div className="notice error">{company.error}</div>}
+            {notice && <div className="notice success">{notice}</div>}
+            {c && !editing && <CompanyView c={c} />}
+            {c && editing && (
+              <CompanyEdit
+                c={c}
+                onCancel={() => setEditing(false)}
+                onSaved={(next) => {
+                  company.setData(next);
+                  setEditing(false);
+                  setNotice('저장했습니다. 변경 내용은 발주사 담당자에게 바로 보입니다.');
+                }}
+              />
+            )}
+          </>
         )}
       </main>
     </div>

@@ -13,6 +13,7 @@ import { and, asc, count, desc, eq, gte, ilike, inArray, or, type SQL, sql } fro
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { OidcDiscovery } from '../auth/oidc.js';
+import type { PortalAuthService } from '../auth/portal-auth.js';
 import type { SessionStore } from '../auth/sessions.js';
 import type { IdpAdmin } from '../idp/idp-admin.js';
 import { TOOL_CATALOG, toolGroup } from '../mcp/catalog.js';
@@ -26,6 +27,14 @@ const userCreate = z.object({
   name: z.string().trim().min(1).max(100),
   userType: z.enum(['internal', 'supplier']),
   supplierId: z.uuid().optional(),
+  /** Supplier users only: portal login ID (defaults to the email). */
+  loginId: z
+    .string()
+    .trim()
+    .min(3)
+    .max(200)
+    .regex(/^[A-Za-z0-9._@+-]+$/, '영문/숫자/._@+- 만 사용할 수 있습니다')
+    .optional(),
   department: z.string().trim().max(100).optional(),
   roleIds: z.array(z.uuid()).default([]),
 });
@@ -55,6 +64,7 @@ export async function registerConsoleApi(
     sessions: SessionStore;
     discovery: OidcDiscovery;
     idpAdmin: IdpAdmin;
+    portalAuth: PortalAuthService;
     invalidateMcp?: () => void;
   },
 ) {
@@ -64,10 +74,12 @@ export async function registerConsoleApi(
     userType: 'internal',
     anyOf: ['admin:users', 'admin:mcp', 'admin:system', 'admin:audit'],
     sessions: deps.sessions,
-    discovery: deps.discovery,
-    clientId: ctx.config.CONSOLE_OIDC_CLIENT_ID,
-    clientSecret: ctx.config.CONSOLE_OIDC_CLIENT_SECRET,
-    baseUrl: ctx.config.consoleUrl,
+    oidc: {
+      discovery: deps.discovery,
+      clientId: ctx.config.CONSOLE_OIDC_CLIENT_ID,
+      clientSecret: ctx.config.CONSOLE_OIDC_CLIENT_SECRET,
+      baseUrl: ctx.config.consoleUrl,
+    },
   });
 
   await app.register(
@@ -157,9 +169,13 @@ export async function registerConsoleApi(
                 .where(inArray(userRoles.userId, ids))
             : [];
           const [total] = await db.select({ n: count() }).from(users).where(where);
+          const portal = await deps.portalAuth.statusOf(
+            rows.filter((r) => r.userType === 'supplier').map((r) => r.id),
+          );
           return {
             items: rows.map((r) => ({
               ...r,
+              portal: portal.get(r.id) ?? null,
               roles: roleRows.filter((x) => x.userId === r.id).map(({ userId: _u, ...x }) => x),
             })),
             total: total?.n ?? 0,
@@ -209,6 +225,19 @@ export async function registerConsoleApi(
             return reply.code(409).send({ error: 'conflict', message: '이미 등록된 이메일입니다.' });
           throw err;
         }
+        if (input.userType === 'supplier') {
+          // Suppliers get an SRM-managed portal account, never an IdP account.
+          try {
+            const portal = await deps.portalAuth.issueTemporaryPassword(created.id, input.loginId);
+            return reply.code(201).send({
+              id: created.id,
+              access: { kind: 'portal', status: 'created', ...portal },
+            });
+          } catch (err) {
+            await db.delete(users).where(eq(users.id, created.id));
+            throw err;
+          }
+        }
         let idp: Awaited<ReturnType<IdpAdmin['provisionUser']>> = { status: 'skipped' };
         try {
           idp = await deps.idpAdmin.provisionUser({
@@ -220,7 +249,16 @@ export async function registerConsoleApi(
           ctx.logger.error({ err }, 'IdP provisioning failed');
           idp = { status: 'skipped' };
         }
-        return reply.code(201).send({ id: created.id, idp });
+        return reply.code(201).send({
+          id: created.id,
+          access: {
+            kind: 'idp',
+            status: idp.status,
+            ...(idp.temporaryPassword
+              ? { temporaryPassword: idp.temporaryPassword, loginId: input.email }
+              : {}),
+          },
+        });
       });
 
       api.patch<{ Params: { id: string } }>('/users/:id', async (request, reply) => {
@@ -254,7 +292,7 @@ export async function registerConsoleApi(
             data: input,
           });
         });
-        if (input.status) {
+        if (input.status && before.userType === 'internal') {
           await deps.idpAdmin.setEnabled(before.email, input.status === 'active').catch((err) => {
             ctx.logger.error({ err }, 'IdP enable/disable failed');
           });
@@ -268,6 +306,19 @@ export async function registerConsoleApi(
         const id = z.uuid().parse(request.params.id);
         const [user] = await db.select().from(users).where(eq(users.id, id)).limit(1);
         if (!user) return reply.code(404).send({ error: 'not_found' });
+        const audit = actorFrom(request, 'console').audit;
+        if (user.userType === 'supplier') {
+          const portal = await deps.portalAuth.issueTemporaryPassword(id);
+          await deps.sessions.destroyAllForUser(id);
+          await recordAudit(db, {
+            ...audit,
+            action: 'admin.user.reset_password',
+            entityType: 'user',
+            entityId: id,
+            summary: `포털 임시 비밀번호 발급: ${portal.loginId}`,
+          });
+          return portal;
+        }
         if (deps.idpAdmin.provider === 'none') {
           return reply.code(409).send({
             error: 'unsupported',
@@ -276,13 +327,51 @@ export async function registerConsoleApi(
         }
         const result = await deps.idpAdmin.resetPassword(user.email);
         await recordAudit(db, {
-          ...actorFrom(request, 'console').audit,
+          ...audit,
           action: 'admin.user.reset_password',
           entityType: 'user',
           entityId: id,
           summary: `임시 비밀번호 발급: ${user.email}`,
         });
-        return result ?? reply.code(404).send({ error: 'idp_user_not_found' });
+        return result
+          ? { ...result, loginId: user.email }
+          : reply.code(404).send({ error: 'idp_user_not_found' });
+      });
+
+      /** Supplier portal accounts: remove the authenticator so it is enrolled again. */
+      api.post<{ Params: { id: string } }>('/users/:id/reset-mfa', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:users')) return;
+        const id = z.uuid().parse(request.params.id);
+        const [user] = await db.select().from(users).where(eq(users.id, id)).limit(1);
+        if (user?.userType !== 'supplier') return reply.code(404).send({ error: 'not_found' });
+        if (!(await deps.portalAuth.resetTotp(id)))
+          return reply.code(404).send({ error: 'no_portal_account', message: '포털 계정이 없습니다.' });
+        await deps.sessions.destroyAllForUser(id);
+        await recordAudit(db, {
+          ...actorFrom(request, 'console').audit,
+          action: 'admin.user.reset_mfa',
+          entityType: 'user',
+          entityId: id,
+          summary: `포털 OTP 초기화: ${user.email}`,
+        });
+        return { ok: true };
+      });
+
+      api.post<{ Params: { id: string } }>('/users/:id/unlock', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:users')) return;
+        const id = z.uuid().parse(request.params.id);
+        const [user] = await db.select().from(users).where(eq(users.id, id)).limit(1);
+        if (user?.userType !== 'supplier') return reply.code(404).send({ error: 'not_found' });
+        if (!(await deps.portalAuth.unlock(id)))
+          return reply.code(404).send({ error: 'no_portal_account', message: '포털 계정이 없습니다.' });
+        await recordAudit(db, {
+          ...actorFrom(request, 'console').audit,
+          action: 'admin.user.unlock',
+          entityType: 'user',
+          entityId: id,
+          summary: `포털 계정 잠금 해제: ${user.email}`,
+        });
+        return { ok: true };
       });
 
       // ---------- roles ----------
@@ -449,6 +538,12 @@ export async function registerConsoleApi(
         audience: ctx.config.mcpTokenAudience,
         requiredScope: ctx.config.MCP_REQUIRED_SCOPE ?? null,
         idpAdmin: deps.idpAdmin.provider,
+        portal: {
+          url: `${ctx.config.portalUrl}/portal/`,
+          mfaRequired: ctx.config.PORTAL_MFA_REQUIRED,
+          lockoutThreshold: ctx.config.PORTAL_LOCKOUT_THRESHOLD,
+          lockoutMinutes: ctx.config.PORTAL_LOCKOUT_MINUTES,
+        },
       }));
 
       // ---------- audit ----------

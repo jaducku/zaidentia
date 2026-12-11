@@ -1,33 +1,65 @@
+import { sessions } from '@zaidentia/db';
 import { supplierSelfProfileInput } from '@zaidentia/shared';
+import { and, eq, ne } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
-import type { OidcDiscovery } from '../auth/oidc.js';
+import { z } from 'zod';
+import type { PortalAuthService } from '../auth/portal-auth.js';
 import type { SessionStore } from '../auth/sessions.js';
+import { recordAudit } from '../platform/audit.js';
 import type { AppContext } from '../platform/context.js';
 import type { Services } from '../services.js';
+import { registerPortalAuth } from './portal-auth.js';
 import { actorFrom, principalView, registerSessionAuth } from './session-auth.js';
+
+const passwordChange = z.object({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: z.string().min(1).max(200),
+});
 
 /** Supplier portal API. Every query is scoped to the caller's own supplier. */
 export async function registerPortalApi(
   app: FastifyInstance,
   ctx: AppContext,
-  deps: { sessions: SessionStore; discovery: OidcDiscovery; services: Services },
+  deps: { sessions: SessionStore; portalAuth: PortalAuthService; services: Services },
 ) {
+  // Suppliers sign in with their own portal ID/password (+ TOTP), not the corporate IdP.
+  await registerPortalAuth(app, ctx, { sessions: deps.sessions, portalAuth: deps.portalAuth });
   const requireSession = await registerSessionAuth(app, ctx, {
     app: 'portal',
     userType: 'supplier',
     anyOf: ['portal:access'],
     sessions: deps.sessions,
-    discovery: deps.discovery,
-    clientId: ctx.config.PORTAL_OIDC_CLIENT_ID,
-    clientSecret: ctx.config.PORTAL_OIDC_CLIENT_SECRET,
-    baseUrl: ctx.config.portalUrl,
   });
 
   await app.register(
     async (api) => {
       api.addHook('preHandler', requireSession);
 
-      api.get('/me', async (request) => principalView(request.principal!));
+      api.get('/me', async (request) => {
+        const p = request.principal!;
+        const account = (await deps.portalAuth.statusOf([p.userId])).get(p.userId);
+        return {
+          ...principalView(p),
+          loginId: account?.loginId ?? null,
+          mfaEnabled: account?.totpEnabled ?? false,
+        };
+      });
+
+      api.post('/account/password', async (request) => {
+        const input = passwordChange.parse(request.body);
+        const p = request.principal!;
+        await deps.portalAuth.changePassword(p.userId, input.newPassword, input.currentPassword);
+        // Sign out every other browser of this user; keep the current one.
+        await ctx.db
+          .delete(sessions)
+          .where(and(eq(sessions.userId, p.userId), ne(sessions.id, request.sessionId!)));
+        await recordAudit(ctx.db, {
+          ...actorFrom(request, 'portal').audit,
+          action: 'auth.password_change',
+          summary: '포털 비밀번호 변경',
+        });
+        return { ok: true };
+      });
 
       api.get('/company', async (request, reply) => {
         const supplierId = request.principal!.supplierId;

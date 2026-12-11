@@ -3,6 +3,13 @@ import { useEffect, useState } from 'react';
 import { errorText } from '../App';
 import { api, type Me, type Role, type UserRow } from '../api';
 
+interface Secret {
+  label: string;
+  loginId: string;
+  password: string;
+  supplier: boolean;
+}
+
 interface UserList {
   items: UserRow[];
   total: number;
@@ -22,7 +29,7 @@ export function UsersPage({ me }: { me: Me }) {
   }, [query, userType, page]);
   const roles = useLoad(() => api.get<Role[]>('/roles'));
   const [dialog, setDialog] = useState<UserRow | 'new' | null>(null);
-  const [secret, setSecret] = useState<{ email: string; password: string } | null>(null);
+  const [secret, setSecret] = useState<Secret | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const pages = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.pageSize)) : 1;
@@ -30,7 +37,7 @@ export function UsersPage({ me }: { me: Me }) {
     <>
       <PageHead
         title="사용자"
-        description="SRM 사용자와 역할을 관리합니다. 등록 시 IdP(Keycloak) 계정이 함께 만들어집니다."
+        description="SRM 사용자와 역할을 관리합니다. 내부 사용자는 IdP(Keycloak) 계정이, 협력사 사용자는 포털 전용 아이디/비밀번호가 함께 만들어집니다."
         actions={
           <button type="button" className="btn primary" onClick={() => setDialog('new')}>
             사용자 등록
@@ -42,9 +49,14 @@ export function UsersPage({ me }: { me: Me }) {
         <div className="card card-pad" style={{ marginBottom: 16, borderColor: 'var(--warn-fg)' }}>
           <h2>임시 비밀번호 — 지금 한 번만 표시됩니다</h2>
           <p className="small muted" style={{ marginTop: 0 }}>
-            {secret.email} 사용자에게 안전한 경로로 전달하세요. 첫 로그인 때 비밀번호 변경과 OTP 등록을 해야
+            {secret.label} 사용자에게 안전한 경로로 전달하세요. 첫 로그인 때 비밀번호 변경과 OTP 등록을 해야
             합니다.
+            {secret.supplier ? ' 협력사 포털 주소: ' : ''}
+            {secret.supplier && <span className="mono">{`${window.location.origin}/portal/`}</span>}
           </p>
+          <div className="small" style={{ marginBottom: 6 }}>
+            아이디 <span className="mono">{secret.loginId}</span>
+          </div>
           <div className="row">
             <div className="code" style={{ flex: 1 }}>
               {secret.password}
@@ -97,7 +109,7 @@ export function UsersPage({ me }: { me: Me }) {
               <th>유형</th>
               <th>역할</th>
               <th>상태</th>
-              <th>SSO 연결</th>
+              <th>로그인 계정</th>
               <th>최근 로그인</th>
               <th />
             </tr>
@@ -125,11 +137,7 @@ export function UsersPage({ me }: { me: Me }) {
                   {u.status === 'active' ? <Badge tone="ok">사용</Badge> : <Badge tone="bad">중지</Badge>}
                 </td>
                 <td>
-                  {u.linked ? (
-                    <Badge tone="info">연결됨</Badge>
-                  ) : (
-                    <span className="small muted">첫 로그인 전</span>
-                  )}
+                  <AccountCell u={u} />
                 </td>
                 <td className="small">{fmtDateTime(u.lastLoginAt)}</td>
                 <td className="num">
@@ -174,6 +182,27 @@ export function UsersPage({ me }: { me: Me }) {
   );
 }
 
+function AccountCell({ u }: { u: UserRow }) {
+  if (u.userType === 'internal') {
+    return u.linked ? (
+      <Badge tone="info">SSO 연결됨</Badge>
+    ) : (
+      <span className="small muted">SSO 첫 로그인 전</span>
+    );
+  }
+  if (!u.portal) return <Badge tone="warn">포털 계정 없음</Badge>;
+  return (
+    <div>
+      <div className="small mono">{u.portal.loginId}</div>
+      <div className="row" style={{ gap: 4, marginTop: 2 }}>
+        {u.portal.locked && <Badge tone="bad">잠김</Badge>}
+        {u.portal.mustChangePassword && <Badge tone="warn">임시 비밀번호</Badge>}
+        {u.portal.totpEnabled ? <Badge tone="ok">OTP</Badge> : <Badge tone="neutral">OTP 미등록</Badge>}
+      </div>
+    </div>
+  );
+}
+
 function UserDialog({
   user,
   roles,
@@ -185,7 +214,7 @@ function UserDialog({
   roles: Role[];
   isSelf: boolean;
   onClose: () => void;
-  onDone: (message: string, secret?: { email: string; password: string }) => void;
+  onDone: (message: string, secret?: Secret) => void;
 }) {
   const [email, setEmail] = useState(user?.email ?? '');
   const [name, setName] = useState(user?.name ?? '');
@@ -196,6 +225,7 @@ function UserDialog({
   );
   const [supplierQuery, setSupplierQuery] = useState('');
   const [supplierOptions, setSupplierOptions] = useState<{ id: string; code: string; name: string }[]>([]);
+  const [loginId, setLoginId] = useState('');
   const [roleIds, setRoleIds] = useState(new Set(user?.roles.map((r) => r.id) ?? []));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -231,26 +261,37 @@ function UserDialog({
 
   const create = () =>
     run(async () => {
-      const res = await api.post<{ id: string; idp: { status: string; temporaryPassword?: string } }>(
-        '/users',
-        {
-          email,
-          name,
-          userType,
-          department: department || undefined,
-          supplierId: userType === 'supplier' ? supplier?.id : undefined,
-          roleIds: [...roleIds],
-        },
-      );
-      const idpMsg =
-        res.idp.status === 'created'
-          ? 'IdP 계정을 만들었습니다.'
-          : res.idp.status === 'exists'
-            ? '기존 IdP 계정과 이메일로 연결됩니다.'
-            : 'IdP 계정은 IdP에서 직접 만들어야 합니다.';
+      const res = await api.post<{
+        id: string;
+        access: { kind: 'idp' | 'portal'; status: string; loginId?: string; temporaryPassword?: string };
+      }>('/users', {
+        email,
+        name,
+        userType,
+        department: department || undefined,
+        supplierId: userType === 'supplier' ? supplier?.id : undefined,
+        loginId: userType === 'supplier' && loginId.trim() ? loginId.trim() : undefined,
+        roleIds: [...roleIds],
+      });
+      const { access } = res;
+      const accessMsg =
+        access.kind === 'portal'
+          ? '협력사 포털 계정을 만들었습니다.'
+          : access.status === 'created'
+            ? 'IdP 계정을 만들었습니다.'
+            : access.status === 'exists'
+              ? '기존 IdP 계정과 이메일로 연결됩니다.'
+              : 'IdP 계정은 IdP에서 직접 만들어야 합니다.';
       onDone(
-        `${name} 사용자를 등록했습니다. ${idpMsg}`,
-        res.idp.temporaryPassword ? { email, password: res.idp.temporaryPassword } : undefined,
+        `${name} 사용자를 등록했습니다. ${accessMsg}`,
+        access.temporaryPassword
+          ? {
+              label: `${name} <${email}>`,
+              loginId: access.loginId ?? email,
+              password: access.temporaryPassword,
+              supplier: access.kind === 'portal',
+            }
+          : undefined,
       );
     });
 
@@ -272,11 +313,24 @@ function UserDialog({
 
   const resetPassword = () =>
     run(async () => {
-      const res = await api.post<{ temporaryPassword: string }>(`/users/${user!.id}/reset-password`);
-      onDone(`${user!.name} 사용자의 임시 비밀번호를 발급했습니다.`, {
-        email: user!.email,
-        password: res.temporaryPassword,
-      });
+      const res = await api.post<{ temporaryPassword: string; loginId: string }>(
+        `/users/${user!.id}/reset-password`,
+      );
+      onDone(
+        `${user!.name} 사용자의 임시 비밀번호를 발급했습니다.${user!.userType === 'supplier' ? ' 잠금도 해제되었습니다.' : ''}`,
+        {
+          label: `${user!.name} <${user!.email}>`,
+          loginId: res.loginId,
+          password: res.temporaryPassword,
+          supplier: user!.userType === 'supplier',
+        },
+      );
+    });
+
+  const portalAction = (path: 'reset-mfa' | 'unlock', message: string) =>
+    run(async () => {
+      await api.post(`/users/${user!.id}/${path}`);
+      onDone(message);
     });
 
   return (
@@ -286,7 +340,7 @@ function UserDialog({
         {!user && (
           <>
             <label>
-              이메일 (SSO 계정과 연결되는 키)
+              {userType === 'supplier' ? '이메일' : '이메일 (SSO 계정과 연결되는 키)'}
               <input
                 className="input"
                 type="email"
@@ -363,6 +417,23 @@ function UserDialog({
             )}
           </div>
         )}
+        {userType === 'supplier' && !user && (
+          <label>
+            포털 아이디 (비우면 이메일)
+            <input
+              className="input"
+              placeholder={email || 'vendor01'}
+              value={loginId}
+              onChange={(e) => setLoginId(e.target.value)}
+            />
+          </label>
+        )}
+        {user?.userType === 'supplier' && (
+          <div className="small muted">
+            포털 아이디 <span className="mono">{user.portal?.loginId ?? '없음'}</span>
+            {user.portal?.locked ? ' · 로그인 실패로 잠김' : ''}
+          </div>
+        )}
         <div>
           <div className="small muted" style={{ fontWeight: 500, marginBottom: 6 }}>
             역할
@@ -408,8 +479,33 @@ function UserDialog({
                 </button>
               )}
               <button type="button" className="btn" disabled={busy} onClick={() => void resetPassword()}>
-                임시 비밀번호
+                {user.userType === 'supplier' && !user.portal ? '포털 계정 발급' : '임시 비밀번호'}
               </button>
+              {user.portal?.totpEnabled && (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  onClick={() =>
+                    void portalAction(
+                      'reset-mfa',
+                      `${user.name} 사용자의 OTP를 초기화했습니다. 다음 로그인 때 다시 등록합니다.`,
+                    )
+                  }
+                >
+                  OTP 초기화
+                </button>
+              )}
+              {user.portal?.locked && (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => void portalAction('unlock', `${user.name} 사용자의 잠금을 해제했습니다.`)}
+                >
+                  잠금 해제
+                </button>
+              )}
             </>
           )}
           <span className="spacer" />

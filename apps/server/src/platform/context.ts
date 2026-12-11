@@ -11,6 +11,8 @@ export interface AppContext {
   logger: Logger;
   keys: {
     cookie: Buffer;
+    /** Encrypts portal TOTP secrets at rest. */
+    totp: Buffer;
   };
   close(): Promise<void>;
 }
@@ -35,6 +37,7 @@ export function createContext(config: AppConfig, logger: Logger): AppContext {
     logger,
     keys: {
       cookie: deriveKey(config.APP_SECRET, 'session-cookie'),
+      totp: deriveKey(config.APP_SECRET, 'portal-totp'),
     },
     async close() {
       await Promise.allSettled([client.end({ timeout: 5 }), redis.quit()]);

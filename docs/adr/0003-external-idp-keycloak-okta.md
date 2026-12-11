@@ -13,7 +13,8 @@ MCP hosts need OAuth 2.1 with discovery and, ideally, dynamic client registratio
   - anonymous DCR restricted to trusted redirect hosts;
   - an `srm` audience scope;
   - mandatory TOTP and brute-force protection;
-  - console and portal clients, and a service account for user provisioning (with `kc-admin-api` for Keycloak ≥ 26.6).
+  - the console client, and a service account for user provisioning (with `kc-admin-api` for Keycloak ≥ 26.6).
+- This applies to **internal users**. Supplier users use portal-native credentials instead (ADR-0006).
 - **Okta** works through generic OIDC. Okta does not offer anonymous DCR. Two options:
   1. **Recommended:** keep Keycloak as the MCP-facing authorization server and broker Okta as an identity provider (Keycloak Identity Brokering). Users sign in with Okta, and DCR keeps working.
   2. Point `OIDC_ISSUER` at an Okta custom authorization server and register the Claude and ChatGPT connectors manually as Okta apps, with an audience equal to the MCP URL. Set `IDP_ADMIN=none` and create users in Okta.
@@ -21,6 +22,6 @@ MCP hosts need OAuth 2.1 with discovery and, ideally, dynamic client registratio
 
 ## Consequences
 
-- Passwords and MFA never reach SRM.
+- Internal users' passwords and MFA never reach SRM.
 - An unregistered IdP user cannot use SRM: login is denied and audited.
 - Disabling a user in the console disables the Keycloak account and revokes SRM sessions.

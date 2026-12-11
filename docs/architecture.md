@@ -37,13 +37,14 @@ Because console and portal are separate processes, an installation can keep the 
 
 ## Identity and authorization
 
-- **Authentication is delegated to an OIDC IdP** (ADR-0003). Keycloak is bundled and auto-configured (`KEYCLOAK_SETUP_ON_START`). The setup:
+- **Internal users authenticate at an OIDC IdP** (ADR-0003); **supplier users sign in to the portal with SRM-managed credentials** (ADR-0006). Keycloak is bundled and auto-configured (`KEYCLOAK_SETUP_ON_START`). The setup:
   - creates the realm with a password policy, brute-force protection and mandatory TOTP enrollment;
   - adds an `srm` client scope that puts the MCP URL in the token audience;
   - allows anonymous dynamic client registration restricted to trusted redirect hosts (`claude.ai`, `claude.com`, `chatgpt.com`);
-  - creates the confidential clients for the console and portal, and a service account used to provision users.
+  - creates the confidential console client and a service account used to provision internal users.
 - **MCP:** the server is an OAuth 2.1 resource server. `/.well-known/oauth-protected-resource/mcp` points to the IdP. Each request's JWT is checked against the remote JWKS: issuer, audience, algorithm and optional required scope. The token is then mapped to an SRM user through `sub`. On first login, the user is linked by verified email.
-- **Console and portal:** BFF pattern. The authorization code flow with PKCE runs server-side. The browser holds only a signed, httpOnly, path-scoped session cookie. Logout ends the IdP session.
+- **Console:** BFF pattern. The authorization code flow with PKCE runs server-side. The browser holds only a signed, httpOnly, path-scoped session cookie. Logout ends the IdP session.
+- **Portal:** its own ID/password login (`portal_credentials`): scrypt hashes, a password policy with a 5-entry history, lockout after repeated failures, and TOTP (RFC 6238) enrolled at first login and required on every login (`PORTAL_MFA_REQUIRED`). The steps (password → OTP → forced password change → OTP enrollment) are JSON calls whose state sits in Redis behind an httpOnly cookie; only the last step creates the session. Administrators issue temporary passwords, reset OTP and unlock accounts from the console. The IdP never accepts supplier users.
 - **Authorization lives in SRM**, not the IdP. Roles map to permissions (`packages/shared/src/permissions.ts`). At connect time, the MCP server registers only the tools the user's permissions allow, minus those an administrator disabled.
 - **Supplier users** are a separate user type bound to one supplier. They can use only the portal, and every portal query is scoped to their own supplier.
 

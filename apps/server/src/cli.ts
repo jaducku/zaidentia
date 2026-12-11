@@ -1,3 +1,6 @@
+import { users } from '@zaidentia/db';
+import { sql } from 'drizzle-orm';
+import { PortalAuthService } from './auth/portal-auth.js';
 import { bootstrap, seedDemo } from './bootstrap.js';
 import { loadConfig } from './config.js';
 import { keycloakSetupFromConfig, setupKeycloak } from './idp/keycloak-setup.js';
@@ -26,8 +29,36 @@ async function run() {
     case 'idp:keycloak-setup':
       await setupKeycloak(keycloakSetupFromConfig(config), logger);
       return;
+    case 'portal:reset-password': {
+      // Break-glass for the supplier portal: issue a temporary password from the server shell.
+      const email = args[0];
+      if (!email) throw new Error('usage: cli portal:reset-password <supplier-user-email>');
+      const ctx = createContext(config, logger);
+      try {
+        const [user] = await ctx.db
+          .select({ id: users.id, userType: users.userType })
+          .from(users)
+          .where(sql`lower(${users.email}) = ${email.toLowerCase()}`);
+        if (user?.userType !== 'supplier') throw new Error(`no supplier user with email ${email}`);
+        const portal = new PortalAuthService(ctx.db, {
+          totpKey: ctx.keys.totp,
+          mfaRequired: config.PORTAL_MFA_REQUIRED,
+          lockoutThreshold: config.PORTAL_LOCKOUT_THRESHOLD,
+          lockoutMinutes: config.PORTAL_LOCKOUT_MINUTES,
+          totpIssuer: config.PORTAL_TOTP_ISSUER,
+        });
+        const issued = await portal.issueTemporaryPassword(user.id);
+        if (args.includes('--reset-mfa')) await portal.resetTotp(user.id);
+        console.log(JSON.stringify(issued));
+      } finally {
+        await ctx.close();
+      }
+      return;
+    }
     default:
-      console.error('usage: cli <migrate|seed [--demo]|idp:keycloak-setup>');
+      console.error(
+        'usage: cli <migrate|seed [--demo]|idp:keycloak-setup|portal:reset-password <email> [--reset-mfa]>',
+      );
       process.exit(2);
   }
 }

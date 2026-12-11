@@ -23,28 +23,92 @@ export interface SessionAuthOptions {
   /** Principal must hold at least one of these to use the app. */
   anyOf: Permission[];
   sessions: SessionStore;
-  discovery: OidcDiscovery;
-  clientId: string;
-  clientSecret: string | undefined;
-  /** Public origin serving this app, e.g. https://console.example.com */
-  baseUrl: string;
+  /**
+   * OIDC sign-in at the corporate IdP (console). Omitted for apps that sign users in
+   * themselves (the supplier portal registers its own ID/password routes).
+   */
+  oidc?: {
+    discovery: OidcDiscovery;
+    clientId: string;
+    clientSecret: string | undefined;
+    /** Public origin serving this app, e.g. https://console.example.com */
+    baseUrl: string;
+  };
 }
 
 const FLOW_TTL_SECONDS = 600;
 const flowCookie = (app: SessionApp) => `zsrm_${app}_flow`;
 
 /**
- * Browser login for the admin console / supplier portal (BFF pattern): OIDC
- * authorization code + PKCE against the IdP, then an httpOnly server session.
- * Passwords and MFA live entirely at the IdP.
+ * Browser sessions for the admin console / supplier portal (BFF pattern): an httpOnly
+ * server session plus, with `oidc`, sign-in by authorization code + PKCE at the IdP.
+ * Returns the guard for the app's protected API routes.
  */
 export async function registerSessionAuth(app: FastifyInstance, ctx: AppContext, opts: SessionAuthOptions) {
+  const appPath = `/${opts.app}`;
+  if (opts.oidc) await registerOidcLogin(app, ctx, opts, opts.oidc);
+
+  app.post(`${appPath}/api/auth/logout`, async (request, reply) => {
+    const session = await opts.sessions.read(request, opts.app);
+    await opts.sessions.destroy(request, reply, opts.app);
+    if (session) {
+      await recordAudit(ctx.db, {
+        channel: opts.app,
+        actorType: opts.userType === 'supplier' ? 'supplier' : 'user',
+        actorUserId: session.userId,
+        action: 'auth.logout',
+        summary: `${opts.app} 로그아웃`,
+        ip: request.ip,
+      });
+    }
+    let logoutUrl: string | null = null;
+    if (opts.oidc) {
+      const o = opts.oidc;
+      try {
+        const config = await o.discovery.getClient(o.clientId, o.clientSecret);
+        if (config.serverMetadata().end_session_endpoint) {
+          logoutUrl = oidc.buildEndSessionUrl(config, {
+            post_logout_redirect_uri: `${o.baseUrl}${appPath}/`,
+            client_id: o.clientId,
+            ...(session?.idTokenHint ? { id_token_hint: session.idTokenHint } : {}),
+          }).href;
+        }
+      } catch (err) {
+        ctx.logger.warn({ err }, 'could not build end-session URL');
+      }
+    }
+    return { ok: true, logoutUrl };
+  });
+
+  /** preHandler guard for every protected API route of the app. */
+  return async function requireSession(request: FastifyRequest, reply: FastifyReply) {
+    const session = await opts.sessions.read(request, opts.app);
+    if (!session) return reply.code(401).send({ error: 'unauthenticated' });
+    const principal = await loadPrincipal(ctx.db, session.userId);
+    if (
+      !principal ||
+      principal.userType !== opts.userType ||
+      !opts.anyOf.some((p) => principal.permissions.has(p))
+    ) {
+      return reply.code(403).send({ error: 'forbidden' });
+    }
+    request.principal = principal;
+    request.sessionId = session.id;
+  };
+}
+
+async function registerOidcLogin(
+  app: FastifyInstance,
+  ctx: AppContext,
+  opts: SessionAuthOptions,
+  o: NonNullable<SessionAuthOptions['oidc']>,
+) {
   const channel = opts.app;
   const actorType = opts.userType === 'supplier' ? 'supplier' : 'user';
   const appPath = `/${opts.app}`;
-  const redirectUri = `${opts.baseUrl}${appPath}/auth/callback`;
-  const secure = opts.baseUrl.startsWith('https://');
-  const client = () => opts.discovery.getClient(opts.clientId, opts.clientSecret);
+  const redirectUri = `${o.baseUrl}${appPath}/auth/callback`;
+  const secure = o.baseUrl.startsWith('https://');
+  const client = () => o.discovery.getClient(o.clientId, o.clientSecret);
 
   const loginFailed = (reply: FastifyReply, reason: string) =>
     reply.redirect(`${appPath}/?login_error=${encodeURIComponent(reason)}`);
@@ -100,7 +164,7 @@ export async function registerSessionAuth(app: FastifyInstance, ctx: AppContext,
 
       let tokens: Awaited<ReturnType<typeof oidc.authorizationCodeGrant>>;
       try {
-        const currentUrl = new URL(request.url, opts.baseUrl);
+        const currentUrl = new URL(request.url, o.baseUrl);
         tokens = await oidc.authorizationCodeGrant(await client(), currentUrl, {
           pkceCodeVerifier: flow.verifier,
           expectedState: state,
@@ -157,41 +221,6 @@ export async function registerSessionAuth(app: FastifyInstance, ctx: AppContext,
       return reply.redirect(flow.returnTo);
     });
   });
-
-  app.post(`${appPath}/api/auth/logout`, async (request, reply) => {
-    const session = await opts.sessions.read(request, opts.app);
-    await opts.sessions.destroy(request, reply, opts.app);
-    let logoutUrl: string | null = null;
-    try {
-      const config = await client();
-      if (config.serverMetadata().end_session_endpoint) {
-        logoutUrl = oidc.buildEndSessionUrl(config, {
-          post_logout_redirect_uri: `${opts.baseUrl}${appPath}/`,
-          client_id: opts.clientId,
-          ...(session?.idTokenHint ? { id_token_hint: session.idTokenHint } : {}),
-        }).href;
-      }
-    } catch (err) {
-      ctx.logger.warn({ err }, 'could not build end-session URL');
-    }
-    return { ok: true, logoutUrl };
-  });
-
-  /** preHandler guard for every protected API route of the app. */
-  return async function requireSession(request: FastifyRequest, reply: FastifyReply) {
-    const session = await opts.sessions.read(request, opts.app);
-    if (!session) return reply.code(401).send({ error: 'unauthenticated' });
-    const principal = await loadPrincipal(ctx.db, session.userId);
-    if (
-      !principal ||
-      principal.userType !== opts.userType ||
-      !opts.anyOf.some((p) => principal.permissions.has(p))
-    ) {
-      return reply.code(403).send({ error: 'forbidden' });
-    }
-    request.principal = principal;
-    request.sessionId = session.id;
-  };
 }
 
 function safeReturnTo(value: string | undefined, appPath: string): string {
