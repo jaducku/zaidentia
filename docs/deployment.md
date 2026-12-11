@@ -1,0 +1,90 @@
+# Deployment
+
+## Requirements
+
+| Component | Version | Notes |
+| --- | --- | --- |
+| SRM image | this repo's `Dockerfile` | Node 24, non-root, `HEALTHCHECK` on `/healthz` |
+| PostgreSQL | 16+ | `pg_trgm` extension (created by the first migration) |
+| Redis / Valkey | 7+ / 8+ | `maxmemory-policy noeviction` (BullMQ) |
+| Keycloak | 26.x | Or another OIDC provider; see ADR-0003 for Okta |
+| TLS reverse proxy | — | Claude and ChatGPT only connect to public **HTTPS** MCP URLs |
+
+Network exposure:
+
+- MCP endpoint, supplier portal and Keycloak: reachable from the internet (DMZ).
+- Admin console: internal network only.
+
+MCP connectors are registered in the customer's Claude Enterprise/Team or ChatGPT Business/Enterprise workspace.
+
+## Customer installation (docker compose)
+
+```bash
+cp infra/compose/.env.example infra/compose/.env   # set URLs and generate every secret
+docker compose --env-file infra/compose/.env up -d
+```
+
+The `srm-mcp` service:
+
+1. runs the database migrations;
+2. creates the reference data, system roles and the initial administrator;
+3. configures the Keycloak realm `zaidentia`.
+
+The initial administrator gets the temporary password `KEYCLOAK_INITIAL_ADMIN_PASSWORD` and must change it and enroll OTP on first login.
+
+Then:
+
+1. Open the console at `https://<console-host>/console/` and sign in as the initial administrator.
+2. Register users (each gets a one-time temporary password) and assign roles.
+3. Register the MCP connector:
+   - **Claude** (organization owner): Settings → Connectors → Add custom connector → `https://<mcp-host>/mcp`.
+   - **ChatGPT** (workspace admin): Settings → Apps & Connectors → developer mode → create → `https://<mcp-host>/mcp`, authentication OAuth.
+   - Both use OAuth discovery and dynamic client registration automatically.
+
+### Key environment variables
+
+| Variable | Purpose |
+| --- | --- |
+| `SRM_ROLE` | `all`, `mcp`, `console`, `portal`, `worker` |
+| `PUBLIC_URL` / `CONSOLE_URL` / `PORTAL_URL` | Public origins (used for redirects, token audience, cookies) |
+| `DATABASE_URL`, `REDIS_URL` | Data stores |
+| `APP_SECRET` | ≥32 chars; signs cookies and derives encryption keys |
+| `OIDC_ISSUER` | IdP issuer, for example `https://login.example.com/realms/zaidentia` |
+| `MCP_TOKEN_AUDIENCE` | Defaults to `${PUBLIC_URL}/mcp` |
+| `MCP_REQUIRED_SCOPE` | Optional scope every MCP token must carry |
+| `CONSOLE_OIDC_CLIENT_SECRET`, `PORTAL_OIDC_CLIENT_SECRET` | Confidential client secrets |
+| `IDP_ADMIN` (`keycloak`/`none`), `IDP_ADMIN_CLIENT_SECRET` | User provisioning at the IdP |
+| `KEYCLOAK_SETUP_ON_START`, `KEYCLOAK_URL`, `KEYCLOAK_ADMIN_*` | Idempotent realm setup |
+| `KEYCLOAK_TRUSTED_HOSTS` | DCR redirect hosts (default `claude.ai,claude.com,chatgpt.com`) |
+| `RUN_MIGRATIONS_ON_START`, `EMBEDDED_WORKER` | Startup behaviour |
+
+## Using Okta
+
+See ADR-0003.
+
+**Recommended:** keep Keycloak and add Okta under Keycloak → Identity providers → OpenID Connect. Optionally set it as the default IdP (Authentication → browser flow → Identity Provider Redirector).
+
+**Direct Okta:**
+
+1. Create a custom authorization server with audience `https://<mcp-host>/mcp`.
+2. Set `OIDC_ISSUER=https://<okta>/oauth2/<id>`.
+3. Create web apps for the console and portal.
+4. Set `IDP_ADMIN=none` and `KEYCLOAK_SETUP_ON_START=false`.
+5. Register the Claude and ChatGPT connectors as Okta OIDC apps manually and enter their client IDs and secrets in the hosts.
+
+## Railway (evaluation environment)
+
+The project runs these services:
+
+- `Postgres` and `Redis` (Railway plugins);
+- `keycloak` (image `quay.io/keycloak/keycloak:26.8.2`, `start --http-enabled=true --proxy-headers=xforwarded`, its own database);
+- `srm` (this repo's Dockerfile, `SRM_ROLE=all`, `EMBEDDED_WORKER=true`).
+
+Railway terminates TLS, so `TRUST_PROXY=true`. In bigger environments, split `srm` into `mcp`, `console`, `portal` and `worker` services from the same image.
+
+## Operations
+
+- **Upgrades:** pull the new image and restart. Migrations run under a lock, and the realm setup is idempotent.
+- **Backups:** back up PostgreSQL (SRM and Keycloak databases). Redis holds only transient state.
+- **Audit integrity:** console → 감사 로그 → 무결성 검증.
+- **Logs:** JSON to stdout, with secrets redacted.

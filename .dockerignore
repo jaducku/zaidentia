@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/.turbo
+.git
+.github
+docs
+**/*.log
+.env
+.env.*
+!.env.example
+dist-static
+dump.rdb
+infra/**/data

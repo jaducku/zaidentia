@@ -1,0 +1,172 @@
+import { sql } from 'drizzle-orm';
+import {
+  bigserial,
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import { id, timestamps } from './_common.js';
+import { suppliers } from './masterdata.js';
+
+export const users = pgTable(
+  'users',
+  {
+    id: id(),
+    email: text().notNull(),
+    name: text().notNull(),
+    /** internal: 사내 사용자 (MCP/콘솔), supplier: 협력사 포털 사용자 */
+    userType: text({ enum: ['internal', 'supplier'] }).notNull(),
+    supplierId: uuid().references(() => suppliers.id, { onDelete: 'restrict' }),
+    /** Subject (`sub`) at the identity provider (Keycloak/Okta). Linked on first login by verified email. */
+    idpSubject: text(),
+    status: text({ enum: ['active', 'disabled'] })
+      .notNull()
+      .default('active'),
+    lastLoginAt: timestamp({ withTimezone: true }),
+    locale: text().notNull().default('ko'),
+    department: text(),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('users_email_uq').on(sql`lower(${t.email})`),
+    uniqueIndex('users_idp_subject_uq').on(t.idpSubject),
+    index('users_supplier_idx').on(t.supplierId),
+  ],
+);
+
+export const roles = pgTable('roles', {
+  id: id(),
+  code: text().notNull().unique(),
+  name: text().notNull(),
+  description: text(),
+  permissions: text().array().notNull().default(sql`'{}'::text[]`),
+  isSystem: boolean().notNull().default(false),
+  ...timestamps,
+});
+
+export const userRoles = pgTable(
+  'user_roles',
+  {
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    roleId: uuid()
+      .notNull()
+      .references(() => roles.id, { onDelete: 'cascade' }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.roleId] })],
+);
+
+/** Browser sessions for the supplier portal and the admin console. Token is stored hashed. */
+export const sessions = pgTable(
+  'sessions',
+  {
+    id: text().primaryKey(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    app: text({ enum: ['console', 'portal'] }).notNull(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    /** id_token kept only to build the IdP logout (end_session) URL. */
+    idTokenHint: text(),
+    ip: text(),
+    userAgent: text(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('sessions_user_idx').on(t.userId), index('sessions_expires_idx').on(t.expiresAt)],
+);
+
+export const systemSettings = pgTable('system_settings', {
+  key: text().primaryKey(),
+  value: jsonb().notNull(),
+  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid(),
+});
+
+/** Per-tool exposure policy managed from the admin console. Absent row = enabled. */
+export const mcpToolPolicies = pgTable('mcp_tool_policies', {
+  toolName: text().primaryKey(),
+  enabled: boolean().notNull().default(true),
+  note: text(),
+  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid(),
+});
+
+/**
+ * Append-only, hash-chained audit trail. Each row's hash covers the previous row's
+ * hash, so any edit or deletion breaks the chain and is detectable.
+ */
+export const auditEvents = pgTable(
+  'audit_events',
+  {
+    id: bigserial({ mode: 'number' }).primaryKey(),
+    occurredAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    channel: text({ enum: ['mcp', 'portal', 'console', 'worker', 'system'] }).notNull(),
+    actorType: text({ enum: ['user', 'supplier', 'system'] }).notNull(),
+    actorUserId: uuid(),
+    clientId: text(),
+    action: text().notNull(),
+    entityType: text(),
+    entityId: text(),
+    outcome: text({ enum: ['success', 'failure', 'denied'] })
+      .notNull()
+      .default('success'),
+    summary: text(),
+    data: jsonb(),
+    ip: text(),
+    requestId: text(),
+    prevHash: text(),
+    hash: text().notNull(),
+  },
+  (t) => [
+    index('audit_events_occurred_idx').on(t.occurredAt),
+    index('audit_events_entity_idx').on(t.entityType, t.entityId),
+    index('audit_events_actor_idx').on(t.actorUserId),
+    index('audit_events_action_idx').on(t.action),
+  ],
+);
+
+/** Document numbering rules (채번), e.g. SUP-000123, RFQ-2026-00042. */
+export const numberSequences = pgTable(
+  'number_sequences',
+  {
+    code: text().notNull(),
+    period: text().notNull().default(''),
+    nextValue: integer().notNull().default(1),
+  },
+  (t) => [primaryKey({ columns: [t.code, t.period] })],
+);
+
+/**
+ * MCP tool-call log (usage, latency, failures). Kept outside the hash-chained audit
+ * trail so read traffic never contends on the chain lock; data changes are audited
+ * by the domain services themselves.
+ */
+export const mcpToolCalls = pgTable(
+  'mcp_tool_calls',
+  {
+    id: bigserial({ mode: 'number' }).primaryKey(),
+    occurredAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    userId: uuid(),
+    clientId: text(),
+    toolName: text().notNull(),
+    outcome: text({ enum: ['success', 'error', 'denied'] }).notNull(),
+    durationMs: integer().notNull(),
+    errorCode: text(),
+    errorMessage: text(),
+  },
+  (t) => [
+    index('mcp_tool_calls_occurred_idx').on(t.occurredAt),
+    index('mcp_tool_calls_tool_idx').on(t.toolName, t.occurredAt),
+    index('mcp_tool_calls_user_idx').on(t.userId, t.occurredAt),
+  ],
+);

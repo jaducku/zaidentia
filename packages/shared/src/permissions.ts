@@ -1,0 +1,160 @@
+/**
+ * Permission catalogue. Every MCP tool, portal API and console API declares the
+ * permission it needs; roles are bags of permissions managed in the admin console.
+ */
+export const PERMISSIONS = {
+  // master data
+  'masterdata:read': '기준정보 조회',
+  'masterdata:write': '기준정보 등록/수정',
+  // suppliers
+  'supplier:read': '협력사 조회',
+  'supplier:write': '협력사 등록/수정',
+  'supplier:approve': '협력사 승인/거래정지',
+  // bom
+  'bom:read': 'BOM 조회',
+  'bom:write': 'BOM 등록/수정',
+  // sourcing
+  'rfx:read': 'RFx 조회',
+  'rfx:write': 'RFx 작성/발송',
+  'rfx:open': 'RFx 개찰',
+  'rfx:award': 'RFx 낙찰',
+  'auction:manage': '역경매 운영',
+  'price:read': '단가 조회',
+  'price:write': '단가 등록/변경',
+  'contract:read': '계약 조회',
+  'contract:write': '계약 작성/변경',
+  'evaluation:read': '협력사 평가 조회',
+  'evaluation:write': '협력사 평가 수행',
+  'po:read': '발주 조회',
+  'po:write': '발주 등록/변경',
+  'quality:read': '품질 협업 조회',
+  'quality:write': '품질 협업 등록',
+  'risk:read': '리스크/ESG 조회',
+  'analytics:read': '분석 조회',
+  'approval:act': '결재 처리',
+  // platform
+  'admin:users': '사용자/역할 관리',
+  'admin:mcp': 'MCP 클라이언트/도구 정책 관리',
+  'admin:system': '시스템 설정',
+  'admin:audit': '감사 로그 조회',
+  // supplier portal
+  'portal:access': '협력사 포털 사용',
+} as const;
+
+export type Permission = keyof typeof PERMISSIONS;
+
+export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
+
+export function isPermission(value: string): value is Permission {
+  return Object.hasOwn(PERMISSIONS, value);
+}
+
+/** System roles seeded on first install. Customers can add their own in the console. */
+export const SYSTEM_ROLES: ReadonlyArray<{
+  code: string;
+  name: string;
+  description: string;
+  permissions: Permission[];
+}> = [
+  {
+    code: 'system_admin',
+    name: '시스템 관리자',
+    description: '관리 콘솔 전체 권한',
+    permissions: [
+      'admin:users',
+      'admin:mcp',
+      'admin:system',
+      'admin:audit',
+      'masterdata:read',
+      'masterdata:write',
+    ],
+  },
+  {
+    code: 'buyer',
+    name: '구매 담당자',
+    description: '소싱/RFx/단가/계약 업무 수행',
+    permissions: [
+      'masterdata:read',
+      'supplier:read',
+      'supplier:write',
+      'bom:read',
+      'rfx:read',
+      'rfx:write',
+      'auction:manage',
+      'price:read',
+      'price:write',
+      'contract:read',
+      'contract:write',
+      'evaluation:read',
+      'evaluation:write',
+      'po:read',
+      'po:write',
+      'quality:read',
+      'risk:read',
+      'analytics:read',
+    ],
+  },
+  {
+    code: 'purchasing_manager',
+    name: '구매 팀장',
+    description: '구매 담당자 권한 + 개찰/낙찰/협력사 승인/결재',
+    permissions: [
+      'masterdata:read',
+      'masterdata:write',
+      'supplier:read',
+      'supplier:write',
+      'supplier:approve',
+      'bom:read',
+      'rfx:read',
+      'rfx:write',
+      'rfx:open',
+      'rfx:award',
+      'auction:manage',
+      'price:read',
+      'price:write',
+      'contract:read',
+      'contract:write',
+      'evaluation:read',
+      'evaluation:write',
+      'po:read',
+      'po:write',
+      'quality:read',
+      'risk:read',
+      'analytics:read',
+      'approval:act',
+    ],
+  },
+  {
+    code: 'engineer',
+    name: '개발/설계 담당자',
+    description: 'BOM 및 품목 관리',
+    permissions: [
+      'masterdata:read',
+      'masterdata:write',
+      'bom:read',
+      'bom:write',
+      'supplier:read',
+      'quality:read',
+    ],
+  },
+  {
+    code: 'quality',
+    name: '품질 담당자',
+    description: '품질 협업 및 협력사 평가',
+    permissions: [
+      'masterdata:read',
+      'supplier:read',
+      'bom:read',
+      'quality:read',
+      'quality:write',
+      'evaluation:read',
+      'evaluation:write',
+    ],
+  },
+  {
+    code: 'supplier_user',
+    name: '협력사 사용자',
+    description: '협력사 포털 사용',
+    permissions: ['portal:access'],
+  },
+];

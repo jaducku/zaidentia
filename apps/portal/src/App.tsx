@@ -1,0 +1,398 @@
+import { SUPPLIER_STATUS_LABELS, type SupplierStatus } from '@zaidentia/shared/labels';
+import { ApiError, Badge, createApi, fmtDateTime, LOGIN_ERRORS, PageHead, useLoad } from '@zaidentia/ui';
+import { type ReactNode, useState } from 'react';
+
+const api = createApi('portal');
+const BASE = '/portal/';
+
+interface Me {
+  id: string;
+  email: string;
+  name: string;
+  supplierId: string | null;
+}
+interface Contact {
+  name: string;
+  email?: string | null;
+  phone?: string | null;
+  title?: string | null;
+  isPrimary: boolean;
+}
+interface Company {
+  id: string;
+  code: string;
+  name: string;
+  bizRegNo: string;
+  ceoName: string | null;
+  status: SupplierStatus;
+  grade: string | null;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  website: string | null;
+  currency: string;
+  createdAt: string;
+  contacts: (Contact & { id: string })[];
+  categories: { id: string; code: string; name: string }[];
+}
+
+const STATUS_TONE: Record<SupplierStatus, 'ok' | 'warn' | 'bad' | 'info' | 'neutral'> = {
+  prospect: 'neutral',
+  pending: 'info',
+  approved: 'ok',
+  suspended: 'warn',
+  blocked: 'bad',
+};
+
+export function App() {
+  const me = useLoad(() =>
+    api.get<Me>('/me').catch((err: unknown) => {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) return null;
+      throw err;
+    }),
+  );
+  if (me.loading && !me.data) return null;
+  if (!me.data) return <Login error={me.error ?? undefined} />;
+  return <Portal me={me.data} />;
+}
+
+function Login({ error }: { error?: string | undefined }) {
+  const code = new URLSearchParams(window.location.search).get('login_error');
+  const message = code ? (LOGIN_ERRORS[code] ?? `로그인 실패 (${code})`) : error;
+  return (
+    <div className="login">
+      <div className="card">
+        <div className="brand-mark">Z</div>
+        <h1>협력사 포털</h1>
+        <p className="muted" style={{ marginTop: 0 }}>
+          발주사에서 발급받은 계정으로 로그인하세요. 처음 로그인하면 비밀번호 변경과 OTP 등록을 진행합니다.
+        </p>
+        {message && <div className="notice error">{message}</div>}
+        <a
+          className="btn primary"
+          style={{ display: 'grid', placeItems: 'center' }}
+          href={api.loginUrl(BASE)}
+        >
+          로그인
+        </a>
+      </div>
+    </div>
+  );
+}
+
+function Portal({ me }: { me: Me }) {
+  const company = useLoad(() => api.get<Company>('/company'));
+  const [editing, setEditing] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const c = company.data;
+  return (
+    <div className="shell">
+      <aside className="side">
+        <div className="brand">
+          <div className="brand-mark">Z</div>
+          <div>
+            협력사 포털
+            <small>{c?.name ?? ''}</small>
+          </div>
+        </div>
+        <div className="nav-label">우리 회사</div>
+        <button type="button" className="nav-item" aria-current="page">
+          회사 정보
+        </button>
+        <div className="side-foot">
+          <strong>{me.name}</strong>
+          {me.email}
+          <div style={{ marginTop: 8 }}>
+            <button type="button" className="btn sm" onClick={() => void api.logout()}>
+              로그아웃
+            </button>
+          </div>
+        </div>
+      </aside>
+      <main className="main">
+        <PageHead
+          title="회사 정보"
+          description="발주사에 등록된 우리 회사 정보입니다. 연락처와 담당자는 직접 최신으로 유지해 주세요."
+          actions={
+            c &&
+            !editing && (
+              <button type="button" className="btn primary" onClick={() => setEditing(true)}>
+                연락처·담당자 수정
+              </button>
+            )
+          }
+        />
+        {company.error && <div className="notice error">{company.error}</div>}
+        {notice && <div className="notice success">{notice}</div>}
+        {c && !editing && <CompanyView c={c} />}
+        {c && editing && (
+          <CompanyEdit
+            c={c}
+            onCancel={() => setEditing(false)}
+            onSaved={(next) => {
+              company.setData(next);
+              setEditing(false);
+              setNotice('저장했습니다. 변경 내용은 발주사 담당자에게 바로 보입니다.');
+            }}
+          />
+        )}
+      </main>
+    </div>
+  );
+}
+
+function CompanyView({ c }: { c: Company }) {
+  return (
+    <div className="grid-2">
+      <div className="card card-pad">
+        <h2>기본 정보</h2>
+        <table>
+          <tbody>
+            <Row label="상호">{c.name}</Row>
+            <Row label="협력사 코드">
+              <span className="mono">{c.code}</span>
+            </Row>
+            <Row label="사업자등록번호">
+              <span className="mono">{c.bizRegNo.replace(/^(\d{3})(\d{2})(\d{5})$/, '$1-$2-$3')}</span>
+            </Row>
+            <Row label="대표자">{c.ceoName ?? '-'}</Row>
+            <Row label="거래 상태">
+              <Badge tone={STATUS_TONE[c.status]}>{SUPPLIER_STATUS_LABELS[c.status]}</Badge>
+            </Row>
+            <Row label="거래 통화">{c.currency}</Row>
+            <Row label="등록일">{fmtDateTime(c.createdAt)}</Row>
+          </tbody>
+        </table>
+        <p className="small muted">상호·사업자번호·거래 상태 변경은 발주사 구매 담당자에게 요청하세요.</p>
+      </div>
+      <div className="card card-pad">
+        <h2>연락처</h2>
+        <table>
+          <tbody>
+            <Row label="주소">{c.address ?? '-'}</Row>
+            <Row label="대표 전화">{c.phone ?? '-'}</Row>
+            <Row label="대표 이메일">{c.email ?? '-'}</Row>
+            <Row label="웹사이트">{c.website ?? '-'}</Row>
+          </tbody>
+        </table>
+        <h2 style={{ marginTop: 18 }}>공급 품목군</h2>
+        <div className="row">
+          {c.categories.length ? (
+            c.categories.map((cat) => <Badge key={cat.id}>{cat.name}</Badge>)
+          ) : (
+            <span className="small muted">등록된 품목군이 없습니다.</span>
+          )}
+        </div>
+      </div>
+      <div className="card" style={{ gridColumn: '1 / -1', overflow: 'auto' }}>
+        <div className="card-pad" style={{ paddingBottom: 8 }}>
+          <h2 style={{ margin: 0 }}>담당자</h2>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>이름</th>
+              <th>직책</th>
+              <th>이메일</th>
+              <th>전화</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {c.contacts.map((p) => (
+              <tr key={p.id}>
+                <td>{p.name}</td>
+                <td className="small">{p.title ?? '-'}</td>
+                <td className="small">{p.email ?? '-'}</td>
+                <td className="small">{p.phone ?? '-'}</td>
+                <td>{p.isPrimary && <Badge tone="info">대표</Badge>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!c.contacts.length && <div className="empty">등록된 담당자가 없습니다.</div>}
+      </div>
+    </div>
+  );
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <tr>
+      <td className="muted small" style={{ width: 130 }}>
+        {label}
+      </td>
+      <td>{children}</td>
+    </tr>
+  );
+}
+
+const blank = (v: string) => (v.trim() === '' ? null : v.trim());
+
+function CompanyEdit({
+  c,
+  onCancel,
+  onSaved,
+}: {
+  c: Company;
+  onCancel: () => void;
+  onSaved: (c: Company) => void;
+}) {
+  const [address, setAddress] = useState(c.address ?? '');
+  const [phone, setPhone] = useState(c.phone ?? '');
+  const [email, setEmail] = useState(c.email ?? '');
+  const [website, setWebsite] = useState(c.website ?? '');
+  const [contacts, setContacts] = useState<Contact[]>(
+    c.contacts.map(({ id: _id, ...rest }) => ({ ...rest })),
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const patch = (i: number, field: keyof Contact, value: string | boolean) =>
+    setContacts((cs) =>
+      cs.map((x, j) => {
+        if (field === 'isPrimary') return { ...x, isPrimary: j === i ? Boolean(value) : false };
+        return j === i ? { ...x, [field]: value } : x;
+      }),
+    );
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await api.patch<Company>('/company', {
+        address: blank(address),
+        phone: blank(phone),
+        email: blank(email),
+        website: blank(website),
+        contacts: contacts
+          .filter((x) => x.name.trim())
+          .map((x) => ({
+            name: x.name.trim(),
+            title: x.title?.trim() || undefined,
+            email: x.email?.trim() || undefined,
+            phone: x.phone?.trim() || undefined,
+            isPrimary: x.isPrimary,
+          })),
+      });
+      onSaved(next);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : (err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="card card-pad" style={{ maxWidth: 900 }}>
+      {error && <div className="notice error">{error}</div>}
+      <div className="form" style={{ gridTemplateColumns: '1fr 1fr' }}>
+        <label style={{ gridColumn: '1 / -1' }}>
+          주소
+          <input className="input" value={address} onChange={(e) => setAddress(e.target.value)} />
+        </label>
+        <label>
+          대표 전화
+          <input className="input" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        </label>
+        <label>
+          대표 이메일
+          <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>
+        <label style={{ gridColumn: '1 / -1' }}>
+          웹사이트
+          <input
+            className="input"
+            placeholder="https://"
+            value={website}
+            onChange={(e) => setWebsite(e.target.value)}
+          />
+        </label>
+      </div>
+      <h2 style={{ marginTop: 20 }}>담당자</h2>
+      <div style={{ overflow: 'auto' }}>
+        <table>
+          <thead>
+            <tr>
+              <th>이름</th>
+              <th>직책</th>
+              <th>이메일</th>
+              <th>전화</th>
+              <th>대표</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {contacts.map((x, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: editable rows without ids
+              <tr key={i}>
+                <td>
+                  <input
+                    className="input"
+                    value={x.name}
+                    onChange={(e) => patch(i, 'name', e.target.value)}
+                  />
+                </td>
+                <td>
+                  <input
+                    className="input"
+                    value={x.title ?? ''}
+                    onChange={(e) => patch(i, 'title', e.target.value)}
+                  />
+                </td>
+                <td>
+                  <input
+                    className="input"
+                    value={x.email ?? ''}
+                    onChange={(e) => patch(i, 'email', e.target.value)}
+                  />
+                </td>
+                <td>
+                  <input
+                    className="input"
+                    value={x.phone ?? ''}
+                    onChange={(e) => patch(i, 'phone', e.target.value)}
+                  />
+                </td>
+                <td>
+                  <input
+                    type="radio"
+                    name="primary"
+                    checked={x.isPrimary}
+                    onChange={() => patch(i, 'isPrimary', true)}
+                    aria-label="대표 담당자"
+                  />
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    className="btn sm danger"
+                    onClick={() => setContacts((cs) => cs.filter((_, j) => j !== i))}
+                  >
+                    삭제
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="row" style={{ marginTop: 10 }}>
+        <button
+          type="button"
+          className="btn sm"
+          onClick={() => setContacts((cs) => [...cs, { name: '', isPrimary: cs.length === 0 }])}
+        >
+          담당자 추가
+        </button>
+        <span className="spacer" />
+        <button type="button" className="btn" onClick={onCancel}>
+          취소
+        </button>
+        <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>
+          저장
+        </button>
+      </div>
+    </div>
+  );
+}

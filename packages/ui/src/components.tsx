@@ -1,0 +1,135 @@
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+
+export function Badge({
+  tone = 'neutral',
+  children,
+}: {
+  tone?: 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
+  children: ReactNode;
+}) {
+  return <span className={`badge ${tone}`}>{children}</span>;
+}
+
+export function PageHead({
+  title,
+  description,
+  actions,
+}: {
+  title: string;
+  description?: string;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className="page-head">
+      <div>
+        <h1>{title}</h1>
+        {description && <p>{description}</p>}
+      </div>
+      {actions && <div className="row">{actions}</div>}
+    </div>
+  );
+}
+
+export function Dialog({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const backdrop = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Escape closes for keyboard users; a click on the backdrop is the mouse shortcut.
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const el = backdrop.current;
+    const onDown = (e: MouseEvent) => e.target === el && onClose();
+    window.addEventListener('keydown', onKey);
+    el?.addEventListener('mousedown', onDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      el?.removeEventListener('mousedown', onDown);
+    };
+  }, [onClose]);
+  return (
+    <div className="dialog-backdrop" ref={backdrop}>
+      <div className="dialog" role="dialog" aria-modal="true" aria-label={title}>
+        <h2>{title}</h2>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function Switch({
+  checked,
+  onChange,
+  label,
+  disabled,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      className="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+    />
+  );
+}
+
+/** Minimal data loader: { data, error, loading, reload }. Re-runs when `deps` change. */
+export function useLoad<T>(loader: () => Promise<T>, deps: unknown[] = []) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const loaderRef = useRef(loader);
+  loaderRef.current = loader;
+  const reload = useCallback(async () => {
+    setLoading(true);
+    try {
+      setData(await loaderRef.current());
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  const key = JSON.stringify(deps);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` is the caller's dependency list
+  useEffect(() => {
+    void reload();
+  }, [reload, key]);
+  return { data, error, loading, reload, setData };
+}
+
+export function fmtDateTime(value: string | null | undefined) {
+  if (!value) return '-';
+  return new Date(value).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' });
+}
+
+const readPath = (base: string) => window.location.pathname.slice(base.length).replace(/^\/?/, '/');
+
+/** Tiny history-API router for a SPA mounted under `/<app>/`. */
+export function usePath(base: string): [string, (to: string) => void] {
+  const [path, setPath] = useState(() => readPath(base));
+  useEffect(() => {
+    const onPop = () => setPath(readPath(base));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [base]);
+  const go = (to: string) => {
+    window.history.pushState(null, '', `${base}${to.replace(/^\//, '')}`);
+    setPath(to);
+  };
+  return [path, go];
+}

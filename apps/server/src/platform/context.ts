@@ -1,0 +1,43 @@
+import { createDb, type Db } from '@zaidentia/db';
+import { Redis } from 'ioredis';
+import type { AppConfig } from '../config.js';
+import type { Logger } from '../logger.js';
+import { deriveKey } from './crypto.js';
+
+export interface AppContext {
+  config: AppConfig;
+  db: Db;
+  redis: Redis;
+  logger: Logger;
+  keys: {
+    cookie: Buffer;
+  };
+  close(): Promise<void>;
+}
+
+export function createContext(config: AppConfig, logger: Logger): AppContext {
+  const { db, client } = createDb({
+    url: config.DATABASE_URL,
+    max: config.DATABASE_POOL_MAX,
+    applicationName: `zaidentia-${config.SRM_ROLE}`,
+  });
+  const redis = new Redis(config.REDIS_URL, {
+    maxRetriesPerRequest: null,
+    enableReadyCheck: true,
+    lazyConnect: false,
+  });
+  redis.on('error', (err) => logger.error({ err }, 'redis error'));
+
+  return {
+    config,
+    db,
+    redis,
+    logger,
+    keys: {
+      cookie: deriveKey(config.APP_SECRET, 'session-cookie'),
+    },
+    async close() {
+      await Promise.allSettled([client.end({ timeout: 5 }), redis.quit()]);
+    },
+  };
+}

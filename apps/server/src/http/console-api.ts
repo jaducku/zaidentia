@@ -1,0 +1,521 @@
+import {
+  auditEvents,
+  mcpToolCalls,
+  mcpToolPolicies,
+  roles,
+  sessions,
+  suppliers,
+  userRoles,
+  users,
+} from '@zaidentia/db';
+import { ALL_PERMISSIONS, isPermission, PERMISSIONS } from '@zaidentia/shared';
+import { and, asc, count, desc, eq, gte, ilike, inArray, or, type SQL, sql } from 'drizzle-orm';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import type { OidcDiscovery } from '../auth/oidc.js';
+import type { SessionStore } from '../auth/sessions.js';
+import type { IdpAdmin } from '../idp/idp-admin.js';
+import { TOOL_CATALOG, toolGroup } from '../mcp/catalog.js';
+import { appendAudit, recordAudit, verifyAuditChain } from '../platform/audit.js';
+import type { AppContext } from '../platform/context.js';
+import { isUniqueViolation } from '../platform/errors.js';
+import { actorFrom, principalView, registerSessionAuth, requirePerm } from './session-auth.js';
+
+const userCreate = z.object({
+  email: z.email().max(200),
+  name: z.string().trim().min(1).max(100),
+  userType: z.enum(['internal', 'supplier']),
+  supplierId: z.uuid().optional(),
+  department: z.string().trim().max(100).optional(),
+  roleIds: z.array(z.uuid()).default([]),
+});
+const userUpdate = z.object({
+  name: z.string().trim().min(1).max(100).optional(),
+  department: z.string().trim().max(100).nullable().optional(),
+  status: z.enum(['active', 'disabled']).optional(),
+  roleIds: z.array(z.uuid()).optional(),
+});
+const roleInput = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^[a-z][a-z0-9_]{1,40}$/, '영문 소문자/숫자/밑줄'),
+  name: z.string().trim().min(1).max(100),
+  description: z.string().trim().max(500).optional(),
+  permissions: z
+    .array(z.string())
+    .refine((ps) => ps.every(isPermission), '알 수 없는 권한이 포함되어 있습니다'),
+});
+
+export async function registerConsoleApi(
+  app: FastifyInstance,
+  ctx: AppContext,
+  deps: { sessions: SessionStore; discovery: OidcDiscovery; idpAdmin: IdpAdmin; invalidateMcp?: () => void },
+) {
+  const { db } = ctx;
+  const requireSession = await registerSessionAuth(app, ctx, {
+    app: 'console',
+    userType: 'internal',
+    anyOf: ['admin:users', 'admin:mcp', 'admin:system', 'admin:audit'],
+    sessions: deps.sessions,
+    discovery: deps.discovery,
+    clientId: ctx.config.CONSOLE_OIDC_CLIENT_ID,
+    clientSecret: ctx.config.CONSOLE_OIDC_CLIENT_SECRET,
+    baseUrl: ctx.config.consoleUrl,
+  });
+
+  await app.register(
+    async (api) => {
+      api.addHook('preHandler', requireSession);
+
+      api.get('/me', async (request) => principalView(request.principal!));
+
+      api.get('/overview', async () => {
+        const since = new Date(Date.now() - 24 * 3600_000);
+        const [[u], [s], [calls], [failed], [audits], toolsByCount] = await Promise.all([
+          db.select({ n: count() }).from(users).where(eq(users.status, 'active')),
+          db.select({ n: count() }).from(suppliers),
+          db.select({ n: count() }).from(mcpToolCalls).where(gte(mcpToolCalls.occurredAt, since)),
+          db
+            .select({ n: count() })
+            .from(mcpToolCalls)
+            .where(and(gte(mcpToolCalls.occurredAt, since), sql`${mcpToolCalls.outcome} <> 'success'`)),
+          db.select({ n: count() }).from(auditEvents).where(gte(auditEvents.occurredAt, since)),
+          db
+            .select({ tool: mcpToolCalls.toolName, n: count() })
+            .from(mcpToolCalls)
+            .where(gte(mcpToolCalls.occurredAt, since))
+            .groupBy(mcpToolCalls.toolName)
+            .orderBy(desc(count()))
+            .limit(8),
+        ]);
+        const hourly = await db.execute<{ hour: string; calls: number; errors: number }>(sql`
+          select to_char(date_trunc('hour', occurred_at), 'YYYY-MM-DD"T"HH24:00') as hour,
+                 count(*)::int as calls,
+                 count(*) filter (where outcome <> 'success')::int as errors
+            from mcp_tool_calls
+           where occurred_at >= ${since.toISOString()}
+           group by 1 order by 1`);
+        return {
+          activeUsers: u?.n ?? 0,
+          suppliers: s?.n ?? 0,
+          toolCalls24h: calls?.n ?? 0,
+          toolFailures24h: failed?.n ?? 0,
+          auditEvents24h: audits?.n ?? 0,
+          topTools: toolsByCount,
+          hourly: [...hourly],
+        };
+      });
+
+      // ---------- users ----------
+      api.get<{ Querystring: { query?: string; userType?: string; page?: string } }>(
+        '/users',
+        async (request, reply) => {
+          if (!requirePerm(request, reply, 'admin:users')) return;
+          const page = Math.max(1, Number(request.query.page ?? 1));
+          const filters: SQL[] = [];
+          if (request.query.query) {
+            const like = `%${request.query.query}%`;
+            filters.push(or(ilike(users.email, like), ilike(users.name, like))!);
+          }
+          if (request.query.userType === 'internal' || request.query.userType === 'supplier') {
+            filters.push(eq(users.userType, request.query.userType));
+          }
+          const where = filters.length ? and(...filters) : undefined;
+          const rows = await db
+            .select({
+              id: users.id,
+              email: users.email,
+              name: users.name,
+              userType: users.userType,
+              status: users.status,
+              department: users.department,
+              supplierId: users.supplierId,
+              supplierName: suppliers.name,
+              linked: sql<boolean>`${users.idpSubject} is not null`,
+              lastLoginAt: users.lastLoginAt,
+              createdAt: users.createdAt,
+            })
+            .from(users)
+            .leftJoin(suppliers, eq(suppliers.id, users.supplierId))
+            .where(where)
+            .orderBy(asc(users.name))
+            .limit(50)
+            .offset((page - 1) * 50);
+          const ids = rows.map((r) => r.id);
+          const roleRows = ids.length
+            ? await db
+                .select({ userId: userRoles.userId, id: roles.id, code: roles.code, name: roles.name })
+                .from(userRoles)
+                .innerJoin(roles, eq(roles.id, userRoles.roleId))
+                .where(inArray(userRoles.userId, ids))
+            : [];
+          const [total] = await db.select({ n: count() }).from(users).where(where);
+          return {
+            items: rows.map((r) => ({
+              ...r,
+              roles: roleRows.filter((x) => x.userId === r.id).map(({ userId: _u, ...x }) => x),
+            })),
+            total: total?.n ?? 0,
+            page,
+            pageSize: 50,
+          };
+        },
+      );
+
+      api.post('/users', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:users')) return;
+        const input = userCreate.parse(request.body);
+        if (input.userType === 'supplier' && !input.supplierId) {
+          return reply
+            .code(400)
+            .send({ error: 'validation', message: '협력사 사용자는 소속 협력사를 지정해야 합니다.' });
+        }
+        const actor = actorFrom(request, 'console');
+        let created: { id: string };
+        try {
+          created = await db.transaction(async (tx) => {
+            const [row] = await tx
+              .insert(users)
+              .values({
+                email: input.email,
+                name: input.name,
+                userType: input.userType,
+                supplierId: input.userType === 'supplier' ? input.supplierId : null,
+                department: input.department,
+              })
+              .returning({ id: users.id });
+            if (input.roleIds.length) {
+              await tx.insert(userRoles).values(input.roleIds.map((roleId) => ({ userId: row!.id, roleId })));
+            }
+            await appendAudit(tx, {
+              ...actor.audit,
+              action: 'admin.user.create',
+              entityType: 'user',
+              entityId: row!.id,
+              summary: `사용자 등록: ${input.name} <${input.email}>`,
+              data: { userType: input.userType, roleIds: input.roleIds },
+            });
+            return row!;
+          });
+        } catch (err) {
+          if (isUniqueViolation(err))
+            return reply.code(409).send({ error: 'conflict', message: '이미 등록된 이메일입니다.' });
+          throw err;
+        }
+        let idp: Awaited<ReturnType<IdpAdmin['provisionUser']>> = { status: 'skipped' };
+        try {
+          idp = await deps.idpAdmin.provisionUser({
+            email: input.email,
+            name: input.name,
+            userType: input.userType,
+          });
+        } catch (err) {
+          ctx.logger.error({ err }, 'IdP provisioning failed');
+          idp = { status: 'skipped' };
+        }
+        return reply.code(201).send({ id: created.id, idp });
+      });
+
+      api.patch<{ Params: { id: string } }>('/users/:id', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:users')) return;
+        const input = userUpdate.parse(request.body);
+        const id = z.uuid().parse(request.params.id);
+        const actor = actorFrom(request, 'console');
+        const [before] = await db.select().from(users).where(eq(users.id, id)).limit(1);
+        if (!before) return reply.code(404).send({ error: 'not_found' });
+        if (id === actor.userId && input.status === 'disabled') {
+          return reply
+            .code(400)
+            .send({ error: 'validation', message: '자기 자신은 비활성화할 수 없습니다.' });
+        }
+        await db.transaction(async (tx) => {
+          const { roleIds, ...fields } = input;
+          const changes = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
+          if (Object.keys(changes).length) await tx.update(users).set(changes).where(eq(users.id, id));
+          if (roleIds) {
+            await tx.delete(userRoles).where(eq(userRoles.userId, id));
+            if (roleIds.length)
+              await tx.insert(userRoles).values(roleIds.map((roleId) => ({ userId: id, roleId })));
+          }
+          if (input.status === 'disabled') await tx.delete(sessions).where(eq(sessions.userId, id));
+          await appendAudit(tx, {
+            ...actor.audit,
+            action: 'admin.user.update',
+            entityType: 'user',
+            entityId: id,
+            summary: `사용자 수정: ${before.name}`,
+            data: input,
+          });
+        });
+        if (input.status) {
+          await deps.idpAdmin.setEnabled(before.email, input.status === 'active').catch((err) => {
+            ctx.logger.error({ err }, 'IdP enable/disable failed');
+          });
+        }
+        deps.invalidateMcp?.();
+        return { ok: true };
+      });
+
+      api.post<{ Params: { id: string } }>('/users/:id/reset-password', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:users')) return;
+        const id = z.uuid().parse(request.params.id);
+        const [user] = await db.select().from(users).where(eq(users.id, id)).limit(1);
+        if (!user) return reply.code(404).send({ error: 'not_found' });
+        if (deps.idpAdmin.provider === 'none') {
+          return reply.code(409).send({
+            error: 'unsupported',
+            message: 'IdP 관리 연동이 설정되지 않았습니다. IdP에서 직접 재설정하세요.',
+          });
+        }
+        const result = await deps.idpAdmin.resetPassword(user.email);
+        await recordAudit(db, {
+          ...actorFrom(request, 'console').audit,
+          action: 'admin.user.reset_password',
+          entityType: 'user',
+          entityId: id,
+          summary: `임시 비밀번호 발급: ${user.email}`,
+        });
+        return result ?? reply.code(404).send({ error: 'idp_user_not_found' });
+      });
+
+      // ---------- roles ----------
+      api.get('/permissions', async () =>
+        ALL_PERMISSIONS.map((code) => ({ code, label: PERMISSIONS[code] })),
+      );
+
+      api.get('/roles', async () => {
+        const rows = await db.select().from(roles).orderBy(desc(roles.isSystem), asc(roles.name));
+        const counts = await db
+          .select({ roleId: userRoles.roleId, n: count() })
+          .from(userRoles)
+          .groupBy(userRoles.roleId);
+        return rows.map((r) => ({ ...r, userCount: counts.find((c) => c.roleId === r.id)?.n ?? 0 }));
+      });
+
+      api.post('/roles', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:users')) return;
+        const input = roleInput.parse(request.body);
+        try {
+          const [row] = await db.transaction(async (tx) => {
+            const inserted = await tx
+              .insert(roles)
+              .values({ ...input, isSystem: false })
+              .returning();
+            await appendAudit(tx, {
+              ...actorFrom(request, 'console').audit,
+              action: 'admin.role.create',
+              entityType: 'role',
+              entityId: inserted[0]!.id,
+              summary: `역할 생성: ${input.name}`,
+              data: input,
+            });
+            return inserted;
+          });
+          return reply.code(201).send(row);
+        } catch (err) {
+          if (isUniqueViolation(err))
+            return reply.code(409).send({ error: 'conflict', message: '이미 존재하는 역할 코드입니다.' });
+          throw err;
+        }
+      });
+
+      api.patch<{ Params: { id: string } }>('/roles/:id', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:users')) return;
+        const id = z.uuid().parse(request.params.id);
+        const input = roleInput.omit({ code: true }).partial().parse(request.body);
+        const [before] = await db.select().from(roles).where(eq(roles.id, id)).limit(1);
+        if (!before) return reply.code(404).send({ error: 'not_found' });
+        await db.transaction(async (tx) => {
+          await tx.update(roles).set(input).where(eq(roles.id, id));
+          await appendAudit(tx, {
+            ...actorFrom(request, 'console').audit,
+            action: 'admin.role.update',
+            entityType: 'role',
+            entityId: id,
+            summary: `역할 수정: ${before.name}`,
+            data: { before: { permissions: before.permissions }, after: input },
+          });
+        });
+        deps.invalidateMcp?.();
+        return { ok: true };
+      });
+
+      // ---------- MCP ----------
+      api.get('/mcp/tools', async () => {
+        const since = new Date(Date.now() - 7 * 24 * 3600_000);
+        const [policies, usage] = await Promise.all([
+          db.select().from(mcpToolPolicies),
+          db
+            .select({
+              tool: mcpToolCalls.toolName,
+              calls: count(),
+              errors: sql<number>`count(*) filter (where ${mcpToolCalls.outcome} <> 'success')::int`,
+              p95: sql<number>`coalesce(percentile_cont(0.95) within group (order by ${mcpToolCalls.durationMs}), 0)::int`,
+            })
+            .from(mcpToolCalls)
+            .where(gte(mcpToolCalls.occurredAt, since))
+            .groupBy(mcpToolCalls.toolName),
+        ]);
+        return TOOL_CATALOG.map((t) => {
+          const policy = policies.find((p) => p.toolName === t.name);
+          const u = usage.find((x) => x.tool === t.name);
+          return {
+            name: t.name,
+            title: t.title,
+            description: t.description,
+            group: toolGroup(t.name),
+            permission: t.permission,
+            permissionLabel: PERMISSIONS[t.permission],
+            hasView: Boolean(t.ui),
+            appOnly: t.ui?.visibility?.length === 1 && t.ui.visibility[0] === 'app',
+            readOnly: t.annotations?.readOnlyHint ?? false,
+            enabled: policy?.enabled ?? true,
+            note: policy?.note ?? null,
+            calls7d: u?.calls ?? 0,
+            errors7d: u?.errors ?? 0,
+            p95Ms: u?.p95 ?? 0,
+          };
+        });
+      });
+
+      api.put<{ Params: { name: string } }>('/mcp/tools/:name', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:mcp')) return;
+        const name = request.params.name;
+        if (!TOOL_CATALOG.some((t) => t.name === name)) return reply.code(404).send({ error: 'not_found' });
+        const input = z
+          .object({ enabled: z.boolean(), note: z.string().max(500).optional() })
+          .parse(request.body);
+        const actor = actorFrom(request, 'console');
+        await db.transaction(async (tx) => {
+          await tx
+            .insert(mcpToolPolicies)
+            .values({ toolName: name, enabled: input.enabled, note: input.note, updatedBy: actor.userId })
+            .onConflictDoUpdate({
+              target: mcpToolPolicies.toolName,
+              set: {
+                enabled: input.enabled,
+                note: input.note ?? null,
+                updatedBy: actor.userId,
+                updatedAt: new Date(),
+              },
+            });
+          await appendAudit(tx, {
+            ...actor.audit,
+            action: 'admin.mcp.tool_policy',
+            entityType: 'mcp_tool',
+            entityId: name,
+            summary: `MCP 도구 ${input.enabled ? '활성화' : '비활성화'}: ${name}`,
+            data: input,
+          });
+        });
+        deps.invalidateMcp?.();
+        return { ok: true };
+      });
+
+      api.get<{ Querystring: { tool?: string; outcome?: string } }>('/mcp/calls', async (request) => {
+        const filters: SQL[] = [];
+        if (request.query.tool) filters.push(eq(mcpToolCalls.toolName, request.query.tool));
+        if (request.query.outcome === 'error') filters.push(sql`${mcpToolCalls.outcome} <> 'success'`);
+        return db
+          .select({
+            id: mcpToolCalls.id,
+            occurredAt: mcpToolCalls.occurredAt,
+            toolName: mcpToolCalls.toolName,
+            outcome: mcpToolCalls.outcome,
+            durationMs: mcpToolCalls.durationMs,
+            errorCode: mcpToolCalls.errorCode,
+            errorMessage: mcpToolCalls.errorMessage,
+            clientId: mcpToolCalls.clientId,
+            userName: users.name,
+            userEmail: users.email,
+          })
+          .from(mcpToolCalls)
+          .leftJoin(users, eq(users.id, mcpToolCalls.userId))
+          .where(filters.length ? and(...filters) : undefined)
+          .orderBy(desc(mcpToolCalls.id))
+          .limit(200);
+      });
+
+      api.get('/mcp/connection', async () => ({
+        mcpUrl: ctx.config.mcpResourceUrl,
+        issuer: ctx.config.OIDC_ISSUER,
+        audience: ctx.config.mcpTokenAudience,
+        requiredScope: ctx.config.MCP_REQUIRED_SCOPE ?? null,
+        idpAdmin: deps.idpAdmin.provider,
+      }));
+
+      // ---------- audit ----------
+      api.get<{
+        Querystring: {
+          action?: string;
+          entityType?: string;
+          entityId?: string;
+          actor?: string;
+          before?: string;
+        };
+      }>('/audit', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:audit')) return;
+        const q = request.query;
+        const filters: SQL[] = [];
+        if (q.action) filters.push(ilike(auditEvents.action, `${q.action}%`));
+        if (q.entityType) filters.push(eq(auditEvents.entityType, q.entityType));
+        if (q.entityId) filters.push(eq(auditEvents.entityId, q.entityId));
+        if (q.actor) filters.push(eq(auditEvents.actorUserId, q.actor));
+        if (q.before) filters.push(sql`${auditEvents.id} < ${Number(q.before)}`);
+        return db
+          .select({
+            id: auditEvents.id,
+            occurredAt: auditEvents.occurredAt,
+            channel: auditEvents.channel,
+            actorType: auditEvents.actorType,
+            actorName: users.name,
+            actorEmail: users.email,
+            clientId: auditEvents.clientId,
+            action: auditEvents.action,
+            entityType: auditEvents.entityType,
+            entityId: auditEvents.entityId,
+            outcome: auditEvents.outcome,
+            summary: auditEvents.summary,
+            data: auditEvents.data,
+            ip: auditEvents.ip,
+          })
+          .from(auditEvents)
+          .leftJoin(users, eq(users.id, auditEvents.actorUserId))
+          .where(filters.length ? and(...filters) : undefined)
+          .orderBy(desc(auditEvents.id))
+          .limit(100);
+      });
+
+      api.post('/audit/verify', async (request: FastifyRequest, reply) => {
+        if (!requirePerm(request, reply, 'admin:audit')) return;
+        return verifyAuditChain(db);
+      });
+
+      // ---------- suppliers (for user assignment) ----------
+      api.get<{ Querystring: { query?: string } }>('/lookup/suppliers', async (request) => {
+        const q = request.query.query?.trim();
+        return db
+          .select({ id: suppliers.id, code: suppliers.code, name: suppliers.name })
+          .from(suppliers)
+          .where(q ? or(ilike(suppliers.name, `%${q}%`), ilike(suppliers.code, `%${q}%`)) : undefined)
+          .orderBy(asc(suppliers.name))
+          .limit(20);
+      });
+
+      api.get('/system', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:system')) return;
+        return {
+          version: process.env.APP_VERSION ?? 'dev',
+          role: ctx.config.SRM_ROLE,
+          nodeVersion: process.version,
+          publicUrl: ctx.config.PUBLIC_URL,
+          consoleUrl: ctx.config.consoleUrl,
+          portalUrl: ctx.config.portalUrl,
+          issuer: ctx.config.OIDC_ISSUER,
+        };
+      });
+    },
+    { prefix: '/console/api' },
+  );
+}

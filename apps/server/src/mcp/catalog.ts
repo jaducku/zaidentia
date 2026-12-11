@@ -1,0 +1,21 @@
+import { itemTools, supplierTools } from './tools/masterdata.js';
+import { systemTools } from './tools/system.js';
+import type { ToolDefinition } from './types.js';
+
+/** Every MCP tool the product offers. The admin console lists and toggles these. */
+export const TOOL_CATALOG: ReadonlyArray<ToolDefinition> = [
+  ...systemTools,
+  ...supplierTools,
+  ...itemTools,
+] as unknown as ReadonlyArray<ToolDefinition>;
+
+export const TOOL_GROUPS: Record<string, string> = {
+  srm: '공통',
+  supplier: '협력사',
+  item: '품목',
+  masterdata: '기준정보',
+};
+
+export function toolGroup(name: string): string {
+  return TOOL_GROUPS[name.split('_')[0] ?? ''] ?? '기타';
+}

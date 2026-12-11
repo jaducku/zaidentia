@@ -1,0 +1,115 @@
+# Customer installation: PostgreSQL + Valkey + Keycloak + SRM (mcp / console / portal / worker).
+#   cp infra/compose/.env.example infra/compose/.env   # then edit
+#   docker compose --env-file infra/compose/.env up -d
+# Put a TLS reverse proxy in front of ports 3000-3002 and 8080 (Claude/ChatGPT require HTTPS).
+name: zaidentia
+
+x-srm: &srm
+  image: ${SRM_IMAGE:-zaidentia-srm:local}
+  build: .
+  restart: unless-stopped
+  depends_on:
+    postgres: { condition: service_healthy }
+    valkey: { condition: service_healthy }
+  environment: &srm-env
+    NODE_ENV: production
+    PUBLIC_URL: ${SRM_PUBLIC_URL}
+    CONSOLE_URL: ${SRM_CONSOLE_URL}
+    PORTAL_URL: ${SRM_PORTAL_URL}
+    DATABASE_URL: postgresql://srm:${POSTGRES_PASSWORD}@postgres:5432/srm
+    REDIS_URL: redis://valkey:6379
+    APP_SECRET: ${APP_SECRET}
+    TRUST_PROXY: "true"
+    OIDC_ISSUER: ${KEYCLOAK_PUBLIC_URL}/realms/zaidentia
+    CONSOLE_OIDC_CLIENT_SECRET: ${CONSOLE_OIDC_CLIENT_SECRET}
+    PORTAL_OIDC_CLIENT_SECRET: ${PORTAL_OIDC_CLIENT_SECRET}
+    IDP_ADMIN: keycloak
+    IDP_ADMIN_CLIENT_SECRET: ${IDP_ADMIN_CLIENT_SECRET}
+    INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: srm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: srm
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/compose/postgres-init.sql:/docker-entrypoint-initdb.d/10-keycloak.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U srm -d srm"]
+      interval: 5s
+      retries: 20
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    command: ["valkey-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes: [valkeydata:/data]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    restart: unless-stopped
+    command: ["start", "--http-enabled=true", "--proxy-headers=xforwarded", "--health-enabled=true"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: srm
+      KC_DB_PASSWORD: ${POSTGRES_PASSWORD}
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL}
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+    ports: ["8080:8080"]
+
+  # Runs migrations, configures the Keycloak realm, serves MCP.
+  srm-mcp:
+    <<: *srm
+    depends_on:
+      postgres: { condition: service_healthy }
+      valkey: { condition: service_healthy }
+      keycloak: { condition: service_started }
+    environment:
+      <<: *srm-env
+      SRM_ROLE: mcp
+      RUN_MIGRATIONS_ON_START: "true"
+      KEYCLOAK_SETUP_ON_START: "true"
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_ADMIN_USER: admin
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KEYCLOAK_INITIAL_ADMIN_PASSWORD: ${KEYCLOAK_INITIAL_ADMIN_PASSWORD}
+    ports: ["3000:3000"]
+
+  srm-console:
+    <<: *srm
+    environment:
+      <<: *srm-env
+      SRM_ROLE: console
+      RUN_MIGRATIONS_ON_START: "false"
+    ports: ["3001:3000"]
+
+  srm-portal:
+    <<: *srm
+    environment:
+      <<: *srm-env
+      SRM_ROLE: portal
+      RUN_MIGRATIONS_ON_START: "false"
+    ports: ["3002:3000"]
+
+  srm-worker:
+    <<: *srm
+    environment:
+      <<: *srm-env
+      SRM_ROLE: worker
+      RUN_MIGRATIONS_ON_START: "false"
+
+volumes:
+  pgdata:
+  valkeydata:

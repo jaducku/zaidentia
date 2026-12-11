@@ -1,0 +1,290 @@
+import {
+  currencies,
+  type Db,
+  itemCategories,
+  items,
+  paymentTerms,
+  roles,
+  supplierCategories,
+  suppliers,
+  uoms,
+  userRoles,
+  users,
+} from '@zaidentia/db';
+import { SYSTEM_ROLES } from '@zaidentia/shared';
+import { eq, sql } from 'drizzle-orm';
+import type { AppConfig } from './config.js';
+import type { Logger } from './logger.js';
+import { recordAudit } from './platform/audit.js';
+
+const CURRENCIES = [
+  { code: 'KRW', name: '대한민국 원', decimals: 0 },
+  { code: 'USD', name: '미국 달러', decimals: 2 },
+  { code: 'EUR', name: '유로', decimals: 2 },
+  { code: 'JPY', name: '일본 엔', decimals: 0 },
+  { code: 'CNY', name: '중국 위안', decimals: 2 },
+];
+
+const UOMS = [
+  { code: 'EA', name: '개', dimension: 'count' as const },
+  { code: 'SET', name: '세트', dimension: 'count' as const },
+  { code: 'BOX', name: '박스', dimension: 'count' as const },
+  { code: 'ROLL', name: '롤', dimension: 'count' as const },
+  { code: 'SHEET', name: '장', dimension: 'count' as const },
+  { code: 'KG', name: '킬로그램', dimension: 'mass' as const },
+  { code: 'G', name: '그램', dimension: 'mass' as const },
+  { code: 'TON', name: '톤', dimension: 'mass' as const },
+  { code: 'M', name: '미터', dimension: 'length' as const },
+  { code: 'MM', name: '밀리미터', dimension: 'length' as const },
+  { code: 'M2', name: '제곱미터', dimension: 'area' as const },
+  { code: 'L', name: '리터', dimension: 'volume' as const },
+  { code: 'HR', name: '시간', dimension: 'time' as const },
+];
+
+const PAYMENT_TERMS = [
+  { code: 'NET30', name: '월말 마감 30일', days: 30 },
+  { code: 'NET60', name: '월말 마감 60일', days: 60 },
+  { code: 'CASH', name: '현금 즉시', days: 0 },
+];
+
+/** Manufacturing-oriented default category tree (customers adjust in the console). */
+const CATEGORIES: Array<{ code: string; name: string; parent?: string }> = [
+  { code: 'RM', name: '원자재' },
+  { code: 'RM-STL', name: '철강', parent: 'RM' },
+  { code: 'RM-NFM', name: '비철금속', parent: 'RM' },
+  { code: 'RM-RSN', name: '수지/플라스틱', parent: 'RM' },
+  { code: 'CP', name: '부품' },
+  { code: 'CP-MCH', name: '기구/가공품', parent: 'CP' },
+  { code: 'CP-INJ', name: '사출품', parent: 'CP' },
+  { code: 'CP-ELE', name: '전장/전자부품', parent: 'CP' },
+  { code: 'CP-FST', name: '체결부품', parent: 'CP' },
+  { code: 'CP-PCB', name: 'PCB/PBA', parent: 'CP' },
+  { code: 'SV', name: '외주가공/용역' },
+  { code: 'SV-PLT', name: '도금/표면처리', parent: 'SV' },
+  { code: 'SV-HTT', name: '열처리', parent: 'SV' },
+  { code: 'MRO', name: 'MRO/소모품' },
+  { code: 'PKG', name: '포장재' },
+];
+
+/** Idempotent first-boot initialisation: reference data, system roles, initial admin. */
+export async function bootstrap(
+  db: Db,
+  config: Pick<AppConfig, 'INITIAL_ADMIN_EMAIL' | 'INITIAL_ADMIN_NAME'>,
+  logger: Logger,
+) {
+  await db.insert(currencies).values(CURRENCIES).onConflictDoNothing();
+  await db.insert(uoms).values(UOMS).onConflictDoNothing();
+  await db.insert(paymentTerms).values(PAYMENT_TERMS).onConflictDoNothing();
+
+  for (const c of CATEGORIES) {
+    const parentId = c.parent
+      ? (
+          await db
+            .select({ id: itemCategories.id })
+            .from(itemCategories)
+            .where(eq(itemCategories.code, c.parent))
+        )[0]?.id
+      : undefined;
+    await db
+      .insert(itemCategories)
+      .values({ code: c.code, name: c.name, parentId, level: c.parent ? 2 : 1 })
+      .onConflictDoNothing();
+  }
+
+  // System roles: keep permissions in sync with the product definition.
+  for (const r of SYSTEM_ROLES) {
+    await db
+      .insert(roles)
+      .values({
+        code: r.code,
+        name: r.name,
+        description: r.description,
+        permissions: r.permissions,
+        isSystem: true,
+      })
+      .onConflictDoUpdate({
+        target: roles.code,
+        set: { permissions: r.permissions, name: r.name, description: r.description, isSystem: true },
+      });
+  }
+
+  if (config.INITIAL_ADMIN_EMAIL) {
+    const email = config.INITIAL_ADMIN_EMAIL.toLowerCase();
+    const [existing] = await db.select().from(users).where(sql`lower(${users.email}) = ${email}`).limit(1);
+    if (!existing) {
+      const [admin] = await db
+        .insert(users)
+        .values({ email, name: config.INITIAL_ADMIN_NAME, userType: 'internal' })
+        .returning();
+      const adminRoles = await db
+        .select({ id: roles.id })
+        .from(roles)
+        .where(sql`${roles.code} in ('system_admin', 'purchasing_manager')`);
+      if (adminRoles.length) {
+        await db.insert(userRoles).values(adminRoles.map((r) => ({ userId: admin!.id, roleId: r.id })));
+      }
+      await recordAudit(db, {
+        channel: 'system',
+        actorType: 'system',
+        action: 'bootstrap.admin.create',
+        entityType: 'user',
+        entityId: admin!.id,
+        summary: `초기 관리자 등록: ${email}`,
+      });
+      logger.info({ email }, 'initial administrator created');
+    }
+  }
+}
+
+/** Optional demo dataset for evaluation environments (`cli seed --demo`). */
+export async function seedDemo(db: Db, logger: Logger) {
+  const [already] = await db.select({ n: sql<number>`count(*)::int` }).from(suppliers);
+  if ((already?.n ?? 0) > 0) {
+    logger.info('demo seed skipped: suppliers already exist');
+    return;
+  }
+  const cat = async (code: string) =>
+    (await db.select({ id: itemCategories.id }).from(itemCategories).where(eq(itemCategories.code, code)))[0]!
+      .id;
+
+  const demoSuppliers = [
+    {
+      code: 'SUP-000001',
+      name: '대한정밀(주)',
+      bizRegNo: '220-81-62517',
+      ceoName: '김정밀',
+      status: 'approved' as const,
+      grade: 'A',
+      cats: ['CP-MCH', 'CP-FST'],
+    },
+    {
+      code: 'SUP-000002',
+      name: '세진사출',
+      bizRegNo: '120-86-27356',
+      ceoName: '이세진',
+      status: 'approved' as const,
+      grade: 'B',
+      cats: ['CP-INJ'],
+    },
+    {
+      code: 'SUP-000003',
+      name: '한빛전자부품(주)',
+      bizRegNo: '107-87-11437',
+      ceoName: '박한빛',
+      status: 'pending' as const,
+      grade: null,
+      cats: ['CP-ELE', 'CP-PCB'],
+    },
+    {
+      code: 'SUP-000004',
+      name: '동양스틸',
+      bizRegNo: '104-81-53114',
+      ceoName: '최동양',
+      status: 'approved' as const,
+      grade: 'A',
+      cats: ['RM-STL'],
+    },
+    {
+      code: 'SUP-000005',
+      name: '미래표면처리',
+      bizRegNo: '138-81-29875',
+      ceoName: '정미래',
+      status: 'suspended' as const,
+      grade: 'C',
+      cats: ['SV-PLT'],
+    },
+  ];
+  for (const s of demoSuppliers) {
+    const [row] = await db
+      .insert(suppliers)
+      .values({
+        code: s.code,
+        name: s.name,
+        bizRegNo: s.bizRegNo,
+        ceoName: s.ceoName,
+        status: s.status,
+        grade: s.grade,
+      })
+      .onConflictDoNothing()
+      .returning({ id: suppliers.id });
+    if (row) {
+      for (const c of s.cats) {
+        await db
+          .insert(supplierCategories)
+          .values({ supplierId: row.id, categoryId: await cat(c) })
+          .onConflictDoNothing();
+      }
+    }
+  }
+  const demoItems = [
+    {
+      code: 'CP-0000001',
+      name: '브라켓 하우징',
+      spec: 'AL6061 T6, 120x80x15',
+      itemType: 'component' as const,
+      cat: 'CP-MCH',
+      uom: 'EA',
+      drawingNo: 'DWG-1001',
+    },
+    {
+      code: 'CP-0000002',
+      name: '커버 케이스 (사출)',
+      spec: 'PC+ABS, 블랙',
+      itemType: 'component' as const,
+      cat: 'CP-INJ',
+      uom: 'EA',
+      drawingNo: 'DWG-1002',
+    },
+    {
+      code: 'CP-0000003',
+      name: '육각볼트 M6x20',
+      spec: 'SUS304',
+      itemType: 'component' as const,
+      cat: 'CP-FST',
+      uom: 'EA',
+      drawingNo: null,
+    },
+    {
+      code: 'CP-0000004',
+      name: '메인 PCB 어셈블리',
+      spec: '4층 FR-4, 100x60',
+      itemType: 'component' as const,
+      cat: 'CP-PCB',
+      uom: 'EA',
+      drawingNo: 'DWG-2001',
+    },
+    {
+      code: 'RM-0000001',
+      name: '냉연강판',
+      spec: 'SPCC 1.2t x 1219 x 2438',
+      itemType: 'raw' as const,
+      cat: 'RM-STL',
+      uom: 'SHEET',
+      drawingNo: null,
+    },
+    {
+      code: 'FG-0000001',
+      name: '산업용 제어기 ZC-100',
+      spec: '24VDC, IP54',
+      itemType: 'finished' as const,
+      cat: 'CP-ELE',
+      uom: 'EA',
+      drawingNo: 'DWG-9001',
+    },
+  ];
+  for (const i of demoItems) {
+    await db
+      .insert(items)
+      .values({
+        code: i.code,
+        name: i.name,
+        spec: i.spec,
+        itemType: i.itemType,
+        categoryId: await cat(i.cat),
+        uom: i.uom,
+        drawingNo: i.drawingNo,
+      })
+      .onConflictDoNothing();
+  }
+  logger.info('demo data seeded');
+}

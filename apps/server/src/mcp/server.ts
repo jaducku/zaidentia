@@ -1,0 +1,241 @@
+import {
+  RESOURCE_MIME_TYPE,
+  registerAppResource,
+  registerAppTool,
+} from '@modelcontextprotocol/ext-apps/server';
+import { type CallToolResult, McpServer } from '@modelcontextprotocol/server';
+import { type Db, mcpToolCalls, mcpToolPolicies } from '@zaidentia/db';
+import { eq } from 'drizzle-orm';
+import { ZodError } from 'zod';
+import type { McpAuthInfo } from '../auth/access-token.js';
+import { loadPrincipal, type Principal } from '../auth/principal.js';
+import type { Logger } from '../logger.js';
+import type { Actor } from '../modules/actor.js';
+import { DomainError } from '../platform/errors.js';
+import type { Services } from '../services.js';
+import { TOOL_CATALOG } from './catalog.js';
+import type { ToolContext, ToolDefinition, ToolOutput } from './types.js';
+import { VIEW_NAMES, viewUri } from './views.js';
+
+export const SERVER_INSTRUCTIONS = `Zaidentia SRM (제조업 협력사 관리) 서버입니다.
+- 업무 데이터는 항상 도구로 조회하고 추측하지 마세요.
+- 신규 협력사 등록 전에는 supplier_check_duplicates, 신규 품목 등록 전에는 item_search로 중복을 확인하세요.
+- 승인/낙찰/개찰처럼 되돌리기 어려운 결정은 화면(MCP App)에서 사용자가 직접 수행합니다. 대신 처리할 수 없다고 안내하세요.
+- 사용자에게 권한이 없는 도구는 노출되지 않습니다. 필요한 업무가 안 보이면 srm_whoami로 권한을 확인하세요.`;
+
+interface Cached<T> {
+  value: T;
+  expires: number;
+}
+
+/** Short-lived caches so per-request server construction stays cheap. */
+class TtlCache<T> {
+  private readonly entries = new Map<string, Cached<T>>();
+  constructor(
+    private readonly ttlMs: number,
+    private readonly max = 1000,
+  ) {}
+  get(key: string): T | undefined {
+    const hit = this.entries.get(key);
+    if (!hit) return undefined;
+    if (hit.expires < Date.now()) {
+      this.entries.delete(key);
+      return undefined;
+    }
+    return hit.value;
+  }
+  set(key: string, value: T): void {
+    if (this.entries.size >= this.max) this.entries.delete(this.entries.keys().next().value!);
+    this.entries.set(key, { value, expires: Date.now() + this.ttlMs });
+  }
+  clear(): void {
+    this.entries.clear();
+  }
+}
+
+export interface McpServerDeps {
+  db: Db;
+  services: Services;
+  views: Map<string, string>;
+  logger: Logger;
+  version: string;
+}
+
+export function createMcpServerFactory(deps: McpServerDeps) {
+  const principals = new TtlCache<Principal | null>(15_000);
+  const policies = new TtlCache<Set<string>>(30_000);
+
+  async function disabledTools(): Promise<Set<string>> {
+    const cached = policies.get('disabled');
+    if (cached) return cached;
+    const rows = await deps.db
+      .select({ toolName: mcpToolPolicies.toolName })
+      .from(mcpToolPolicies)
+      .where(eq(mcpToolPolicies.enabled, false));
+    const set = new Set(rows.map((r) => r.toolName));
+    policies.set('disabled', set);
+    return set;
+  }
+
+  async function principalFor(userId: string): Promise<Principal | null> {
+    const cached = principals.get(userId);
+    if (cached !== undefined) return cached;
+    const principal = await loadPrincipal(deps.db, userId);
+    principals.set(userId, principal);
+    return principal;
+  }
+
+  async function logCall(
+    principal: Principal,
+    clientId: string,
+    tool: string,
+    outcome: 'success' | 'error' | 'denied',
+    started: number,
+    error?: { code: string; message: string },
+  ) {
+    try {
+      await deps.db.insert(mcpToolCalls).values({
+        userId: principal.userId,
+        clientId,
+        toolName: tool,
+        outcome,
+        durationMs: Math.round(performance.now() - started),
+        errorCode: error?.code ?? null,
+        errorMessage: error?.message.slice(0, 1000) ?? null,
+      });
+    } catch (err) {
+      deps.logger.warn({ err }, 'failed to record tool call');
+    }
+  }
+
+  function toResult(out: ToolOutput): CallToolResult {
+    return {
+      content: [{ type: 'text', text: out.text }],
+      ...(out.data ? { structuredContent: out.data } : {}),
+      ...(out.viewOnly ? { _meta: { viewOnly: out.viewOnly } } : {}),
+    };
+  }
+
+  function errorResult(message: string, code: string): CallToolResult {
+    return {
+      isError: true,
+      content: [{ type: 'text', text: message }],
+      structuredContent: { error: { code, message } },
+    };
+  }
+
+  function wrap(def: ToolDefinition, toolCtx: ToolContext, clientId: string) {
+    return async (args: unknown): Promise<CallToolResult> => {
+      const started = performance.now();
+      try {
+        const parsed = def.input.parse(args ?? {});
+        const out = await def.handler(parsed, toolCtx);
+        void logCall(toolCtx.principal, clientId, def.name, 'success', started);
+        return toResult(out);
+      } catch (err) {
+        if (err instanceof DomainError) {
+          void logCall(
+            toolCtx.principal,
+            clientId,
+            def.name,
+            err.code === 'FORBIDDEN' ? 'denied' : 'error',
+            started,
+            {
+              code: err.code,
+              message: err.message,
+            },
+          );
+          return errorResult(err.message, err.code);
+        }
+        if (err instanceof ZodError) {
+          const message = err.issues.map((i) => `${i.path.join('.') || '입력'}: ${i.message}`).join('; ');
+          void logCall(toolCtx.principal, clientId, def.name, 'error', started, {
+            code: 'VALIDATION',
+            message,
+          });
+          return errorResult(`입력값 오류 - ${message}`, 'VALIDATION');
+        }
+        deps.logger.error({ err, tool: def.name }, 'tool failed');
+        void logCall(toolCtx.principal, clientId, def.name, 'error', started, {
+          code: 'INTERNAL',
+          message: err instanceof Error ? err.message : String(err),
+        });
+        return errorResult('처리 중 오류가 발생했습니다. 잠시 후 다시 시도하세요.', 'INTERNAL');
+      }
+    };
+  }
+
+  /** Builds an McpServer exposing only the tools this user may use. */
+  async function build(authInfo: McpAuthInfo | undefined): Promise<McpServer> {
+    const server = new McpServer(
+      { name: 'zaidentia-srm', title: 'Zaidentia SRM', version: deps.version },
+      { instructions: SERVER_INSTRUCTIONS },
+    );
+
+    for (const view of VIEW_NAMES) {
+      const uri = viewUri(view);
+      registerAppResource(
+        server,
+        `SRM ${view}`,
+        uri,
+        { description: `Zaidentia SRM ${view} view` },
+        async () => ({
+          contents: [{ uri, mimeType: RESOURCE_MIME_TYPE, text: deps.views.get(view) ?? '' }],
+        }),
+      );
+    }
+
+    const userId = authInfo?.extra?.userId;
+    const principal = userId ? await principalFor(userId) : null;
+    if (principal?.userType !== 'internal') return server;
+
+    const clientId = authInfo?.clientId ?? '';
+    const actor: Actor = {
+      userId: principal.userId,
+      name: principal.name,
+      permissions: principal.permissions,
+      supplierId: null,
+      audit: { channel: 'mcp', actorType: 'user', actorUserId: principal.userId, clientId },
+    };
+    const toolCtx: ToolContext = { principal, actor, services: deps.services };
+    const disabled = await disabledTools();
+
+    for (const def of TOOL_CATALOG) {
+      if (disabled.has(def.name) || !principal.permissions.has(def.permission)) continue;
+      const config = {
+        title: def.title,
+        description: def.description,
+        inputSchema: def.input,
+        ...(def.annotations ? { annotations: def.annotations } : {}),
+      };
+      const handler = wrap(def, toolCtx, clientId);
+      if (def.ui) {
+        registerAppTool(
+          server,
+          def.name,
+          {
+            ...config,
+            _meta: {
+              ui: {
+                resourceUri: viewUri(def.ui.view),
+                ...(def.ui.visibility ? { visibility: def.ui.visibility } : {}),
+              },
+            },
+          },
+          handler as never,
+        );
+      } else {
+        server.registerTool(def.name, config, handler as never);
+      }
+    }
+    return server;
+  }
+
+  return {
+    build,
+    invalidate() {
+      principals.clear();
+      policies.clear();
+    },
+  };
+}

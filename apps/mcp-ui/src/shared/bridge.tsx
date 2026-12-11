@@ -1,0 +1,85 @@
+import type { App } from '@modelcontextprotocol/ext-apps';
+import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
+import { useCallback, useEffect, useState } from 'react';
+
+export interface ToolResultLike {
+  isError?: boolean;
+  content?: Array<{ type: string; text?: string }>;
+  structuredContent?: Record<string, unknown>;
+}
+
+export class ToolCallError extends Error {
+  constructor(
+    message: string,
+    public readonly code: string,
+  ) {
+    super(message);
+  }
+}
+
+function unwrap<T>(result: ToolResultLike): T {
+  if (result.isError) {
+    const err = (result.structuredContent?.error ?? {}) as { code?: string; message?: string };
+    const text = result.content?.find((c) => c.type === 'text')?.text;
+    throw new ToolCallError(err.message ?? text ?? '요청을 처리하지 못했습니다.', err.code ?? 'ERROR');
+  }
+  return (result.structuredContent ?? {}) as T;
+}
+
+/**
+ * Connects the view to the MCP host. `data` holds the structured content of the tool
+ * call that opened the view; `call` invokes server tools (including app-only tools).
+ */
+export function useSrmView<T extends Record<string, unknown>>(name: string) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const {
+    app,
+    isConnected,
+    error: connectError,
+  } = useApp({
+    appInfo: { name: `zaidentia-${name}`, version: '0.1.0' },
+    capabilities: {},
+    onAppCreated: (created: App) => {
+      created.ontoolresult = (result) => {
+        try {
+          setData(unwrap<T>(result as ToolResultLike));
+          setError(null);
+        } catch (err) {
+          setError((err as Error).message);
+        }
+      };
+      created.ontoolcancelled = () => setError('요청이 취소되었습니다.');
+    },
+  });
+  useHostStyles(app, app?.getHostContext());
+
+  useEffect(() => {
+    const theme = app?.getHostContext()?.theme;
+    if (theme) document.documentElement.dataset.theme = theme;
+  }, [app]);
+
+  const call = useCallback(
+    async <R = Record<string, unknown>>(tool: string, args: Record<string, unknown>): Promise<R> => {
+      if (!app) throw new ToolCallError('호스트와 연결되지 않았습니다.', 'DISCONNECTED');
+      const result = (await app.callServerTool({ name: tool, arguments: args })) as ToolResultLike;
+      return unwrap<R>(result);
+    },
+    [app],
+  );
+
+  /** Tell the model what the user just did in the view, so the conversation stays in sync. */
+  const informModel = useCallback(
+    async (text: string) => {
+      try {
+        await app?.updateModelContext({ content: [{ type: 'text', text }] });
+      } catch {
+        // Host may not support model-context updates; the action itself already succeeded.
+      }
+    },
+    [app],
+  );
+
+  return { app, isConnected, connectError, data, setData, error, setError, call, informModel };
+}

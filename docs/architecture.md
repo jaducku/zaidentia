@@ -1,0 +1,69 @@
+# Architecture
+
+## Context
+
+```
+ Claude / ChatGPT (MCP host)          Browser                      Browser
+   │  MCP (Streamable HTTP)            │ admin console               │ supplier portal
+   │  OAuth 2.1 bearer token           │ OIDC + PKCE (BFF session)   │ OIDC + PKCE (BFF session)
+   ▼                                   ▼                             ▼
+ ┌──────────────────────────── srm (single image, SRM_ROLE) ─────────────────────────────┐
+ │  /mcp  (role mcp)          /console/* (role console)      /portal/* (role portal)     │
+ │  RBAC-filtered tools,      users · roles · MCP policies   company profile, later:      │
+ │  MCP App views (ui://)     call log · audit log           RFQ replies, contracts, POs  │
+ │                     domain services (masterdata, …) + hash-chained audit              │
+ └───────────────┬──────────────────────────┬───────────────────────────┬────────────────┘
+                 │                          │                           │
+            PostgreSQL                 Redis/Valkey               Keycloak (or Okta)
+   (data, audit, sessions,      (rate limits, OIDC flow         (users, passwords, MFA,
+    tool-call log, pg_trgm)      state, BullMQ queues)           DCR for MCP clients)
+                                            │
+                                    srm (role worker): scheduled jobs
+```
+
+## Runtime roles
+
+One container image. `SRM_ROLE` selects which surfaces a process serves:
+
+| Role | Serves | Typical exposure |
+| --- | --- | --- |
+| `mcp` | `/mcp`, OAuth protected-resource metadata, health | Internet / DMZ (MCP hosts call it from their cloud) |
+| `console` | `/console/` SPA and `/console/api` | Internal network only |
+| `portal` | `/portal/` SPA and `/portal/api` | Internet (suppliers) |
+| `worker` | BullMQ jobs (session purge, and later deadline/notification jobs) | None |
+| `all` | Everything (development, small installations) | — |
+
+Because console and portal are separate processes, an installation can keep the admin console off the internet. Only the MCP endpoint and the supplier portal have to be exposed.
+
+## Identity and authorization
+
+- **Authentication is delegated to an OIDC IdP** (ADR-0003). Keycloak is bundled and auto-configured (`KEYCLOAK_SETUP_ON_START`). The setup:
+  - creates the realm with a password policy, brute-force protection and mandatory TOTP enrollment;
+  - adds an `srm` client scope that puts the MCP URL in the token audience;
+  - allows anonymous dynamic client registration restricted to trusted redirect hosts (`claude.ai`, `claude.com`, `chatgpt.com`);
+  - creates the confidential clients for the console and portal, and a service account used to provision users.
+- **MCP:** the server is an OAuth 2.1 resource server. `/.well-known/oauth-protected-resource/mcp` points to the IdP. Each request's JWT is checked against the remote JWKS: issuer, audience, algorithm and optional required scope. The token is then mapped to an SRM user through `sub`. On first login, the user is linked by verified email.
+- **Console and portal:** BFF pattern. The authorization code flow with PKCE runs server-side. The browser holds only a signed, httpOnly, path-scoped session cookie. Logout ends the IdP session.
+- **Authorization lives in SRM**, not the IdP. Roles map to permissions (`packages/shared/src/permissions.ts`). At connect time, the MCP server registers only the tools the user's permissions allow, minus those an administrator disabled.
+- **Supplier users** are a separate user type bound to one supplier. They can use only the portal, and every portal query is scoped to their own supplier.
+
+## Domain services and data
+
+- Services (`apps/server/src/modules/**`) hold business rules and are shared by MCP tools and the web APIs. Each mutation runs in one transaction together with its audit event.
+- IDs are UUIDv7. Document numbers (`SUP-000001`, `RM-000001`, …) come from `number_sequences` under row locks.
+- **Audit:** `audit_events` is an append-only hash chain. `hash = sha256(prev_hash | canonical_json(event))`, serialized with a transaction-scoped advisory lock. The console can verify the whole chain.
+- **MCP observability:** `mcp_tool_calls` records each tool execution (user, client, outcome, duration, error code), not the arguments.
+- **Fuzzy search:** `pg_trgm` GIN indexes on supplier and item names. Search also tolerates differences in spacing and business-number formatting.
+
+## MCP Apps
+
+Views are React bundles compiled into single HTML files (`apps/mcp-ui`). The server serves them as `ui://zaidentia/<view>.html` resources with the `text/html;profile=mcp-app` MIME type. Tools that render a view declare `_meta.ui.resourceUri`. Tools that only views may call (for example status changes that need an explicit confirmation) declare `visibility: ['app']`. Views take their styling from host CSS variables, so they match light and dark themes in both Claude and ChatGPT. After user actions, they report the result to the model with `updateModelContext`.
+
+## Reliability
+
+- Migrations run under a PostgreSQL advisory lock, so several replicas can start at once.
+- Health endpoints: `/healthz` (liveness) and `/readyz` (DB and Redis).
+- Rate limits are backed by Redis.
+- Shutdown is graceful: the HTTP server stops, then workers, then the DB and Redis connections.
+- Logs are structured (pino) and redact secrets, cookies and authorization headers.
+- The MCP transport is stateless (`legacy: 'stateless'`), so MCP replicas scale horizontally behind any load balancer.
