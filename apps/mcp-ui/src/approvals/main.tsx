@@ -218,6 +218,7 @@ function Snapshot({ a }: { a: Approval }) {
   };
   if (a.subjectType === 'auction_award') return <AuctionSnapshot a={a} />;
   if (a.subjectType === 'contract') return <ContractSnapshot a={a} />;
+  if (a.subjectType === 'evaluation') return <EvaluationSnapshot a={a} />;
   if (a.subjectType !== 'rfx_award' || !s.lines) {
     return <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12 }}>{JSON.stringify(a.snapshot, null, 2)}</pre>;
   }
@@ -274,6 +275,85 @@ function Snapshot({ a }: { a: Approval }) {
           </tbody>
         </table>
       </div>
+    </>
+  );
+}
+
+interface EvaluationLine {
+  supplier: string;
+  total: number | null;
+  grade: string | null;
+  previousGrade: string | null;
+}
+
+/** Supplier evaluation results: grade distribution, extremes, downgrades and CAR targets. */
+function EvaluationSnapshot({ a }: { a: Approval }) {
+  const s = a.snapshot as {
+    cycleCode: string;
+    name: string;
+    template: string;
+    period: string;
+    supplierCount: number;
+    average: number | null;
+    gradeCounts: Array<{ grade: string; label: string; count: number }>;
+    top: EvaluationLine[];
+    bottom: EvaluationLine[];
+    downgraded: EvaluationLine[];
+    carTargets: EvaluationLine[];
+    adjustments: number;
+  };
+  const score = (v: number | null) =>
+    v === null ? '-' : v.toLocaleString('ko-KR', { maximumFractionDigits: 1 });
+  const lines = (title: string, rows: EvaluationLine[]) =>
+    rows.length > 0 && (
+      <div className="section">
+        <h3>
+          {title} {rows.length}곳
+        </h3>
+        <ul className="list">
+          {rows.map((l) => (
+            <li key={l.supplier}>
+              <strong>{l.supplier}</strong>
+              <span className="muted">{score(l.total)}점</span>
+              <Badge tone="neutral">
+                {l.previousGrade && l.previousGrade !== l.grade ? `${l.previousGrade} → ` : ''}
+                {l.grade ?? '-'}
+              </Badge>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  return (
+    <>
+      <div className="grid">
+        <Field label="평가">
+          {s.cycleCode} {s.name}
+        </Field>
+        <Field label="기간">{s.period}</Field>
+        <Field label="평가표">{s.template}</Field>
+        <Field label="대상">
+          협력사 {s.supplierCount}곳 · 평균 {score(s.average)}점
+        </Field>
+      </div>
+      <div className="row" style={{ margin: '8px 0' }}>
+        {s.gradeCounts.map((g) => (
+          <Badge key={g.grade} tone={g.count ? 'info' : 'neutral'}>
+            {g.grade} {g.label} {g.count}곳
+          </Badge>
+        ))}
+      </div>
+      {s.adjustments > 0 && (
+        <div className="notice info">검토 단계에서 점수를 조정한 항목이 {s.adjustments}건 있습니다.</div>
+      )}
+      {lines(s.bottom.length ? '상위' : '순위', s.top)}
+      {lines('하위', s.bottom)}
+      {lines('등급 하락', s.downgraded)}
+      {s.carTargets.length > 0 ? (
+        lines('확정 시 시정조치(CAR) 초안 대상', s.carTargets)
+      ) : (
+        <div className="notice success">시정조치 대상 등급을 받은 협력사가 없습니다.</div>
+      )}
     </>
   );
 }

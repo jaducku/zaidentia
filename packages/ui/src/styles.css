@@ -593,3 +593,17 @@ tbody tr.cost-row td {
     max-width: none;
   }
 }
+.meter {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  margin-top: 8px;
+  overflow: hidden;
+}
+.meter div {
+  height: 100%;
+  background: var(--accent);
+}
+tbody tr.weak td:first-child {
+  box-shadow: inset 3px 0 0 var(--warn-fg);
+}

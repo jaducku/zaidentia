@@ -300,6 +300,49 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
     expect(JSON.stringify(templates.content)).toContain('STD-MASTER');
     const expiring = await buyer.callTool({ name: 'contract_list', arguments: { expiringWithinDays: 90 } });
     expect(expiring.isError).toBeFalsy();
+
+    // Evaluation and CARs: preparing cycles, scoring and drafting by conversation; starting,
+    // closing, submitting, adjusting, resolving objections and issuing/reviewing CARs in the view.
+    for (const name of [
+      'evaluation_template_list',
+      'evaluation_template_save',
+      'evaluation_cycle_create',
+      'evaluation_cycle_update',
+      'evaluation_sheet',
+      'evaluation_score_save',
+      'evaluation_scorecard_get',
+      'evaluation_feedback',
+      'car_list',
+      'car_get',
+      'car_create',
+      'car_update',
+    ]) {
+      expect(ui(name)?.visibility, name).toBeUndefined();
+    }
+    for (const name of [
+      'evaluation_cycle_start',
+      'evaluation_cycle_close',
+      'evaluation_cycle_submit',
+      'evaluation_cycle_cancel',
+      'evaluation_adjust',
+      'evaluation_objection_resolve',
+      'car_issue',
+      'car_review',
+      'car_cancel',
+    ]) {
+      expect(ui(name)?.visibility, name).toEqual(['app']);
+    }
+    const quality = (await (await connect(await userWithRole('quality'))).listTools()).tools.map(
+      (t) => t.name,
+    );
+    expect(quality).toEqual(
+      expect.arrayContaining(['evaluation_sheet', 'evaluation_score_save', 'car_create']),
+    );
+    expect(quality).not.toContain('evaluation_cycle_create');
+    expect(executive).toEqual(expect.arrayContaining(['evaluation_cycle_get', 'car_get']));
+    expect(executive).not.toContain('evaluation_score_save');
+    const sheets = await buyer.callTool({ name: 'evaluation_template_list', arguments: {} });
+    expect(JSON.stringify(sheets.content)).toContain('STD-ANNUAL');
   });
 
   it('hides tools disabled by the administrator', async () => {

@@ -18,6 +18,7 @@ import type { AppContext } from '../platform/context.js';
 import type { Services } from '../services.js';
 import { registerPortalAuth } from './portal-auth.js';
 import { registerPortalOnboarding, registerPortalRegistration } from './portal-onboarding.js';
+import { registerPortalPerformance } from './portal-performance.js';
 import { actorFrom, principalView, registerSessionAuth } from './session-auth.js';
 
 const rfxParams = z.object({ id: z.uuid() });
@@ -177,6 +178,9 @@ export async function registerPortalApi(
     { prefix: '/portal/api' },
   );
   await app.register(async (api) => registerPortalOnboarding(api, ctx, deps.services, requireSession), {
+    prefix: '/portal/api',
+  });
+  await app.register(async (api) => registerPortalPerformance(api, ctx, deps.services, requireSession), {
     prefix: '/portal/api',
   });
 }

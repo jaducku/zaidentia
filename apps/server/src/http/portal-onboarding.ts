@@ -41,7 +41,7 @@ export async function registerPortalRegistration(app: FastifyInstance, ctx: AppC
   );
 }
 
-async function readUpload(request: FastifyRequest, maxBytes: number) {
+export async function readUpload(request: FastifyRequest, maxBytes: number) {
   const part = await request.file({
     limits: { fileSize: maxBytes, files: 1, fields: 20, fieldSize: 10_000 },
   });

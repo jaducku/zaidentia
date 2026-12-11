@@ -35,6 +35,12 @@ export async function startWorkers(ctx: AppContext) {
   // Contract reminders, auto-renewals and expiry. Reminder stages and the row lock make
   // repeated runs harmless; hourly keeps the day boundary close.
   await queue.upsertJobScheduler('contract-clock', { every: 60 * 60 * 1000 }, { name: 'contract-clock' });
+  // Evaluator and CAR due-date reminders; reminder stages under a row lock make reruns harmless.
+  await queue.upsertJobScheduler(
+    'performance-clock',
+    { every: 60 * 60 * 1000 },
+    { name: 'performance-clock' },
+  );
 
   const sessions = new SessionStore(ctx.db, ctx.config.SESSION_TTL_HOURS, true);
   const services = createServices(ctx.db, serviceOptionsFrom(ctx));
@@ -58,6 +64,11 @@ export async function startWorkers(ctx: AppContext) {
           return services.auctions.tick();
         case 'contract-clock':
           return services.contracts.tick();
+        case 'performance-clock':
+          return {
+            evaluations: await services.evaluations.tick(),
+            cars: await services.cars.tick(),
+          };
         default:
           ctx.logger.warn({ job: job.name }, 'unknown maintenance job');
           return null;

@@ -4,8 +4,10 @@ import { type ReactNode, useState } from 'react';
 import { Account } from './Account';
 import { ApplicationPage } from './Application';
 import { AuctionsPage } from './Auctions';
+import { CarPage } from './Car';
 import { ContractsPage } from './Contracts';
 import { DocumentPanel, type PortalDoc } from './Documents';
+import { EvaluationsPage } from './Evaluations';
 import { Login } from './Login';
 import { PricesPage } from './Prices';
 import { Register } from './Register';
@@ -85,8 +87,24 @@ function Portal({ me }: { me: Me }) {
   const [contractId, setContractId] = useState<string | null>(() =>
     new URLSearchParams(window.location.search).get('contract'),
   );
+  const [evaluationId, setEvaluationId] = useState<string | null>(() =>
+    new URLSearchParams(window.location.search).get('evaluation'),
+  );
+  const [carId, setCarId] = useState<string | null>(() =>
+    new URLSearchParams(window.location.search).get('car'),
+  );
   const [chosen, setPage] = useState<Page | null>(
-    rfxId ? 'rfx' : auctionId ? 'auctions' : contractId ? 'contracts' : null,
+    rfxId
+      ? 'rfx'
+      : auctionId
+        ? 'auctions'
+        : contractId
+          ? 'contracts'
+          : evaluationId
+            ? 'evaluations'
+            : carId
+              ? 'car'
+              : null,
   );
   const c0 = company.data;
   // Suppliers still onboarding land on their application; approved ones on the company page.
@@ -146,6 +164,29 @@ function Portal({ me }: { me: Me }) {
           onClick={() => setPage('prices')}
         >
           단가
+        </button>
+        <div className="nav-label">성과 관리</div>
+        <button
+          type="button"
+          className="nav-item"
+          aria-current={page === 'evaluations' ? 'page' : undefined}
+          onClick={() => {
+            setEvaluationId(null);
+            setPage('evaluations');
+          }}
+        >
+          평가 결과
+        </button>
+        <button
+          type="button"
+          className="nav-item"
+          aria-current={page === 'car' ? 'page' : undefined}
+          onClick={() => {
+            setCarId(null);
+            setPage('car');
+          }}
+        >
+          시정조치
         </button>
         <div className="nav-label">우리 회사</div>
         <button
@@ -216,6 +257,27 @@ function Portal({ me }: { me: Me }) {
               window.history.replaceState(null, '', id ? `/portal/?contract=${id}` : '/portal/');
             }}
           />
+        ) : page === 'evaluations' ? (
+          <EvaluationsPage
+            openId={evaluationId}
+            onOpen={(id) => {
+              setEvaluationId(id);
+              window.history.replaceState(null, '', id ? `/portal/?evaluation=${id}` : '/portal/');
+            }}
+            onOpenCar={(id) => {
+              setCarId(id);
+              setPage('car');
+              window.history.replaceState(null, '', `/portal/?car=${id}`);
+            }}
+          />
+        ) : page === 'car' ? (
+          <CarPage
+            openId={carId}
+            onOpen={(id) => {
+              setCarId(id);
+              window.history.replaceState(null, '', id ? `/portal/?car=${id}` : '/portal/');
+            }}
+          />
         ) : page === 'prices' ? (
           <PricesPage />
         ) : page === 'account' ? (
@@ -259,7 +321,17 @@ function Portal({ me }: { me: Me }) {
   );
 }
 
-type Page = 'company' | 'account' | 'application' | 'documents' | 'rfx' | 'prices' | 'auctions' | 'contracts';
+type Page =
+  | 'company'
+  | 'account'
+  | 'application'
+  | 'documents'
+  | 'rfx'
+  | 'prices'
+  | 'auctions'
+  | 'contracts'
+  | 'evaluations'
+  | 'car';
 
 function DocumentsPage() {
   const docs = useLoad(() => api.get<{ items: PortalDoc[] }>('/documents'));

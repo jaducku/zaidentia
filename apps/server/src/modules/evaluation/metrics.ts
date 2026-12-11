@@ -1,0 +1,209 @@
+import {
+  contracts,
+  type DbOrTx,
+  type EvaluationMetricSource,
+  type EvaluationMetricValue,
+  rfxEvents,
+  rfxQuoteLines,
+  rfxQuotes,
+  rfxRounds,
+  rfxSuppliers,
+  supplierDocuments,
+} from '@zaidentia/db';
+import { SUPPLIER_DOC_TYPE_LABELS, type SupplierDocType } from '@zaidentia/shared';
+import { and, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
+import { addDays } from '../pricing/price.service.js';
+
+type Metrics = Record<string, EvaluationMetricValue>;
+
+const pct = (n: number) => Math.round(n * 10) / 10;
+
+/**
+ * Measures the automatic metrics of a sheet for each supplier from SRM data (ADR-0013).
+ * A metric without data in the period is `value: null` (the criterion becomes not applicable).
+ */
+export async function measureMetrics(
+  db: DbOrTx,
+  sources: ReadonlySet<EvaluationMetricSource>,
+  supplierIds: string[],
+  period: { start: string; end: string },
+): Promise<Map<string, Metrics>> {
+  const out = new Map<string, Metrics>(supplierIds.map((id) => [id, {}]));
+  if (!supplierIds.length) return out;
+  const set = (supplierId: string, source: string, v: EvaluationMetricValue) => {
+    out.get(supplierId)![source] = v;
+  };
+
+  if (sources.has('quality_cert') || sources.has('esg_cert')) {
+    // Verified certificates valid on the last day of the period.
+    const docs = await db
+      .select({
+        supplierId: supplierDocuments.supplierId,
+        docType: supplierDocuments.docType,
+        expiresOn: supplierDocuments.expiresOn,
+      })
+      .from(supplierDocuments)
+      .where(
+        and(
+          inArray(supplierDocuments.supplierId, supplierIds),
+          eq(supplierDocuments.status, 'verified'),
+          inArray(supplierDocuments.docType, ['iso9001', 'iatf16949', 'iso14001', 'iso45001']),
+          or(isNull(supplierDocuments.issuedOn), lte(supplierDocuments.issuedOn, period.end)),
+          or(isNull(supplierDocuments.expiresOn), gte(supplierDocuments.expiresOn, period.end)),
+        ),
+      );
+    const label = (t: string) => SUPPLIER_DOC_TYPE_LABELS[t as SupplierDocType]?.split(' (')[0] ?? t;
+    for (const id of supplierIds) {
+      const mine = docs.filter((d) => d.supplierId === id);
+      if (sources.has('quality_cert')) {
+        const q = mine.filter((d) => d.docType === 'iso9001' || d.docType === 'iatf16949');
+        set(id, 'quality_cert', {
+          value: q.length ? 100 : 0,
+          detail: q.length
+            ? `${q.map((d) => `${label(d.docType)}${d.expiresOn ? ` (~${d.expiresOn})` : ''}`).join(', ')} 유효`
+            : `${period.end} 기준 확인된 유효 인증서 없음`,
+        });
+      }
+      if (sources.has('esg_cert')) {
+        const kinds = new Set(
+          mine.filter((d) => d.docType === 'iso14001' || d.docType === 'iso45001').map((d) => d.docType),
+        );
+        set(id, 'esg_cert', {
+          value: (kinds.size / 2) * 100,
+          detail: kinds.size
+            ? `${[...kinds].map(label).join(', ')} 보유 (${kinds.size}/2)`
+            : '보유 인증 없음 (0/2)',
+        });
+      }
+    }
+  }
+
+  if (sources.has('contract_coverage')) {
+    // A signed master/quality agreement in force on the last day of the period.
+    const rows = await db
+      .select({ supplierId: contracts.supplierId, kind: contracts.kind, code: contracts.code })
+      .from(contracts)
+      .where(
+        and(
+          inArray(contracts.supplierId, supplierIds),
+          inArray(contracts.kind, ['master', 'quality']),
+          isNotNull(contracts.signedAt),
+          ne(contracts.status, 'cancelled'),
+          lte(contracts.startDate, period.end),
+          or(isNull(contracts.endDate), gte(contracts.endDate, period.end), eq(contracts.autoRenew, true)),
+          or(isNull(contracts.terminationDate), gte(contracts.terminationDate, period.end)),
+        ),
+      );
+    for (const id of supplierIds) {
+      const kinds = new Set(rows.filter((r) => r.supplierId === id).map((r) => r.kind));
+      const names = [
+        kinds.has('master') ? '기본거래계약' : null,
+        kinds.has('quality') ? '품질보증계약' : null,
+      ].filter(Boolean);
+      set(id, 'contract_coverage', {
+        value: (kinds.size / 2) * 100,
+        detail: names.length
+          ? `${names.join(', ')} 체결 (${kinds.size}/2)`
+          : '유효한 기본거래·품질보증 계약 없음 (0/2)',
+      });
+    }
+  }
+
+  const periodFilter = and(
+    isNotNull(rfxEvents.publishedAt),
+    gte(rfxEvents.publishedAt, new Date(`${period.start}T00:00:00+09:00`)),
+    lt(rfxEvents.publishedAt, new Date(`${addDays(period.end, 1)}T00:00:00+09:00`)),
+    ne(rfxEvents.status, 'cancelled'),
+  );
+
+  if (sources.has('rfx_response_rate')) {
+    const rows = await db
+      .select({
+        supplierId: rfxSuppliers.supplierId,
+        invited: sql<number>`count(*)::int`,
+        quoted: sql<number>`count(*) filter (where exists (select 1 from ${rfxQuotes} q where q.rfx_id = ${rfxSuppliers.rfxId} and q.supplier_id = ${rfxSuppliers.supplierId} and q.status = 'submitted'))::int`,
+      })
+      .from(rfxSuppliers)
+      .innerJoin(rfxEvents, eq(rfxEvents.id, rfxSuppliers.rfxId))
+      .where(and(inArray(rfxSuppliers.supplierId, supplierIds), periodFilter))
+      .groupBy(rfxSuppliers.supplierId);
+    for (const id of supplierIds) {
+      const r = rows.find((x) => x.supplierId === id);
+      set(
+        id,
+        'rfx_response_rate',
+        r && r.invited > 0
+          ? {
+              value: pct((r.quoted / r.invited) * 100),
+              detail: `RFx ${r.invited}건 초대, ${r.quoted}건 견적 제출`,
+            }
+          : { value: null, detail: '평가 기간에 초대된 RFx 없음' },
+      );
+    }
+  }
+
+  if (sources.has('rfx_price_index')) {
+    // Opened rounds only: sealed prices are never used before opening.
+    const lines = await db
+      .select({
+        rfxId: rfxQuotes.rfxId,
+        round: rfxQuotes.round,
+        supplierId: rfxQuotes.supplierId,
+        currency: rfxQuotes.currency,
+        lineId: rfxQuoteLines.rfxLineId,
+        unitPrice: rfxQuoteLines.unitPrice,
+      })
+      .from(rfxQuoteLines)
+      .innerJoin(rfxQuotes, eq(rfxQuotes.id, rfxQuoteLines.quoteId))
+      .innerJoin(rfxEvents, eq(rfxEvents.id, rfxQuotes.rfxId))
+      .innerJoin(rfxRounds, and(eq(rfxRounds.rfxId, rfxQuotes.rfxId), eq(rfxRounds.round, rfxQuotes.round)))
+      .where(
+        and(
+          periodFilter,
+          eq(rfxQuotes.status, 'submitted'),
+          eq(rfxQuoteLines.noBid, false),
+          isNotNull(rfxQuoteLines.unitPrice),
+          isNotNull(rfxRounds.openedAt),
+          sql`${rfxQuotes.rfxId} in (select rfx_id from ${rfxQuotes} where supplier_id in (${sql.join(
+            supplierIds.map((s) => sql`${s}`),
+            sql`, `,
+          )}))`,
+        ),
+      );
+    // Lowest price per (rfx, round, line, currency).
+    const best = new Map<string, number>();
+    for (const l of lines) {
+      const k = `${l.rfxId}|${l.round}|${l.lineId}|${l.currency}`;
+      const p = l.unitPrice!;
+      if (p > 0 && (!best.has(k) || p < best.get(k)!)) best.set(k, p);
+    }
+    // Each supplier's last opened round per RFx.
+    const lastRound = new Map<string, number>();
+    for (const l of lines) {
+      const k = `${l.rfxId}|${l.supplierId}`;
+      lastRound.set(k, Math.max(lastRound.get(k) ?? 0, l.round));
+    }
+    for (const id of supplierIds) {
+      const ratios: number[] = [];
+      const rfxs = new Set<string>();
+      for (const l of lines) {
+        if (l.supplierId !== id || l.round !== lastRound.get(`${l.rfxId}|${id}`) || !l.unitPrice) continue;
+        const min = best.get(`${l.rfxId}|${l.round}|${l.lineId}|${l.currency}`);
+        if (!min) continue;
+        ratios.push(Math.min(1, min / l.unitPrice));
+        rfxs.add(l.rfxId);
+      }
+      set(
+        id,
+        'rfx_price_index',
+        ratios.length
+          ? {
+              value: pct((ratios.reduce((a, b) => a + b, 0) / ratios.length) * 100),
+              detail: `개찰된 RFx ${rfxs.size}건 ${ratios.length}개 품목 (최저가 ${ratios.filter((r) => r === 1).length}개)`,
+            }
+          : { value: null, detail: '평가 기간에 개찰된 견적 없음' },
+      );
+    }
+  }
+  return out;
+}

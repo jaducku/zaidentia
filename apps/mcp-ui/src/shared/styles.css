@@ -542,3 +542,74 @@ td.diff-del-cell {
   text-align: center;
   color: var(--fg-3);
 }
+
+/* ---------------------------------------------------------------- supplier performance */
+.meter {
+  display: inline-block;
+  width: 72px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-3);
+  overflow: hidden;
+  vertical-align: middle;
+}
+.meter > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.scorehead {
+  display: flex;
+  gap: 28px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.bigscore {
+  font-size: 26px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.biggrade {
+  font-size: 15px;
+  font-weight: 600;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.areas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 6px 18px;
+}
+.area {
+  display: grid;
+  grid-template-columns: 70px 1fr 48px;
+  gap: 8px;
+  align-items: center;
+}
+.area .meter {
+  width: 100%;
+}
+.sheet tbody tr td {
+  vertical-align: top;
+  min-width: 150px;
+}
+.sheet .cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sheet .cell .input {
+  height: 28px;
+  width: 100%;
+}
+.sheet .cell .comment {
+  font-size: 12px;
+}
+tbody tr.weak td:first-child {
+  box-shadow: inset 3px 0 0 var(--bad-fg);
+}

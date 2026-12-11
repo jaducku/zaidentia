@@ -211,6 +211,7 @@ export const APPROVAL_SUBJECT_LABELS: Record<string, string> = {
   rfx_award: 'RFx 낙찰',
   auction_award: '역경매 낙찰',
   contract: '계약 체결',
+  evaluation: '협력사 평가 결과 확정',
 };
 
 export const COST_CATEGORIES = ['material', 'process', 'overhead', 'logistics', 'profit', 'other'] as const;
@@ -352,3 +353,122 @@ export const CONTRACT_CLAUSE_CATEGORY_LABELS: Record<ContractClauseCategory, str
 };
 /** Days before a contract ends at which its owner is reminded. */
 export const CONTRACT_REMINDER_DAYS = [90, 30, 7] as const;
+
+// ---------------------------------------------------------------- supplier evaluation (ADR-0013)
+
+export const EVALUATION_AREAS = ['quality', 'cost', 'delivery', 'development', 'esg'] as const;
+export type EvaluationArea = (typeof EVALUATION_AREAS)[number];
+export const EVALUATION_AREA_LABELS: Record<EvaluationArea, string> = {
+  quality: '품질',
+  cost: '가격',
+  delivery: '납기',
+  development: '기술·협력',
+  esg: 'ESG',
+};
+
+export const EVALUATION_METRIC_SOURCES = [
+  'manual',
+  'quality_cert',
+  'esg_cert',
+  'contract_coverage',
+  'rfx_response_rate',
+  'rfx_price_index',
+] as const;
+export type EvaluationMetricSource = (typeof EVALUATION_METRIC_SOURCES)[number];
+export const EVALUATION_METRIC_LABELS: Record<EvaluationMetricSource, string> = {
+  manual: '평가자 입력',
+  quality_cert: '품질 인증 보유 (ISO 9001/IATF 16949, 확인 완료·유효)',
+  esg_cert: '환경·안전 인증 보유율 (ISO 14001, ISO 45001)',
+  contract_coverage: '기본거래·품질보증 계약 체결률',
+  rfx_response_rate: '견적 참여율 (초대 대비 제출)',
+  rfx_price_index: '견적 가격 경쟁력 (최저가 ÷ 자사 단가)',
+};
+
+export const EVALUATION_CYCLE_STATUSES = [
+  'draft',
+  'scoring',
+  'review',
+  'approving',
+  'published',
+  'cancelled',
+] as const;
+export type EvaluationCycleStatus = (typeof EVALUATION_CYCLE_STATUSES)[number];
+export const EVALUATION_CYCLE_STATUS_LABELS: Record<EvaluationCycleStatus, string> = {
+  draft: '준비중',
+  scoring: '평가중',
+  review: '검토중',
+  approving: '결재중',
+  published: '결과 공개',
+  cancelled: '취소',
+};
+
+export const EVALUATION_RATING_LABELS: Record<number, string> = {
+  5: '매우 우수',
+  4: '우수',
+  3: '보통',
+  2: '미흡',
+  1: '매우 미흡',
+};
+
+export const OBJECTION_STATUS_LABELS: Record<'open' | 'accepted' | 'rejected', string> = {
+  open: '검토중',
+  accepted: '수용',
+  rejected: '기각',
+};
+
+/** Days before the evaluators' due date when they are reminded (and again once overdue). */
+export const EVALUATION_REMINDER_DAYS = 3;
+
+// ---------------------------------------------------------------- corrective actions
+
+export const CAR_SOURCES = ['evaluation', 'quality', 'delivery', 'audit', 'other'] as const;
+export type CarSource = (typeof CAR_SOURCES)[number];
+export const CAR_SOURCE_LABELS: Record<CarSource, string> = {
+  evaluation: '협력사 평가',
+  quality: '품질 문제',
+  delivery: '납기 문제',
+  audit: '공정·시스템 감사',
+  other: '기타',
+};
+
+export const CAR_SEVERITIES = ['minor', 'major', 'critical'] as const;
+export type CarSeverity = (typeof CAR_SEVERITIES)[number];
+export const CAR_SEVERITY_LABELS: Record<CarSeverity, string> = {
+  minor: '경미',
+  major: '중대',
+  critical: '치명',
+};
+
+export const CAR_STATUSES = [
+  'draft',
+  'issued',
+  'plan_submitted',
+  'in_progress',
+  'completion_submitted',
+  'closed',
+  'cancelled',
+] as const;
+export type CarStatus = (typeof CAR_STATUSES)[number];
+export const CAR_STATUS_LABELS: Record<CarStatus, string> = {
+  draft: '작성중',
+  issued: '계획 회신 대기',
+  plan_submitted: '계획 검토중',
+  in_progress: '개선 진행중',
+  completion_submitted: '완료 검토중',
+  closed: '종결',
+  cancelled: '취소',
+};
+/** What the supplier sees. */
+export const CAR_PORTAL_STATUS_LABELS: Record<CarStatus, string> = {
+  draft: '-',
+  issued: '개선 계획 제출 필요',
+  plan_submitted: '계획 검토중',
+  in_progress: '개선 이행 중 (완료 보고 필요)',
+  completion_submitted: '완료 확인중',
+  closed: '종결',
+  cancelled: '취소됨',
+};
+
+/** Reminder thresholds (days before the due date) for the plan and for completion. */
+export const CAR_PLAN_REMINDER_DAYS = 3;
+export const CAR_COMPLETION_REMINDER_DAYS = 7;

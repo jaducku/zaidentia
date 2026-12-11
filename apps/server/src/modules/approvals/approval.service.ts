@@ -125,6 +125,17 @@ export const DEFAULT_APPROVAL_POLICIES = [
       { roleCode: 'executive', label: '임원' },
     ],
   },
+  // Publishing evaluation results changes supplier grades (and triggers CARs).
+  {
+    subjectType: 'evaluation',
+    name: '협력사 평가 결과 확정',
+    currency: 'KRW',
+    minAmount: 0,
+    steps: [
+      { roleCode: 'purchasing_manager', label: '구매 팀장' },
+      { roleCode: 'executive', label: '임원' },
+    ],
+  },
 ];
 
 /**

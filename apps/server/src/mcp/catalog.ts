@@ -2,6 +2,7 @@ import { approvalTools } from './tools/approvals.js';
 import { auctionTools } from './tools/auctions.js';
 import { avlTools, bomTools } from './tools/bom.js';
 import { contractTools } from './tools/contracts.js';
+import { carTools, evaluationTools } from './tools/evaluation.js';
 import { importTools } from './tools/imports.js';
 import { itemTools, supplierTools } from './tools/masterdata.js';
 import { onboardingTools } from './tools/onboarding.js';
@@ -24,6 +25,8 @@ export const TOOL_CATALOG: ReadonlyArray<ToolDefinition> = [
   ...priceTools,
   ...auctionTools,
   ...contractTools,
+  ...evaluationTools,
+  ...carTools,
 ] as unknown as ReadonlyArray<ToolDefinition>;
 
 export const TOOL_GROUPS: Record<string, string> = {
@@ -41,6 +44,8 @@ export const TOOL_GROUPS: Record<string, string> = {
   should: '적정 원가',
   auction: '역경매',
   contract: '계약',
+  evaluation: '협력사 평가',
+  car: '시정조치(CAR)',
 };
 
 export function toolGroup(name: string): string {

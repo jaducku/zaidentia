@@ -1,6 +1,8 @@
 import type { Db } from '@zaidentia/db';
 import { ApprovalService } from './modules/approvals/approval.service.js';
 import { ContractService } from './modules/contracts/contract.service.js';
+import { CarService } from './modules/evaluation/car.service.js';
+import { EvaluationService } from './modules/evaluation/evaluation.service.js';
 import { ImportService } from './modules/imports/import.service.js';
 import { AvlService } from './modules/masterdata/avl.service.js';
 import { BomService } from './modules/masterdata/bom.service.js';
@@ -27,6 +29,8 @@ export interface Services {
   rfx: RfxService;
   auctions: AuctionService;
   contracts: ContractService;
+  evaluations: EvaluationService;
+  cars: CarService;
   prices: PriceService;
   options: ServiceOptions;
 }
@@ -74,11 +78,13 @@ export function serviceOptionsFrom(ctx: AppContext): ServiceOptions {
 }
 
 export function createServices(db: Db, options: ServiceOptions = defaultServiceOptions()): Services {
-  const documents = new DocumentService(db, new FileStore(options.files));
+  const fileStore = new FileStore(options.files);
+  const documents = new DocumentService(db, fileStore);
   const bom = new BomService(db);
   const avl = new AvlService(db);
   const approvals = new ApprovalService(db);
   const prices = new PriceService(db);
+  const cars = new CarService(db, fileStore, { portalUrl: options.portalUrl });
   const rfx = new RfxService(db, approvals, avl, bom, prices, { portalUrl: options.portalUrl });
   return {
     options,
@@ -100,5 +106,7 @@ export function createServices(db: Db, options: ServiceOptions = defaultServiceO
       portalUrl: options.portalUrl,
       companyName: options.companyName,
     }),
+    cars,
+    evaluations: new EvaluationService(db, approvals, cars, { portalUrl: options.portalUrl }),
   };
 }
