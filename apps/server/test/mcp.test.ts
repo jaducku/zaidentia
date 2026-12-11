@@ -45,6 +45,8 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
       views: new Map([
         ['suppliers', '<html>suppliers</html>'],
         ['items', '<html>items</html>'],
+        ['bom', '<html>bom</html>'],
+        ['avl', '<html>avl</html>'],
       ]),
       logger: createLogger('silent', false),
       version: 'test',
@@ -107,6 +109,40 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
     });
     expect(calls.map((c) => c.outcome).sort()).toEqual(['error', 'success']);
     expect(calls.find((c) => c.outcome === 'error')?.errorCode).toBe('CONFLICT');
+  });
+
+  it('lets engineers author BOMs and buyers maintain the AVL', async () => {
+    const engineer = await connect(await userWithRole('engineer'));
+    const engNames = (await engineer.listTools()).tools.map((t) => t.name);
+    expect(engNames).toEqual(
+      expect.arrayContaining(['bom_create', 'bom_edit_lines', 'avl_list', 'bom_sourcing_coverage']),
+    );
+    expect(engNames).not.toContain('avl_upsert');
+    const buyerNames = (await (await connect(await userWithRole('buyer'))).listTools()).tools.map(
+      (t) => t.name,
+    );
+    expect(buyerNames).toEqual(expect.arrayContaining(['bom_get', 'bom_explode', 'avl_upsert']));
+    expect(buyerNames).not.toContain('bom_create');
+
+    const release = (await engineer.listTools()).tools.find((t) => t.name === 'bom_release');
+    expect((release?._meta as { ui?: { visibility?: string[] } })?.ui?.visibility).toEqual(['app']);
+
+    const mk = async (name: string, itemType: string) => {
+      const r = await engineer.callTool({ name: 'item_create', arguments: { name, itemType, uom: 'EA' } });
+      return (r.structuredContent as { item: { code: string } }).item.code;
+    };
+    const parent = await mk(`MCP 완제품 ${Date.now()}`, 'finished');
+    const child = await mk(`MCP 부품 ${Date.now()}`, 'component');
+    const created = await engineer.callTool({
+      name: 'bom_create',
+      arguments: { itemCode: parent, lines: [{ itemCode: child, qty: 3 }] },
+    });
+    expect(created.isError).toBeFalsy();
+    expect(
+      (created.structuredContent as { kind: string; bom: { header: { status: string } } }).bom.header.status,
+    ).toBe('draft');
+    const text = (created.content as Array<{ text: string }>)[0]!.text;
+    expect(text).toContain(child);
   });
 
   it('hides tools disabled by the administrator', async () => {

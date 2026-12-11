@@ -14,6 +14,7 @@ import {
 import { SYSTEM_ROLES } from '@zaidentia/shared';
 import { eq, sql } from 'drizzle-orm';
 import type { AppConfig } from './config.js';
+import { seedDemoBomAvl } from './demo-bom.js';
 import type { Logger } from './logger.js';
 import { itemPrefix } from './modules/masterdata/items.service.js';
 import { recordAudit } from './platform/audit.js';
@@ -142,7 +143,8 @@ export async function bootstrap(
 export async function seedDemo(db: Db, logger: Logger) {
   const [already] = await db.select({ n: sql<number>`count(*)::int` }).from(suppliers);
   if ((already?.n ?? 0) > 0) {
-    logger.info('demo seed skipped: suppliers already exist');
+    logger.info('demo master data skipped: suppliers already exist');
+    await seedDemoBomAvl(db, logger);
     return;
   }
   const cat = async (code: string) =>
@@ -278,4 +280,5 @@ export async function seedDemo(db: Db, logger: Logger) {
       .onConflictDoNothing();
   }
   logger.info('demo data seeded');
+  await seedDemoBomAvl(db, logger);
 }

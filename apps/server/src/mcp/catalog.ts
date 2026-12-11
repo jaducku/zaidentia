@@ -1,3 +1,4 @@
+import { avlTools, bomTools } from './tools/bom.js';
 import { itemTools, supplierTools } from './tools/masterdata.js';
 import { systemTools } from './tools/system.js';
 import type { ToolDefinition } from './types.js';
@@ -7,6 +8,8 @@ export const TOOL_CATALOG: ReadonlyArray<ToolDefinition> = [
   ...systemTools,
   ...supplierTools,
   ...itemTools,
+  ...bomTools,
+  ...avlTools,
 ] as unknown as ReadonlyArray<ToolDefinition>;
 
 export const TOOL_GROUPS: Record<string, string> = {
@@ -14,6 +17,8 @@ export const TOOL_GROUPS: Record<string, string> = {
   supplier: '협력사',
   item: '품목',
   masterdata: '기준정보',
+  bom: 'BOM',
+  avl: 'AVL(승인 협력사)',
 };
 
 export function toolGroup(name: string): string {

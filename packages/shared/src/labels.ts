@@ -21,3 +21,35 @@ export const ITEM_TYPE_LABELS: Record<ItemType, string> = {
   service: '용역',
   mro: 'MRO',
 };
+
+export const BOM_TYPES = ['manufacturing', 'engineering'] as const;
+export type BomType = (typeof BOM_TYPES)[number];
+export const BOM_TYPE_LABELS: Record<BomType, string> = {
+  manufacturing: '생산 BOM',
+  engineering: '설계 BOM',
+};
+
+export const BOM_STATUSES = ['draft', 'released', 'obsolete'] as const;
+export type BomStatus = (typeof BOM_STATUSES)[number];
+export const BOM_STATUS_LABELS: Record<BomStatus, string> = {
+  draft: '작성중',
+  released: '확정',
+  obsolete: '폐기',
+};
+
+export const PROCUREMENT_TYPES = ['buy', 'make', 'consigned'] as const;
+export type ProcurementType = (typeof PROCUREMENT_TYPES)[number];
+export const PROCUREMENT_LABELS: Record<ProcurementType, string> = {
+  buy: '구매',
+  make: '자작',
+  consigned: '사급',
+};
+
+export const AVL_STATUSES = ['candidate', 'approved', 'conditional', 'suspended'] as const;
+export type AvlStatus = (typeof AVL_STATUSES)[number];
+export const AVL_STATUS_LABELS: Record<AvlStatus, string> = {
+  candidate: '후보',
+  approved: '승인',
+  conditional: '조건부 승인',
+  suspended: '사용중지',
+};

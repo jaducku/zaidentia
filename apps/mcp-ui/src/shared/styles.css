@@ -131,6 +131,12 @@ textarea {
   background: transparent;
   color: var(--fg-2);
 }
+fieldset.chips {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
 .chips {
   display: flex;
   gap: 6px;

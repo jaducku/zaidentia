@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 
 export function Badge({
   tone,
@@ -62,4 +62,58 @@ export function Loading() {
 export function formatDate(iso: string | null | undefined) {
   if (!iso) return '-';
   return new Date(iso).toLocaleDateString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit' });
+}
+
+/** Inline confirmation for decisions that need a reason (recorded in the audit log). */
+export function ReasonConfirm({
+  title,
+  actionLabel,
+  busy,
+  danger,
+  onConfirm,
+  onCancel,
+}: {
+  title: string;
+  actionLabel: string;
+  busy?: boolean;
+  danger?: boolean;
+  onConfirm: (reason: string) => void | Promise<void>;
+  onCancel: () => void;
+}) {
+  const [reason, setReason] = useState('');
+  return (
+    <form
+      className="confirm"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        await onConfirm(reason.trim());
+      }}
+    >
+      <strong>{title}</strong>
+      <span className="muted">사유는 감사 로그에 기록됩니다.</span>
+      <textarea
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        placeholder="사유 (2자 이상)"
+        required
+        minLength={2}
+      />
+      <div className="row">
+        <button
+          type="submit"
+          className={`btn ${danger ? 'danger' : 'primary'}`}
+          disabled={busy || reason.trim().length < 2}
+        >
+          {actionLabel}
+        </button>
+        <button type="button" className="btn" onClick={onCancel}>
+          취소
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function fmtQty(n: number) {
+  return n.toLocaleString('ko-KR', { maximumFractionDigits: 6 });
 }
