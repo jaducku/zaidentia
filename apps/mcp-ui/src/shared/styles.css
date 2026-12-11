@@ -395,6 +395,10 @@ tbody tr.clickable:hover {
 .matrix td.best {
   background: color-mix(in srgb, var(--ok-bg, #e7f6ed) 60%, transparent);
 }
+.matrix td.over {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
 .matrix td.picked {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
@@ -425,4 +429,21 @@ tbody tr.clickable:hover {
 .step.current {
   border-color: var(--accent);
   background: var(--info-bg);
+}
+
+button.link {
+  border: 0;
+  background: none;
+  padding: 0;
+  margin-top: 4px;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+}
+details.section > summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin-bottom: 8px;
 }

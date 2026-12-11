@@ -53,6 +53,7 @@ function detailText(prefix: string, d: RfxDetail) {
   if (d.sealedNow && d.status !== 'draft') next.push('밀봉 견적: 개찰 전에는 가격을 볼 수 없습니다.');
   if (d.canOpen) next.push('지금 개찰할 수 있습니다 (화면의 [개찰], rfx:open 권한).');
   if (d.unansweredQuestions) next.push(`답변하지 않은 협력사 질문 ${d.unansweredQuestions}건이 있습니다.`);
+  if (d.costBreakdown !== 'none') next.push(`원가 내역: ${d.costBreakdownLabel}`);
   if (d.approval) next.push(`낙찰 결재 ${d.approval.code}: ${d.approval.statusLabel}`);
   return [head, ...lines, sup, ...next].join('\n');
 }
@@ -69,9 +70,13 @@ function compareText(c: Comparison) {
       .sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99))
       .map(
         (x) =>
-          `${sup.get(x.supplierId)} ${won(x.unitPrice)}${x.leadTimeDays !== null ? `/${x.leadTimeDays}일` : ''}${x.moq ? `/MOQ ${won(x.moq)}` : ''}${x.toolingCost ? `/일회성 ${won(x.toolingCost)}` : ''}${x.vsTargetPct !== null ? ` (목표대비 ${x.vsTargetPct > 0 ? '+' : ''}${x.vsTargetPct}%)` : ''}`,
+          `${sup.get(x.supplierId)} ${won(x.unitPrice)}${x.leadTimeDays !== null ? `/${x.leadTimeDays}일` : ''}${x.moq ? `/MOQ ${won(x.moq)}` : ''}${x.toolingCost ? `/일회성 ${won(x.toolingCost)}` : ''}${x.vsTargetPct !== null ? ` (목표대비 ${x.vsTargetPct > 0 ? '+' : ''}${x.vsTargetPct}%)` : ''}${x.vsShouldCostPct !== null ? ` (적정원가대비 ${x.vsShouldCostPct > 0 ? '+' : ''}${x.vsShouldCostPct}%)` : ''}${x.hasCostBreakdown ? ' [원가내역]' : ''}`,
       );
-    return `  ${l.lineNo} ${l.item.code} ${won(l.qty)}${l.uom} [lineId=${l.lineId}]: ${cells.join(' | ') || '응찰 없음'}`;
+    const ref = [
+      l.currentPrice ? `현재 단가 ${won(l.currentPrice.unitPrice)}(${l.currentPrice.supplierName})` : '',
+      l.shouldCost !== null ? `적정 원가 ${won(l.shouldCost)}` : '',
+    ].filter(Boolean);
+    return `  ${l.lineNo} ${l.item.code} ${won(l.qty)}${l.uom} [lineId=${l.lineId}]${ref.length ? ` (${ref.join(', ')})` : ''}: ${cells.join(' | ') || '응찰 없음'}`;
   });
   const r = c.recommendation;
   return [
@@ -161,7 +166,8 @@ export const rfxTools = [
     description:
       'RFI/RFQ/RFP를 작성중 상태로 만듭니다(아직 협력사에게 보내지 않음). 라인은 품목·수량으로 주거나 ' +
       'fromBom으로 BOM의 구매 자재 소요량에서 만들 수 있습니다. inviteAvl=true면 AVL 협력사를 자동 초대합니다. ' +
-      '마감 일시는 사용자의 시간대를 포함한 ISO 8601로 주세요. 발송은 사용자가 화면에서 확인 후 합니다.',
+      '마감 일시는 사용자의 시간대를 포함한 ISO 8601로 주세요. costBreakdown(none/optional/required)으로 협력사에게 ' +
+      '원가 내역(재료비·가공비·경비·물류·이윤) 제출을 요청할 수 있습니다. 발송은 사용자가 화면에서 확인 후 합니다.',
     permission: 'rfx:write',
     input: rfxCreateInput,
     annotations: DRAFT,
@@ -239,7 +245,8 @@ export const rfxTools = [
     title: 'RFx 견적 비교',
     description:
       '개찰된 견적을 라인×협력사로 비교합니다: 단가, 금액, 리드타임, MOQ, 일회성 비용, 총소유비용(TCO) 순위, ' +
-      '목표가 대비, 직전 차수 대비, 최근 낙찰가, 라인별 최저 조합과 단일 협력사 최저안.',
+      '목표가 대비, 직전 차수 대비, 현재 유효 단가, 적정 원가 대비, 라인별 최저 조합과 단일 협력사 최저안. ' +
+      '원가 내역이 있는 라인은 rfx_cost로 항목별 분석을 볼 수 있습니다.',
     permission: 'rfx:read',
     input: rfxRefInput,
     annotations: READ,

@@ -5,6 +5,7 @@ import { Account } from './Account';
 import { ApplicationPage } from './Application';
 import { DocumentPanel, type PortalDoc } from './Documents';
 import { Login } from './Login';
+import { PricesPage } from './Prices';
 import { Register } from './Register';
 import { RfxPage } from './Rfx';
 
@@ -106,6 +107,14 @@ function Portal({ me }: { me: Me }) {
         >
           견적 요청
         </button>
+        <button
+          type="button"
+          className="nav-item"
+          aria-current={page === 'prices' ? 'page' : undefined}
+          onClick={() => setPage('prices')}
+        >
+          단가
+        </button>
         <div className="nav-label">우리 회사</div>
         <button
           type="button"
@@ -159,6 +168,8 @@ function Portal({ me }: { me: Me }) {
               window.history.replaceState(null, '', id ? `/portal/?rfx=${id}` : '/portal/');
             }}
           />
+        ) : page === 'prices' ? (
+          <PricesPage />
         ) : page === 'account' ? (
           <Account loginId={me.loginId} mfaEnabled={me.mfaEnabled} />
         ) : page === 'application' ? (
@@ -200,7 +211,7 @@ function Portal({ me }: { me: Me }) {
   );
 }
 
-type Page = 'company' | 'account' | 'application' | 'documents' | 'rfx';
+type Page = 'company' | 'account' | 'application' | 'documents' | 'rfx' | 'prices';
 
 function DocumentsPage() {
   const docs = useLoad(() => api.get<{ items: PortalDoc[] }>('/documents'));

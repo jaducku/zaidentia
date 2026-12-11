@@ -1,5 +1,6 @@
+import { COST_CATEGORIES, COST_CATEGORY_LABELS, type CostCategory } from '@zaidentia/shared/labels';
 import { ApiError, Badge, createApi, fmtDateTime, PageHead, useLoad } from '@zaidentia/ui';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, Fragment, useState } from 'react';
 
 const api = createApi('portal');
 
@@ -27,6 +28,14 @@ interface QuoteLine {
   moq: number | null;
   toolingCost: number | null;
   remark: string | null;
+  costBreakdown: CostLine[] | null;
+}
+
+interface CostLine {
+  category: CostCategory;
+  name: string;
+  spec?: string | null;
+  amount: number;
 }
 
 interface RfxDetail {
@@ -39,6 +48,7 @@ interface RfxDetail {
   currency: string;
   paymentTerms: string | null;
   deliveryTerms: string | null;
+  costBreakdown: 'none' | 'optional' | 'required';
   statusLabel: string;
   round: { round: number; dueAt: string; message: string | null };
   myStatus: MyStatus;
@@ -328,7 +338,19 @@ function LinesTable({ d, quote }: { d: RfxDetail; quote: RfxDetail['myQuotes'][n
                 <td className="small">{l.needBy ?? '-'}</td>
                 {quote && (
                   <>
-                    <td className="num">{q?.noBid ? <Badge>미응찰</Badge> : num(q?.unitPrice)}</td>
+                    <td className="num">
+                      {q?.noBid ? <Badge>미응찰</Badge> : num(q?.unitPrice)}
+                      {q?.costBreakdown && (
+                        <div
+                          className="small muted"
+                          title={q.costBreakdown
+                            .map((c) => `${COST_CATEGORY_LABELS[c.category]} ${c.name} ${num(c.amount)}`)
+                            .join('\n')}
+                        >
+                          원가 내역 {q.costBreakdown.length}행
+                        </div>
+                      )}
+                    </td>
                     <td className="num">{q?.leadTimeDays != null ? `${q.leadTimeDays}일` : '-'}</td>
                     <td className="num">{num(q?.moq)}</td>
                   </>
@@ -349,7 +371,20 @@ interface Draft {
   moq: string;
   toolingCost: string;
   remark: string;
+  /** Cost breakdown rows (per unit); empty when not entered. */
+  cost: CostDraft[];
 }
+
+interface CostDraft {
+  category: CostCategory;
+  name: string;
+  amount: string;
+}
+
+/** Starting rows of the cost breakdown form: one per main category. */
+const COST_TEMPLATE: CostDraft[] = (['material', 'process', 'overhead', 'logistics', 'profit'] as const).map(
+  (category) => ({ category, name: COST_CATEGORY_LABELS[category], amount: '' }),
+);
 
 function QuoteForm({
   d,
@@ -377,6 +412,11 @@ function QuoteForm({
             moq: s(p?.moq),
             toolingCost: s(p?.toolingCost),
             remark: p?.remark ?? '',
+            cost: p?.costBreakdown?.length
+              ? p.costBreakdown.map((c) => ({ category: c.category, name: c.name, amount: String(c.amount) }))
+              : d.costBreakdown === 'required'
+                ? COST_TEMPLATE
+                : [],
           },
         ];
       }),
@@ -390,6 +430,19 @@ function QuoteForm({
     const t = v.replace(/,/g, '').trim();
     return t === '' ? undefined : Number(t);
   };
+  const costRows = (x: Draft) =>
+    x.cost
+      .filter((c) => c.amount.trim() !== '')
+      .map((c) => ({
+        category: c.category,
+        name: c.name.trim() || COST_CATEGORY_LABELS[c.category],
+        amount: parse(c.amount)!,
+      }));
+  const setCost = (id: string, i: number, patch: Partial<CostDraft>) =>
+    setLines((cur) => {
+      const x = cur[id]!;
+      return { ...cur, [id]: { ...x, cost: x.cost.map((c, j) => (j === i ? { ...c, ...patch } : c)) } };
+    });
   const total = d.lines.reduce((sum, l) => {
     const x = lines[l.id]!;
     const p = parse(x.unitPrice);
@@ -421,11 +474,17 @@ function QuoteForm({
                 toolingCost: parse(x.toolingCost),
               }),
           remark: x.remark.trim() || undefined,
+          ...(!x.noBid && d.costBreakdown !== 'none' && costRows(x).length
+            ? { costBreakdown: { lines: costRows(x) } }
+            : {}),
         };
       }),
     };
-    const bad = payload.lines.find((l) =>
-      [l.unitPrice, l.leadTimeDays, l.moq, l.toolingCost].some((v) => v !== undefined && !Number.isFinite(v)),
+    const bad = payload.lines.find(
+      (l) =>
+        [l.unitPrice, l.leadTimeDays, l.moq, l.toolingCost].some(
+          (v) => v !== undefined && !Number.isFinite(v),
+        ) || l.costBreakdown?.lines.some((c) => !Number.isFinite(c.amount) || c.amount < 0),
     );
     if (bad) {
       setError('숫자 칸에는 숫자만 입력하세요.');
@@ -453,6 +512,14 @@ function QuoteForm({
           않는 품목은 미응찰로 표시하세요.
           {d.rfxType === 'rfi' && ' 정보요청(RFI)은 단가 없이 회신해도 됩니다.'}
         </p>
+        {d.costBreakdown !== 'none' && (
+          <p className="small">
+            <Badge tone={d.costBreakdown === 'required' ? 'warn' : 'info'}>
+              원가 내역 {d.costBreakdown === 'required' ? '필수' : '선택'}
+            </Badge>{' '}
+            단위당 단가를 재료비·가공비·경비·물류비·이윤으로 나눠 입력하세요. 합계가 단가와 같아야 합니다.
+          </p>
+        )}
       </div>
       <table>
         <thead>
@@ -471,48 +538,65 @@ function QuoteForm({
           {d.lines.map((l) => {
             const x = lines[l.id]!;
             return (
-              <tr key={l.id}>
-                <td>
-                  <strong>{l.item.name}</strong>
-                  <div className="small muted">
-                    {l.lineNo} · {l.item.code}
-                  </div>
-                </td>
-                <td className="num small">
-                  {num(l.qty)} {l.uom}
-                </td>
-                <td>
-                  <input
-                    type="checkbox"
-                    aria-label={`${l.item.name} 미응찰`}
-                    checked={x.noBid}
-                    onChange={(e) => set(l.id, { noBid: e.target.checked })}
-                  />
-                </td>
-                {(['unitPrice', 'leadTimeDays', 'moq', 'toolingCost'] as const).map((k) => (
-                  <td key={k}>
+              <Fragment key={l.id}>
+                <tr>
+                  <td>
+                    <strong>{l.item.name}</strong>
+                    <div className="small muted">
+                      {l.lineNo} · {l.item.code}
+                    </div>
+                  </td>
+                  <td className="num small">
+                    {num(l.qty)} {l.uom}
+                  </td>
+                  <td>
                     <input
-                      className="input num"
-                      style={{ width: k === 'unitPrice' ? 120 : 90 }}
-                      inputMode="decimal"
-                      aria-label={`${l.item.name} ${k}`}
-                      disabled={x.noBid}
-                      required={k === 'unitPrice' && !x.noBid && d.rfxType !== 'rfi'}
-                      value={x[k]}
-                      onChange={(e) => set(l.id, { [k]: e.target.value })}
+                      type="checkbox"
+                      aria-label={`${l.item.name} 미응찰`}
+                      checked={x.noBid}
+                      onChange={(e) => set(l.id, { noBid: e.target.checked })}
                     />
                   </td>
-                ))}
-                <td>
-                  <input
-                    className="input"
-                    style={{ minWidth: 140 }}
-                    aria-label={`${l.item.name} 비고`}
-                    value={x.remark}
-                    onChange={(e) => set(l.id, { remark: e.target.value })}
-                  />
-                </td>
-              </tr>
+                  {(['unitPrice', 'leadTimeDays', 'moq', 'toolingCost'] as const).map((k) => (
+                    <td key={k}>
+                      <input
+                        className="input num"
+                        style={{ width: k === 'unitPrice' ? 120 : 90 }}
+                        inputMode="decimal"
+                        aria-label={`${l.item.name} ${k}`}
+                        disabled={x.noBid}
+                        required={k === 'unitPrice' && !x.noBid && d.rfxType !== 'rfi'}
+                        value={x[k]}
+                        onChange={(e) => set(l.id, { [k]: e.target.value })}
+                      />
+                    </td>
+                  ))}
+                  <td>
+                    <input
+                      className="input"
+                      style={{ minWidth: 140 }}
+                      aria-label={`${l.item.name} 비고`}
+                      value={x.remark}
+                      onChange={(e) => set(l.id, { remark: e.target.value })}
+                    />
+                  </td>
+                </tr>
+                {d.costBreakdown !== 'none' && !x.noBid && (
+                  <tr className="cost-row">
+                    <td colSpan={8}>
+                      <CostEditor
+                        itemName={l.item.name}
+                        rows={x.cost}
+                        unitPrice={parse(x.unitPrice)}
+                        currency={d.currency}
+                        required={d.costBreakdown === 'required'}
+                        onRow={(i, patch) => setCost(l.id, i, patch)}
+                        onRows={(cost) => set(l.id, { cost })}
+                      />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
             );
           })}
         </tbody>
@@ -552,6 +636,99 @@ function QuoteForm({
         </div>
       </div>
     </form>
+  );
+}
+
+function CostEditor({
+  itemName,
+  rows,
+  unitPrice,
+  currency,
+  required,
+  onRow,
+  onRows,
+}: {
+  itemName: string;
+  rows: CostDraft[];
+  unitPrice: number | undefined;
+  currency: string;
+  required: boolean;
+  onRow: (i: number, patch: Partial<CostDraft>) => void;
+  onRows: (rows: CostDraft[]) => void;
+}) {
+  if (!rows.length) {
+    return (
+      <button type="button" className="link small" onClick={() => onRows(COST_TEMPLATE)}>
+        + {itemName} 원가 내역 입력{required ? ' (필수)' : ' (선택)'}
+      </button>
+    );
+  }
+  const sum = rows.reduce((s, c) => {
+    const v = Number(c.amount.replace(/,/g, ''));
+    return s + (c.amount.trim() && Number.isFinite(v) ? v : 0);
+  }, 0);
+  const diff =
+    unitPrice !== undefined && Number.isFinite(unitPrice) ? Math.round((sum - unitPrice) * 100) / 100 : null;
+  const ok = diff !== null && Math.abs(diff) <= Math.max(0.01, (unitPrice ?? 0) * 0.005);
+  return (
+    <div className="cost-editor">
+      <div className="small muted">{itemName} 원가 내역 (단위당)</div>
+      {rows.map((c, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: rows are edited in place
+        <div className="cost-line" key={i}>
+          <select
+            className="input"
+            aria-label={`${itemName} 원가 항목 ${i + 1}`}
+            value={c.category}
+            onChange={(e) => onRow(i, { category: e.target.value as CostCategory })}
+          >
+            {COST_CATEGORIES.map((k) => (
+              <option key={k} value={k}>
+                {COST_CATEGORY_LABELS[k]}
+              </option>
+            ))}
+          </select>
+          <input
+            className="input"
+            aria-label={`${itemName} 원가 내용 ${i + 1}`}
+            placeholder="내용 (예: SPCC 1.2t)"
+            value={c.name}
+            onChange={(e) => onRow(i, { name: e.target.value })}
+          />
+          <input
+            className="input num"
+            inputMode="decimal"
+            aria-label={`${itemName} 원가 금액 ${i + 1}`}
+            placeholder="금액"
+            value={c.amount}
+            onChange={(e) => onRow(i, { amount: e.target.value })}
+          />
+          <button
+            type="button"
+            className="link small"
+            aria-label={`${itemName} 원가 행 ${i + 1} 삭제`}
+            onClick={() => onRows(rows.filter((_, j) => j !== i))}
+          >
+            삭제
+          </button>
+        </div>
+      ))}
+      <div className="row small">
+        <button
+          type="button"
+          className="link"
+          onClick={() => onRows([...rows, { category: 'other', name: '', amount: '' }])}
+        >
+          + 행 추가
+        </button>
+        <span className="spacer" />
+        <span className={ok ? 'muted' : 'cost-mismatch'}>
+          합계 {num(Math.round(sum * 10000) / 10000)} {currency}
+          {diff !== null && !ok && ` · 단가와 ${num(Math.abs(diff))} ${diff > 0 ? '초과' : '부족'}`}
+          {diff === null && ' · 단가를 먼저 입력하세요'}
+        </span>
+      </div>
+    </div>
   );
 }
 

@@ -60,6 +60,12 @@ Tools are registered per user: a tool appears only if the user's roles grant its
 | `rfx_new_round`                | RFx 재견적 (다음 차수)     | rfx:write                                                         | write, app-only                        | rfx        |
 | `rfx_award_propose`            | RFx 낙찰 상신              | rfx:award                                                         | write, app-only (starts approval)      | rfx        |
 | `rfx_cancel`                   | RFx 취소                   | rfx:write                                                         | write, app-only                        | rfx        |
+| `price_list`                   | 단가 조회                  | price:read                                                        | read (as of a date, history, expiring) | prices     |
+| `price_set`                    | 단가 등록                  | price:write                                                       | write (reason audited)                 | prices     |
+| `price_end`                    | 단가 종료                  | price:write                                                       | write, app-only                        | prices     |
+| `should_cost_set`              | 적정 원가 등록             | price:write                                                       | write                                  | prices     |
+| `should_cost_get`              | 적정 원가 조회             | price:read                                                        | read                                   | prices     |
+| `rfx_cost`                     | RFx 원가 분석              | rfx:read                                                          | read (opened rounds only)              | rfx        |
 | `approval_list`                | 결재함                     | rfx:read (inbox/all also approval:act)                            | read                                   | approvals  |
 | `approval_get`                 | 결재 문서                  | rfx:read (requester or approval:act)                              | read                                   | approvals  |
 | `approval_decide`              | 결재 승인/반려             | approval:act                                                      | write, app-only                        | approvals  |
@@ -97,6 +103,13 @@ Tools are registered per user: a tool appears only if the user's roles grant its
 - TCO per line = unit price × max(quantity, MOQ) + one-time cost. Ranks use TCO.
 - Award: per-line supplier choice, split quantities allowed up to the requested quantity. Default approval steps: purchasing manager; from KRW 100M, purchasing manager → executive. The requester cannot approve, one person decides at most one step, and a rejection needs a comment. Rejected or withdrawn awards return the RFx to 개찰 완료. See ADR-0009.
 - The portal never shows target prices, other suppliers' participation or prices, or who asked a publicly answered question.
+
+## Price and cost rules
+
+- An approved award writes the awarded unit prices to the price master, valid from the approval day. `price_set` is for negotiated changes; a new price closes the previous one of the same item × supplier × currency × quantity tier the day before, and supersedes prices that start inside its range. Nothing is deleted.
+- `price_list` shows current and upcoming prices by default; `states` adds history, `asOf` answers "what applied on date X", and `expiringWithinDays` finds prices to renegotiate.
+- `rfx_create` with `costBreakdown: optional|required` asks suppliers for per-unit cost lines (material, process, overhead, logistics, profit, other). They must add up to the unit price. Breakdowns stay sealed until opening.
+- `rfx_compare` shows the current price and should-cost per line; `rfx_cost` compares the categories and flags those more than 10 % above the should-cost. See ADR-0010.
 
 ## Conventions
 

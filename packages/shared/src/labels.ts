@@ -210,3 +210,40 @@ export const APPROVAL_STATUS_LABELS: Record<ApprovalStatus, string> = {
 export const APPROVAL_SUBJECT_LABELS: Record<string, string> = {
   rfx_award: 'RFx 낙찰',
 };
+
+export const COST_CATEGORIES = ['material', 'process', 'overhead', 'logistics', 'profit', 'other'] as const;
+export type CostCategory = (typeof COST_CATEGORIES)[number];
+export const COST_CATEGORY_LABELS: Record<CostCategory, string> = {
+  material: '재료비',
+  process: '가공비',
+  overhead: '경비·관리비',
+  logistics: '물류·포장비',
+  profit: '이윤',
+  other: '기타',
+};
+
+export const RFX_COST_MODES = ['none', 'optional', 'required'] as const;
+export type RfxCostMode = (typeof RFX_COST_MODES)[number];
+export const RFX_COST_MODE_LABELS: Record<RfxCostMode, string> = {
+  none: '받지 않음',
+  optional: '선택 제출',
+  required: '필수 제출',
+};
+
+export const PRICE_SOURCES = ['rfx', 'manual', 'import'] as const;
+export type PriceSource = (typeof PRICE_SOURCES)[number];
+export const PRICE_SOURCE_LABELS: Record<PriceSource, string> = {
+  rfx: 'RFx 낙찰',
+  manual: '직접 등록',
+  import: '일괄 등록',
+};
+/** Validity of a price record on a given date. */
+export const PRICE_STATES = ['current', 'future', 'expired', 'superseded', 'cancelled'] as const;
+export type PriceState = (typeof PRICE_STATES)[number];
+export const PRICE_STATE_LABELS: Record<PriceState, string> = {
+  current: '유효',
+  future: '적용 예정',
+  expired: '만료',
+  superseded: '대체됨',
+  cancelled: '취소',
+};

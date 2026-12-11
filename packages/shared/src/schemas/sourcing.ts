@@ -1,9 +1,26 @@
 import { z } from 'zod';
-import { RFX_STATUSES, RFX_TYPES } from '../labels.js';
+import { COST_CATEGORIES, RFX_COST_MODES, RFX_STATUSES, RFX_TYPES } from '../labels.js';
 
 const money = z.number().nonnegative().max(1e14);
 const qty = z.number().positive().max(1e9);
 const isoDate = z.iso.date();
+
+/** One cost element per unit of the item; the elements add up to the unit price. */
+export const costLineInput = z.object({
+  category: z
+    .enum(COST_CATEGORIES)
+    .describe(
+      'material 재료비, process 가공비, overhead 경비·관리비, logistics 물류·포장비, profit 이윤, other 기타',
+    ),
+  name: z.string().trim().min(1).max(200).describe('항목 (예: SPCC 코일, 프레스 가공)'),
+  spec: z.string().trim().max(200).optional(),
+  qty: z.number().nonnegative().max(1e9).optional().describe('단위당 투입량'),
+  unit: z.string().trim().max(20).optional(),
+  unitCost: money.optional(),
+  amount: money.describe('단위당 금액'),
+});
+export type CostLineInput = z.infer<typeof costLineInput>;
+export const costBreakdownInput = z.object({ lines: z.array(costLineInput).min(1).max(60) });
 
 export const rfxLineInput = z
   .object({
@@ -35,6 +52,10 @@ export const rfxCreateInput = z
     paymentTerms: z.string().trim().max(200).optional(),
     deliveryTerms: z.string().trim().max(200).optional().describe('인도 조건 (예: 당사 공장 도착도)'),
     sealed: z.boolean().optional().describe('밀봉 견적 여부 (RFQ/RFP 기본 true)'),
+    costBreakdown: z
+      .enum(RFX_COST_MODES)
+      .default('none')
+      .describe('협력사 원가 내역 제출: none 받지 않음, optional 선택, required 필수'),
     lines: z.array(rfxLineInput).max(300).default([]),
     fromBom: rfxFromBomInput.optional().describe('BOM의 구매 자재로 라인을 만들 때'),
     supplierIds: z.array(z.uuid()).max(100).default([]),
@@ -51,6 +72,7 @@ export const rfxUpdateInput = z.object({
   dueAt: z.iso.datetime({ offset: true }).optional(),
   paymentTerms: z.string().trim().max(200).nullable().optional(),
   deliveryTerms: z.string().trim().max(200).nullable().optional(),
+  costBreakdown: z.enum(RFX_COST_MODES).optional(),
   lines: z.array(rfxLineInput).min(1).max(300).optional().describe('주면 라인 전체를 교체'),
   addSupplierIds: z.array(z.uuid()).max(100).default([]),
   addSupplierCodes: z.array(z.string().trim().max(60)).max(100).default([]),
@@ -124,6 +146,7 @@ export const portalQuoteInput = z.object({
         moq: qty.optional(),
         toolingCost: money.optional(),
         remark: z.string().trim().max(1000).optional(),
+        costBreakdown: costBreakdownInput.optional().describe('단가의 원가 내역'),
       }),
     )
     .min(1)

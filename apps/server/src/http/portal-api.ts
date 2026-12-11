@@ -81,6 +81,11 @@ export async function registerPortalApi(
         return deps.services.suppliers.updateOwnProfile(input, actorFrom(request, 'portal'));
       });
 
+      // The supplier's own agreed prices (no internal notes).
+      api.get('/prices', async (request) => ({
+        items: await deps.services.prices.portalList(actorFrom(request, 'portal')),
+      }));
+
       // Quotation requests addressed to this supplier. Never exposes target prices or competitors.
       api.get('/rfx', async (request) => ({
         items: await deps.services.rfx.portalList(actorFrom(request, 'portal')),

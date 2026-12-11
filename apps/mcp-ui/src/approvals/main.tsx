@@ -200,7 +200,10 @@ interface AwardLine {
   rank: number | null;
   lowestUnitPrice: number | null;
   targetPrice: number | null;
-  lastAwardPrice: number | null;
+  /** Older snapshots (before the price master) carry lastAwardPrice instead. */
+  currentPrice?: number | null;
+  lastAwardPrice?: number | null;
+  shouldCost?: number | null;
 }
 
 /** Renders the snapshot taken when the request was submitted (what the approver signs off). */
@@ -239,7 +242,8 @@ function Snapshot({ a }: { a: Approval }) {
               <th className="num">단가</th>
               <th className="num">금액</th>
               <th className="num">순위</th>
-              <th className="num">최저 / 목표 / 최근 낙찰</th>
+              <th className="num">최저 / 목표 / 현재 단가</th>
+              <th className="num">적정 원가</th>
             </tr>
           </thead>
           <tbody>
@@ -259,8 +263,10 @@ function Snapshot({ a }: { a: Approval }) {
                   {l.rank === 1 ? <Badge tone="ok">최저</Badge> : l.rank ? `#${l.rank}` : '-'}
                 </td>
                 <td className="num muted">
-                  {money(l.lowestUnitPrice)} / {money(l.targetPrice)} / {money(l.lastAwardPrice)}
+                  {money(l.lowestUnitPrice)} / {money(l.targetPrice)} /{' '}
+                  {money(l.currentPrice ?? l.lastAwardPrice)}
                 </td>
+                <td className="num muted">{money(l.shouldCost)}</td>
               </tr>
             ))}
           </tbody>

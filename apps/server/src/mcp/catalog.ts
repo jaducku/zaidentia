@@ -3,6 +3,7 @@ import { avlTools, bomTools } from './tools/bom.js';
 import { importTools } from './tools/imports.js';
 import { itemTools, supplierTools } from './tools/masterdata.js';
 import { onboardingTools } from './tools/onboarding.js';
+import { priceTools } from './tools/prices.js';
 import { rfxTools } from './tools/rfx.js';
 import { systemTools } from './tools/system.js';
 import type { ToolDefinition } from './types.js';
@@ -18,6 +19,7 @@ export const TOOL_CATALOG: ReadonlyArray<ToolDefinition> = [
   ...importTools,
   ...rfxTools,
   ...approvalTools,
+  ...priceTools,
 ] as unknown as ReadonlyArray<ToolDefinition>;
 
 export const TOOL_GROUPS: Record<string, string> = {
@@ -31,6 +33,8 @@ export const TOOL_GROUPS: Record<string, string> = {
   import: '엑셀 일괄 등록',
   rfx: 'RFx(견적 요청)',
   approval: '결재',
+  price: '단가',
+  should: '적정 원가',
 };
 
 export function toolGroup(name: string): string {

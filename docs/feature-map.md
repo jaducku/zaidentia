@@ -32,15 +32,15 @@ Status: ✅ implemented · 🚧 next · ⏳ planned
 
 ## P2 — Sourcing (RFx) and pricing
 
-| Function                                                                      | MCP App / tools     | Portal              | Status |
-| ----------------------------------------------------------------------------- | ------------------- | ------------------- | ------ |
-| RFI / RFQ / RFP creation from items or BOM lines, supplier selection from AVL | `rfx` view          | Invitations         | ✅     |
-| Q&A and clarifications during the RFx                                         | `rfx` view (Q&A)    | Q&A                 | ✅     |
-| Sealed bids, opening (`rfx:open`), multi-round negotiation                    | `rfx` view          | Quote submission    | ✅     |
-| Bid comparison: price, lead time, MOQ, TCO, should-cost reference             | comparison matrix   | —                   | ✅ (should-cost: 🚧) |
-| Award, split award, award approval (`rfx:award`, `approval:act`)              | comparison + `approvals` view | Award notice | ✅     |
-| Price master (unit price history, validity, price conditions, currency)       | price view          | Price agreements    | 🚧     |
-| Cost breakdown (material/process/overhead) for components                     | cost view           | Cost breakdown form | 🚧     |
+| Function                                                                      | MCP App / tools               | Portal              | Status |
+| ----------------------------------------------------------------------------- | ----------------------------- | ------------------- | ------ |
+| RFI / RFQ / RFP creation from items or BOM lines, supplier selection from AVL | `rfx` view                    | Invitations         | ✅     |
+| Q&A and clarifications during the RFx                                         | `rfx` view (Q&A)              | Q&A                 | ✅     |
+| Sealed bids, opening (`rfx:open`), multi-round negotiation                    | `rfx` view                    | Quote submission    | ✅     |
+| Bid comparison: price, lead time, MOQ, TCO, should-cost reference             | comparison matrix             | —                   | ✅     |
+| Award, split award, award approval (`rfx:award`, `approval:act`)              | comparison + `approvals` view | Award notice        | ✅     |
+| Price master (unit price history, validity, price conditions, currency)       | `prices` view                 | Prices page         | ✅     |
+| Cost breakdown (material/process/overhead) for components                     | `rfx` view (원가 분석)        | Cost breakdown form | ✅     |
 
 ## P3 — Auction, contracts, evaluation
 
@@ -53,15 +53,15 @@ Status: ✅ implemented · 🚧 next · ⏳ planned
 
 ## P4 — Execution, quality, risk, analytics
 
-| Function                                                                                   | MCP App / tools | Portal                        | Status               |
-| ------------------------------------------------------------------------------------------ | --------------- | ----------------------------- | -------------------- |
-| PO collaboration: confirmation, delivery schedule, ASN, change requests                    | PO view         | PO inbox, ASN                 | ⏳                   |
-| Quality: incoming inspection results, NCR/8D, PPAP/ISIR approval                           | quality view    | 8D responses, PPAP submission | ⏳                   |
-| Risk & ESG: financial risk, single-source exposure, ESG self-assessment, conflict minerals | risk dashboard  | ESG questionnaire             | ⏳                   |
-| Spend & performance analytics (spend cube, savings, OTD, PPM)                              | analytics views | Own KPIs                      | ⏳                   |
+| Function                                                                                   | MCP App / tools | Portal                        | Status                                  |
+| ------------------------------------------------------------------------------------------ | --------------- | ----------------------------- | --------------------------------------- |
+| PO collaboration: confirmation, delivery schedule, ASN, change requests                    | PO view         | PO inbox, ASN                 | ⏳                                      |
+| Quality: incoming inspection results, NCR/8D, PPAP/ISIR approval                           | quality view    | 8D responses, PPAP submission | ⏳                                      |
+| Risk & ESG: financial risk, single-source exposure, ESG self-assessment, conflict minerals | risk dashboard  | ESG questionnaire             | ⏳                                      |
+| Spend & performance analytics (spend cube, savings, OTD, PPM)                              | analytics views | Own KPIs                      | ⏳                                      |
 | Approval workflow engine (multi-step, delegation) used by RFx, contracts, onboarding       | approvals inbox | —                             | ✅ multi-step (ADR-0009); delegation ⏳ |
-| Notifications (email, in-portal), deadlines, reminders via the worker                      | —               | Notifications                 | ⏳                   |
-| ERP integration (items, suppliers, POs, GR, invoices)                                      | —               | —                             | Deferred by decision |
+| Notifications (email, in-portal), deadlines, reminders via the worker                      | —               | Notifications                 | ⏳                                      |
+| ERP integration (items, suppliers, POs, GR, invoices)                                      | —               | —                             | Deferred by decision                    |
 
 ## Cross-cutting rules
 

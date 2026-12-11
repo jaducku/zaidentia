@@ -252,6 +252,16 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
     expect(list.isError).toBeFalsy();
     const inbox = await buyer.callTool({ name: 'approval_list', arguments: { box: 'requested' } });
     expect(inbox.isError).toBeFalsy();
+
+    // Price master: buyers read and write prices by conversation; ending one happens in the view.
+    for (const name of ['price_list', 'price_set', 'should_cost_set', 'should_cost_get', 'rfx_cost']) {
+      expect(ui(name)?.visibility, name).toBeUndefined();
+    }
+    expect(ui('price_end')?.visibility).toEqual(['app']);
+    expect(executive).toEqual(expect.arrayContaining(['price_list', 'should_cost_get']));
+    expect(executive).not.toContain('price_set');
+    const prices = await buyer.callTool({ name: 'price_list', arguments: { expiringWithinDays: 30 } });
+    expect(prices.isError).toBeFalsy();
   });
 
   it('hides tools disabled by the administrator', async () => {

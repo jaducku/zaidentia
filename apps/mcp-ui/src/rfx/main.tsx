@@ -30,6 +30,8 @@ interface Detail extends Summary {
   paymentTerms: string | null;
   deliveryTerms: string | null;
   sealed: boolean;
+  costBreakdown: 'none' | 'optional' | 'required';
+  costBreakdownLabel: string;
   sourceBom: { id: string; itemCode: string; revision: string } | null;
   lines: Array<{
     id: string;
@@ -97,6 +99,8 @@ interface Cell {
   tco: number | null;
   rank: number | null;
   vsTargetPct: number | null;
+  vsShouldCostPct: number | null;
+  hasCostBreakdown: boolean;
   prevRoundPrice: number | null;
   remark: string | null;
 }
@@ -124,7 +128,8 @@ interface Comparison {
     qty: number;
     uom: string;
     targetPrice: number | null;
-    lastAwardPrice: number | null;
+    currentPrice: { unitPrice: number; supplierName: string } | null;
+    shouldCost: number | null;
     cells: Cell[];
   }>;
   recommendation: {
@@ -138,7 +143,54 @@ type Page<T> = { items: T[]; page: number; pageSize: number; total: number };
 type ViewData =
   | { kind: 'rfx_list'; page: Page<Summary>; query: Record<string, unknown> }
   | { kind: 'rfx'; rfx: Detail }
-  | { kind: 'rfx_compare'; comparison: Comparison };
+  | { kind: 'rfx_compare'; comparison: Comparison }
+  | { kind: 'rfx_cost'; cost: CostDetail };
+
+type CostCategory = 'material' | 'process' | 'overhead' | 'logistics' | 'profit' | 'other';
+const COST_CATEGORIES: Array<[CostCategory, string]> = [
+  ['material', '재료비'],
+  ['process', '가공비'],
+  ['overhead', '경비·관리비'],
+  ['logistics', '물류·포장비'],
+  ['profit', '이윤'],
+  ['other', '기타'],
+];
+interface CostLine {
+  category: CostCategory;
+  name: string;
+  spec?: string | null;
+  qty?: number | null;
+  unit?: string | null;
+  unitCost?: number | null;
+  amount: number;
+}
+interface CostBlock {
+  total: number;
+  totals: Partial<Record<CostCategory, number>>;
+  lines: CostLine[];
+}
+interface CostDetail {
+  rfx: Summary;
+  line: {
+    lineId: string;
+    lineNo: number;
+    item: { code: string; name: string };
+    qty: number;
+    uom: string;
+    targetPrice: number | null;
+    currentPrice: { unitPrice: number; supplierName: string } | null;
+  };
+  shouldCost: (CostBlock & { basis: string | null }) | null;
+  suppliers: Array<{
+    supplierId: string;
+    name: string;
+    unitPrice: number;
+    rank: number | null;
+    vsShouldCostPct: number | null;
+    breakdown: CostBlock | null;
+    categoryDiffPct: Partial<Record<CostCategory, number | null>>;
+  }>;
+}
 
 const STATUS_TONE: Record<RfxStatus, Tone> = {
   draft: 'neutral',
@@ -183,6 +235,7 @@ function RfxApp() {
       {data.kind === 'rfx_list' && <ListView data={data} view={view} />}
       {data.kind === 'rfx' && <DetailView d={data.rfx} view={view} />}
       {data.kind === 'rfx_compare' && <CompareView c={data.comparison} view={view} />}
+      {data.kind === 'rfx_cost' && <CostView c={data.cost} view={view} />}
     </main>
   );
 }
@@ -299,6 +352,7 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
             <h1 className="title">{d.title}</h1>
             <Badge tone={STATUS_TONE[d.status]}>{d.statusLabel}</Badge>
             {d.sealed && <span className="tag">밀봉</span>}
+            {d.costBreakdown !== 'none' && <span className="tag">원가 내역 {d.costBreakdownLabel}</span>}
           </div>
           <p className="subtitle mono">
             {d.code} · {d.typeLabel}
@@ -866,8 +920,28 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
                     {l.item.code} · {fmtQty(l.qty)} {l.uom}
                   </div>
                   <div className="muted" style={{ fontSize: 12 }}>
-                    목표 {money(l.targetPrice)} · 최근 낙찰 {money(l.lastAwardPrice)}
+                    목표 {money(l.targetPrice)} · 현재 단가 {money(l.currentPrice?.unitPrice)}
+                    {l.shouldCost !== null && ` · 적정 원가 ${money(l.shouldCost)}`}
                   </div>
+                  {(l.shouldCost !== null || l.cells.some((x) => x.hasCostBreakdown)) && (
+                    <button
+                      type="button"
+                      className="link"
+                      disabled={busy}
+                      onClick={async () => {
+                        try {
+                          view.setData(
+                            await view.call<ViewData>('rfx_cost', { rfxId: c.rfx.id, lineId: l.lineId }),
+                          );
+                          view.setError(null);
+                        } catch (err) {
+                          view.setError(errText(err));
+                        }
+                      }}
+                    >
+                      원가 분석
+                    </button>
+                  )}
                 </td>
                 {c.suppliers.map((s) => {
                   const x = l.cells.find((cell) => cell.supplierId === s.supplierId);
@@ -891,6 +965,9 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
                       <div className="muted" style={{ fontSize: 12 }}>
                         TCO {money(x.tco)}
                         {x.vsTargetPct !== null && ` · 목표 ${x.vsTargetPct > 0 ? '+' : ''}${x.vsTargetPct}%`}
+                        {x.vsShouldCostPct !== null &&
+                          ` · 적정원가 ${x.vsShouldCostPct > 0 ? '+' : ''}${x.vsShouldCostPct}%`}
+                        {x.hasCostBreakdown && ' · 원가내역'}
                       </div>
                       <div className="muted" style={{ fontSize: 12 }}>
                         {[
@@ -1121,6 +1198,173 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
         </div>
       )}
     </>
+  );
+}
+
+const pct = (v: number | null | undefined) =>
+  v === null || v === undefined ? '' : `${v > 0 ? '+' : ''}${v}%`;
+
+/** One RFx line: supplier cost breakdowns by category next to the internal should-cost. */
+function CostView({ c, view }: { c: CostDetail; view: View }) {
+  const [busy, setBusy] = useState(false);
+  const back = async () => {
+    setBusy(true);
+    try {
+      view.setData(await view.call<ViewData>('rfx_compare', { rfxId: c.rfx.id }));
+      view.setError(null);
+    } catch (err) {
+      view.setError(errText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const sc = c.shouldCost;
+  const used = COST_CATEGORIES.filter(
+    ([k]) => sc?.totals[k] || c.suppliers.some((s) => s.breakdown?.totals[k]),
+  );
+  return (
+    <>
+      <div className="header">
+        <div>
+          <h1 className="title">
+            원가 분석 · {c.line.lineNo} {c.line.item.name}
+          </h1>
+          <p className="subtitle mono">
+            {c.rfx.code} · {c.line.item.code} · {fmtQty(c.line.qty)} {c.line.uom} · 단위당 {c.rfx.currency}
+          </p>
+        </div>
+        <button type="button" className="btn" disabled={busy} onClick={() => void back()}>
+          견적 비교
+        </button>
+      </div>
+      <p className="muted">
+        목표 {money(c.line.targetPrice)} · 현재 단가 {money(c.line.currentPrice?.unitPrice)}
+        {c.line.currentPrice ? ` (${c.line.currentPrice.supplierName})` : ''}. 괄호 안은 적정 원가 대비
+        차이이며, 10% 넘게 높은 항목을 표시합니다.
+      </p>
+      {used.length === 0 ? (
+        <div className="empty">원가 내역을 제출한 협력사가 없고 적정 원가도 등록되지 않았습니다.</div>
+      ) : (
+        <div className="table-wrap">
+          <table className="matrix">
+            <thead>
+              <tr>
+                <th>원가 항목</th>
+                <th className="num">적정 원가</th>
+                {c.suppliers.map((s) => (
+                  <th key={s.supplierId} className="num">
+                    {s.name}
+                    {s.rank !== null && <span className="rank">#{s.rank}</span>}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {used.map(([k, label]) => (
+                <tr key={k}>
+                  <td>{label}</td>
+                  <td className="num">{sc ? money(sc.totals[k] ?? 0) : '-'}</td>
+                  {c.suppliers.map((s) => {
+                    const d = s.categoryDiffPct[k];
+                    return (
+                      <td
+                        key={s.supplierId}
+                        className={`num${d !== null && d !== undefined && d > 10 ? ' over' : ''}`}
+                      >
+                        {s.breakdown ? money(s.breakdown.totals[k] ?? 0) : '-'}
+                        {d !== null && d !== undefined && (
+                          <div className="muted" style={{ fontSize: 12 }}>
+                            {pct(d)}
+                          </div>
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+              <tr>
+                <td>
+                  <strong>단가</strong>
+                </td>
+                <td className="num">
+                  <strong>{sc ? money(sc.total) : '-'}</strong>
+                </td>
+                {c.suppliers.map((s) => (
+                  <td key={s.supplierId} className="num">
+                    <strong>{money(s.unitPrice)}</strong>
+                    {s.vsShouldCostPct !== null && (
+                      <div className="muted" style={{ fontSize: 12 }}>
+                        {pct(s.vsShouldCostPct)}
+                      </div>
+                    )}
+                    {!s.breakdown && (
+                      <div className="muted" style={{ fontSize: 12 }}>
+                        내역 미제출
+                      </div>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
+      {sc?.basis && (
+        <div className="section">
+          <h3>적정 원가 산정 근거</h3>
+          <p style={{ whiteSpace: 'pre-wrap' }}>{sc.basis}</p>
+        </div>
+      )}
+      {[
+        ...(sc ? [{ key: 'should', name: '적정 원가', block: sc as CostBlock }] : []),
+        ...c.suppliers
+          .filter((s) => s.breakdown)
+          .map((s) => ({ key: s.supplierId, name: s.name, block: s.breakdown! })),
+      ].map((b) => (
+        <details key={b.key} className="section">
+          <summary>
+            {b.name} 상세 내역 ({b.block.lines.length}행)
+          </summary>
+          <CostLines lines={b.block.lines} />
+        </details>
+      ))}
+    </>
+  );
+}
+
+function CostLines({ lines }: { lines: CostLine[] }) {
+  const label = new Map(COST_CATEGORIES);
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>항목</th>
+            <th>내용</th>
+            <th className="num">수량</th>
+            <th className="num">단가</th>
+            <th className="num">금액</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((l, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: static rows
+            <tr key={i}>
+              <td>{label.get(l.category)}</td>
+              <td>
+                {l.name}
+                {l.spec && <span className="muted"> · {l.spec}</span>}
+              </td>
+              <td className="num">
+                {l.qty !== null && l.qty !== undefined ? `${fmtQty(l.qty)} ${l.unit ?? ''}` : ''}
+              </td>
+              <td className="num">{money(l.unitCost)}</td>
+              <td className="num">{money(l.amount)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

@@ -500,3 +500,24 @@ button.link:hover {
   background: var(--panel-2);
   border-radius: 0 6px 6px 0;
 }
+tbody tr.cost-row td {
+  border-top: 0;
+  padding-top: 0;
+  background: var(--panel-2);
+}
+.cost-editor {
+  display: grid;
+  gap: 6px;
+  max-width: 640px;
+  padding: 6px 0;
+}
+.cost-line {
+  display: grid;
+  grid-template-columns: 130px 1fr 120px auto;
+  gap: 6px;
+  align-items: center;
+}
+.cost-mismatch {
+  color: var(--bad-fg);
+  font-weight: 600;
+}

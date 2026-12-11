@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
   bomHeaders,
+  costBreakdowns,
   type Db,
   type DbOrTx,
   items,
@@ -18,14 +19,17 @@ import {
 } from '@zaidentia/db';
 import {
   APPROVAL_STATUS_LABELS,
+  type CostCategory,
   type Page,
   type PortalQuoteInput,
   RFX_CODE_PREFIX,
+  RFX_COST_MODE_LABELS,
   RFX_PORTAL_STATUS_LABELS,
   RFX_STATUS_LABELS,
   RFX_SUPPLIER_STATUS_LABELS,
   RFX_TYPE_LABELS,
   type RfxAwardProposalInput,
+  type RfxCostMode,
   type RfxCreateInput,
   type RfxLineInput,
   type RfxListInput,
@@ -45,6 +49,8 @@ import type { ApprovalRequestRow, ApprovalService } from '../approvals/approval.
 import type { AvlService } from '../masterdata/avl.service.js';
 import type { BomService } from '../masterdata/bom.service.js';
 import { escapeLike } from '../masterdata/suppliers.service.js';
+import { checkAgainstPrice, pctDiff, summarize } from '../pricing/cost.js';
+import type { PriceService } from '../pricing/price.service.js';
 
 type RfxRow = typeof rfxEvents.$inferSelect;
 
@@ -91,6 +97,8 @@ export interface RfxDetail extends RfxSummary {
   paymentTerms: string | null;
   deliveryTerms: string | null;
   sealed: boolean;
+  costBreakdown: RfxCostMode;
+  costBreakdownLabel: string;
   sourceBom: { id: string; itemCode: string; revision: string } | null;
   lines: RfxLineView[];
   rounds: Array<{
@@ -157,6 +165,9 @@ export interface ComparisonCell {
   prevRoundPrice: number | null;
   remark: string | null;
   quoteLineId: string | null;
+  /** Difference of the unit price to the internal should-cost. */
+  vsShouldCostPct: number | null;
+  hasCostBreakdown: boolean;
 }
 
 export interface Comparison {
@@ -183,7 +194,9 @@ export interface Comparison {
     qty: number;
     uom: string;
     targetPrice: number | null;
-    lastAwardPrice: number | null;
+    /** Lowest current price in the price master (any supplier). */
+    currentPrice: { unitPrice: number; supplierName: string } | null;
+    shouldCost: number | null;
     cells: ComparisonCell[];
   }>;
   recommendation: {
@@ -206,6 +219,7 @@ export class RfxService {
     private readonly approvals: ApprovalService,
     private readonly avl: AvlService,
     private readonly bom: BomService,
+    private readonly prices: PriceService,
     private readonly opts: { portalUrl: string },
   ) {
     approvals.register(RFX_AWARD, {
@@ -254,6 +268,7 @@ export class RfxService {
           paymentTerms: input.paymentTerms,
           deliveryTerms: input.deliveryTerms,
           sealed: input.sealed ?? input.rfxType !== 'rfi',
+          costBreakdown: input.costBreakdown,
           sourceBomId,
           ownerId: actor.userId,
         })
@@ -299,6 +314,7 @@ export class RfxService {
         throw invalidState('작성중인 RFx만 수정할 수 있습니다. 발송 후에는 마감 연장과 Q&A를 이용하세요.');
       const set: Partial<typeof rfxEvents.$inferInsert> = { updatedAt: new Date() };
       if (input.title !== undefined) set.title = input.title;
+      if (input.costBreakdown !== undefined) set.costBreakdown = input.costBreakdown;
       if (input.description !== undefined) set.description = input.description;
       if (input.paymentTerms !== undefined) set.paymentTerms = input.paymentTerms;
       if (input.deliveryTerms !== undefined) set.deliveryTerms = input.deliveryTerms;
@@ -689,14 +705,26 @@ export class RfxService {
         previous.set(q.quote.supplierId, q);
       }
     }
-    const lastAward = await this.lastAwardPrices(
-      db,
-      lines.map((l) => l.item.id),
-      rfx.currency,
-      rfx.id,
-    );
+    const itemIds = lines.map((l) => l.item.id);
+    const [current, should, breakdowns] = await Promise.all([
+      this.prices.currentLowest(db, itemIds, rfx.currency),
+      this.prices.latestShouldCosts(db, itemIds, rfx.currency),
+      qLines.length
+        ? db
+            .select({ quoteLineId: costBreakdowns.quoteLineId })
+            .from(costBreakdowns)
+            .where(
+              inArray(
+                costBreakdowns.quoteLineId,
+                qLines.map((l) => l.id),
+              ),
+            )
+        : Promise.resolve([]),
+    ]);
+    const withBreakdown = new Set(breakdowns.map((b) => b.quoteLineId));
 
     const outLines: Comparison['lines'] = lines.map((line) => {
+      const shouldCost = should.get(line.item.id)?.total ?? null;
       const cells: ComparisonCell[] = [...latest.values()].map(({ quote }) => {
         const ql = byQuoteLine.get(`${quote.id}:${line.id}`);
         const prev = previous.get(quote.supplierId);
@@ -721,6 +749,8 @@ export class RfxService {
           prevRoundPrice: pl && !pl.noBid ? pl.unitPrice : null,
           remark: ql?.remark ?? null,
           quoteLineId: ql && !ql.noBid ? ql.id : null,
+          vsShouldCostPct: price !== null ? pctDiff(price, shouldCost) : null,
+          hasCostBreakdown: !!ql && withBreakdown.has(ql.id),
         };
       });
       const ranked = cells.filter((c) => c.tco !== null).sort((a, b) => a.tco! - b.tco!);
@@ -734,7 +764,13 @@ export class RfxService {
         qty: line.qty,
         uom: line.uom,
         targetPrice: line.targetPrice,
-        lastAwardPrice: lastAward.get(line.item.id) ?? null,
+        currentPrice: current.has(line.item.id)
+          ? {
+              unitPrice: current.get(line.item.id)!.unitPrice,
+              supplierName: current.get(line.item.id)!.supplierName,
+            }
+          : null,
+        shouldCost,
         cells,
       };
     });
@@ -786,6 +822,59 @@ export class RfxService {
         perLineTotal: round2(perLine.reduce((s, p) => s + p.tco, 0)),
         singleSupplier: full ? { supplierId: full.supplierId, name: full.name, tco: full.tco } : null,
       },
+    };
+  }
+
+  /** Supplier cost breakdowns of one line next to the internal should-cost (opened quotes only). */
+  async costDetail(rfxId: string, lineId: string, actor: Actor) {
+    const cmp = await this.compare(rfxId, actor);
+    const line = cmp.lines.find((l) => l.lineId === lineId);
+    if (!line) throw notFound('RFx 라인', lineId);
+    const priced = line.cells.filter((c) => c.unitPrice !== null);
+    const ids = priced.map((c) => c.quoteLineId).filter((v): v is string => !!v);
+    const rows = ids.length
+      ? await this.db.select().from(costBreakdowns).where(inArray(costBreakdowns.quoteLineId, ids))
+      : [];
+    const should =
+      (await this.prices.latestShouldCosts(this.db, [line.item.id], cmp.rfx.currency)).get(line.item.id) ??
+      null;
+    const names = new Map(cmp.suppliers.map((x) => [x.supplierId, x.name]));
+    const suppliersOut = priced
+      .sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99))
+      .map((c) => {
+        const b = rows.find((r) => r.quoteLineId === c.quoteLineId);
+        return {
+          supplierId: c.supplierId,
+          name: names.get(c.supplierId) ?? '',
+          unitPrice: c.unitPrice!,
+          rank: c.rank,
+          vsShouldCostPct: c.vsShouldCostPct,
+          breakdown: b ? { total: b.total, totals: b.totals, lines: b.lines } : null,
+          /** Per cost category: difference to the should-cost in percent. */
+          categoryDiffPct:
+            b && should
+              ? Object.fromEntries(
+                  Object.entries(b.totals).map(([k, v]) => [
+                    k,
+                    pctDiff(v ?? 0, should.totals[k as CostCategory]),
+                  ]),
+                )
+              : {},
+        };
+      });
+    return {
+      rfx: cmp.rfx,
+      line: {
+        lineId: line.lineId,
+        lineNo: line.lineNo,
+        item: line.item,
+        qty: line.qty,
+        uom: line.uom,
+        targetPrice: line.targetPrice,
+        currentPrice: line.currentPrice,
+      },
+      shouldCost: should,
+      suppliers: suppliersOut,
     };
   }
 
@@ -846,7 +935,8 @@ export class RfxService {
           rank: cell.rank,
           lowestUnitPrice: lowest?.unitPrice ?? null,
           targetPrice: line.targetPrice,
-          lastAwardPrice: line.lastAwardPrice,
+          currentPrice: line.currentPrice?.unitPrice ?? null,
+          shouldCost: line.shouldCost,
         });
       }
       const amount = round2(rows.reduce((s, r) => s + (r.unitPrice as number) * (r.qty as number), 0));
@@ -904,6 +994,8 @@ export class RfxService {
       .update(rfxEvents)
       .set({ status: 'awarded', awardedAt: now, updatedAt: now })
       .where(eq(rfxEvents.id, rfx.id));
+    // Awarded prices become the agreed prices in the price master.
+    await this.prices.recordFromAward(tx, rfx.id, req.id, actor);
     const awards = await tx
       .select({
         a: rfxAwards,
@@ -1075,6 +1167,8 @@ export class RfxService {
       paymentTerms: rfx.paymentTerms,
       deliveryTerms: rfx.deliveryTerms,
       sealed: rfx.sealed,
+      costBreakdown: rfx.costBreakdown,
+      costBreakdownLabel: RFX_COST_MODE_LABELS[rfx.costBreakdown],
       sourceBom: bom[0] ?? null,
       lines,
       rounds: rounds.map(({ r, openedBy }) => ({
@@ -1290,6 +1384,18 @@ export class RfxService {
             ),
           )
       : [];
+    const myBreakdowns = quoteLines.length
+      ? await this.db
+          .select()
+          .from(costBreakdowns)
+          .where(
+            inArray(
+              costBreakdowns.quoteLineId,
+              quoteLines.map((l) => l.id),
+            ),
+          )
+      : [];
+    const breakdownOf = new Map(myBreakdowns.map((b) => [b.quoteLineId, b]));
     // Public answers show the question they answer, without naming who asked.
     const byId = new Map(msgs.map((m) => [m.id, m]));
     const parentsOfPublic = msgs
@@ -1311,6 +1417,7 @@ export class RfxService {
       deliveryTerms: rfx.deliveryTerms,
       statusLabel: RFX_PORTAL_STATUS_LABELS[rfx.status],
       round: { round: rs.activeRound, dueAt: round.dueAt.toISOString(), message: round.message },
+      costBreakdown: rfx.costBreakdown,
       myStatus: rs.status,
       declineReason: rs.declineReason,
       canQuote: canQuote(rfx, rs, round.dueAt),
@@ -1334,6 +1441,7 @@ export class RfxService {
             moq: l.moq,
             toolingCost: l.toolingCost,
             remark: l.remark,
+            costBreakdown: breakdownOf.get(l.id)?.lines ?? null,
           })),
       })),
       messages: [...byId.values()]
@@ -1402,6 +1510,23 @@ export class RfxService {
           '모든 라인이 미응찰입니다. 참여하지 않으려면 불참으로 응답하세요.',
         );
       }
+      // Cost breakdowns: per priced line, adding up to its unit price.
+      const breakdowns = new Map<string, ReturnType<typeof summarize>>();
+      if (rfx.costBreakdown !== 'none') {
+        for (const l of input.lines) {
+          if (l.noBid || l.unitPrice === undefined) continue;
+          const lineNo = lines.find((x) => x.id === l.lineId)!.lineNo;
+          if (!l.costBreakdown) {
+            if (rfx.costBreakdown === 'required') {
+              throw new DomainError('VALIDATION', `라인 ${lineNo}: 원가 내역을 입력하세요 (필수 제출).`);
+            }
+            continue;
+          }
+          const b = summarize(l.costBreakdown.lines);
+          checkAgainstPrice(b, l.unitPrice, `라인 ${lineNo}`);
+          breakdowns.set(l.lineId, b);
+        }
+      }
       const total = round2(
         input.lines.reduce((s, l) => {
           const line = lines.find((x) => x.id === l.lineId)!;
@@ -1444,18 +1569,28 @@ export class RfxService {
           .returning({ id: rfxQuotes.id });
         quoteId = q!.id;
       }
-      await tx.insert(rfxQuoteLines).values(
-        input.lines.map((l) => ({
-          quoteId,
-          rfxLineId: l.lineId,
-          noBid: l.noBid,
-          unitPrice: l.noBid ? null : (l.unitPrice ?? null),
-          leadTimeDays: l.noBid ? null : (l.leadTimeDays ?? null),
-          moq: l.noBid ? null : (l.moq ?? null),
-          toolingCost: l.noBid ? null : (l.toolingCost ?? null),
-          remark: l.remark ?? null,
-        })),
-      );
+      const inserted = await tx
+        .insert(rfxQuoteLines)
+        .values(
+          input.lines.map((l) => ({
+            quoteId,
+            rfxLineId: l.lineId,
+            noBid: l.noBid,
+            unitPrice: l.noBid ? null : (l.unitPrice ?? null),
+            leadTimeDays: l.noBid ? null : (l.leadTimeDays ?? null),
+            moq: l.noBid ? null : (l.moq ?? null),
+            toolingCost: l.noBid ? null : (l.toolingCost ?? null),
+            remark: l.remark ?? null,
+          })),
+        )
+        .returning({ id: rfxQuoteLines.id, rfxLineId: rfxQuoteLines.rfxLineId });
+      const toInsert = inserted.flatMap((q) => {
+        const b = breakdowns.get(q.rfxLineId);
+        return b
+          ? [{ quoteLineId: q.id, currency: rfx.currency, total: b.total, totals: b.totals, lines: b.lines }]
+          : [];
+      });
+      if (toInsert.length) await tx.insert(costBreakdowns).values(toInsert);
       await tx
         .update(rfxSuppliers)
         .set({ status: 'quoted', declineReason: null, updatedAt: new Date() })
@@ -1652,27 +1787,6 @@ export class RfxService {
       .where(
         and(eq(rfxQuotes.rfxId, rfxId), eq(rfxQuotes.status, 'submitted'), inArray(rfxQuotes.round, rounds)),
       );
-  }
-
-  private async lastAwardPrices(db: DbOrTx, itemIds: string[], currency: string, exceptRfxId: string) {
-    if (!itemIds.length) return new Map<string, number>();
-    const rows = await db
-      .select({ itemId: rfxLines.itemId, unitPrice: rfxAwards.unitPrice, at: rfxEvents.awardedAt })
-      .from(rfxAwards)
-      .innerJoin(rfxLines, eq(rfxLines.id, rfxAwards.rfxLineId))
-      .innerJoin(rfxEvents, eq(rfxEvents.id, rfxAwards.rfxId))
-      .where(
-        and(
-          inArray(rfxLines.itemId, itemIds),
-          eq(rfxAwards.status, 'awarded'),
-          eq(rfxAwards.currency, currency),
-          sql`${rfxAwards.rfxId} <> ${exceptRfxId}`,
-        ),
-      )
-      .orderBy(desc(rfxEvents.awardedAt));
-    const out = new Map<string, number>();
-    for (const r of rows) if (!out.has(r.itemId)) out.set(r.itemId, r.unitPrice);
-    return out;
   }
 
   private async resolveLines(tx: DbOrTx, lines: RfxLineInput[]) {

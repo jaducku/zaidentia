@@ -114,6 +114,10 @@ export const rfxEvents = pgTable(
     deliveryTerms: text(),
     /** Quotes stay sealed (contents hidden from buyers) until the round is opened. */
     sealed: boolean().notNull().default(true),
+    /** Whether suppliers must break each quoted unit price down into cost elements. */
+    costBreakdown: text({ enum: ['none', 'optional', 'required'] })
+      .notNull()
+      .default('none'),
     currentRound: smallint().notNull().default(1),
     sourceBomId: uuid().references(() => bomHeaders.id, { onDelete: 'set null' }),
     ownerId: uuid().references(() => users.id, { onDelete: 'set null' }),
