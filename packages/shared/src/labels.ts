@@ -120,3 +120,33 @@ export const INVITATION_STATUS_LABELS: Record<InvitationStatus, string> = {
 
 /** Days before expiry at which suppliers are reminded to renew a certificate. */
 export const DOC_REMINDER_DAYS = [60, 30, 7] as const;
+
+export const IMPORT_KINDS = ['suppliers', 'items', 'bom'] as const;
+export type ImportKind = (typeof IMPORT_KINDS)[number];
+export const IMPORT_KIND_LABELS: Record<ImportKind, string> = {
+  suppliers: '협력사',
+  items: '품목',
+  bom: 'BOM',
+};
+
+export const IMPORT_STATUSES = ['validated', 'committed', 'discarded'] as const;
+export type ImportStatus = (typeof IMPORT_STATUSES)[number];
+export const IMPORT_STATUS_LABELS: Record<ImportStatus, string> = {
+  validated: '검증 완료',
+  committed: '반영 완료',
+  discarded: '취소',
+};
+
+/** What committing a row will do (or why it will not). */
+export const IMPORT_ROW_ACTIONS = ['create', 'update', 'skip', 'error'] as const;
+export type ImportRowAction = (typeof IMPORT_ROW_ACTIONS)[number];
+export const IMPORT_ROW_ACTION_LABELS: Record<ImportRowAction, string> = {
+  create: '신규',
+  update: '수정',
+  skip: '건너뜀',
+  error: '오류',
+};
+
+/** Largest import accepted at once (rows), and largest file (bytes). */
+export const IMPORT_MAX_ROWS = 2000;
+export const IMPORT_MAX_FILE_BYTES = 5 * 1024 * 1024;

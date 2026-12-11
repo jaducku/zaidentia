@@ -4,6 +4,7 @@ import {
   type ItemCreateInput,
   type ItemSearchInput,
   type ItemType,
+  type ItemUpdateInput,
   type Page,
 } from '@zaidentia/shared';
 import { and, asc, count, desc, eq, ilike, inArray, or, type SQL, sql } from 'drizzle-orm';
@@ -133,6 +134,45 @@ export class ItemService {
       if (isUniqueViolation(err)) throw conflict(`이미 사용 중인 품목코드입니다: ${input.code}`);
       throw err;
     }
+  }
+
+  /**
+   * Updates descriptive fields. Type and unit are fixed once an item exists: BOM lines, prices
+   * and orders are quantified in that unit.
+   */
+  async update(input: ItemUpdateInput, actor: Actor) {
+    return this.db.transaction(async (tx) => {
+      const [current] = await tx.select().from(items).where(eq(items.id, input.id)).for('update').limit(1);
+      if (!current) throw notFound('품목', input.id);
+      const { id, ...fields } = input;
+      if (fields.categoryId) {
+        const [cat] = await tx
+          .select({ id: itemCategories.id })
+          .from(itemCategories)
+          .where(eq(itemCategories.id, fields.categoryId))
+          .limit(1);
+        if (!cat) throw notFound('품목군', fields.categoryId);
+      }
+      const set = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
+      const changed = Object.keys(set).filter(
+        (k) => (current as Record<string, unknown>)[k] !== (set as Record<string, unknown>)[k],
+      );
+      if (changed.length) {
+        await tx
+          .update(items)
+          .set({ ...set, updatedAt: new Date() })
+          .where(eq(items.id, id));
+        await appendAudit(tx, {
+          ...actor.audit,
+          action: 'item.update',
+          entityType: 'item',
+          entityId: id,
+          summary: `품목 수정: ${current.code} (${changed.join(', ')})`,
+          data: Object.fromEntries(changed.map((k) => [k, (set as Record<string, unknown>)[k]])),
+        });
+      }
+      return this.get(id, tx);
+    });
   }
 
   async listCategories() {

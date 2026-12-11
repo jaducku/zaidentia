@@ -61,6 +61,7 @@ function browser(app: FastifyInstance) {
     const isJson = String(res.headers['content-type'] ?? '').includes('json');
     return {
       status: res.statusCode,
+      // biome-ignore lint/suspicious/noExplicitAny: test responses are inspected ad hoc
       body: (isJson ? res.json() : {}) as Record<string, any>,
       raw: res.rawPayload,
       headers: res.headers,

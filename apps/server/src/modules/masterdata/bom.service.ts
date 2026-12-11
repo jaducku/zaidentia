@@ -21,7 +21,7 @@ import { conflict, DomainError, invalidState, isUniqueViolation, notFound } from
 import type { Actor } from '../actor.js';
 
 /** Item types that may own a BOM (raw material, services and MRO are always leaves). */
-const PARENT_TYPES: ItemType[] = ['finished', 'semi', 'component'];
+export const PARENT_TYPES: ItemType[] = ['finished', 'semi', 'component'];
 
 export interface ItemRef {
   id: string;
@@ -433,6 +433,47 @@ export class BomService {
         entityId: h.id,
         summary: `BOM 라인 수정 (리비전 ${h.revision}): ${summary.join(' ')}`,
         data: { edits: input.edits },
+      });
+      return this.detail(h.id, tx);
+    });
+  }
+
+  /**
+   * Replaces every line of a draft (bulk import of a corrected sheet). Header fields other than
+   * the base quantity and description stay as they are.
+   */
+  async replaceDraftLines(
+    bomId: string,
+    input: { lines: BomLineInput[]; baseQty?: number; description?: string },
+    actor: Actor,
+  ): Promise<BomDetail> {
+    if (!input.lines.length) throw new DomainError('VALIDATION', 'BOM에는 최소 1개 라인이 있어야 합니다.');
+    return this.db.transaction(async (tx) => {
+      const h = await this.lockDraft(tx, bomId);
+      await tx.delete(bomLines).where(eq(bomLines.bomId, h.id));
+      const lines = await this.prepareLines(tx, h.itemId, input.lines, []);
+      await tx.insert(bomLines).values(lines.map((l) => ({ ...l, bomId: h.id })));
+      await this.assertNoCycle(
+        tx,
+        h.itemId,
+        h.bomType,
+        lines.map((l) => l.componentItemId),
+      );
+      await tx
+        .update(bomHeaders)
+        .set({
+          updatedAt: new Date(),
+          ...(input.baseQty !== undefined ? { baseQty: input.baseQty } : {}),
+          ...(input.description !== undefined ? { description: input.description } : {}),
+        })
+        .where(eq(bomHeaders.id, h.id));
+      await appendAudit(tx, {
+        ...actor.audit,
+        action: 'bom.replace_lines',
+        entityType: 'bom',
+        entityId: h.id,
+        summary: `BOM 구성 교체 (리비전 ${h.revision}): ${lines.length}개 라인`,
+        data: { lines: lines.length },
       });
       return this.detail(h.id, tx);
     });

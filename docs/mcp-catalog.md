@@ -2,42 +2,51 @@
 
 Tools are registered per user: a tool appears only if the user's roles grant its permission and an administrator has not disabled it (console → MCP 도구 카탈로그).
 
-| Tool                           | Title                    | Permission                                                        | Kind                        | View       |
-| ------------------------------ | ------------------------ | ----------------------------------------------------------------- | --------------------------- | ---------- |
-| `srm_whoami`                   | 내 정보 및 권한          | masterdata:read                                                   | read                        | —          |
-| `supplier_search`              | 협력사 검색              | supplier:read                                                     | read                        | suppliers  |
-| `supplier_get`                 | 협력사 상세              | supplier:read                                                     | read                        | suppliers  |
-| `supplier_check_duplicates`    | 협력사 중복 확인         | supplier:read                                                     | read                        | —          |
-| `supplier_create`              | 협력사 등록              | supplier:write                                                    | write                       | suppliers  |
-| `supplier_update`              | 협력사 정보 수정         | supplier:write                                                    | write                       | suppliers  |
-| `supplier_change_status`       | 협력사 상태 변경         | supplier:write (+ supplier:approve for approval transitions)      | write, app-only             | suppliers  |
-| `item_search`                  | 품목 검색                | masterdata:read                                                   | read                        | items      |
-| `item_create`                  | 품목 등록                | masterdata:write                                                  | write                       | items      |
-| `masterdata_reference`         | 기준정보 코드 조회       | masterdata:read                                                   | read                        | —          |
-| `bom_get`                      | BOM 조회                 | bom:read                                                          | read                        | bom        |
-| `bom_explode`                  | BOM 정전개               | bom:read                                                          | read                        | bom        |
-| `bom_where_used`               | BOM 역전개 (사용처)      | bom:read                                                          | read                        | bom        |
-| `bom_compare`                  | BOM 리비전 비교          | bom:read                                                          | read                        | bom        |
-| `bom_sourcing_coverage`        | BOM 소싱 커버리지        | bom:read + supplier:read                                          | read                        | bom        |
-| `bom_create`                   | BOM 작성                 | bom:write                                                         | write                       | bom        |
-| `bom_edit_lines`               | BOM 라인 수정 (작성중만) | bom:write                                                         | write                       | bom        |
-| `bom_revise`                   | BOM 새 리비전            | bom:write                                                         | write                       | bom        |
-| `bom_release`                  | BOM 확정                 | bom:write                                                         | write, app-only             | bom        |
-| `bom_discard_draft`            | 작성중 BOM 삭제          | bom:write                                                         | write, app-only             | bom        |
-| `avl_list`                     | AVL(승인 협력사) 조회    | supplier:read                                                     | read                        | avl        |
-| `avl_upsert`                   | AVL 등록/수정            | supplier:write                                                    | write                       | avl        |
-| `onboarding_invite`            | 협력사 등록 초대         | supplier:write                                                    | write                       | onboarding |
-| `onboarding_invitations`       | 협력사 초대 현황         | supplier:read                                                     | read                        | onboarding |
-| `onboarding_invitation_resend` | 협력사 초대 재발송       | supplier:write                                                    | write                       | onboarding |
-| `onboarding_invitation_revoke` | 협력사 초대 취소         | supplier:write                                                    | write, app-only             | onboarding |
-| `onboarding_queue`             | 협력사 등록 심사 목록    | supplier:read                                                     | read                        | onboarding |
-| `onboarding_get`               | 협력사 등록 신청서 상세  | supplier:read                                                     | read                        | onboarding |
-| `onboarding_decide`            | 협력사 등록 심사 결정    | supplier:write (+ supplier:approve for approve/reject)            | write, app-only             | onboarding |
-| `onboarding_reveal_account`    | 대금 계좌번호 확인       | supplier:approve                                                  | read, app-only, audited     | onboarding |
-| `supplier_documents`           | 협력사 서류 조회         | supplier:read                                                     | read                        | onboarding |
-| `supplier_document_review`     | 협력사 서류 확인/반려    | supplier:write                                                    | write, app-only             | onboarding |
-| `supplier_document_open`       | 협력사 서류 파일 열기    | supplier:read                                                     | read (5-minute signed link) | onboarding |
-| `avl_change_status`            | AVL 상태 변경            | supplier:write (+ supplier:approve except restoring to candidate) | write, app-only             | avl        |
+| Tool                           | Title                      | Permission                                                        | Kind                                   | View       |
+| ------------------------------ | -------------------------- | ----------------------------------------------------------------- | -------------------------------------- | ---------- |
+| `srm_whoami`                   | 내 정보 및 권한            | masterdata:read                                                   | read                                   | —          |
+| `supplier_search`              | 협력사 검색                | supplier:read                                                     | read                                   | suppliers  |
+| `supplier_get`                 | 협력사 상세                | supplier:read                                                     | read                                   | suppliers  |
+| `supplier_check_duplicates`    | 협력사 중복 확인           | supplier:read                                                     | read                                   | —          |
+| `supplier_create`              | 협력사 등록                | supplier:write                                                    | write                                  | suppliers  |
+| `supplier_update`              | 협력사 정보 수정           | supplier:write                                                    | write                                  | suppliers  |
+| `supplier_change_status`       | 협력사 상태 변경           | supplier:write (+ supplier:approve for approval transitions)      | write, app-only                        | suppliers  |
+| `item_search`                  | 품목 검색                  | masterdata:read                                                   | read                                   | items      |
+| `item_create`                  | 품목 등록                  | masterdata:write                                                  | write                                  | items      |
+| `masterdata_reference`         | 기준정보 코드 조회         | masterdata:read                                                   | read                                   | —          |
+| `bom_get`                      | BOM 조회                   | bom:read                                                          | read                                   | bom        |
+| `bom_explode`                  | BOM 정전개                 | bom:read                                                          | read                                   | bom        |
+| `bom_where_used`               | BOM 역전개 (사용처)        | bom:read                                                          | read                                   | bom        |
+| `bom_compare`                  | BOM 리비전 비교            | bom:read                                                          | read                                   | bom        |
+| `bom_sourcing_coverage`        | BOM 소싱 커버리지          | bom:read + supplier:read                                          | read                                   | bom        |
+| `bom_create`                   | BOM 작성                   | bom:write                                                         | write                                  | bom        |
+| `bom_edit_lines`               | BOM 라인 수정 (작성중만)   | bom:write                                                         | write                                  | bom        |
+| `bom_revise`                   | BOM 새 리비전              | bom:write                                                         | write                                  | bom        |
+| `bom_release`                  | BOM 확정                   | bom:write                                                         | write, app-only                        | bom        |
+| `bom_discard_draft`            | 작성중 BOM 삭제            | bom:write                                                         | write, app-only                        | bom        |
+| `avl_list`                     | AVL(승인 협력사) 조회      | supplier:read                                                     | read                                   | avl        |
+| `avl_upsert`                   | AVL 등록/수정              | supplier:write                                                    | write                                  | avl        |
+| `onboarding_invite`            | 협력사 등록 초대           | supplier:write                                                    | write                                  | onboarding |
+| `onboarding_invitations`       | 협력사 초대 현황           | supplier:read                                                     | read                                   | onboarding |
+| `onboarding_invitation_resend` | 협력사 초대 재발송         | supplier:write                                                    | write                                  | onboarding |
+| `onboarding_invitation_revoke` | 협력사 초대 취소           | supplier:write                                                    | write, app-only                        | onboarding |
+| `onboarding_queue`             | 협력사 등록 심사 목록      | supplier:read                                                     | read                                   | onboarding |
+| `onboarding_get`               | 협력사 등록 신청서 상세    | supplier:read                                                     | read                                   | onboarding |
+| `onboarding_decide`            | 협력사 등록 심사 결정      | supplier:write (+ supplier:approve for approve/reject)            | write, app-only                        | onboarding |
+| `onboarding_reveal_account`    | 대금 계좌번호 확인         | supplier:approve                                                  | read, app-only, audited                | onboarding |
+| `supplier_documents`           | 협력사 서류 조회           | supplier:read                                                     | read                                   | onboarding |
+| `supplier_document_review`     | 협력사 서류 확인/반려      | supplier:write                                                    | write, app-only                        | onboarding |
+| `supplier_document_open`       | 협력사 서류 파일 열기      | supplier:read                                                     | read (5-minute signed link)            | onboarding |
+| `avl_change_status`            | AVL 상태 변경              | supplier:write (+ supplier:approve except restoring to candidate) | write, app-only                        | avl        |
+| `item_update`                  | 품목 수정                  | masterdata:write                                                  | write                                  | items      |
+| `import_template`              | 일괄 등록 양식             | masterdata:read                                                   | read (10-minute signed link)           | imports    |
+| `import_stage`                 | 일괄 등록 검증 (행 데이터) | masterdata:read + write permission of the kind                    | stage (no master data change)          | imports    |
+| `import_stage_file`            | 일괄 등록 파일 검증        | masterdata:read + write permission of the kind                    | stage, app-only                        | imports    |
+| `import_get`                   | 일괄 등록 배치 조회        | masterdata:read                                                   | read                                   | imports    |
+| `import_batches`               | 일괄 등록 이력             | masterdata:read                                                   | read                                   | imports    |
+| `import_commit`                | 일괄 등록 반영             | masterdata:read + write permission of the kind                    | write, app-only                        | imports    |
+| `import_discard`               | 일괄 등록 취소             | masterdata:read + write permission of the kind                    | write, app-only                        | imports    |
+| `import_report_link`           | 검증 결과 파일             | masterdata:read                                                   | read, app-only (10-minute signed link) | imports    |
 
 ## Onboarding rules
 
@@ -54,6 +63,14 @@ Tools are registered per user: a tool appears only if the user's roles grant its
 - Cycles are rejected on create/edit by walking released BOMs.
 - AVL entries attach to an item or to a category; an item inherits entries from its category chain (nearest wins) and item-level entries override them. A source is _usable_ when the entry is approved/conditional, the supplier is approved, and today is inside the validity dates. Approved + conditional shares may not exceed 100%.
 - Coverage risk per material: none (no usable source), single, multi.
+
+## Import rules
+
+- Write permission per kind: suppliers `supplier:write`, items `masterdata:write`, BOM `bom:write`.
+- Order: items first, then BOMs (components must exist). Suppliers are independent.
+- `import_stage` / `import_stage_file` only validate. The view shows every row as 신규/수정/건너뜀/오류 with messages; the person commits with `import_commit` (all-or-nothing, or excluding error rows). Commit re-validates against current data; a batch expires 24 hours after validation.
+- Suppliers: registered business numbers are skipped; new suppliers start as 잠재. Items: an existing code updates non-empty cells; type and unit are fixed. BOM: rows with the same parent/type/revision form one BOM, imported whole; a draft revision is replaced, a released one is refused; cycles in the file are reported.
+- Template and validation report (the uploaded rows plus result columns, re-uploadable) are xlsx files behind signed links. See ADR-0008.
 
 ## Conventions
 

@@ -1,0 +1,701 @@
+import {
+  IMPORT_KIND_LABELS,
+  IMPORT_KINDS,
+  IMPORT_MAX_FILE_BYTES,
+  IMPORT_ROW_ACTION_LABELS,
+  type ImportKind,
+  type ImportRowAction,
+  type ImportStatus,
+} from '@zaidentia/shared/labels';
+import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { ToolCallError, useSrmView } from '../shared/bridge.js';
+import { Badge, formatDate, Loading, Pager } from '../shared/ui.js';
+import '../shared/styles.css';
+
+type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
+
+interface Issue {
+  field?: string;
+  level: 'error' | 'warning' | 'info';
+  message: string;
+}
+interface RowReport {
+  rowNo: number;
+  action: ImportRowAction;
+  key: string;
+  label: string;
+  issues: Issue[];
+}
+interface Batch {
+  id: string;
+  code: string;
+  kind: ImportKind;
+  kindLabel: string;
+  status: ImportStatus;
+  statusLabel: string;
+  source: 'file' | 'rows';
+  fileName: string | null;
+  rowCount: number;
+  errorCount: number;
+  warningCount: number;
+  summary: Record<ImportRowAction, number>;
+  columns: { matched: Array<{ header: string; key: string }>; unknown: string[]; missingRequired: string[] };
+  createdAt: string;
+  createdByName: string | null;
+  committedAt: string | null;
+  expiresAt: string;
+  committable: boolean;
+  result: {
+    mode: 'all' | 'valid_only';
+    created: number;
+    updated: number;
+    skipped: number;
+    failed: number;
+    details: Array<{
+      rows: number[];
+      outcome: 'created' | 'updated' | 'failed';
+      ref?: string;
+      message?: string;
+    }>;
+  } | null;
+}
+interface Column {
+  key: string;
+  header: string;
+  required: boolean;
+  description: string;
+  choices?: string[];
+}
+
+type ViewData =
+  | { kind: 'import_template'; importKind: ImportKind; kindLabel: string; columns: Column[]; url: string }
+  | { kind: 'import_batch'; batch: Batch }
+  | {
+      kind: 'import_list';
+      query: { kind?: ImportKind; page: number; pageSize: number };
+      items: Batch[];
+      page: number;
+      pageSize: number;
+      total: number;
+    };
+
+const ACTION_TONE: Record<ImportRowAction, Tone> = {
+  create: 'ok',
+  update: 'info',
+  skip: 'neutral',
+  error: 'bad',
+};
+const STATUS_TONE: Record<ImportStatus, Tone> = { validated: 'warn', committed: 'ok', discarded: 'neutral' };
+const ROWS_PER_PAGE = 50;
+
+type Shared = ReturnType<typeof useActions>;
+
+function useActions() {
+  const view = useSrmView<ViewData>('imports');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [rows, setRows] = useState<{ batchId: string; rows: RowReport[] } | null>(null);
+
+  async function guarded<T>(fn: () => Promise<T>): Promise<T | null> {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const r = await fn();
+      view.setError(null);
+      return r;
+    } catch (err) {
+      view.setError(err instanceof ToolCallError ? err.message : '요청을 처리하지 못했습니다.');
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Calls a tool that returns a batch and keeps its row report (view-only payload). */
+  async function batchCall(tool: string, args: Record<string, unknown>) {
+    return guarded(async () => {
+      const { data, viewOnly } = await view.callWithMeta<
+        ViewData & { kind: 'import_batch' },
+        { rows?: RowReport[] }
+      >(tool, args);
+      setRows({ batchId: data.batch.id, rows: viewOnly.rows ?? [] });
+      view.setData(data);
+      return data.batch;
+    });
+  }
+
+  async function open(tool: string, args: Record<string, unknown>) {
+    return guarded(async () => {
+      const r = await view.call<ViewData>(tool, args);
+      view.setData(r);
+      return r;
+    });
+  }
+
+  async function openLinkFrom(tool: string, args: Record<string, unknown>) {
+    await guarded(async () => {
+      const r = await view.call<{ url: string }>(tool, args);
+      await view.openLink(r.url);
+    });
+  }
+
+  return { ...view, busy, notice, setNotice, rows, setRows, batchCall, open, openLinkFrom };
+}
+
+function View() {
+  const s = useActions();
+  const { data } = s;
+
+  // A batch shown from the model's call carries no row report: load it once for the view.
+  const batchId = data?.kind === 'import_batch' ? data.batch.id : null;
+  const needsRows = batchId !== null && s.rows?.batchId !== batchId;
+  const requested = useRef<string | null>(null);
+  const { batchCall } = s;
+  useEffect(() => {
+    if (needsRows && batchId && requested.current !== batchId) {
+      requested.current = batchId;
+      void batchCall('import_get', { batchId });
+    }
+  }, [needsRows, batchId, batchCall]);
+
+  if (s.connectError)
+    return (
+      <div className="app">
+        <div className="notice error">호스트 연결 실패: {s.connectError.message}</div>
+      </div>
+    );
+  if (!s.isConnected || !data)
+    return <div className="app">{s.error ? <div className="notice error">{s.error}</div> : <Loading />}</div>;
+
+  return (
+    <main className="app">
+      {s.error && (
+        <div className="notice error" role="alert">
+          {s.error}
+        </div>
+      )}
+      {s.notice && <div className="notice success">{s.notice}</div>}
+      {data.kind === 'import_template' && <Template data={data} s={s} />}
+      {data.kind === 'import_batch' && <BatchView batch={data.batch} s={s} />}
+      {data.kind === 'import_list' && <BatchList data={data} s={s} />}
+    </main>
+  );
+}
+
+// ------------------------------------------------------------------ template + upload
+
+function Template({ data, s }: { data: ViewData & { kind: 'import_template' }; s: Shared }) {
+  return (
+    <>
+      <div className="header">
+        <div>
+          <h1 className="title">{data.kindLabel} 엑셀 일괄 등록</h1>
+          <div className="subtitle">
+            양식을 내려받아 채운 뒤 올리면, 등록 전에 행별 검증 결과를 보여 드립니다.
+          </div>
+        </div>
+      </div>
+      <fieldset className="chips" aria-label="대상">
+        {IMPORT_KINDS.map((k) => (
+          <button
+            key={k}
+            type="button"
+            className="chip"
+            aria-pressed={k === data.importKind}
+            disabled={s.busy}
+            onClick={() => s.open('import_template', { kind: k })}
+          >
+            {IMPORT_KIND_LABELS[k]}
+          </button>
+        ))}
+      </fieldset>
+      <div className="section">
+        <div className="row">
+          <button
+            type="button"
+            className="btn"
+            disabled={s.busy}
+            onClick={() => s.openLinkFrom('import_template', { kind: data.importKind }).then(() => undefined)}
+          >
+            양식 다운로드 (.xlsx)
+          </button>
+          <button
+            type="button"
+            className="btn ghost"
+            disabled={s.busy}
+            onClick={() => s.open('import_batches', { kind: data.importKind })}
+          >
+            최근 이력
+          </button>
+        </div>
+        {data.importKind === 'bom' && (
+          <p className="muted">
+            BOM의 모품목·구성품은 먼저 품목으로 등록되어 있어야 합니다. 같은 모품목·리비전의 행이 하나의 BOM이
+            됩니다.
+          </p>
+        )}
+      </div>
+      <Upload kind={data.importKind} s={s} />
+      <div className="section">
+        <h3>열 안내</h3>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>열</th>
+                <th>필수</th>
+                <th>설명</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.columns.map((c) => (
+                <tr key={c.key}>
+                  <td>{c.header}</td>
+                  <td>{c.required ? <Badge tone="warn">필수</Badge> : ''}</td>
+                  <td className="muted">{c.description}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Upload({ kind, s, label = '파일 올려 검증' }: { kind: ImportKind; s: Shared; label?: string }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  function pick(f: File | undefined) {
+    if (!f) return;
+    if (f.size > IMPORT_MAX_FILE_BYTES) {
+      s.setError(`파일은 ${IMPORT_MAX_FILE_BYTES / 1024 / 1024}MB까지 올릴 수 있습니다.`);
+      return;
+    }
+    s.setError(null);
+    setFile(f);
+  }
+
+  async function submit() {
+    if (!file) return;
+    const contentBase64 = await toBase64(file);
+    const batch = await s.batchCall('import_stage_file', { kind, fileName: file.name, contentBase64 });
+    if (batch) {
+      setFile(null);
+      await s.informModel(
+        `사용자가 ${batch.kindLabel} 파일 "${file.name}"을(를) 올려 검증했습니다 (${batch.code}, batchId=${batch.id}): ` +
+          `신규 ${batch.summary.create}, 수정 ${batch.summary.update}, 건너뜀 ${batch.summary.skip}, 오류 ${batch.summary.error}.`,
+      );
+    }
+  }
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: drop target only; the file input below is the accessible path
+    <div
+      className={`section dropzone${dragging ? ' active' : ''}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        pick(e.dataTransfer.files[0]);
+      }}
+    >
+      <h3>{IMPORT_KIND_LABELS[kind]} 파일 올리기</h3>
+      <p className="muted">
+        xlsx 또는 csv(UTF-8/한글 Excel CSV), 최대 {IMPORT_MAX_FILE_BYTES / 1024 / 1024}MB · 2,000행. 여기로
+        끌어다 놓아도 됩니다.
+      </p>
+      <div className="row">
+        <input
+          ref={input}
+          type="file"
+          accept=".xlsx,.csv,.tsv,.txt"
+          aria-label="일괄 등록 파일"
+          onChange={(e) => pick(e.target.files?.[0])}
+        />
+        <button type="button" className="btn primary" disabled={!file || s.busy} onClick={submit}>
+          {s.busy ? '검증 중…' : label}
+        </button>
+      </div>
+      {file && (
+        <p className="muted">
+          선택한 파일: {file.name} ({(file.size / 1024).toFixed(0)}KB)
+        </p>
+      )}
+    </div>
+  );
+}
+
+function toBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ''));
+    reader.onerror = () => reject(reader.error ?? new Error('파일을 읽지 못했습니다.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+// ------------------------------------------------------------------ batch report
+
+type Filter = 'all' | ImportRowAction | 'warning';
+
+function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
+  const rows = s.rows?.batchId === batch.id ? s.rows.rows : null;
+  const [filter, setFilter] = useState<Filter>(batch.errorCount ? 'error' : 'all');
+  const [page, setPage] = useState(1);
+  const [confirm, setConfirm] = useState<'all' | 'valid_only' | null>(null);
+
+  const filtered = useMemo(() => {
+    if (!rows) return [];
+    if (filter === 'all') return rows;
+    if (filter === 'warning') return rows.filter((r) => r.issues.some((i) => i.level === 'warning'));
+    return rows.filter((r) => r.action === filter);
+  }, [rows, filter]);
+  const visible = filtered.slice((page - 1) * ROWS_PER_PAGE, page * ROWS_PER_PAGE);
+  const applicable = batch.summary.create + batch.summary.update;
+  const expired = new Date(batch.expiresAt).getTime() < Date.now();
+
+  async function commit(mode: 'all' | 'valid_only') {
+    const b = await s.batchCall('import_commit', { batchId: batch.id, mode });
+    setConfirm(null);
+    if (!b) return;
+    if (b.status === 'committed' && b.result) {
+      s.setNotice(
+        `반영했습니다: 신규 ${b.result.created}, 수정 ${b.result.updated}${b.result.failed ? `, 실패 ${b.result.failed}` : ''}`,
+      );
+      await s.informModel(
+        `사용자가 ${b.code}(${b.kindLabel})를 반영했습니다: 신규 ${b.result.created}, 수정 ${b.result.updated}, ` +
+          `건너뜀 ${b.result.skipped}, 실패 ${b.result.failed}, 오류로 제외 ${b.summary.error}.`,
+      );
+    } else {
+      s.setError('반영 직전 다시 검증한 결과 오류가 있어 반영하지 않았습니다. 결과를 확인하세요.');
+      setFilter('error');
+    }
+  }
+
+  async function discard() {
+    const b = await s.batchCall('import_discard', { batchId: batch.id });
+    if (b) await s.informModel(`사용자가 일괄 등록 ${b.code}를 반영하지 않고 취소했습니다.`);
+  }
+
+  const chip = (f: Filter, label: string, n: number) => (
+    <button
+      key={f}
+      type="button"
+      className="chip"
+      aria-pressed={filter === f}
+      onClick={() => {
+        setFilter(f);
+        setPage(1);
+      }}
+    >
+      {label} {n.toLocaleString('ko-KR')}
+    </button>
+  );
+
+  return (
+    <>
+      <div className="header">
+        <div>
+          <h1 className="title">
+            {batch.kindLabel} 일괄 등록 {batch.code}{' '}
+            <Badge tone={STATUS_TONE[batch.status]}>{batch.statusLabel}</Badge>
+          </h1>
+          <div className="subtitle">
+            {batch.source === 'file'
+              ? `파일 ${batch.fileName ?? ''}`
+              : `대화에서 전달된 표${batch.fileName ? ` (${batch.fileName})` : ''}`}{' '}
+            · {batch.rowCount.toLocaleString('ko-KR')}행 · {batch.createdByName ?? '-'} ·{' '}
+            {formatDate(batch.createdAt)}
+          </div>
+        </div>
+      </div>
+
+      {(batch.columns.missingRequired.length > 0 || batch.columns.unknown.length > 0) && (
+        <div className="notice info">
+          {batch.columns.missingRequired.length > 0 && (
+            <div>필수 열이 없습니다: {batch.columns.missingRequired.join(', ')}</div>
+          )}
+          {batch.columns.unknown.length > 0 && (
+            <div>인식하지 못한 열은 무시했습니다: {batch.columns.unknown.join(', ')}</div>
+          )}
+        </div>
+      )}
+
+      {batch.result && (
+        <div className="section">
+          <h3>반영 결과</h3>
+          <p>
+            신규 <strong>{batch.result.created}</strong> · 수정 <strong>{batch.result.updated}</strong> ·
+            건너뜀 {batch.result.skipped} · 실패 {batch.result.failed} · 오류로 제외 {batch.summary.error}
+            {batch.committedAt ? ` · ${formatDate(batch.committedAt)}` : ''}
+          </p>
+          {batch.result.details.some((d) => d.outcome === 'failed') && (
+            <ul className="list">
+              {batch.result.details
+                .filter((d) => d.outcome === 'failed')
+                .map((d) => (
+                  <li key={d.rows.join(',')}>
+                    <Badge tone="bad">실패</Badge> {d.rows.join(', ')}행: {d.message}
+                  </li>
+                ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {batch.status === 'validated' && (
+        <div className="section">
+          {expired ? (
+            <p className="muted">검증 후 24시간이 지나 반영할 수 없습니다. 파일을 다시 올려 주세요.</p>
+          ) : confirm ? (
+            <div className="confirm">
+              <strong>
+                {confirm === 'all'
+                  ? `${applicable.toLocaleString('ko-KR')}행을 반영할까요?`
+                  : `오류 ${batch.summary.error}행을 제외하고 ${applicable.toLocaleString('ko-KR')}행을 반영할까요?`}
+              </strong>
+              <span className="muted">
+                반영 직전에 현재 데이터로 다시 검증합니다. 반영 내역은 감사 로그에 남습니다.
+              </span>
+              <div className="row">
+                <button
+                  type="button"
+                  className="btn primary"
+                  disabled={s.busy}
+                  onClick={() => commit(confirm)}
+                >
+                  {s.busy ? '반영 중…' : '반영'}
+                </button>
+                <button type="button" className="btn" disabled={s.busy} onClick={() => setConfirm(null)}>
+                  돌아가기
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="row">
+              {applicable > 0 && batch.summary.error === 0 && (
+                <button
+                  type="button"
+                  className="btn primary"
+                  disabled={s.busy}
+                  onClick={() => setConfirm('all')}
+                >
+                  반영 ({applicable.toLocaleString('ko-KR')}행)
+                </button>
+              )}
+              {applicable > 0 && batch.summary.error > 0 && (
+                <button
+                  type="button"
+                  className="btn primary"
+                  disabled={s.busy}
+                  onClick={() => setConfirm('valid_only')}
+                >
+                  오류 행 제외하고 반영 ({applicable.toLocaleString('ko-KR')}행)
+                </button>
+              )}
+              {applicable === 0 && <span className="muted">반영할 행이 없습니다.</span>}
+              <span className="spacer" />
+              <button type="button" className="btn danger" disabled={s.busy} onClick={discard}>
+                취소
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="row">
+        <fieldset className="chips" aria-label="결과 필터">
+          {chip('all', '전체', batch.rowCount)}
+          {chip('create', '신규', batch.summary.create)}
+          {chip('update', '수정', batch.summary.update)}
+          {chip('skip', '건너뜀', batch.summary.skip)}
+          {chip('error', '오류', batch.summary.error)}
+          {chip('warning', '경고', batch.warningCount)}
+        </fieldset>
+        <span className="spacer" />
+        {batch.source === 'file' || batch.errorCount > 0 ? (
+          <button
+            type="button"
+            className="btn ghost"
+            disabled={s.busy}
+            onClick={() => s.openLinkFrom('import_report_link', { batchId: batch.id })}
+          >
+            검증 결과 파일
+          </button>
+        ) : null}
+      </div>
+
+      {!rows ? (
+        <Loading />
+      ) : filtered.length === 0 ? (
+        <div className="empty">해당하는 행이 없습니다.</div>
+      ) : (
+        <>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th className="num">행</th>
+                  <th>결과</th>
+                  <th>
+                    {batch.kind === 'bom' ? 'BOM' : batch.kind === 'items' ? '품목코드' : '사업자등록번호'}
+                  </th>
+                  <th>{batch.kind === 'bom' ? '구성품' : '이름'}</th>
+                  <th>메시지</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((r) => (
+                  <tr key={r.rowNo}>
+                    <td className="num mono">{r.rowNo}</td>
+                    <td>
+                      <Badge tone={ACTION_TONE[r.action]}>{IMPORT_ROW_ACTION_LABELS[r.action]}</Badge>
+                    </td>
+                    <td className="mono">{r.key}</td>
+                    <td>{r.label}</td>
+                    <td>
+                      {r.issues.map((i) => (
+                        <div
+                          key={`${i.level}:${i.field ?? ''}:${i.message}`}
+                          className={
+                            i.level === 'error'
+                              ? 'issue error'
+                              : i.level === 'warning'
+                                ? 'issue warn'
+                                : 'issue muted'
+                          }
+                        >
+                          {i.message}
+                        </div>
+                      ))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {filtered.length > ROWS_PER_PAGE && (
+            <Pager page={page} pageSize={ROWS_PER_PAGE} total={filtered.length} onPage={setPage} />
+          )}
+        </>
+      )}
+
+      {batch.status !== 'validated' || batch.errorCount > 0 ? (
+        <Upload kind={batch.kind} s={s} label="고친 파일 다시 올리기" />
+      ) : null}
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ history
+
+function BatchList({ data, s }: { data: ViewData & { kind: 'import_list' }; s: Shared }) {
+  const kind = data.query.kind;
+  return (
+    <>
+      <div className="header">
+        <div>
+          <h1 className="title">일괄 등록 이력</h1>
+          <div className="subtitle">검증만 하고 반영하지 않은 배치는 24시간 동안 반영할 수 있습니다.</div>
+        </div>
+        <button
+          type="button"
+          className="btn"
+          disabled={s.busy}
+          onClick={() => s.open('import_template', { kind: kind ?? 'items' })}
+        >
+          새로 올리기
+        </button>
+      </div>
+      <fieldset className="chips" aria-label="대상">
+        <button
+          type="button"
+          className="chip"
+          aria-pressed={!kind}
+          disabled={s.busy}
+          onClick={() => s.open('import_batches', { page: 1 })}
+        >
+          전체
+        </button>
+        {IMPORT_KINDS.map((k) => (
+          <button
+            key={k}
+            type="button"
+            className="chip"
+            aria-pressed={kind === k}
+            disabled={s.busy}
+            onClick={() => s.open('import_batches', { kind: k, page: 1 })}
+          >
+            {IMPORT_KIND_LABELS[k]}
+          </button>
+        ))}
+      </fieldset>
+      {data.items.length === 0 ? (
+        <div className="empty">일괄 등록 이력이 없습니다.</div>
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>번호</th>
+                <th>대상</th>
+                <th>상태</th>
+                <th className="num">행</th>
+                <th>신규/수정/건너뜀/오류</th>
+                <th>등록자</th>
+                <th>일자</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.items.map((b) => (
+                <tr
+                  key={b.id}
+                  className="clickable"
+                  tabIndex={0}
+                  onClick={() => s.batchCall('import_get', { batchId: b.id })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void s.batchCall('import_get', { batchId: b.id });
+                  }}
+                >
+                  <td className="mono">{b.code}</td>
+                  <td>{b.kindLabel}</td>
+                  <td>
+                    <Badge tone={STATUS_TONE[b.status]}>{b.statusLabel}</Badge>
+                  </td>
+                  <td className="num">{b.rowCount.toLocaleString('ko-KR')}</td>
+                  <td>
+                    {b.summary.create}/{b.summary.update}/{b.summary.skip}/
+                    <span className={b.summary.error ? 'issue error' : ''}>{b.summary.error}</span>
+                  </td>
+                  <td>{b.createdByName ?? '-'}</td>
+                  <td>{formatDate(b.createdAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <Pager
+        page={data.page}
+        pageSize={data.pageSize}
+        total={data.total}
+        busy={s.busy}
+        onPage={(p) => s.open('import_batches', { ...(kind ? { kind } : {}), page: p })}
+      />
+    </>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <View />
+  </StrictMode>,
+);

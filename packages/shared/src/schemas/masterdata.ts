@@ -81,6 +81,17 @@ export const itemCreateInput = z.object({
 });
 export type ItemCreateInput = z.infer<typeof itemCreateInput>;
 
+export const itemUpdateInput = z.object({
+  id: z.uuid().describe('품목 ID'),
+  name: z.string().trim().min(1).max(200).optional(),
+  spec: z.string().trim().max(500).nullable().optional(),
+  categoryId: z.uuid().nullable().optional(),
+  drawingNo: z.string().trim().max(100).nullable().optional(),
+  makerName: z.string().trim().max(200).nullable().optional(),
+  makerPartNo: z.string().trim().max(100).nullable().optional(),
+});
+export type ItemUpdateInput = z.infer<typeof itemUpdateInput>;
+
 export const itemSearchInput = z.object({
   query: z.string().trim().max(200).optional().describe('품목명, 코드, 규격, 도면번호 검색어'),
   itemType: z.array(itemTypeSchema).optional(),

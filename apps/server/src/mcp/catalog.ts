@@ -1,4 +1,5 @@
 import { avlTools, bomTools } from './tools/bom.js';
+import { importTools } from './tools/imports.js';
 import { itemTools, supplierTools } from './tools/masterdata.js';
 import { onboardingTools } from './tools/onboarding.js';
 import { systemTools } from './tools/system.js';
@@ -12,6 +13,7 @@ export const TOOL_CATALOG: ReadonlyArray<ToolDefinition> = [
   ...bomTools,
   ...avlTools,
   ...onboardingTools,
+  ...importTools,
 ] as unknown as ReadonlyArray<ToolDefinition>;
 
 export const TOOL_GROUPS: Record<string, string> = {
@@ -22,6 +24,7 @@ export const TOOL_GROUPS: Record<string, string> = {
   bom: 'BOM',
   avl: 'AVL(승인 협력사)',
   onboarding: '협력사 등록/심사',
+  import: '엑셀 일괄 등록',
 };
 
 export function toolGroup(name: string): string {

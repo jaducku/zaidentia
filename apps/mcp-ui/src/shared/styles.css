@@ -369,3 +369,23 @@ tbody tr.clickable:hover {
 .checklist li.todo {
   color: var(--fg-2);
 }
+
+.dropzone {
+  border: 1px dashed var(--line-2);
+  border-radius: var(--radius);
+  padding: 12px;
+}
+.dropzone.active {
+  border-color: var(--accent);
+  background: var(--info-bg);
+}
+.issue {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.issue.error {
+  color: var(--bad-fg);
+}
+.issue.warn {
+  color: var(--warn-fg);
+}

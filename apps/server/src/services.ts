@@ -1,4 +1,5 @@
 import type { Db } from '@zaidentia/db';
+import { ImportService } from './modules/imports/import.service.js';
 import { AvlService } from './modules/masterdata/avl.service.js';
 import { BomService } from './modules/masterdata/bom.service.js';
 import { ItemService } from './modules/masterdata/items.service.js';
@@ -16,6 +17,7 @@ export interface Services {
   avl: AvlService;
   documents: DocumentService;
   onboarding: OnboardingService;
+  imports: ImportService;
   options: ServiceOptions;
 }
 
@@ -70,5 +72,6 @@ export function createServices(db: Db, options: ServiceOptions = defaultServiceO
       fieldKey: options.fieldKey,
       portalUrl: options.portalUrl,
     }),
+    imports: new ImportService(db),
   };
 }

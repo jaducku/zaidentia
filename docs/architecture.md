@@ -66,6 +66,7 @@ Views are React bundles compiled into single HTML files (`apps/mcp-ui`). The ser
 - Health endpoints: `/healthz` (liveness) and `/readyz` (DB and Redis).
 - Rate limits are backed by Redis.
 - Uploaded files are stored in PostgreSQL by default (or a shared volume), and e-mail goes through a transactional outbox (ADR-0007).
+- Bulk import stages and validates a batch first; a person commits it from the `imports` view, and the commit goes through the same domain services as single entries (ADR-0008).
 - Shutdown is graceful: the HTTP server stops, then workers, then the DB and Redis connections.
 - Logs are structured (pino) and redact secrets, cookies and authorization headers.
 - The MCP transport is stateless (`legacy: 'stateless'`), so MCP replicas scale horizontally behind any load balancer.

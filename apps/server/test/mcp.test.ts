@@ -182,6 +182,47 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
     expect(text).toContain('메일 서버가 설정되지 않아');
   });
 
+  it('stages pasted rows for import and leaves the commit to the view', async () => {
+    const engineer = await connect(await userWithRole('engineer'));
+    const tools = (await engineer.listTools()).tools;
+    const meta = (name: string) =>
+      (tools.find((t) => t.name === name)?._meta as { ui?: { visibility?: string[] } } | undefined)?.ui;
+    expect(meta('import_stage')?.visibility).toBeUndefined();
+    expect(meta('import_commit')?.visibility).toEqual(['app']);
+    expect(meta('import_stage_file')?.visibility).toEqual(['app']);
+
+    const template = await engineer.callTool({ name: 'import_template', arguments: { kind: 'items' } });
+    expect((template.content as Array<{ text: string }>)[0]!.text).toMatch(
+      /품목명\*\(name\).*\/imports\/template\/items\?exp=/s,
+    );
+
+    const res = await engineer.callTool({
+      name: 'import_stage',
+      arguments: {
+        kind: 'items',
+        rows: [
+          { 품목명: `MCP 붙여넣기 ${Date.now()}`, 품목유형: '부품' },
+          { 품목명: '오류 행', 품목유형: '로켓' },
+        ],
+      },
+    });
+    expect(res.isError).toBeFalsy();
+    const text = (res.content as Array<{ text: string }>)[0]!.text;
+    expect(text).toContain('신규 1 · 수정 0 · 건너뜀 0 · 오류 1');
+    expect(text).toContain('2행');
+    expect(text).toContain('[반영]을 눌러야');
+    // The full row report goes to the view only.
+    expect((res._meta as { viewOnly?: { rows?: unknown[] } })?.viewOnly?.rows).toHaveLength(2);
+
+    // Buyers can import suppliers but not BOMs.
+    const buyer = await connect(await userWithRole('buyer'));
+    const denied = await buyer.callTool({
+      name: 'import_stage',
+      arguments: { kind: 'bom', rows: [{ 모품목코드: 'X', 구성품코드: 'Y', 소요량: 1 }] },
+    });
+    expect(denied.isError).toBe(true);
+  });
+
   it('hides tools disabled by the administrator', async () => {
     await db.insert(mcpToolPolicies).values({ toolName: 'supplier_search', enabled: false });
     factory.invalidate();

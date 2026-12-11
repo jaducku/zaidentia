@@ -28,7 +28,7 @@ Status: ✅ implemented · 🚧 next · ⏳ planned
 | Supplier documents with expiry tracking (ISO 9001/14001, IATF 16949) and reminders                                                                  | `onboarding` view; `supplier_documents` | Upload & renew             | ✅     |
 | Approved Vendor List (AVL) per item/category, source share                                                                                          | `avl` view; `avl_*`                     | —                          | ✅     |
 | BOM management: multi-level BOM, revisions/ECO, where-used, BOM ↔ AVL coverage                                                                      | `bom` view; `bom_*`                     | —                          | ✅     |
-| Bulk import (Excel) for suppliers/items/BOM with validation report                                                                                  | import tool                             | —                          | 🚧     |
+| Bulk import (Excel/CSV or pasted rows) for suppliers/items/BOM with dry-run validation report                                                       | `imports` view; `import_*`              | —                          | ✅     |
 
 ## P2 — Sourcing (RFx) and pricing
 

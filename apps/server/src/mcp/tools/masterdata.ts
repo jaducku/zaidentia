@@ -1,6 +1,7 @@
 import {
   itemCreateInput,
   itemSearchInput,
+  itemUpdateInput,
   SUPPLIER_STATUS_LABELS,
   supplierCreateInput,
   supplierSearchInput,
@@ -197,6 +198,24 @@ export const itemTools = [
       const item = await services.items.create(args, actor);
       return {
         text: `품목을 등록했습니다: ${item.code} ${item.name}`,
+        data: { kind: 'item_detail', item },
+      };
+    },
+  }),
+
+  defineTool({
+    name: 'item_update',
+    title: '품목 수정',
+    description:
+      '품목의 이름, 규격, 품목군, 도면번호, 제조사 정보를 수정합니다. 품목유형과 단위는 BOM·단가에 영향을 주므로 바꿀 수 없습니다. null을 주면 값을 지웁니다.',
+    permission: 'masterdata:write',
+    input: itemUpdateInput,
+    annotations: WRITE,
+    ui: { view: 'items' },
+    handler: async (args, { services, actor }) => {
+      const item = await services.items.update(args, actor);
+      return {
+        text: `품목을 수정했습니다: ${item.code} ${item.name}`,
         data: { kind: 'item_detail', item },
       };
     },
