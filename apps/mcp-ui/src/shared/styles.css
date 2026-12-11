@@ -447,3 +447,20 @@ details.section > summary {
   font-weight: 600;
   margin-bottom: 8px;
 }
+.clock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-2);
+}
+.clock strong {
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+}
+tbody tr.lead td {
+  background: color-mix(in srgb, var(--ok-bg, #e7f6ed) 60%, transparent);
+}

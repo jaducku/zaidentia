@@ -1,3 +1,4 @@
+export * from './auction.js';
 export * from './imports.js';
 export * from './masterdata.js';
 export * from './onboarding.js';

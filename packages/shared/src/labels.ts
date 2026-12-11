@@ -209,6 +209,7 @@ export const APPROVAL_STATUS_LABELS: Record<ApprovalStatus, string> = {
 };
 export const APPROVAL_SUBJECT_LABELS: Record<string, string> = {
   rfx_award: 'RFx 낙찰',
+  auction_award: '역경매 낙찰',
 };
 
 export const COST_CATEGORIES = ['material', 'process', 'overhead', 'logistics', 'profit', 'other'] as const;
@@ -230,10 +231,11 @@ export const RFX_COST_MODE_LABELS: Record<RfxCostMode, string> = {
   required: '필수 제출',
 };
 
-export const PRICE_SOURCES = ['rfx', 'manual', 'import'] as const;
+export const PRICE_SOURCES = ['rfx', 'auction', 'manual', 'import'] as const;
 export type PriceSource = (typeof PRICE_SOURCES)[number];
 export const PRICE_SOURCE_LABELS: Record<PriceSource, string> = {
   rfx: 'RFx 낙찰',
+  auction: '역경매 낙찰',
   manual: '직접 등록',
   import: '일괄 등록',
 };
@@ -247,3 +249,31 @@ export const PRICE_STATE_LABELS: Record<PriceState, string> = {
   superseded: '대체됨',
   cancelled: '취소',
 };
+
+export const AUCTION_STATUSES = [
+  'draft',
+  'scheduled',
+  'running',
+  'closed',
+  'awarding',
+  'awarded',
+  'cancelled',
+] as const;
+export type AuctionStatus = (typeof AUCTION_STATUSES)[number];
+export const AUCTION_STATUS_LABELS: Record<AuctionStatus, string> = {
+  draft: '작성중',
+  scheduled: '시작 전',
+  running: '진행중',
+  closed: '종료',
+  awarding: '낙찰 결재중',
+  awarded: '낙찰',
+  cancelled: '취소',
+};
+export const AUCTION_VISIBILITIES = ['price', 'rank'] as const;
+export type AuctionVisibility = (typeof AUCTION_VISIBILITIES)[number];
+export const AUCTION_VISIBILITY_LABELS: Record<AuctionVisibility, string> = {
+  price: '최저가 공개',
+  rank: '순위만 공개',
+};
+export const AUCTION_DECREMENT_TYPES = ['percent', 'amount'] as const;
+export type AuctionDecrementType = (typeof AUCTION_DECREMENT_TYPES)[number];

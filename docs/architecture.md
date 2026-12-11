@@ -69,6 +69,7 @@ Views are React bundles compiled into single HTML files (`apps/mcp-ui`). The ser
 - Bulk import stages and validates a batch first; a person commits it from the `imports` view, and the commit goes through the same domain services as single entries (ADR-0008).
 - RFx quotes are sealed until a holder of `rfx:open` opens the round; awards go through the generic approval engine (`approval_policies` → steps by role, subject handlers run in the decision's transaction) (ADR-0009).
 - Awarded prices go to the price master (item × supplier × currency × quantity tier, validity dates, history); suppliers can submit cost breakdowns that are compared with an internal should-cost (ADR-0010).
+- Reverse auctions bid live from the portal (polling), serialise bids under a row lock with soft close, and award through the same approval engine (ADR-0011).
 - Shutdown is graceful: the HTTP server stops, then workers, then the DB and Redis connections.
 - Logs are structured (pino) and redact secrets, cookies and authorization headers.
 - The MCP transport is stateless (`legacy: 'stateless'`), so MCP replicas scale horizontally behind any load balancer.

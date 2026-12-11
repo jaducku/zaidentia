@@ -66,6 +66,14 @@ Tools are registered per user: a tool appears only if the user's roles grant its
 | `should_cost_set`              | 적정 원가 등록             | price:write                                                       | write                                  | prices     |
 | `should_cost_get`              | 적정 원가 조회             | price:read                                                        | read                                   | prices     |
 | `rfx_cost`                     | RFx 원가 분석              | rfx:read                                                          | read (opened rounds only)              | rfx        |
+| `auction_list`                 | 역경매 목록                | rfx:read                                                          | read                                   | auctions   |
+| `auction_get`                  | 역경매 현황                | rfx:read                                                          | read (live ranking)                    | auctions   |
+| `auction_create`               | 역경매 작성                | auction:manage                                                    | write (draft; from an RFQ)             | auctions   |
+| `auction_update`               | 역경매 수정 (작성중)       | auction:manage                                                    | write (draft)                          | auctions   |
+| `auction_publish`              | 역경매 공지                | auction:manage                                                    | write, app-only (mails suppliers)      | auctions   |
+| `auction_extend`               | 역경매 연장                | auction:manage                                                    | write, app-only (mails suppliers)      | auctions   |
+| `auction_cancel`               | 역경매 취소                | auction:manage                                                    | write, app-only                        | auctions   |
+| `auction_award_propose`        | 역경매 낙찰 상신           | rfx:award                                                         | write, app-only (starts approval)      | auctions   |
 | `approval_list`                | 결재함                     | rfx:read (inbox/all also approval:act)                            | read                                   | approvals  |
 | `approval_get`                 | 결재 문서                  | rfx:read (requester or approval:act)                              | read                                   | approvals  |
 | `approval_decide`              | 결재 승인/반려             | approval:act                                                      | write, app-only                        | approvals  |
@@ -110,6 +118,12 @@ Tools are registered per user: a tool appears only if the user's roles grant its
 - `price_list` shows current and upcoming prices by default; `states` adds history, `asOf` answers "what applied on date X", and `expiringWithinDays` finds prices to renegotiate.
 - `rfx_create` with `costBreakdown: optional|required` asks suppliers for per-unit cost lines (material, process, overhead, logistics, profit, other). They must add up to the unit price. Breakdowns stay sealed until opening.
 - `rfx_compare` shows the current price and should-cost per line; `rfx_cost` compares the categories and flags those more than 10 % above the should-cost. See ADR-0010.
+
+## Reverse auction rules
+
+- Flow: `auction_create` (draft; `fromRfxId` takes lines and full bidders from an opened RFQ) → [공지] in the view → suppliers accept the rules and bid in the portal → the auction closes by the clock (soft close extends it) → [결재 올리기] → `approvals` view → awarded, and prices go to the price master.
+- Lot auction: every bid prices all lines and the total ranks it. A new bid must be at or below the ceiling and at least the decrement below the supplier's own previous best.
+- Suppliers see their rank (and the best total with `visibility: price`), never competitors or target prices. See ADR-0011.
 
 ## Conventions
 

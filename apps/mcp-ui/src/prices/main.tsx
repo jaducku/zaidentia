@@ -28,6 +28,7 @@ interface Price {
   source: 'rfx' | 'manual' | 'import';
   sourceLabel: string;
   rfx: { id: string; code: string } | null;
+  auction: { id: string; code: string } | null;
   reason: string | null;
   createdBy: string | null;
   createdAt: string;
@@ -269,12 +270,14 @@ function PriceRow({
         <td>
           <Badge tone={p.daysToExpiry !== null && p.daysToExpiry <= 30 ? 'warn' : STATE_TONE[p.state]}>
             {p.stateLabel}
-            {p.daysToExpiry !== null && p.daysToExpiry <= 30 ? ` · ${p.daysToExpiry === 0 ? '오늘 만료' : `${p.daysToExpiry}일 남음`}` : ''}
+            {p.daysToExpiry !== null && p.daysToExpiry <= 30
+              ? ` · ${p.daysToExpiry === 0 ? '오늘 만료' : `${p.daysToExpiry}일 남음`}`
+              : ''}
           </Badge>
         </td>
         <td className="muted">
           {p.sourceLabel}
-          {p.rfx ? ` ${p.rfx.code}` : ''}
+          {p.auction ? ` ${p.auction.code}` : p.rfx ? ` ${p.rfx.code}` : ''}
         </td>
       </tr>
       {open && (
@@ -421,7 +424,7 @@ function PriceDetail({ p, canWrite, view }: { p: Price; canWrite: boolean; view:
           <p className="subtitle mono">
             {p.item.code} · {money(p.unitPrice)} {p.currency}/{p.uom}
             {p.minQty ? ` · ${fmtQty(p.minQty)} 이상` : ''} · {period(p)} · {p.sourceLabel}
-            {p.rfx ? ` ${p.rfx.code}` : ''}
+            {p.auction ? ` ${p.auction.code}` : p.rfx ? ` ${p.rfx.code}` : ''}
           </p>
         </div>
       </div>

@@ -3,6 +3,7 @@ import { ApiError, Badge, createApi, fmtDateTime, PageHead, useLoad } from '@zai
 import { type ReactNode, useState } from 'react';
 import { Account } from './Account';
 import { ApplicationPage } from './Application';
+import { AuctionsPage } from './Auctions';
 import { DocumentPanel, type PortalDoc } from './Documents';
 import { Login } from './Login';
 import { PricesPage } from './Prices';
@@ -77,7 +78,10 @@ function Portal({ me }: { me: Me }) {
   const [rfxId, setRfxId] = useState<string | null>(() =>
     new URLSearchParams(window.location.search).get('rfx'),
   );
-  const [chosen, setPage] = useState<Page | null>(rfxId ? 'rfx' : null);
+  const [auctionId, setAuctionId] = useState<string | null>(() =>
+    new URLSearchParams(window.location.search).get('auction'),
+  );
+  const [chosen, setPage] = useState<Page | null>(rfxId ? 'rfx' : auctionId ? 'auctions' : null);
   const c0 = company.data;
   // Suppliers still onboarding land on their application; approved ones on the company page.
   const page: Page =
@@ -106,6 +110,17 @@ function Portal({ me }: { me: Me }) {
           }}
         >
           견적 요청
+        </button>
+        <button
+          type="button"
+          className="nav-item"
+          aria-current={page === 'auctions' ? 'page' : undefined}
+          onClick={() => {
+            setAuctionId(null);
+            setPage('auctions');
+          }}
+        >
+          역경매
         </button>
         <button
           type="button"
@@ -168,6 +183,14 @@ function Portal({ me }: { me: Me }) {
               window.history.replaceState(null, '', id ? `/portal/?rfx=${id}` : '/portal/');
             }}
           />
+        ) : page === 'auctions' ? (
+          <AuctionsPage
+            openId={auctionId}
+            onOpen={(id) => {
+              setAuctionId(id);
+              window.history.replaceState(null, '', id ? `/portal/?auction=${id}` : '/portal/');
+            }}
+          />
         ) : page === 'prices' ? (
           <PricesPage />
         ) : page === 'account' ? (
@@ -211,7 +234,7 @@ function Portal({ me }: { me: Me }) {
   );
 }
 
-type Page = 'company' | 'account' | 'application' | 'documents' | 'rfx' | 'prices';
+type Page = 'company' | 'account' | 'application' | 'documents' | 'rfx' | 'prices' | 'auctions';
 
 function DocumentsPage() {
   const docs = useLoad(() => api.get<{ items: PortalDoc[] }>('/documents'));

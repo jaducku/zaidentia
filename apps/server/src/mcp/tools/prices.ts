@@ -27,11 +27,13 @@ const won = (n: number | null | undefined) =>
   n === null || n === undefined ? '-' : n.toLocaleString('ko-KR');
 
 function priceLine(p: PriceView) {
-  return `  ${p.item.code} ${p.item.name} / ${p.supplier.name}: ${won(p.unitPrice)} ${p.currency}/${p.uom}${p.minQty ? ` (${won(p.minQty)} 이상)` : ''}, ${p.validFrom}~${p.validTo ?? ''} [${p.stateLabel}${p.daysToExpiry !== null ? `, ${p.daysToExpiry}일 후 만료` : ''}] ${p.sourceLabel}${p.rfx ? ` ${p.rfx.code}` : ''} · priceId=${p.id}`;
+  return `  ${p.item.code} ${p.item.name} / ${p.supplier.name}: ${won(p.unitPrice)} ${p.currency}/${p.uom}${p.minQty ? ` (${won(p.minQty)} 이상)` : ''}, ${p.validFrom}~${p.validTo ?? ''} [${p.stateLabel}${p.daysToExpiry !== null ? `, ${p.daysToExpiry}일 후 만료` : ''}] ${p.sourceLabel}${p.auction ? ` ${p.auction.code}` : p.rfx ? ` ${p.rfx.code}` : ''} · priceId=${p.id}`;
 }
 
 function costText(s: ShouldCostView) {
-  const parts = ordered(s.totals).map(([k, v]) => `${COST_CATEGORY_LABELS[k as keyof typeof COST_CATEGORY_LABELS]} ${won(v)}`);
+  const parts = ordered(s.totals).map(
+    ([k, v]) => `${COST_CATEGORY_LABELS[k as keyof typeof COST_CATEGORY_LABELS]} ${won(v)}`,
+  );
   return `${s.item.code} ${s.item.name} 적정 원가 ${won(s.total)} ${s.currency} (${parts.join(', ')})${s.basis ? `\n근거: ${s.basis}` : ''}`;
 }
 
@@ -142,9 +144,9 @@ export const priceTools = [
       const rows = c.suppliers.map((s) => {
         if (!s.breakdown) return `  ${s.name} ${won(s.unitPrice)}: 원가 내역 미제출`;
         const cats = ordered(s.breakdown.totals).map(([k, v]) => {
-            const d = (s.categoryDiffPct as Record<string, number | null>)[k];
-            return `${label(k)} ${won(v)}${d !== null && d !== undefined ? `(${d > 0 ? '+' : ''}${d}%)` : ''}`;
-          });
+          const d = (s.categoryDiffPct as Record<string, number | null>)[k];
+          return `${label(k)} ${won(v)}${d !== null && d !== undefined ? `(${d > 0 ? '+' : ''}${d}%)` : ''}`;
+        });
         return `  ${s.name} ${won(s.unitPrice)}${s.vsShouldCostPct !== null ? ` (적정 원가 대비 ${s.vsShouldCostPct > 0 ? '+' : ''}${s.vsShouldCostPct}%)` : ''}: ${cats.join(', ')}`;
       });
       const sc = c.shouldCost

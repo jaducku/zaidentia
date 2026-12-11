@@ -1,5 +1,6 @@
 import { sessions } from '@zaidentia/db';
 import {
+  portalBidInput,
   portalDeclineInput,
   portalQuestionInput,
   portalQuoteInput,
@@ -101,6 +102,31 @@ export async function registerPortalApi(
         return deps.services.rfx.portalSubmitQuote(
           id,
           portalQuoteInput.parse(request.body),
+          actorFrom(request, 'portal'),
+        );
+      });
+
+      // Reverse auctions: the supplier sees its own bids and rank (and the best total if the
+      // auction shows it); the page polls this while the auction runs.
+      api.get('/auctions', async (request) => ({
+        items: await deps.services.auctions.portalList(actorFrom(request, 'portal')),
+      }));
+
+      api.get('/auctions/:id', async (request) => {
+        const { id } = rfxParams.parse(request.params);
+        return deps.services.auctions.portalGet(id, actorFrom(request, 'portal'));
+      });
+
+      api.post('/auctions/:id/accept', async (request) => {
+        const { id } = rfxParams.parse(request.params);
+        return deps.services.auctions.portalAccept(id, actorFrom(request, 'portal'));
+      });
+
+      api.post('/auctions/:id/bids', async (request) => {
+        const { id } = rfxParams.parse(request.params);
+        return deps.services.auctions.portalBid(
+          id,
+          portalBidInput.parse(request.body),
           actorFrom(request, 'portal'),
         );
       });

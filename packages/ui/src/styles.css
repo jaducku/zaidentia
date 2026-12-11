@@ -521,3 +521,19 @@ tbody tr.cost-row td {
   color: var(--bad-fg);
   font-weight: 600;
 }
+.auction-clock {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px;
+  margin-bottom: 16px;
+}
+.auction-left {
+  font-size: 34px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.auction-big {
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

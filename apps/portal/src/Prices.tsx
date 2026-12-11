@@ -19,6 +19,7 @@ interface Price {
   daysToExpiry: number | null;
   sourceLabel: string;
   rfx: { code: string } | null;
+  auction: { code: string } | null;
 }
 
 const TONE = {
@@ -77,12 +78,14 @@ export function PricesPage() {
                 <td>
                   <Badge tone={p.daysToExpiry !== null && p.daysToExpiry <= 30 ? 'warn' : TONE[p.state]}>
                     {p.stateLabel}
-                    {p.daysToExpiry !== null && p.daysToExpiry <= 30 ? ` · ${p.daysToExpiry === 0 ? '오늘 만료' : `${p.daysToExpiry}일 남음`}` : ''}
+                    {p.daysToExpiry !== null && p.daysToExpiry <= 30
+                      ? ` · ${p.daysToExpiry === 0 ? '오늘 만료' : `${p.daysToExpiry}일 남음`}`
+                      : ''}
                   </Badge>
                 </td>
                 <td className="small muted">
                   {p.sourceLabel}
-                  {p.rfx ? ` ${p.rfx.code}` : ''}
+                  {p.auction ? ` ${p.auction.code}` : p.rfx ? ` ${p.rfx.code}` : ''}
                 </td>
               </tr>
             ))}

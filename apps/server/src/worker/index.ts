@@ -29,6 +29,9 @@ export async function startWorkers(ctx: AppContext) {
   );
   // Closes RFx rounds whose deadline passed; the deadline check is re-done under a row lock.
   await queue.upsertJobScheduler('rfx-deadlines', { every: 60 * 1000 }, { name: 'rfx-deadlines' });
+  // Starts and closes reverse auctions; bids re-check the clock under a row lock, so this only
+  // persists the state and mails the owner.
+  await queue.upsertJobScheduler('auction-clock', { every: 20 * 1000 }, { name: 'auction-clock' });
 
   const sessions = new SessionStore(ctx.db, ctx.config.SESSION_TTL_HOURS, true);
   const services = createServices(ctx.db, serviceOptionsFrom(ctx));
@@ -48,6 +51,8 @@ export async function startWorkers(ctx: AppContext) {
           return services.documents.sendExpiryReminders();
         case 'rfx-deadlines':
           return services.rfx.closeDue();
+        case 'auction-clock':
+          return services.auctions.tick();
         default:
           ctx.logger.warn({ job: job.name }, 'unknown maintenance job');
           return null;

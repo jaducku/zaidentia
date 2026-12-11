@@ -262,6 +262,18 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
     expect(executive).not.toContain('price_set');
     const prices = await buyer.callTool({ name: 'price_list', arguments: { expiringWithinDays: 30 } });
     expect(prices.isError).toBeFalsy();
+
+    // Reverse auctions: drafting by conversation; announcing, cancelling and awarding in the view.
+    for (const name of ['auction_list', 'auction_get', 'auction_create', 'auction_update']) {
+      expect(ui(name)?.visibility, name).toBeUndefined();
+    }
+    for (const name of ['auction_publish', 'auction_extend', 'auction_cancel']) {
+      expect(ui(name)?.visibility, name).toEqual(['app']);
+    }
+    expect(names).not.toContain('auction_award_propose');
+    expect(manager).toContain('auction_award_propose');
+    expect(executive).toContain('auction_get');
+    expect(executive).not.toContain('auction_create');
   });
 
   it('hides tools disabled by the administrator', async () => {

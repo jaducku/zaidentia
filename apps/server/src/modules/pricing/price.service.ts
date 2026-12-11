@@ -1,4 +1,5 @@
 import {
+  auctions,
   type CostLine,
   type CostTotals,
   type Db,
@@ -72,6 +73,7 @@ export interface PriceView {
   source: PriceSource;
   sourceLabel: string;
   rfx: { id: string; code: string } | null;
+  auction: { id: string; code: string } | null;
   reason: string | null;
   createdBy: string | null;
   createdAt: string;
@@ -145,6 +147,7 @@ export interface PriceValues {
   source: PriceSource;
   rfxId?: string | null;
   rfxAwardId?: string | null;
+  auctionId?: string | null;
   reason: string;
 }
 
@@ -180,11 +183,19 @@ export class PriceService {
     const where = and(...filters);
     const base = () =>
       this.db
-        .select({ p: priceRecords, i: itemCols, s: supplierCols, rfxCode: rfxEvents.code, by: users.name })
+        .select({
+          p: priceRecords,
+          i: itemCols,
+          s: supplierCols,
+          rfxCode: rfxEvents.code,
+          auctionCode: auctions.code,
+          by: users.name,
+        })
         .from(priceRecords)
         .innerJoin(items, eq(items.id, priceRecords.itemId))
         .innerJoin(suppliers, eq(suppliers.id, priceRecords.supplierId))
         .leftJoin(rfxEvents, eq(rfxEvents.id, priceRecords.rfxId))
+        .leftJoin(auctions, eq(auctions.id, priceRecords.auctionId))
         .leftJoin(users, eq(users.id, priceRecords.createdBy));
     const [rows, totals] = await Promise.all([
       base()
@@ -211,11 +222,19 @@ export class PriceService {
   async get(id: string, actor: Actor, db: DbOrTx = this.db): Promise<PriceView> {
     requirePermission(actor, 'price:read');
     const [r] = await db
-      .select({ p: priceRecords, i: itemCols, s: supplierCols, rfxCode: rfxEvents.code, by: users.name })
+      .select({
+        p: priceRecords,
+        i: itemCols,
+        s: supplierCols,
+        rfxCode: rfxEvents.code,
+        auctionCode: auctions.code,
+        by: users.name,
+      })
       .from(priceRecords)
       .innerJoin(items, eq(items.id, priceRecords.itemId))
       .innerJoin(suppliers, eq(suppliers.id, priceRecords.supplierId))
       .leftJoin(rfxEvents, eq(rfxEvents.id, priceRecords.rfxId))
+      .leftJoin(auctions, eq(auctions.id, priceRecords.auctionId))
       .leftJoin(users, eq(users.id, priceRecords.createdBy))
       .where(eq(priceRecords.id, id));
     if (!r) throw notFound('단가', id);
@@ -427,11 +446,19 @@ export class PriceService {
     if (!actor.supplierId) throw new DomainError('FORBIDDEN', '협력사 사용자만 이용할 수 있습니다.');
     const asOf = today();
     const rows = await this.db
-      .select({ p: priceRecords, i: itemCols, s: supplierCols, rfxCode: rfxEvents.code, by: sql<null>`null` })
+      .select({
+        p: priceRecords,
+        i: itemCols,
+        s: supplierCols,
+        rfxCode: rfxEvents.code,
+        auctionCode: auctions.code,
+        by: sql<null>`null`,
+      })
       .from(priceRecords)
       .innerJoin(items, eq(items.id, priceRecords.itemId))
       .innerJoin(suppliers, eq(suppliers.id, priceRecords.supplierId))
       .leftJoin(rfxEvents, eq(rfxEvents.id, priceRecords.rfxId))
+      .leftJoin(auctions, eq(auctions.id, priceRecords.auctionId))
       .where(
         and(
           eq(priceRecords.supplierId, actor.supplierId),
@@ -525,6 +552,7 @@ function toView(
     i: PriceView['item'];
     s: PriceView['supplier'];
     rfxCode: string | null;
+    auctionCode: string | null;
     by: string | null;
   },
   asOf: string,
@@ -551,6 +579,7 @@ function toView(
     source: p.source,
     sourceLabel: PRICE_SOURCE_LABELS[p.source],
     rfx: p.rfxId && r.rfxCode ? { id: p.rfxId, code: r.rfxCode } : null,
+    auction: p.auctionId && r.auctionCode ? { id: p.auctionId, code: r.auctionCode } : null,
     reason: p.reason,
     createdBy: r.by,
     createdAt: p.createdAt.toISOString(),

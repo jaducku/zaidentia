@@ -216,6 +216,7 @@ function Snapshot({ a }: { a: Approval }) {
     unawardedLines?: number[];
     notLowestLines?: number;
   };
+  if (a.subjectType === 'auction_award') return <AuctionSnapshot a={a} />;
   if (a.subjectType !== 'rfx_award' || !s.lines) {
     return <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12 }}>{JSON.stringify(a.snapshot, null, 2)}</pre>;
   }
@@ -267,6 +268,92 @@ function Snapshot({ a }: { a: Approval }) {
                   {money(l.currentPrice ?? l.lastAwardPrice)}
                 </td>
                 <td className="num muted">{money(l.shouldCost)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+/** Reverse-auction award: final ranking and the winner's unit prices. */
+function AuctionSnapshot({ a }: { a: Approval }) {
+  const s = a.snapshot as {
+    currency: string;
+    winner: string;
+    winnerRank: number | null;
+    total: number;
+    ceilingTotal: number | null;
+    baselineTotal: number | null;
+    savingVsBaselinePct: number | null;
+    extensions: number;
+    ranking: Array<{ rank: number; supplier: string; total: number; bids: number }>;
+    lines: Array<{
+      lineNo: number;
+      item: string;
+      qty: number;
+      uom: string;
+      unitPrice: number;
+      amount: number;
+      targetPrice: number | null;
+    }>;
+  };
+  return (
+    <>
+      <div className="row">
+        <span className="muted">
+          낙찰 {s.winner} {money(s.total)} {s.currency} · 시작가 {money(s.ceilingTotal)} · 기준{' '}
+          {money(s.baselineTotal)}
+          {s.savingVsBaselinePct !== null ? ` (절감 ${s.savingVsBaselinePct}%)` : ''} · 연장 {s.extensions}회
+        </span>
+        {s.winnerRank !== 1 && <Badge tone="warn">1위가 아닌 낙찰</Badge>}
+      </div>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th className="num">순위</th>
+              <th>협력사</th>
+              <th className="num">최종 합계</th>
+              <th className="num">입찰 횟수</th>
+            </tr>
+          </thead>
+          <tbody>
+            {s.ranking.map((r) => (
+              <tr key={r.supplier}>
+                <td className="num">{r.rank}</td>
+                <td>{r.supplier === s.winner ? <strong>{r.supplier}</strong> : r.supplier}</td>
+                <td className="num">{money(r.total)}</td>
+                <td className="num">{r.bids}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>라인</th>
+              <th>품목</th>
+              <th className="num">수량</th>
+              <th className="num">단가</th>
+              <th className="num">금액</th>
+              <th className="num">목표 단가</th>
+            </tr>
+          </thead>
+          <tbody>
+            {s.lines.map((l) => (
+              <tr key={l.lineNo}>
+                <td className="mono">{l.lineNo}</td>
+                <td>{l.item}</td>
+                <td className="num">
+                  {fmtQty(l.qty)} {l.uom}
+                </td>
+                <td className="num">{money(l.unitPrice)}</td>
+                <td className="num">{money(l.amount)}</td>
+                <td className="num muted">{money(l.targetPrice)}</td>
               </tr>
             ))}
           </tbody>

@@ -11,6 +11,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { id, timestamps } from './_common.js';
+import { auctions } from './auction.js';
 import { items, suppliers, uoms } from './masterdata.js';
 import { users } from './platform.js';
 import { rfxAwards, rfxEvents, rfxQuoteLines } from './sourcing.js';
@@ -61,9 +62,10 @@ export const priceRecords = pgTable(
     status: text({ enum: ['active', 'superseded', 'cancelled'] })
       .notNull()
       .default('active'),
-    source: text({ enum: ['rfx', 'manual', 'import'] }).notNull(),
+    source: text({ enum: ['rfx', 'auction', 'manual', 'import'] }).notNull(),
     rfxId: uuid().references(() => rfxEvents.id, { onDelete: 'set null' }),
     rfxAwardId: uuid().references(() => rfxAwards.id, { onDelete: 'set null' }),
+    auctionId: uuid().references(() => auctions.id, { onDelete: 'set null' }),
     reason: text(),
     createdBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     ...timestamps,

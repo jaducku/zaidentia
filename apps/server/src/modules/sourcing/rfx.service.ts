@@ -1789,39 +1789,8 @@ export class RfxService {
       );
   }
 
-  private async resolveLines(tx: DbOrTx, lines: RfxLineInput[]) {
-    const ids = lines.map((l) => l.itemId).filter((v): v is string => !!v);
-    const codes = lines.map((l) => l.itemCode).filter((v): v is string => !!v);
-    const found = await tx
-      .select({ id: items.id, code: items.code, uom: items.uom, status: items.status })
-      .from(items)
-      .where(
-        or(
-          ids.length ? inArray(items.id, ids) : sql`false`,
-          codes.length ? inArray(items.code, codes) : sql`false`,
-        ),
-      );
-    const units = new Set((await tx.select({ code: uoms.code }).from(uoms)).map((u) => u.code));
-    const seen = new Set<string>();
-    return lines.map((l) => {
-      const item = found.find((i) => (l.itemId ? i.id === l.itemId : i.code === l.itemCode));
-      if (!item) throw notFound('품목', l.itemId ?? l.itemCode ?? '');
-      if (item.status !== 'active')
-        throw new DomainError('VALIDATION', `사용 중지된 품목입니다: ${item.code}`);
-      if (seen.has(item.id))
-        throw new DomainError('VALIDATION', `같은 품목이 두 번 들어 있습니다: ${item.code}`);
-      seen.add(item.id);
-      const uom = l.uom ?? item.uom;
-      if (!units.has(uom)) throw new DomainError('VALIDATION', `등록되지 않은 단위입니다: ${uom}`);
-      return {
-        itemId: item.id,
-        qty: l.qty,
-        uom,
-        needBy: l.needBy ?? null,
-        targetPrice: l.targetPrice ?? null,
-        note: l.note ?? null,
-      };
-    });
+  private resolveLines(tx: DbOrTx, lines: RfxLineInput[]) {
+    return resolveItemLines(tx, lines);
   }
 
   private async resolveSuppliers(tx: DbOrTx, rfxType: RfxType, ids: string[], codes: string[]) {
@@ -1918,4 +1887,39 @@ const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
 
 function fmtDateTime(d: Date) {
   return d.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' });
+}
+
+/** Resolves item lines (by id or code), checking the item is active, unique and the unit exists. */
+export async function resolveItemLines(tx: DbOrTx, lines: RfxLineInput[]) {
+  const ids = lines.map((l) => l.itemId).filter((v): v is string => !!v);
+  const codes = lines.map((l) => l.itemCode).filter((v): v is string => !!v);
+  const found = await tx
+    .select({ id: items.id, code: items.code, uom: items.uom, status: items.status })
+    .from(items)
+    .where(
+      or(
+        ids.length ? inArray(items.id, ids) : sql`false`,
+        codes.length ? inArray(items.code, codes) : sql`false`,
+      ),
+    );
+  const units = new Set((await tx.select({ code: uoms.code }).from(uoms)).map((u) => u.code));
+  const seen = new Set<string>();
+  return lines.map((l) => {
+    const item = found.find((i) => (l.itemId ? i.id === l.itemId : i.code === l.itemCode));
+    if (!item) throw notFound('품목', l.itemId ?? l.itemCode ?? '');
+    if (item.status !== 'active') throw new DomainError('VALIDATION', `사용 중지된 품목입니다: ${item.code}`);
+    if (seen.has(item.id))
+      throw new DomainError('VALIDATION', `같은 품목이 두 번 들어 있습니다: ${item.code}`);
+    seen.add(item.id);
+    const uom = l.uom ?? item.uom;
+    if (!units.has(uom)) throw new DomainError('VALIDATION', `등록되지 않은 단위입니다: ${uom}`);
+    return {
+      itemId: item.id,
+      qty: l.qty,
+      uom,
+      needBy: l.needBy ?? null,
+      targetPrice: l.targetPrice ?? null,
+      note: l.note ?? null,
+    };
+  });
 }

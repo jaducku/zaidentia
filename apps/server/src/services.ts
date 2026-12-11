@@ -8,6 +8,7 @@ import { SupplierService } from './modules/masterdata/suppliers.service.js';
 import { DocumentService } from './modules/onboarding/documents.service.js';
 import { OnboardingService } from './modules/onboarding/onboarding.service.js';
 import { PriceService } from './modules/pricing/price.service.js';
+import { AuctionService } from './modules/sourcing/auction.service.js';
 import { RfxService } from './modules/sourcing/rfx.service.js';
 import type { AppContext } from './platform/context.js';
 import { deriveKey } from './platform/crypto.js';
@@ -23,6 +24,7 @@ export interface Services {
   imports: ImportService;
   approvals: ApprovalService;
   rfx: RfxService;
+  auctions: AuctionService;
   prices: PriceService;
   options: ServiceOptions;
 }
@@ -71,6 +73,7 @@ export function createServices(db: Db, options: ServiceOptions = defaultServiceO
   const avl = new AvlService(db);
   const approvals = new ApprovalService(db);
   const prices = new PriceService(db);
+  const rfx = new RfxService(db, approvals, avl, bom, prices, { portalUrl: options.portalUrl });
   return {
     options,
     suppliers: new SupplierService(db),
@@ -85,6 +88,7 @@ export function createServices(db: Db, options: ServiceOptions = defaultServiceO
     imports: new ImportService(db),
     approvals,
     prices,
-    rfx: new RfxService(db, approvals, avl, bom, prices, { portalUrl: options.portalUrl }),
+    rfx,
+    auctions: new AuctionService(db, approvals, rfx, prices, { portalUrl: options.portalUrl }),
   };
 }

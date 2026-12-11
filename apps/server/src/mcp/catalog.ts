@@ -1,4 +1,5 @@
 import { approvalTools } from './tools/approvals.js';
+import { auctionTools } from './tools/auctions.js';
 import { avlTools, bomTools } from './tools/bom.js';
 import { importTools } from './tools/imports.js';
 import { itemTools, supplierTools } from './tools/masterdata.js';
@@ -20,6 +21,7 @@ export const TOOL_CATALOG: ReadonlyArray<ToolDefinition> = [
   ...rfxTools,
   ...approvalTools,
   ...priceTools,
+  ...auctionTools,
 ] as unknown as ReadonlyArray<ToolDefinition>;
 
 export const TOOL_GROUPS: Record<string, string> = {
@@ -35,6 +37,7 @@ export const TOOL_GROUPS: Record<string, string> = {
   approval: '결재',
   price: '단가',
   should: '적정 원가',
+  auction: '역경매',
 };
 
 export function toolGroup(name: string): string {
