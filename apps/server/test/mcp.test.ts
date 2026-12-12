@@ -502,6 +502,21 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
     const ov = await buyer.callTool({ name: 'analytics_overview', arguments: {} });
     expect(ov.isError).toBeFalsy();
     expect(JSON.stringify(ov.content)).toContain('납기 준수');
+    // Notifications and the to-do list belong to every internal user.
+    for (const list of [buyerTools, quality, executive]) {
+      expect(list).toEqual(
+        expect.arrayContaining([
+          'agenda_get',
+          'notification_list',
+          'notification_read',
+          'notification_settings',
+          'notification_settings_set',
+        ]),
+      );
+    }
+    const ag = await buyer.callTool({ name: 'agenda_get', arguments: {} });
+    expect(ag.isError).toBeFalsy();
+    expect(JSON.stringify(ag.content)).toContain('할 일');
   });
 
   it('hides tools disabled by the administrator', async () => {

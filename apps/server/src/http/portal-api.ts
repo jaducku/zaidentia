@@ -18,6 +18,7 @@ import type { AppContext } from '../platform/context.js';
 import type { Services } from '../services.js';
 import { registerPortalAuth } from './portal-auth.js';
 import { registerPortalEsg } from './portal-esg.js';
+import { registerPortalNotifications } from './portal-notifications.js';
 import { registerPortalOnboarding, registerPortalRegistration } from './portal-onboarding.js';
 import { registerPortalOrders } from './portal-orders.js';
 import { registerPortalPerformance } from './portal-performance.js';
@@ -193,6 +194,9 @@ export async function registerPortalApi(
     prefix: '/portal/api',
   });
   await app.register(async (api) => registerPortalEsg(api, ctx, deps.services, requireSession), {
+    prefix: '/portal/api',
+  });
+  await app.register(async (api) => registerPortalNotifications(api, deps.services, requireSession), {
     prefix: '/portal/api',
   });
 }

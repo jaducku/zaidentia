@@ -3,6 +3,7 @@ import { type ReactNode, useMemo } from 'react';
 import { api, type Me } from './api';
 import { AuditPage } from './pages/Audit';
 import { ConnectionPage } from './pages/Connection';
+import { MailPage } from './pages/Mail';
 import { OverviewPage } from './pages/Overview';
 import { RolesPage } from './pages/Roles';
 import { SystemPage } from './pages/System';
@@ -44,6 +45,7 @@ const NAV: { section: string; items: NavEntry[] }[] = [
     section: '보안·시스템',
     items: [
       { path: '/audit', label: '감사 로그', perm: 'admin:audit', render: () => <AuditPage /> },
+      { path: '/mail', label: '메일 발송함', perm: 'admin:system', render: () => <MailPage /> },
       { path: '/system', label: '시스템 정보', perm: 'admin:system', render: () => <SystemPage /> },
     ],
   },

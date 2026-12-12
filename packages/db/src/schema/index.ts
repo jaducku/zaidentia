@@ -4,6 +4,7 @@ export * from './contracts.js';
 export * from './evaluation.js';
 export * from './imports.js';
 export * from './masterdata.js';
+export * from './notifications.js';
 export * from './onboarding.js';
 export * from './platform.js';
 export * from './pricing.js';

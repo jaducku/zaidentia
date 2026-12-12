@@ -2,196 +2,201 @@
 
 Tools are registered per user: a tool appears only if the user's roles grant its permission and an administrator has not disabled it (console → MCP 도구 카탈로그).
 
-| Tool                           | Title                       | Permission                                                        | Kind                                                 | View        |
-| ------------------------------ | --------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------- | ----------- |
-| `srm_whoami`                   | 내 정보 및 권한             | masterdata:read                                                   | read                                                 | —           |
-| `supplier_search`              | 협력사 검색                 | supplier:read                                                     | read                                                 | suppliers   |
-| `supplier_get`                 | 협력사 상세                 | supplier:read                                                     | read                                                 | suppliers   |
-| `supplier_check_duplicates`    | 협력사 중복 확인            | supplier:read                                                     | read                                                 | —           |
-| `supplier_create`              | 협력사 등록                 | supplier:write                                                    | write                                                | suppliers   |
-| `supplier_update`              | 협력사 정보 수정            | supplier:write                                                    | write                                                | suppliers   |
-| `supplier_change_status`       | 협력사 상태 변경            | supplier:write (+ supplier:approve for approval transitions)      | write, app-only                                      | suppliers   |
-| `item_search`                  | 품목 검색                   | masterdata:read                                                   | read                                                 | items       |
-| `item_create`                  | 품목 등록                   | masterdata:write                                                  | write                                                | items       |
-| `masterdata_reference`         | 기준정보 코드 조회          | masterdata:read                                                   | read                                                 | —           |
-| `bom_get`                      | BOM 조회                    | bom:read                                                          | read                                                 | bom         |
-| `bom_explode`                  | BOM 정전개                  | bom:read                                                          | read                                                 | bom         |
-| `bom_where_used`               | BOM 역전개 (사용처)         | bom:read                                                          | read                                                 | bom         |
-| `bom_compare`                  | BOM 리비전 비교             | bom:read                                                          | read                                                 | bom         |
-| `bom_sourcing_coverage`        | BOM 소싱 커버리지           | bom:read + supplier:read                                          | read                                                 | bom         |
-| `bom_create`                   | BOM 작성                    | bom:write                                                         | write                                                | bom         |
-| `bom_edit_lines`               | BOM 라인 수정 (작성중만)    | bom:write                                                         | write                                                | bom         |
-| `bom_revise`                   | BOM 새 리비전               | bom:write                                                         | write                                                | bom         |
-| `bom_release`                  | BOM 확정                    | bom:write                                                         | write, app-only                                      | bom         |
-| `bom_discard_draft`            | 작성중 BOM 삭제             | bom:write                                                         | write, app-only                                      | bom         |
-| `avl_list`                     | AVL(승인 협력사) 조회       | supplier:read                                                     | read                                                 | avl         |
-| `avl_upsert`                   | AVL 등록/수정               | supplier:write                                                    | write                                                | avl         |
-| `onboarding_invite`            | 협력사 등록 초대            | supplier:write                                                    | write                                                | onboarding  |
-| `onboarding_invitations`       | 협력사 초대 현황            | supplier:read                                                     | read                                                 | onboarding  |
-| `onboarding_invitation_resend` | 협력사 초대 재발송          | supplier:write                                                    | write                                                | onboarding  |
-| `onboarding_invitation_revoke` | 협력사 초대 취소            | supplier:write                                                    | write, app-only                                      | onboarding  |
-| `onboarding_queue`             | 협력사 등록 심사 목록       | supplier:read                                                     | read                                                 | onboarding  |
-| `onboarding_get`               | 협력사 등록 신청서 상세     | supplier:read                                                     | read                                                 | onboarding  |
-| `onboarding_decide`            | 협력사 등록 심사 결정       | supplier:write (+ supplier:approve for approve/reject)            | write, app-only                                      | onboarding  |
-| `onboarding_reveal_account`    | 대금 계좌번호 확인          | supplier:approve                                                  | read, app-only, audited                              | onboarding  |
-| `supplier_documents`           | 협력사 서류 조회            | supplier:read                                                     | read                                                 | onboarding  |
-| `supplier_document_review`     | 협력사 서류 확인/반려       | supplier:write                                                    | write, app-only                                      | onboarding  |
-| `supplier_document_open`       | 협력사 서류 파일 열기       | supplier:read                                                     | read (5-minute signed link)                          | onboarding  |
-| `avl_change_status`            | AVL 상태 변경               | supplier:write (+ supplier:approve except restoring to candidate) | write, app-only                                      | avl         |
-| `item_update`                  | 품목 수정                   | masterdata:write                                                  | write                                                | items       |
-| `import_template`              | 일괄 등록 양식              | masterdata:read                                                   | read (10-minute signed link)                         | imports     |
-| `import_stage`                 | 일괄 등록 검증 (행 데이터)  | masterdata:read + write permission of the kind                    | stage (no master data change)                        | imports     |
-| `import_stage_file`            | 일괄 등록 파일 검증         | masterdata:read + write permission of the kind                    | stage, app-only                                      | imports     |
-| `import_get`                   | 일괄 등록 배치 조회         | masterdata:read                                                   | read                                                 | imports     |
-| `import_batches`               | 일괄 등록 이력              | masterdata:read                                                   | read                                                 | imports     |
-| `import_commit`                | 일괄 등록 반영              | masterdata:read + write permission of the kind                    | write, app-only                                      | imports     |
-| `import_discard`               | 일괄 등록 취소              | masterdata:read + write permission of the kind                    | write, app-only                                      | imports     |
-| `import_report_link`           | 검증 결과 파일              | masterdata:read                                                   | read, app-only (10-minute signed link)               | imports     |
-| `rfx_list`                     | RFx 목록                    | rfx:read                                                          | read                                                 | rfx         |
-| `rfx_get`                      | RFx 상세                    | rfx:read                                                          | read (amounts hidden until opened)                   | rfx         |
-| `rfx_suggest_suppliers`        | RFx 협력사 추천             | rfx:read                                                          | read                                                 | —           |
-| `rfx_create`                   | RFx 작성                    | rfx:write                                                         | write (draft)                                        | rfx         |
-| `rfx_update`                   | RFx 수정 (작성중)           | rfx:write                                                         | write (draft)                                        | rfx         |
-| `rfx_publish`                  | RFx 발송                    | rfx:write                                                         | write, app-only (mails suppliers)                    | rfx         |
-| `rfx_answer`                   | RFx 질문 답변·공지          | rfx:write                                                         | write (mails suppliers)                              | rfx         |
-| `rfx_extend`                   | RFx 마감 변경               | rfx:write                                                         | write (mails suppliers)                              | rfx         |
-| `rfx_open`                     | RFx 개찰                    | rfx:open                                                          | write, app-only                                      | rfx         |
-| `rfx_compare`                  | RFx 견적 비교               | rfx:read                                                          | read (opened rounds only)                            | rfx         |
-| `rfx_new_round`                | RFx 재견적 (다음 차수)      | rfx:write                                                         | write, app-only                                      | rfx         |
-| `rfx_award_propose`            | RFx 낙찰 상신               | rfx:award                                                         | write, app-only (starts approval)                    | rfx         |
-| `rfx_cancel`                   | RFx 취소                    | rfx:write                                                         | write, app-only                                      | rfx         |
-| `price_list`                   | 단가 조회                   | price:read                                                        | read (as of a date, history, expiring)               | prices      |
-| `price_set`                    | 단가 등록                   | price:write                                                       | write (reason audited)                               | prices      |
-| `price_end`                    | 단가 종료                   | price:write                                                       | write, app-only                                      | prices      |
-| `should_cost_set`              | 적정 원가 등록              | price:write                                                       | write                                                | prices      |
-| `should_cost_get`              | 적정 원가 조회              | price:read                                                        | read                                                 | prices      |
-| `rfx_cost`                     | RFx 원가 분석               | rfx:read                                                          | read (opened rounds only)                            | rfx         |
-| `auction_list`                 | 역경매 목록                 | rfx:read                                                          | read                                                 | auctions    |
-| `auction_get`                  | 역경매 현황                 | rfx:read                                                          | read (live ranking)                                  | auctions    |
-| `auction_create`               | 역경매 작성                 | auction:manage                                                    | write (draft; from an RFQ)                           | auctions    |
-| `auction_update`               | 역경매 수정 (작성중)        | auction:manage                                                    | write (draft)                                        | auctions    |
-| `auction_publish`              | 역경매 공지                 | auction:manage                                                    | write, app-only (mails suppliers)                    | auctions    |
-| `auction_extend`               | 역경매 연장                 | auction:manage                                                    | write, app-only (mails suppliers)                    | auctions    |
-| `auction_cancel`               | 역경매 취소                 | auction:manage                                                    | write, app-only                                      | auctions    |
-| `auction_award_propose`        | 역경매 낙찰 상신            | rfx:award                                                         | write, app-only (starts approval)                    | auctions    |
-| `contract_clause_list`         | 계약 조항 라이브러리        | contract:read                                                     | read                                                 | contracts   |
-| `contract_clause_save`         | 계약 조항 등록·수정         | contract:write                                                    | write (library)                                      | contracts   |
-| `contract_template_list`       | 계약 템플릿 목록            | contract:read                                                     | read                                                 | contracts   |
-| `contract_template_get`        | 계약 템플릿 보기            | contract:read                                                     | read                                                 | contracts   |
-| `contract_template_save`       | 계약 템플릿 등록·수정       | contract:write                                                    | write (library)                                      | contracts   |
-| `contract_list`                | 계약 목록                   | contract:read                                                     | read (`expiringWithinDays`)                          | contracts   |
-| `contract_get`                 | 계약 보기                   | contract:read                                                     | read (any version)                                   | contracts   |
-| `contract_create`              | 계약 작성                   | contract:write                                                    | write (draft v1 from a template)                     | contracts   |
-| `contract_update`              | 계약 수정 (새 버전)         | contract:write                                                    | write (draft / changes requested)                    | contracts   |
-| `contract_diff`                | 계약 버전 비교              | contract:read                                                     | read                                                 | contracts   |
-| `contract_comment`             | 계약 의견 남기기            | contract:write                                                    | write (mails the supplier once sent)                 | contracts   |
-| `contract_submit`              | 계약 결재 상신              | contract:write                                                    | write, app-only (starts approval)                    | contracts   |
-| `contract_cancel`              | 계약 진행 취소              | contract:write                                                    | write, app-only                                      | contracts   |
-| `contract_terminate`           | 계약 해지                   | contract:write                                                    | write, app-only (mails the supplier)                 | contracts   |
-| `contract_renew`               | 갱신 계약 작성              | contract:write                                                    | write (draft)                                        | contracts   |
-| `contract_amend`               | 변경 계약 작성              | contract:write                                                    | write (draft)                                        | contracts   |
-| `evaluation_template_list`     | 협력사 평가표 목록          | evaluation:read                                                   | read                                                 | performance |
-| `evaluation_template_get`      | 협력사 평가표 보기          | evaluation:read                                                   | read                                                 | performance |
-| `evaluation_template_save`     | 협력사 평가표 등록·수정     | evaluation:manage                                                 | write (new revision)                                 | performance |
-| `evaluation_cycle_list`        | 협력사 평가 회차 목록       | evaluation:read                                                   | read (`mine`: my pending sheets)                     | performance |
-| `evaluation_cycle_get`         | 협력사 평가 회차 보기       | evaluation:read                                                   | read                                                 | performance |
-| `evaluation_cycle_create`      | 협력사 평가 회차 만들기     | evaluation:manage                                                 | write (draft)                                        | performance |
-| `evaluation_cycle_update`      | 협력사 평가 회차 수정       | evaluation:manage                                                 | write (draft; due date later)                        | performance |
-| `evaluation_cycle_start`       | 협력사 평가 시작            | evaluation:manage                                                 | write, app-only (mails evaluators)                   | performance |
-| `evaluation_cycle_close`       | 협력사 평가 입력 마감       | evaluation:manage                                                 | write, app-only                                      | performance |
-| `evaluation_cycle_submit`      | 협력사 평가 결과 결재 상신  | evaluation:manage                                                 | write, app-only (starts approval)                    | performance |
-| `evaluation_cycle_cancel`      | 협력사 평가 회차 취소       | evaluation:manage                                                 | write, app-only                                      | performance |
-| `evaluation_sheet`             | 내 협력사 평가표            | evaluation:write                                                  | read (own areas)                                     | performance |
-| `evaluation_score_save`        | 협력사 평가 점수 입력       | evaluation:write                                                  | write (scoring)                                      | performance |
-| `evaluation_scorecard_get`     | 협력사 평가 결과 보기       | evaluation:read                                                   | read                                                 | performance |
-| `evaluation_feedback`          | 평가 종합 의견 작성         | evaluation:manage                                                 | write (until approval)                               | performance |
-| `evaluation_adjust`            | 평가 점수 조정              | evaluation:manage                                                 | write, app-only (review)                             | performance |
-| `evaluation_objection_resolve` | 평가 이의신청 처리          | evaluation:manage                                                 | write, app-only (mails the supplier)                 | performance |
-| `car_list`                     | 시정조치 요구(CAR) 목록     | car:read                                                          | read (`overdue`)                                     | performance |
-| `car_get`                      | 시정조치 요구(CAR) 보기     | car:read                                                          | read                                                 | performance |
-| `car_create`                   | 시정조치 요구(CAR) 작성     | car:write                                                         | write (draft; prefilled from a scorecard)            | performance |
-| `car_update`                   | 시정조치 요구(CAR) 수정     | car:write                                                         | write (draft; due dates after issue)                 | performance |
-| `car_issue`                    | 시정조치 요구(CAR) 발행     | car:write                                                         | write, app-only (mails the supplier)                 | performance |
-| `car_review`                   | 시정조치 회신 검토          | car:write                                                         | write, app-only (accept / reject)                    | performance |
-| `car_cancel`                   | 시정조치 요구(CAR) 취소     | car:write                                                         | write, app-only                                      | performance |
-| `car_attachment_open`          | 시정조치 첨부 열기          | car:read                                                          | read (signed link)                                   | —           |
-| `po_list`                      | 발주 목록                   | po:read                                                           | read (`awaitingAck`, `overdue`, `mine`)              | orders      |
-| `po_get`                       | 발주 보기                   | po:read                                                           | read                                                 | orders      |
-| `po_delivery`                  | 납기 일정                   | po:read                                                           | read (`from`/`to`, `overdueOnly`)                    | orders      |
-| `po_create`                    | 발주 작성                   | po:write                                                          | write (draft from RFx/auction award or price master) | orders      |
-| `po_update`                    | 발주 수정                   | po:write                                                          | write (draft only)                                   | orders      |
-| `po_submit`                    | 발주 발행                   | po:write                                                          | write, app-only (issue or approval)                  | orders      |
-| `po_cancel`                    | 발주 취소                   | po:write                                                          | write, app-only (mails the supplier)                 | orders      |
-| `po_close`                     | 발주 잔량 마감              | po:write                                                          | write, app-only                                      | orders      |
-| `po_change_request`            | 발주 변경 요청              | po:write                                                          | write (mails the supplier)                           | orders      |
-| `po_change_decide`             | 협력사 제안 수락/거절       | po:write                                                          | write, app-only                                      | orders      |
-| `po_receive`                   | 입고 처리                   | po:write                                                          | write, app-only                                      | orders      |
-| `asn_list`                     | 출하 통지 목록              | po:read                                                           | read                                                 | orders      |
-| `asn_get`                      | 출하 통지 보기              | po:read                                                           | read                                                 | orders      |
-| `asn_packing_open`             | 포장 명세서 열기            | po:read                                                           | read (signed link)                                   | orders      |
-| `inspection_plan_list`         | 수입검사 기준 목록          | quality:read                                                      | read                                                 | quality     |
-| `inspection_plan_get`          | 수입검사 기준 보기          | quality:read                                                      | read (supplier plan first)                           | quality     |
-| `inspection_plan_save`         | 수입검사 기준 저장          | quality:manage                                                    | write (aql/fixed/full/skip, characteristics)         | quality     |
-| `inspection_sampling`          | 샘플링 계산                 | quality:read                                                      | read (ISO 2859-1 level II)                           | quality     |
-| `inspection_list`              | 수입검사 로트               | quality:read                                                      | read (`statuses`, `poId`)                            | quality     |
-| `inspection_get`               | 검사 로트 보기              | quality:read                                                      | read                                                 | quality     |
-| `inspection_record`            | 검사 결과 입력              | quality:write                                                     | write, app-only (rejection opens an NCR)             | quality     |
-| `ncr_list`                     | 부적합 보고서 목록          | quality:read                                                      | read (`open`, `source`)                              | quality     |
-| `ncr_get`                      | 부적합 보고서 보기          | quality:read                                                      | read                                                 | quality     |
-| `ncr_create`                   | 부적합 보고서 작성          | quality:write                                                     | write (process/customer/other)                       | quality     |
-| `ncr_update`                   | 부적합 보고서 수정          | quality:write                                                     | write (claim changes mail the supplier)              | quality     |
-| `ncr_dispose`                  | 부적합 처분                 | quality:manage                                                    | write, app-only (moves quantities on the PO)         | quality     |
-| `ncr_issue`                    | 협력사 통보                 | quality:write                                                     | write, app-only (optional 8D CAR)                    | quality     |
-| `ncr_close`                    | 부적합 종결                 | quality:write                                                     | write, app-only                                      | quality     |
-| `ncr_cancel`                   | 부적합 취소                 | quality:write                                                     | write, app-only (not for incoming)                   | quality     |
-| `ncr_attachment_add`           | 부적합 사진·자료 첨부       | quality:write                                                     | write, app-only                                      | quality     |
-| `ncr_attachment_open`          | 부적합 첨부 열기            | quality:read                                                      | read (signed link)                                   | quality     |
-| `ppap_list`                    | PPAP 목록                   | quality:read                                                      | read (`open`)                                        | quality     |
-| `ppap_get`                     | PPAP 보기                   | quality:read                                                      | read                                                 | quality     |
-| `ppap_create`                  | PPAP 작성                   | quality:write                                                     | write (draft, level 1–5)                             | quality     |
-| `ppap_update`                  | PPAP 수정                   | quality:write                                                     | write                                                | quality     |
-| `ppap_request`                 | PPAP 요청 발송              | quality:write                                                     | write, app-only (mails the supplier)                 | quality     |
-| `ppap_review`                  | PPAP 판정                   | quality:manage                                                    | write, app-only (AVL approved/conditional)           | quality     |
-| `ppap_cancel`                  | PPAP 취소                   | quality:write                                                     | write, app-only                                      | quality     |
-| `ppap_file_open`               | PPAP 자료 열기              | quality:read                                                      | read (signed link)                                   | quality     |
-| `risk_dashboard`               | 공급 리스크 현황            | risk:read                                                         | read                                                 | risk        |
-| `risk_list`                    | 협력사 리스크 목록          | risk:read                                                         | read (`levels`, `dimension`)                         | risk        |
-| `risk_get`                     | 협력사 리스크 보기          | risk:read                                                         | read                                                 | risk        |
-| `risk_recompute`               | 리스크 다시 계산            | risk:write                                                        | write                                                | risk        |
-| `risk_single_source`           | 단일 공급원 품목            | risk:read                                                         | read (`riskyOnly`)                                   | risk        |
-| `risk_event_list`              | 리스크 이벤트 목록          | risk:read                                                         | read (`open`)                                        | risk        |
-| `risk_event_create`            | 리스크 이벤트 등록          | risk:write                                                        | write (recomputes the score)                         | risk        |
-| `risk_event_update`            | 리스크 이벤트 갱신          | risk:write                                                        | write                                                | risk        |
-| `risk_event_close`             | 리스크 이벤트 종결          | risk:write                                                        | write, app-only                                      | risk        |
-| `risk_financial_list`          | 협력사 재무 정보            | risk:read                                                         | read                                                 | risk        |
-| `risk_financial_set`           | 재무 정보 등록              | risk:write                                                        | write (millions of KRW)                              | risk        |
-| `esg_questionnaire_list`       | ESG 설문지 목록             | risk:read                                                         | read                                                 | risk        |
-| `esg_questionnaire_get`        | ESG 설문지 보기             | risk:read                                                         | read                                                 | risk        |
-| `esg_questionnaire_save`       | ESG 설문지 저장             | risk:manage                                                       | write (new version once used)                        | risk        |
-| `esg_campaign_list`            | ESG 자가진단 캠페인         | risk:read                                                         | read                                                 | risk        |
-| `esg_campaign_get`             | ESG 캠페인 보기             | risk:read                                                         | read                                                 | risk        |
-| `esg_campaign_create`          | ESG 캠페인 작성             | risk:write                                                        | write (draft)                                        | risk        |
-| `esg_campaign_update`          | ESG 캠페인 수정             | risk:write                                                        | write (mails suppliers added to an open campaign)    | risk        |
-| `esg_campaign_launch`          | ESG 캠페인 발송             | risk:write                                                        | write, app-only (mails suppliers)                    | risk        |
-| `esg_campaign_close`           | ESG 캠페인 마감             | risk:write                                                        | write, app-only (unanswered → expired)               | risk        |
-| `esg_campaign_cancel`          | ESG 캠페인 취소             | risk:write                                                        | write, app-only                                      | risk        |
-| `esg_response_get`             | ESG 응답 보기               | risk:read                                                         | read                                                 | risk        |
-| `esg_response_review`          | ESG 응답 확정·보완 요청     | risk:manage                                                       | write, app-only                                      | risk        |
-| `esg_file_open`                | ESG 증빙 열기               | risk:read                                                         | read (signed link)                                   | risk        |
-| `esg_minerals_report`          | 분쟁광물 보고서             | risk:read                                                         | read (`metal`, `issuesOnly`)                         | risk        |
-| `analytics_overview`           | 구매 성과 현황              | analytics:read                                                    | read (spend and savings only with analytics:spend)   | analytics   |
-| `analytics_spend`              | 지출 분석 (스펜드 큐브)     | analytics:spend                                                   | read (`basis`, `by`, `split`, filters, `contracted`) | analytics   |
-| `analytics_savings`            | 절감 실적                   | analytics:spend                                                   | read                                                 | analytics   |
-| `analytics_delivery`           | 납기 준수율 (OTD)           | analytics:read                                                    | read (`by`, filters)                                 | analytics   |
-| `analytics_quality`            | 품질 지표 (PPM·로트 합격률) | analytics:read                                                    | read (`by`, filters)                                 | analytics   |
-| `analytics_supplier`           | 협력사 성과 분석            | analytics:read                                                    | read                                                 | analytics   |
-| `fx_rate_list`                 | 환율 목록                   | masterdata:read                                                   | read (flags currencies without a rate)               | analytics   |
-| `fx_rate_set`                  | 환율 등록                   | masterdata:write                                                  | write (upsert per currency and date)                 | analytics   |
-| `fx_rate_delete`               | 환율 삭제                   | masterdata:write                                                  | write, app-only                                      | analytics   |
-| `approval_list`                | 결재함                      | rfx:read (inbox/all also approval:act)                            | read                                                 | approvals   |
-| `approval_get`                 | 결재 문서                   | rfx:read (requester or approval:act)                              | read                                                 | approvals   |
-| `approval_decide`              | 결재 승인/반려              | approval:act                                                      | write, app-only                                      | approvals   |
-| `approval_withdraw`            | 결재 회수                   | rfx:read (requester only)                                         | write, app-only                                      | approvals   |
+| Tool                           | Title                       | Permission                                                        | Kind                                                 | View          |
+| ------------------------------ | --------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------- | ------------- |
+| `srm_whoami`                   | 내 정보 및 권한             | masterdata:read                                                   | read                                                 | —             |
+| `supplier_search`              | 협력사 검색                 | supplier:read                                                     | read                                                 | suppliers     |
+| `supplier_get`                 | 협력사 상세                 | supplier:read                                                     | read                                                 | suppliers     |
+| `supplier_check_duplicates`    | 협력사 중복 확인            | supplier:read                                                     | read                                                 | —             |
+| `supplier_create`              | 협력사 등록                 | supplier:write                                                    | write                                                | suppliers     |
+| `supplier_update`              | 협력사 정보 수정            | supplier:write                                                    | write                                                | suppliers     |
+| `supplier_change_status`       | 협력사 상태 변경            | supplier:write (+ supplier:approve for approval transitions)      | write, app-only                                      | suppliers     |
+| `item_search`                  | 품목 검색                   | masterdata:read                                                   | read                                                 | items         |
+| `item_create`                  | 품목 등록                   | masterdata:write                                                  | write                                                | items         |
+| `masterdata_reference`         | 기준정보 코드 조회          | masterdata:read                                                   | read                                                 | —             |
+| `bom_get`                      | BOM 조회                    | bom:read                                                          | read                                                 | bom           |
+| `bom_explode`                  | BOM 정전개                  | bom:read                                                          | read                                                 | bom           |
+| `bom_where_used`               | BOM 역전개 (사용처)         | bom:read                                                          | read                                                 | bom           |
+| `bom_compare`                  | BOM 리비전 비교             | bom:read                                                          | read                                                 | bom           |
+| `bom_sourcing_coverage`        | BOM 소싱 커버리지           | bom:read + supplier:read                                          | read                                                 | bom           |
+| `bom_create`                   | BOM 작성                    | bom:write                                                         | write                                                | bom           |
+| `bom_edit_lines`               | BOM 라인 수정 (작성중만)    | bom:write                                                         | write                                                | bom           |
+| `bom_revise`                   | BOM 새 리비전               | bom:write                                                         | write                                                | bom           |
+| `bom_release`                  | BOM 확정                    | bom:write                                                         | write, app-only                                      | bom           |
+| `bom_discard_draft`            | 작성중 BOM 삭제             | bom:write                                                         | write, app-only                                      | bom           |
+| `avl_list`                     | AVL(승인 협력사) 조회       | supplier:read                                                     | read                                                 | avl           |
+| `avl_upsert`                   | AVL 등록/수정               | supplier:write                                                    | write                                                | avl           |
+| `onboarding_invite`            | 협력사 등록 초대            | supplier:write                                                    | write                                                | onboarding    |
+| `onboarding_invitations`       | 협력사 초대 현황            | supplier:read                                                     | read                                                 | onboarding    |
+| `onboarding_invitation_resend` | 협력사 초대 재발송          | supplier:write                                                    | write                                                | onboarding    |
+| `onboarding_invitation_revoke` | 협력사 초대 취소            | supplier:write                                                    | write, app-only                                      | onboarding    |
+| `onboarding_queue`             | 협력사 등록 심사 목록       | supplier:read                                                     | read                                                 | onboarding    |
+| `onboarding_get`               | 협력사 등록 신청서 상세     | supplier:read                                                     | read                                                 | onboarding    |
+| `onboarding_decide`            | 협력사 등록 심사 결정       | supplier:write (+ supplier:approve for approve/reject)            | write, app-only                                      | onboarding    |
+| `onboarding_reveal_account`    | 대금 계좌번호 확인          | supplier:approve                                                  | read, app-only, audited                              | onboarding    |
+| `supplier_documents`           | 협력사 서류 조회            | supplier:read                                                     | read                                                 | onboarding    |
+| `supplier_document_review`     | 협력사 서류 확인/반려       | supplier:write                                                    | write, app-only                                      | onboarding    |
+| `supplier_document_open`       | 협력사 서류 파일 열기       | supplier:read                                                     | read (5-minute signed link)                          | onboarding    |
+| `avl_change_status`            | AVL 상태 변경               | supplier:write (+ supplier:approve except restoring to candidate) | write, app-only                                      | avl           |
+| `item_update`                  | 품목 수정                   | masterdata:write                                                  | write                                                | items         |
+| `import_template`              | 일괄 등록 양식              | masterdata:read                                                   | read (10-minute signed link)                         | imports       |
+| `import_stage`                 | 일괄 등록 검증 (행 데이터)  | masterdata:read + write permission of the kind                    | stage (no master data change)                        | imports       |
+| `import_stage_file`            | 일괄 등록 파일 검증         | masterdata:read + write permission of the kind                    | stage, app-only                                      | imports       |
+| `import_get`                   | 일괄 등록 배치 조회         | masterdata:read                                                   | read                                                 | imports       |
+| `import_batches`               | 일괄 등록 이력              | masterdata:read                                                   | read                                                 | imports       |
+| `import_commit`                | 일괄 등록 반영              | masterdata:read + write permission of the kind                    | write, app-only                                      | imports       |
+| `import_discard`               | 일괄 등록 취소              | masterdata:read + write permission of the kind                    | write, app-only                                      | imports       |
+| `import_report_link`           | 검증 결과 파일              | masterdata:read                                                   | read, app-only (10-minute signed link)               | imports       |
+| `rfx_list`                     | RFx 목록                    | rfx:read                                                          | read                                                 | rfx           |
+| `rfx_get`                      | RFx 상세                    | rfx:read                                                          | read (amounts hidden until opened)                   | rfx           |
+| `rfx_suggest_suppliers`        | RFx 협력사 추천             | rfx:read                                                          | read                                                 | —             |
+| `rfx_create`                   | RFx 작성                    | rfx:write                                                         | write (draft)                                        | rfx           |
+| `rfx_update`                   | RFx 수정 (작성중)           | rfx:write                                                         | write (draft)                                        | rfx           |
+| `rfx_publish`                  | RFx 발송                    | rfx:write                                                         | write, app-only (mails suppliers)                    | rfx           |
+| `rfx_answer`                   | RFx 질문 답변·공지          | rfx:write                                                         | write (mails suppliers)                              | rfx           |
+| `rfx_extend`                   | RFx 마감 변경               | rfx:write                                                         | write (mails suppliers)                              | rfx           |
+| `rfx_open`                     | RFx 개찰                    | rfx:open                                                          | write, app-only                                      | rfx           |
+| `rfx_compare`                  | RFx 견적 비교               | rfx:read                                                          | read (opened rounds only)                            | rfx           |
+| `rfx_new_round`                | RFx 재견적 (다음 차수)      | rfx:write                                                         | write, app-only                                      | rfx           |
+| `rfx_award_propose`            | RFx 낙찰 상신               | rfx:award                                                         | write, app-only (starts approval)                    | rfx           |
+| `rfx_cancel`                   | RFx 취소                    | rfx:write                                                         | write, app-only                                      | rfx           |
+| `price_list`                   | 단가 조회                   | price:read                                                        | read (as of a date, history, expiring)               | prices        |
+| `price_set`                    | 단가 등록                   | price:write                                                       | write (reason audited)                               | prices        |
+| `price_end`                    | 단가 종료                   | price:write                                                       | write, app-only                                      | prices        |
+| `should_cost_set`              | 적정 원가 등록              | price:write                                                       | write                                                | prices        |
+| `should_cost_get`              | 적정 원가 조회              | price:read                                                        | read                                                 | prices        |
+| `rfx_cost`                     | RFx 원가 분석               | rfx:read                                                          | read (opened rounds only)                            | rfx           |
+| `auction_list`                 | 역경매 목록                 | rfx:read                                                          | read                                                 | auctions      |
+| `auction_get`                  | 역경매 현황                 | rfx:read                                                          | read (live ranking)                                  | auctions      |
+| `auction_create`               | 역경매 작성                 | auction:manage                                                    | write (draft; from an RFQ)                           | auctions      |
+| `auction_update`               | 역경매 수정 (작성중)        | auction:manage                                                    | write (draft)                                        | auctions      |
+| `auction_publish`              | 역경매 공지                 | auction:manage                                                    | write, app-only (mails suppliers)                    | auctions      |
+| `auction_extend`               | 역경매 연장                 | auction:manage                                                    | write, app-only (mails suppliers)                    | auctions      |
+| `auction_cancel`               | 역경매 취소                 | auction:manage                                                    | write, app-only                                      | auctions      |
+| `auction_award_propose`        | 역경매 낙찰 상신            | rfx:award                                                         | write, app-only (starts approval)                    | auctions      |
+| `contract_clause_list`         | 계약 조항 라이브러리        | contract:read                                                     | read                                                 | contracts     |
+| `contract_clause_save`         | 계약 조항 등록·수정         | contract:write                                                    | write (library)                                      | contracts     |
+| `contract_template_list`       | 계약 템플릿 목록            | contract:read                                                     | read                                                 | contracts     |
+| `contract_template_get`        | 계약 템플릿 보기            | contract:read                                                     | read                                                 | contracts     |
+| `contract_template_save`       | 계약 템플릿 등록·수정       | contract:write                                                    | write (library)                                      | contracts     |
+| `contract_list`                | 계약 목록                   | contract:read                                                     | read (`expiringWithinDays`)                          | contracts     |
+| `contract_get`                 | 계약 보기                   | contract:read                                                     | read (any version)                                   | contracts     |
+| `contract_create`              | 계약 작성                   | contract:write                                                    | write (draft v1 from a template)                     | contracts     |
+| `contract_update`              | 계약 수정 (새 버전)         | contract:write                                                    | write (draft / changes requested)                    | contracts     |
+| `contract_diff`                | 계약 버전 비교              | contract:read                                                     | read                                                 | contracts     |
+| `contract_comment`             | 계약 의견 남기기            | contract:write                                                    | write (mails the supplier once sent)                 | contracts     |
+| `contract_submit`              | 계약 결재 상신              | contract:write                                                    | write, app-only (starts approval)                    | contracts     |
+| `contract_cancel`              | 계약 진행 취소              | contract:write                                                    | write, app-only                                      | contracts     |
+| `contract_terminate`           | 계약 해지                   | contract:write                                                    | write, app-only (mails the supplier)                 | contracts     |
+| `contract_renew`               | 갱신 계약 작성              | contract:write                                                    | write (draft)                                        | contracts     |
+| `contract_amend`               | 변경 계약 작성              | contract:write                                                    | write (draft)                                        | contracts     |
+| `evaluation_template_list`     | 협력사 평가표 목록          | evaluation:read                                                   | read                                                 | performance   |
+| `evaluation_template_get`      | 협력사 평가표 보기          | evaluation:read                                                   | read                                                 | performance   |
+| `evaluation_template_save`     | 협력사 평가표 등록·수정     | evaluation:manage                                                 | write (new revision)                                 | performance   |
+| `evaluation_cycle_list`        | 협력사 평가 회차 목록       | evaluation:read                                                   | read (`mine`: my pending sheets)                     | performance   |
+| `evaluation_cycle_get`         | 협력사 평가 회차 보기       | evaluation:read                                                   | read                                                 | performance   |
+| `evaluation_cycle_create`      | 협력사 평가 회차 만들기     | evaluation:manage                                                 | write (draft)                                        | performance   |
+| `evaluation_cycle_update`      | 협력사 평가 회차 수정       | evaluation:manage                                                 | write (draft; due date later)                        | performance   |
+| `evaluation_cycle_start`       | 협력사 평가 시작            | evaluation:manage                                                 | write, app-only (mails evaluators)                   | performance   |
+| `evaluation_cycle_close`       | 협력사 평가 입력 마감       | evaluation:manage                                                 | write, app-only                                      | performance   |
+| `evaluation_cycle_submit`      | 협력사 평가 결과 결재 상신  | evaluation:manage                                                 | write, app-only (starts approval)                    | performance   |
+| `evaluation_cycle_cancel`      | 협력사 평가 회차 취소       | evaluation:manage                                                 | write, app-only                                      | performance   |
+| `evaluation_sheet`             | 내 협력사 평가표            | evaluation:write                                                  | read (own areas)                                     | performance   |
+| `evaluation_score_save`        | 협력사 평가 점수 입력       | evaluation:write                                                  | write (scoring)                                      | performance   |
+| `evaluation_scorecard_get`     | 협력사 평가 결과 보기       | evaluation:read                                                   | read                                                 | performance   |
+| `evaluation_feedback`          | 평가 종합 의견 작성         | evaluation:manage                                                 | write (until approval)                               | performance   |
+| `evaluation_adjust`            | 평가 점수 조정              | evaluation:manage                                                 | write, app-only (review)                             | performance   |
+| `evaluation_objection_resolve` | 평가 이의신청 처리          | evaluation:manage                                                 | write, app-only (mails the supplier)                 | performance   |
+| `car_list`                     | 시정조치 요구(CAR) 목록     | car:read                                                          | read (`overdue`)                                     | performance   |
+| `car_get`                      | 시정조치 요구(CAR) 보기     | car:read                                                          | read                                                 | performance   |
+| `car_create`                   | 시정조치 요구(CAR) 작성     | car:write                                                         | write (draft; prefilled from a scorecard)            | performance   |
+| `car_update`                   | 시정조치 요구(CAR) 수정     | car:write                                                         | write (draft; due dates after issue)                 | performance   |
+| `car_issue`                    | 시정조치 요구(CAR) 발행     | car:write                                                         | write, app-only (mails the supplier)                 | performance   |
+| `car_review`                   | 시정조치 회신 검토          | car:write                                                         | write, app-only (accept / reject)                    | performance   |
+| `car_cancel`                   | 시정조치 요구(CAR) 취소     | car:write                                                         | write, app-only                                      | performance   |
+| `car_attachment_open`          | 시정조치 첨부 열기          | car:read                                                          | read (signed link)                                   | —             |
+| `po_list`                      | 발주 목록                   | po:read                                                           | read (`awaitingAck`, `overdue`, `mine`)              | orders        |
+| `po_get`                       | 발주 보기                   | po:read                                                           | read                                                 | orders        |
+| `po_delivery`                  | 납기 일정                   | po:read                                                           | read (`from`/`to`, `overdueOnly`)                    | orders        |
+| `po_create`                    | 발주 작성                   | po:write                                                          | write (draft from RFx/auction award or price master) | orders        |
+| `po_update`                    | 발주 수정                   | po:write                                                          | write (draft only)                                   | orders        |
+| `po_submit`                    | 발주 발행                   | po:write                                                          | write, app-only (issue or approval)                  | orders        |
+| `po_cancel`                    | 발주 취소                   | po:write                                                          | write, app-only (mails the supplier)                 | orders        |
+| `po_close`                     | 발주 잔량 마감              | po:write                                                          | write, app-only                                      | orders        |
+| `po_change_request`            | 발주 변경 요청              | po:write                                                          | write (mails the supplier)                           | orders        |
+| `po_change_decide`             | 협력사 제안 수락/거절       | po:write                                                          | write, app-only                                      | orders        |
+| `po_receive`                   | 입고 처리                   | po:write                                                          | write, app-only                                      | orders        |
+| `asn_list`                     | 출하 통지 목록              | po:read                                                           | read                                                 | orders        |
+| `asn_get`                      | 출하 통지 보기              | po:read                                                           | read                                                 | orders        |
+| `asn_packing_open`             | 포장 명세서 열기            | po:read                                                           | read (signed link)                                   | orders        |
+| `inspection_plan_list`         | 수입검사 기준 목록          | quality:read                                                      | read                                                 | quality       |
+| `inspection_plan_get`          | 수입검사 기준 보기          | quality:read                                                      | read (supplier plan first)                           | quality       |
+| `inspection_plan_save`         | 수입검사 기준 저장          | quality:manage                                                    | write (aql/fixed/full/skip, characteristics)         | quality       |
+| `inspection_sampling`          | 샘플링 계산                 | quality:read                                                      | read (ISO 2859-1 level II)                           | quality       |
+| `inspection_list`              | 수입검사 로트               | quality:read                                                      | read (`statuses`, `poId`)                            | quality       |
+| `inspection_get`               | 검사 로트 보기              | quality:read                                                      | read                                                 | quality       |
+| `inspection_record`            | 검사 결과 입력              | quality:write                                                     | write, app-only (rejection opens an NCR)             | quality       |
+| `ncr_list`                     | 부적합 보고서 목록          | quality:read                                                      | read (`open`, `source`)                              | quality       |
+| `ncr_get`                      | 부적합 보고서 보기          | quality:read                                                      | read                                                 | quality       |
+| `ncr_create`                   | 부적합 보고서 작성          | quality:write                                                     | write (process/customer/other)                       | quality       |
+| `ncr_update`                   | 부적합 보고서 수정          | quality:write                                                     | write (claim changes mail the supplier)              | quality       |
+| `ncr_dispose`                  | 부적합 처분                 | quality:manage                                                    | write, app-only (moves quantities on the PO)         | quality       |
+| `ncr_issue`                    | 협력사 통보                 | quality:write                                                     | write, app-only (optional 8D CAR)                    | quality       |
+| `ncr_close`                    | 부적합 종결                 | quality:write                                                     | write, app-only                                      | quality       |
+| `ncr_cancel`                   | 부적합 취소                 | quality:write                                                     | write, app-only (not for incoming)                   | quality       |
+| `ncr_attachment_add`           | 부적합 사진·자료 첨부       | quality:write                                                     | write, app-only                                      | quality       |
+| `ncr_attachment_open`          | 부적합 첨부 열기            | quality:read                                                      | read (signed link)                                   | quality       |
+| `ppap_list`                    | PPAP 목록                   | quality:read                                                      | read (`open`)                                        | quality       |
+| `ppap_get`                     | PPAP 보기                   | quality:read                                                      | read                                                 | quality       |
+| `ppap_create`                  | PPAP 작성                   | quality:write                                                     | write (draft, level 1–5)                             | quality       |
+| `ppap_update`                  | PPAP 수정                   | quality:write                                                     | write                                                | quality       |
+| `ppap_request`                 | PPAP 요청 발송              | quality:write                                                     | write, app-only (mails the supplier)                 | quality       |
+| `ppap_review`                  | PPAP 판정                   | quality:manage                                                    | write, app-only (AVL approved/conditional)           | quality       |
+| `ppap_cancel`                  | PPAP 취소                   | quality:write                                                     | write, app-only                                      | quality       |
+| `ppap_file_open`               | PPAP 자료 열기              | quality:read                                                      | read (signed link)                                   | quality       |
+| `risk_dashboard`               | 공급 리스크 현황            | risk:read                                                         | read                                                 | risk          |
+| `risk_list`                    | 협력사 리스크 목록          | risk:read                                                         | read (`levels`, `dimension`)                         | risk          |
+| `risk_get`                     | 협력사 리스크 보기          | risk:read                                                         | read                                                 | risk          |
+| `risk_recompute`               | 리스크 다시 계산            | risk:write                                                        | write                                                | risk          |
+| `risk_single_source`           | 단일 공급원 품목            | risk:read                                                         | read (`riskyOnly`)                                   | risk          |
+| `risk_event_list`              | 리스크 이벤트 목록          | risk:read                                                         | read (`open`)                                        | risk          |
+| `risk_event_create`            | 리스크 이벤트 등록          | risk:write                                                        | write (recomputes the score)                         | risk          |
+| `risk_event_update`            | 리스크 이벤트 갱신          | risk:write                                                        | write                                                | risk          |
+| `risk_event_close`             | 리스크 이벤트 종결          | risk:write                                                        | write, app-only                                      | risk          |
+| `risk_financial_list`          | 협력사 재무 정보            | risk:read                                                         | read                                                 | risk          |
+| `risk_financial_set`           | 재무 정보 등록              | risk:write                                                        | write (millions of KRW)                              | risk          |
+| `esg_questionnaire_list`       | ESG 설문지 목록             | risk:read                                                         | read                                                 | risk          |
+| `esg_questionnaire_get`        | ESG 설문지 보기             | risk:read                                                         | read                                                 | risk          |
+| `esg_questionnaire_save`       | ESG 설문지 저장             | risk:manage                                                       | write (new version once used)                        | risk          |
+| `esg_campaign_list`            | ESG 자가진단 캠페인         | risk:read                                                         | read                                                 | risk          |
+| `esg_campaign_get`             | ESG 캠페인 보기             | risk:read                                                         | read                                                 | risk          |
+| `esg_campaign_create`          | ESG 캠페인 작성             | risk:write                                                        | write (draft)                                        | risk          |
+| `esg_campaign_update`          | ESG 캠페인 수정             | risk:write                                                        | write (mails suppliers added to an open campaign)    | risk          |
+| `esg_campaign_launch`          | ESG 캠페인 발송             | risk:write                                                        | write, app-only (mails suppliers)                    | risk          |
+| `esg_campaign_close`           | ESG 캠페인 마감             | risk:write                                                        | write, app-only (unanswered → expired)               | risk          |
+| `esg_campaign_cancel`          | ESG 캠페인 취소             | risk:write                                                        | write, app-only                                      | risk          |
+| `esg_response_get`             | ESG 응답 보기               | risk:read                                                         | read                                                 | risk          |
+| `esg_response_review`          | ESG 응답 확정·보완 요청     | risk:manage                                                       | write, app-only                                      | risk          |
+| `esg_file_open`                | ESG 증빙 열기               | risk:read                                                         | read (signed link)                                   | risk          |
+| `esg_minerals_report`          | 분쟁광물 보고서             | risk:read                                                         | read (`metal`, `issuesOnly`)                         | risk          |
+| `analytics_overview`           | 구매 성과 현황              | analytics:read                                                    | read (spend and savings only with analytics:spend)   | analytics     |
+| `analytics_spend`              | 지출 분석 (스펜드 큐브)     | analytics:spend                                                   | read (`basis`, `by`, `split`, filters, `contracted`) | analytics     |
+| `analytics_savings`            | 절감 실적                   | analytics:spend                                                   | read                                                 | analytics     |
+| `analytics_delivery`           | 납기 준수율 (OTD)           | analytics:read                                                    | read (`by`, filters)                                 | analytics     |
+| `analytics_quality`            | 품질 지표 (PPM·로트 합격률) | analytics:read                                                    | read (`by`, filters)                                 | analytics     |
+| `analytics_supplier`           | 협력사 성과 분석            | analytics:read                                                    | read                                                 | analytics     |
+| `agenda_get`                   | 내 할 일                    | masterdata:read                                                   | read (`days`, `waitingOn`)                           | notifications |
+| `notification_list`            | 알림함                      | masterdata:read                                                   | read (`unreadOnly`, `topic`, `before`)               | notifications |
+| `notification_read`            | 알림 읽음 처리              | masterdata:read                                                   | write, idempotent (own notifications only)           | notifications |
+| `notification_settings`        | 알림 메일 설정              | masterdata:read                                                   | read                                                 | notifications |
+| `notification_settings_set`    | 알림 메일 설정 변경         | masterdata:read                                                   | write (own preferences only)                         | notifications |
+| `fx_rate_list`                 | 환율 목록                   | masterdata:read                                                   | read (flags currencies without a rate)               | analytics     |
+| `fx_rate_set`                  | 환율 등록                   | masterdata:write                                                  | write (upsert per currency and date)                 | analytics     |
+| `fx_rate_delete`               | 환율 삭제                   | masterdata:write                                                  | write, app-only                                      | analytics     |
+| `approval_list`                | 결재함                      | rfx:read (inbox/all also approval:act)                            | read                                                 | approvals     |
+| `approval_get`                 | 결재 문서                   | rfx:read (requester or approval:act)                              | read                                                 | approvals     |
+| `approval_decide`              | 결재 승인/반려              | approval:act                                                      | write, app-only                                      | approvals     |
+| `approval_withdraw`            | 결재 회수                   | rfx:read (requester only)                                         | write, app-only                                      | approvals     |
 
 ## Onboarding rules
 
@@ -291,6 +296,14 @@ Tools are registered per user: a tool appears only if the user's roles grant its
 - OTD uses the promised date, else the need date, with 1 day of grace, like the `po_otd` metric. Open lines not yet due are pending and stay out of the rate.
 - PPM is on receipts, LAR on inspected lots, NCRs by creation date. Targets: OTD 95 %, PPM 500, LAR 98 %, contracted 80 %.
 - `analytics:spend` gates amounts; quality users see delivery and quality only. Suppliers see their own delivery and quality KPIs in the portal, never amounts. See ADR-0017.
+
+## Notification rules
+
+- Every mail to an SRM user also lands in their inbox. Email per topic is immediate (default), a daily digest at 08:00 KST, or off; the inbox always keeps the notification. Mail to addresses without an active account is sent as before.
+- Topics follow the related document: approval, sourcing, contract, order, quality, performance, onboarding, risk, general. Suppliers have no approval topic.
+- Read notifications are deleted after 180 days. Unread ones are kept.
+- `agenda_get` is computed on read from the documents the caller may see: what waits on them (overdue, today, within 3 days, later) and, within the horizon, what they wait on from suppliers, buyers or approvers. Suppliers see the same list on the portal home.
+- The console 메일 발송함 lists outbound mail for `admin:system` and re-queues failed or unsent mail after SMTP is fixed. See ADR-0018.
 
 ## Conventions
 

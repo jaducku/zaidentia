@@ -1,4 +1,5 @@
-import { type DbOrTx, outboundMessages } from '@zaidentia/db';
+import { type DbOrTx, notificationPreferences, notifications, outboundMessages, users } from '@zaidentia/db';
+import type { EmailMode, NotificationTopic } from '@zaidentia/shared';
 import { and, asc, eq, lt, sql } from 'drizzle-orm';
 import type { Logger } from '../logger.js';
 
@@ -10,8 +11,40 @@ export interface MailMessage {
   relatedId?: string;
 }
 
-/** Queues an e-mail in the outbox (inside the caller's transaction); the worker delivers it. */
-export async function queueMail(tx: DbOrTx, message: MailMessage): Promise<string> {
+/** The notification topic of a message, from what it is about (ADR-0018). */
+export function topicOf(relatedType: string | undefined | null): NotificationTopic {
+  switch (relatedType) {
+    case 'approval':
+      return 'approval';
+    case 'rfx':
+    case 'auction':
+      return 'sourcing';
+    case 'contract':
+      return 'contract';
+    case 'purchase_order':
+      return 'order';
+    case 'ncr':
+    case 'ppap':
+    case 'inspection_lot':
+      return 'quality';
+    case 'evaluation_cycle':
+    case 'evaluation_scorecard':
+    case 'car':
+      return 'performance';
+    case 'supplier_document':
+    case 'supplier_application':
+    case 'supplier_invitation':
+      return 'onboarding';
+    case 'esg_response':
+    case 'supplier':
+    case 'risk_event':
+      return 'risk';
+    default:
+      return 'general';
+  }
+}
+
+async function insertOutbound(tx: DbOrTx, message: MailMessage): Promise<string> {
   const [row] = await tx
     .insert(outboundMessages)
     .values({
@@ -23,6 +56,44 @@ export async function queueMail(tx: DbOrTx, message: MailMessage): Promise<strin
     })
     .returning({ id: outboundMessages.id });
   return row!.id;
+}
+
+/**
+ * Sends a message inside the caller's transaction, so a rollback leaves nothing behind.
+ *
+ * - A recipient who is an active SRM user (internal or supplier portal) always gets an in-app
+ *   notification. Whether it is also e-mailed follows their preference for the topic:
+ *   at once (the default), in the daily digest, or not at all.
+ * - Anyone else (an invited company without an account) is e-mailed.
+ *
+ * Returns the outbox id when an e-mail was queued.
+ */
+export async function queueMail(tx: DbOrTx, message: MailMessage): Promise<string | null> {
+  const [user] = await tx
+    .select({ id: users.id, status: users.status })
+    .from(users)
+    .where(sql`lower(${users.email}) = lower(${message.to})`)
+    .limit(1);
+  if (user?.status !== 'active') return insertOutbound(tx, message);
+
+  const topic = topicOf(message.relatedType);
+  const [pref] = await tx
+    .select({ email: notificationPreferences.email })
+    .from(notificationPreferences)
+    .where(and(eq(notificationPreferences.userId, user.id), eq(notificationPreferences.topic, topic)));
+  const mode: EmailMode = pref?.email ?? 'immediate';
+  const messageId = mode === 'immediate' ? await insertOutbound(tx, message) : null;
+  await tx.insert(notifications).values({
+    userId: user.id,
+    topic,
+    title: message.subject,
+    body: message.body,
+    relatedType: message.relatedType,
+    relatedId: message.relatedId,
+    email: mode,
+    messageId,
+  });
+  return messageId;
 }
 
 export interface MailTransport {

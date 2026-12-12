@@ -81,6 +81,22 @@ export function useSrmView<T extends Record<string, unknown>>(name: string) {
     [app],
   );
 
+  /**
+   * Asks the assistant something on the user's behalf (a new user turn), e.g. to open a
+   * document in its own view. Returns false when the host does not support it.
+   */
+  const ask = useCallback(
+    async (text: string): Promise<boolean> => {
+      try {
+        const res = await app?.sendMessage({ role: 'user', content: [{ type: 'text', text }] });
+        return !!res && !(res as { isError?: boolean }).isError;
+      } catch {
+        return false;
+      }
+    },
+    [app],
+  );
+
   /** Like `call`, but also returns the view-only `_meta.viewOnly` payload (never shown to the model). */
   const callWithMeta = useCallback(
     async <R = Record<string, unknown>, M = Record<string, unknown>>(
@@ -121,5 +137,6 @@ export function useSrmView<T extends Record<string, unknown>>(name: string) {
     callWithMeta,
     informModel,
     openLink,
+    ask,
   };
 }

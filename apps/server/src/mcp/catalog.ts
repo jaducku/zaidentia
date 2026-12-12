@@ -6,6 +6,7 @@ import { contractTools } from './tools/contracts.js';
 import { carTools, evaluationTools } from './tools/evaluation.js';
 import { importTools } from './tools/imports.js';
 import { itemTools, supplierTools } from './tools/masterdata.js';
+import { notificationTools } from './tools/notifications.js';
 import { onboardingTools } from './tools/onboarding.js';
 import { orderTools } from './tools/orders.js';
 import { priceTools } from './tools/prices.js';
@@ -36,6 +37,7 @@ export const TOOL_CATALOG: ReadonlyArray<ToolDefinition> = [
   ...riskTools,
   ...esgTools,
   ...analyticsTools,
+  ...notificationTools,
 ] as unknown as ReadonlyArray<ToolDefinition>;
 
 export const TOOL_GROUPS: Record<string, string> = {
@@ -63,6 +65,8 @@ export const TOOL_GROUPS: Record<string, string> = {
   risk: '공급 리스크',
   esg: 'ESG·분쟁광물',
   analytics: '구매 분석',
+  agenda: '할 일·알림',
+  notification: '할 일·알림',
   fx: '환율',
 };
 

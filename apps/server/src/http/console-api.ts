@@ -8,7 +8,7 @@ import {
   userRoles,
   users,
 } from '@zaidentia/db';
-import { ALL_PERMISSIONS, isPermission, PERMISSIONS } from '@zaidentia/shared';
+import { ALL_PERMISSIONS, isPermission, outboxListInput, PERMISSIONS } from '@zaidentia/shared';
 import { and, asc, count, desc, eq, gte, ilike, inArray, or, type SQL, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -17,6 +17,7 @@ import type { PortalAuthService } from '../auth/portal-auth.js';
 import type { SessionStore } from '../auth/sessions.js';
 import type { IdpAdmin } from '../idp/idp-admin.js';
 import { TOOL_CATALOG, toolGroup } from '../mcp/catalog.js';
+import { NotificationService } from '../modules/notifications/notification.service.js';
 import { appendAudit, recordAudit, verifyAuditChain } from '../platform/audit.js';
 import type { AppContext } from '../platform/context.js';
 import { isUniqueViolation } from '../platform/errors.js';
@@ -69,6 +70,7 @@ export async function registerConsoleApi(
   },
 ) {
   const { db } = ctx;
+  const mail = new NotificationService(db);
   const requireSession = await registerSessionAuth(app, ctx, {
     app: 'console',
     userType: 'internal',
@@ -602,6 +604,18 @@ export async function registerConsoleApi(
           .where(q ? or(ilike(suppliers.name, `%${q}%`), ilike(suppliers.code, `%${q}%`)) : undefined)
           .orderBy(asc(suppliers.name))
           .limit(20);
+      });
+
+      // Mail outbox (ADR-0007, ADR-0018): delivery status and retry after fixing SMTP.
+      api.get('/mail', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:system')) return;
+        const input = outboxListInput.parse(request.query ?? {});
+        return mail.outbox(input, actorFrom(request, 'console'));
+      });
+      api.post<{ Params: { id: string } }>('/mail/:id/retry', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:system')) return;
+        const { id } = z.object({ id: z.uuid() }).parse(request.params);
+        return mail.retry(id, actorFrom(request, 'console'));
       });
 
       api.get('/system', async (request, reply) => {

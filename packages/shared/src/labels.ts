@@ -899,3 +899,73 @@ export const KPI_TARGETS = {
   /** Spend on contract prices (RFx, auction or price master), %. */
   contracted: 80,
 } as const;
+
+// ---------------------------------------------------------------- notifications (ADR-0018)
+
+/** What a notification is about; e-mail preferences are kept per topic. */
+export const NOTIFICATION_TOPICS = [
+  'approval',
+  'sourcing',
+  'contract',
+  'order',
+  'quality',
+  'performance',
+  'onboarding',
+  'risk',
+  'general',
+] as const;
+export type NotificationTopic = (typeof NOTIFICATION_TOPICS)[number];
+export const NOTIFICATION_TOPIC_LABELS: Record<NotificationTopic, string> = {
+  approval: '결재',
+  sourcing: 'RFx·역경매',
+  contract: '계약',
+  order: '발주·납품',
+  quality: '품질 (부적합·PPAP)',
+  performance: '평가·시정조치',
+  onboarding: '협력사 등록·서류',
+  risk: '리스크·ESG',
+  general: '기타',
+};
+/** Topics a supplier portal user can receive. */
+export const SUPPLIER_NOTIFICATION_TOPICS: readonly NotificationTopic[] = [
+  'sourcing',
+  'contract',
+  'order',
+  'quality',
+  'performance',
+  'onboarding',
+  'risk',
+  'general',
+];
+
+export const EMAIL_MODES = ['immediate', 'digest', 'off'] as const;
+export type EmailMode = (typeof EMAIL_MODES)[number];
+export const EMAIL_MODE_LABELS: Record<EmailMode, string> = {
+  immediate: '즉시',
+  digest: '하루 한 번 요약 (오전 8시)',
+  off: '받지 않음 (알림함에만)',
+};
+
+/** Local hour (Asia/Seoul) after which the daily digest goes out. */
+export const DIGEST_HOUR = 8;
+/** Read notifications older than this are purged. */
+export const NOTIFICATION_RETENTION_DAYS = 180;
+
+/** Who has to move for an agenda item. */
+export const AGENDA_WAITING_ON = ['me', 'supplier', 'buyer', 'approver'] as const;
+export type AgendaWaitingOn = (typeof AGENDA_WAITING_ON)[number];
+export const AGENDA_WAITING_ON_LABELS: Record<AgendaWaitingOn, string> = {
+  me: '내 처리',
+  supplier: '협력사 회신 대기',
+  buyer: '발주사 처리 대기',
+  approver: '결재 대기',
+};
+export const AGENDA_STATES = ['overdue', 'today', 'soon', 'later', 'none'] as const;
+export type AgendaState = (typeof AGENDA_STATES)[number];
+export const AGENDA_STATE_LABELS: Record<AgendaState, string> = {
+  overdue: '기한 지남',
+  today: '오늘',
+  soon: '7일 이내',
+  later: '이후',
+  none: '기한 없음',
+};

@@ -901,3 +901,104 @@ tr.child td {
   background: var(--bg-2);
   font-size: 12px;
 }
+
+/* ---------------------------------------------------------------- agenda & inbox */
+.agenda {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.agenda-item {
+  display: grid;
+  grid-template-columns: 96px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.agenda-item:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.agenda-main {
+  min-width: 0;
+}
+.agenda-meta {
+  display: block;
+  font-size: 11.5px;
+  color: var(--fg-3);
+  margin-top: 2px;
+}
+.inbox {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.inbox li + li {
+  border-top: 1px solid var(--line);
+}
+.inbox-row {
+  display: grid;
+  grid-template-columns: 10px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.inbox-row:hover {
+  background: var(--bg-2);
+}
+.inbox-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: transparent;
+}
+.inbox li.unread .inbox-dot {
+  background: var(--accent);
+}
+.inbox li.unread .inbox-title {
+  font-weight: 600;
+}
+.inbox li.read .inbox-title {
+  color: var(--fg-2);
+}
+.inbox-meta {
+  font-size: 11.5px;
+  color: var(--fg-3);
+  white-space: nowrap;
+}
+.inbox-body {
+  padding: 0 12px 12px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+.inbox-body pre {
+  margin: 0;
+  white-space: pre-wrap;
+  font-family: var(--font);
+  font-size: 12.5px;
+  color: var(--fg-2);
+  line-height: 1.55;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

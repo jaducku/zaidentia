@@ -48,6 +48,12 @@ export async function startWorkers(ctx: AppContext) {
   // Supplier risk scores (every six hours) and ESG self-assessment reminders (hourly) (ADR-0016).
   await queue.upsertJobScheduler('risk-clock', { every: 6 * 60 * 60 * 1000 }, { name: 'risk-clock' });
   await queue.upsertJobScheduler('esg-clock', { every: 60 * 60 * 1000 }, { name: 'esg-clock' });
+  // Daily notification digests (sent on the first run after 08:00 KST) and retention (ADR-0018).
+  await queue.upsertJobScheduler(
+    'notification-clock',
+    { every: 60 * 60 * 1000 },
+    { name: 'notification-clock' },
+  );
 
   const sessions = new SessionStore(ctx.db, ctx.config.SESSION_TTL_HOURS, true);
   const services = createServices(ctx.db, serviceOptionsFrom(ctx));
@@ -84,6 +90,11 @@ export async function startWorkers(ctx: AppContext) {
           return services.risk.tick();
         case 'esg-clock':
           return services.esg.tick();
+        case 'notification-clock':
+          return {
+            digests: await services.notifications.sendDigests(),
+            purged: await services.notifications.purge(),
+          };
         default:
           ctx.logger.warn({ job: job.name }, 'unknown maintenance job');
           return null;

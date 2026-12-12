@@ -1,6 +1,6 @@
 import { SUPPLIER_STATUS_LABELS, type SupplierStatus } from '@zaidentia/shared/labels';
 import { ApiError, Badge, createApi, fmtDateTime, PageHead, useLoad } from '@zaidentia/ui';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Account } from './Account';
 import { ApplicationPage } from './Application';
 import { AuctionsPage } from './Auctions';
@@ -11,6 +11,7 @@ import { EsgPage } from './Esg';
 import { EvaluationsPage } from './Evaluations';
 import { KpiPage } from './Kpi';
 import { Login } from './Login';
+import { HomePage, NotificationsPage } from './Notifications';
 import { OrdersPage, ShipmentsPage } from './Orders';
 import { PricesPage } from './Prices';
 import { NcrPage, PpapPage } from './Quality';
@@ -131,9 +132,60 @@ function Portal({ me }: { me: Me }) {
                       : null,
   );
   const c0 = company.data;
-  // Suppliers still onboarding land on their application; approved ones on the company page.
+  // Suppliers still onboarding land on their application; the others on their to-do list.
   const page: Page =
-    chosen ?? (c0 && (c0.status === 'prospect' || c0.status === 'pending') ? 'application' : 'company');
+    chosen ?? (c0 && (c0.status === 'prospect' || c0.status === 'pending') ? 'application' : 'home');
+  const [unread, setUnread] = useState<number | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      api
+        .get<{ unread: number }>('/notifications/unread')
+        .then((r) => alive && setUnread(r.unread))
+        .catch(() => undefined);
+    void load();
+    const timer = window.setInterval(load, 60_000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+  /** Opens the page of a document a notification or to-do refers to. */
+  const openRelated = (type: string, id: string | null): boolean => {
+    const go = (p: Page, param?: string, set?: (v: string | null) => void) => {
+      if (set && id) set(id);
+      setPage(p);
+      window.history.replaceState(null, '', param && id ? `/portal/?${param}=${id}` : '/portal/');
+      return true;
+    };
+    switch (type) {
+      case 'rfx':
+        return go('rfx', 'rfx', setRfxId);
+      case 'auction':
+        return go('auctions', 'auction', setAuctionId);
+      case 'contract':
+        return go('contracts', 'contract', setContractId);
+      case 'purchase_order':
+        return go('orders', 'po', setPoId);
+      case 'ncr':
+        return go('ncr', 'ncr', setNcrId);
+      case 'ppap':
+        return go('ppap', 'ppap', setPpapId);
+      case 'car':
+        return go('car', 'car', setCarId);
+      case 'evaluation_scorecard':
+        return go('evaluations', 'evaluation', setEvaluationId);
+      case 'esg_response':
+        return go('esg', 'esg', setEsgId);
+      case 'supplier_document':
+        return go('documents');
+      case 'supplier_application':
+      case 'supplier_invitation':
+        return go('application');
+      default:
+        return false;
+    }
+  };
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const c = company.data;
@@ -147,6 +199,28 @@ function Portal({ me }: { me: Me }) {
             <small>{c?.name ?? ''}</small>
           </div>
         </div>
+        <button
+          type="button"
+          className="nav-item"
+          aria-current={page === 'home' ? 'page' : undefined}
+          onClick={() => setPage('home')}
+        >
+          홈 (할 일)
+        </button>
+        <button
+          type="button"
+          className="nav-item nav-with-count"
+          aria-current={page === 'notifications' ? 'page' : undefined}
+          onClick={() => setPage('notifications')}
+        >
+          알림
+          {unread ? (
+            <span className="nav-count">
+              <span aria-hidden="true">{unread > 99 ? '99+' : unread}</span>
+              <span className="sr-only">읽지 않은 알림 {unread}건</span>
+            </span>
+          ) : null}
+        </button>
         <div className="nav-label">거래</div>
         <button
           type="button"
@@ -319,7 +393,15 @@ function Portal({ me }: { me: Me }) {
         </div>
       </aside>
       <main className="main">
-        {page === 'rfx' ? (
+        {page === 'home' ? (
+          <HomePage
+            companyName={c?.name ?? ''}
+            onOpen={openRelated}
+            onShowNotifications={() => setPage('notifications')}
+          />
+        ) : page === 'notifications' ? (
+          <NotificationsPage onOpen={openRelated} onUnreadChange={setUnread} />
+        ) : page === 'rfx' ? (
           <RfxPage
             openId={rfxId}
             onOpen={(id) => {
@@ -460,6 +542,8 @@ function Portal({ me }: { me: Me }) {
 }
 
 type Page =
+  | 'home'
+  | 'notifications'
   | 'company'
   | 'account'
   | 'application'

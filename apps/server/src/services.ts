@@ -9,6 +9,8 @@ import { AvlService } from './modules/masterdata/avl.service.js';
 import { BomService } from './modules/masterdata/bom.service.js';
 import { ItemService } from './modules/masterdata/items.service.js';
 import { SupplierService } from './modules/masterdata/suppliers.service.js';
+import { AgendaService } from './modules/notifications/agenda.service.js';
+import { NotificationService } from './modules/notifications/notification.service.js';
 import { DocumentService } from './modules/onboarding/documents.service.js';
 import { OnboardingService } from './modules/onboarding/onboarding.service.js';
 import { PriceService } from './modules/pricing/price.service.js';
@@ -41,6 +43,8 @@ export interface Services {
   risk: RiskService;
   esg: EsgService;
   analytics: AnalyticsService;
+  notifications: NotificationService;
+  agenda: AgendaService;
   prices: PriceService;
   options: ServiceOptions;
 }
@@ -134,5 +138,7 @@ export function createServices(db: Db, options: ServiceOptions = defaultServiceO
       companyName: options.companyName,
     }),
     analytics: new AnalyticsService(db),
+    notifications: new NotificationService(db),
+    agenda: new AgendaService(db),
   };
 }

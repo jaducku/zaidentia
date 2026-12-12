@@ -8,6 +8,7 @@ export * from './schemas/contract.js';
 export * from './schemas/evaluation.js';
 export * from './schemas/imports.js';
 export * from './schemas/masterdata.js';
+export * from './schemas/notification.js';
 export * from './schemas/onboarding.js';
 export * from './schemas/pricing.js';
 export * from './schemas/procurement.js';
