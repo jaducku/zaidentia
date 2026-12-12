@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   boolean,
+  check,
   date,
   index,
   integer,
@@ -71,6 +72,38 @@ export const approvalRequests = pgTable(
   ],
 );
 
+/**
+ * Approval delegation (대결, ADR-0019). During the period the delegate may decide steps the
+ * delegator could decide, on the delegator's behalf. The delegator keeps their own authority.
+ * `subjectTypes` null means every kind of approval. Revoking ends it early.
+ */
+export const approvalDelegations = pgTable(
+  'approval_delegations',
+  {
+    id: id(),
+    delegatorId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    delegateId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    startsAt: timestamp({ withTimezone: true }).notNull(),
+    endsAt: timestamp({ withTimezone: true }).notNull(),
+    subjectTypes: text().array(),
+    reason: text().notNull(),
+    createdBy: uuid().references(() => users.id, { onDelete: 'set null' }),
+    revokedAt: timestamp({ withTimezone: true }),
+    revokedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
+    ...timestamps,
+  },
+  (t) => [
+    index('approval_delegations_delegator_idx').on(t.delegatorId, t.endsAt),
+    index('approval_delegations_delegate_idx').on(t.delegateId, t.endsAt),
+    check('approval_delegations_not_self', sql`${t.delegatorId} <> ${t.delegateId}`),
+    check('approval_delegations_period', sql`${t.endsAt} > ${t.startsAt}`),
+  ],
+);
+
 export const approvalSteps = pgTable(
   'approval_steps',
   {
@@ -86,6 +119,9 @@ export const approvalSteps = pgTable(
       .default('waiting'),
     decidedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     decidedAt: timestamp({ withTimezone: true }),
+    /** Set when a delegate decided the step for this user (대결). */
+    onBehalfOf: uuid().references(() => users.id, { onDelete: 'set null' }),
+    delegationId: uuid().references(() => approvalDelegations.id, { onDelete: 'set null' }),
     comment: text(),
   },
   (t) => [

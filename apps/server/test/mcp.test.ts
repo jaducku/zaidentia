@@ -231,17 +231,33 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
     for (const name of ['rfx_create', 'rfx_get', 'rfx_compare', 'rfx_answer', 'approval_list']) {
       expect(ui(name)?.visibility, name).toBeUndefined();
     }
-    for (const name of ['rfx_publish', 'rfx_new_round', 'rfx_cancel', 'approval_withdraw']) {
+    for (const name of [
+      'rfx_publish',
+      'rfx_new_round',
+      'rfx_cancel',
+      'approval_withdraw',
+      // Buyers may decide only as a delegate (대결); the engine checks who may decide.
+      'approval_decide',
+      'approval_delegation_revoke',
+    ]) {
       expect(ui(name)?.visibility, name).toEqual(['app']);
     }
-    // Opening, awarding and deciding belong to managers.
+    // Opening and awarding belong to managers; only approvers delegate their authority.
     const names = tools.map((t) => t.name);
     expect(names).not.toContain('rfx_open');
-    expect(names).not.toContain('approval_decide');
+    expect(names).toContain('approval_delegation_list');
+    expect(names).not.toContain('approval_delegation_create');
     const manager = (await (await connect(await userWithRole('purchasing_manager'))).listTools()).tools.map(
       (t) => t.name,
     );
-    expect(manager).toEqual(expect.arrayContaining(['rfx_open', 'rfx_award_propose', 'approval_decide']));
+    expect(manager).toEqual(
+      expect.arrayContaining([
+        'rfx_open',
+        'rfx_award_propose',
+        'approval_decide',
+        'approval_delegation_create',
+      ]),
+    );
     const executive = (await (await connect(await userWithRole('executive'))).listTools()).tools.map(
       (t) => t.name,
     );

@@ -969,3 +969,16 @@ export const AGENDA_STATE_LABELS: Record<AgendaState, string> = {
   later: '이후',
   none: '기한 없음',
 };
+
+// ---------------------------------------------------------------------------- approval delegation
+
+export const DELEGATION_STATUSES = ['scheduled', 'active', 'ended', 'revoked'] as const;
+export type DelegationStatus = (typeof DELEGATION_STATUSES)[number];
+export const DELEGATION_STATUS_LABELS: Record<DelegationStatus, string> = {
+  scheduled: '예정',
+  active: '위임 중',
+  ended: '종료',
+  revoked: '취소',
+};
+/** Longest delegation period in days (inclusive). */
+export const DELEGATION_MAX_DAYS = 90;

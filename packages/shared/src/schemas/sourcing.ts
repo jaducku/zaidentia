@@ -176,3 +176,41 @@ export const approvalDecideInput = z.object({
   comment: z.string().trim().max(2000).optional(),
 });
 export type ApprovalDecideInput = z.infer<typeof approvalDecideInput>;
+
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD 형식으로 입력하세요');
+
+export const delegationListInput = z.object({
+  /** Prefills the form in the view; nothing is saved until the user registers it. */
+  draft: z
+    .object({
+      delegate: z.string().trim().max(200).optional().describe('대결자 이름 또는 이메일'),
+      startsOn: isoDay.optional().describe('시작일 (YYYY-MM-DD, 한국 시간)'),
+      endsOn: isoDay.optional().describe('종료일 (YYYY-MM-DD, 포함)'),
+      reason: z.string().trim().max(500).optional().describe('사유 (예: 휴가, 출장)'),
+    })
+    .optional(),
+});
+export type DelegationListInput = z.infer<typeof delegationListInput>;
+
+export const delegationCreateInput = z.object({
+  /** Console only: delegate on behalf of another approver. Defaults to the caller. */
+  delegatorId: z.uuid().optional(),
+  delegateId: z.uuid(),
+  startsOn: isoDay,
+  endsOn: isoDay,
+  subjectTypes: z.array(z.string().trim().min(1).max(50)).max(20).optional(),
+  reason: z.string().trim().min(2).max(500),
+});
+export type DelegationCreateInput = z.infer<typeof delegationCreateInput>;
+
+export const delegationRevokeInput = z.object({ delegationId: z.uuid() });
+
+export const delegationCandidatesInput = z.object({ q: z.string().trim().max(100).default('') });
+
+export const delegationAdminListInput = z.object({
+  status: z.enum(['scheduled', 'active', 'ended', 'revoked']).optional(),
+  q: z.string().trim().max(100).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+export type DelegationAdminListInput = z.infer<typeof delegationAdminListInput>;

@@ -42,9 +42,10 @@ import {
   SUPPLIER_DOC_TYPE_LABELS,
   type SupplierDocType,
 } from '@zaidentia/shared';
-import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { forbidden } from '../../platform/errors.js';
 import type { Actor } from '../actor.js';
+import { activeDelegationsFor, covers } from '../approvals/delegation.service.js';
 import { addDays, today } from '../pricing/price.service.js';
 
 export interface AgendaItem {
@@ -158,7 +159,7 @@ export class AgendaService {
     const me = actor.userId ?? NONE;
     const has = (p: Parameters<typeof actor.permissions.has>[0]) => actor.permissions.has(p);
     const tasks: Promise<Draft[]>[] = [];
-    if (has('approval:act')) tasks.push(this.approvalsToDecide(me));
+    tasks.push(this.approvalsToDecide(me, has('approval:act')));
     tasks.push(this.myApprovalRequests(me));
     if (has('rfx:read')) tasks.push(this.ownedRfx(me), this.ownedAuctions(me));
     if (has('contract:read')) tasks.push(this.ownedContracts(me, horizon));
@@ -172,39 +173,89 @@ export class AgendaService {
     return (await Promise.all(tasks)).flat();
   }
 
-  private async approvalsToDecide(me: string): Promise<Draft[]> {
-    const myRoles = await this.db
-      .select({ code: roles.code })
-      .from(userRoles)
-      .innerJoin(roles, eq(roles.id, userRoles.roleId))
-      .where(eq(userRoles.userId, me));
-    if (!myRoles.length) return [];
+  /** Approvals waiting on the user: as an approver, or as a delegate for one (대결, ADR-0019). */
+  private async approvalsToDecide(me: string, approver: boolean): Promise<Draft[]> {
+    const own = approver
+      ? new Set(
+          (
+            await this.db
+              .select({ code: roles.code })
+              .from(userRoles)
+              .innerJoin(roles, eq(roles.id, userRoles.roleId))
+              .where(eq(userRoles.userId, me))
+          ).map((r) => r.code),
+        )
+      : new Set<string>();
+    const delegations = await activeDelegationsFor(this.db, me);
+    const all = new Set([...own, ...delegations.flatMap((d) => [...d.roles])]);
+    if (!all.size) return [];
     const rows = await this.db
-      .selectDistinct({ id: approvalRequests.id, code: approvalRequests.code, title: approvalRequests.title })
+      .select({
+        id: approvalRequests.id,
+        code: approvalRequests.code,
+        title: approvalRequests.title,
+        subjectType: approvalRequests.subjectType,
+        requestedBy: approvalRequests.requestedBy,
+        roleCode: approvalSteps.roleCode,
+      })
       .from(approvalRequests)
       .innerJoin(approvalSteps, eq(approvalSteps.requestId, approvalRequests.id))
       .where(
         and(
           eq(approvalRequests.status, 'pending'),
           eq(approvalSteps.status, 'pending'),
-          inArray(
-            approvalSteps.roleCode,
-            myRoles.map((r) => r.code),
-          ),
+          inArray(approvalSteps.roleCode, [...all]),
           or(isNull(approvalRequests.requestedBy), ne(approvalRequests.requestedBy, me)),
         ),
       );
-    return rows.map((r) => ({
-      key: `approval:${r.id}`,
-      topic: 'approval',
-      waitingOn: 'me',
-      title: '결재',
-      subject: `${r.code} ${r.title}`,
-      due: null,
-      relatedType: 'approval',
-      relatedId: r.id,
-      ask: `결재 문서 ${r.code} 보여줘`,
-    }));
+    if (!rows.length) return [];
+    const decided = await this.db
+      .select({
+        requestId: approvalSteps.requestId,
+        by: approvalSteps.decidedBy,
+        for: approvalSteps.onBehalfOf,
+      })
+      .from(approvalSteps)
+      .where(
+        and(
+          inArray(
+            approvalSteps.requestId,
+            rows.map((r) => r.id),
+          ),
+          isNotNull(approvalSteps.decidedBy),
+        ),
+      );
+    const used = new Map<string, Set<string>>();
+    for (const d of decided) {
+      const set = used.get(d.requestId) ?? new Set<string>();
+      if (d.by) set.add(d.by);
+      if (d.for) set.add(d.for);
+      used.set(d.requestId, set);
+    }
+    const out: Draft[] = [];
+    for (const r of rows) {
+      const u = used.get(r.id) ?? new Set<string>();
+      if (u.has(me)) continue;
+      const base = {
+        key: `approval:${r.id}`,
+        topic: 'approval' as const,
+        waitingOn: 'me' as const,
+        due: null,
+        relatedType: 'approval',
+        relatedId: r.id,
+        ask: `결재 문서 ${r.code} 보여줘`,
+      };
+      if (own.has(r.roleCode)) {
+        out.push({ ...base, title: '결재', subject: `${r.code} ${r.title}` });
+        continue;
+      }
+      const d = delegations.find(
+        (x) =>
+          covers(x, r.subjectType, r.roleCode) && x.principalId !== r.requestedBy && !u.has(x.principalId),
+      );
+      if (d) out.push({ ...base, title: '대결', subject: `${r.code} ${r.title} (${d.principalName} 대신)` });
+    }
+    return out;
   }
 
   private async myApprovalRequests(me: string): Promise<Draft[]> {

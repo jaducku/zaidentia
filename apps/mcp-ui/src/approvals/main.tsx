@@ -30,19 +30,62 @@ interface Approval {
     label: string;
     status: StepStatus;
     decidedBy: string | null;
+    onBehalfOf: string | null;
     decidedAt: string | null;
     comment: string | null;
   }>;
   snapshot: Record<string, unknown>;
   canDecide: boolean;
+  actingFor: string | null;
   canWithdraw: boolean;
+}
+
+interface Person {
+  id: string;
+  name: string;
+  email: string;
+  department: string | null;
+}
+type DelegationStatus = 'scheduled' | 'active' | 'ended' | 'revoked';
+interface Delegation {
+  id: string;
+  delegator: Person;
+  delegate: Person;
+  startsOn: string;
+  endsOn: string;
+  days: number;
+  subjectTypes: string[] | null;
+  scopeLabel: string;
+  reason: string;
+  status: DelegationStatus;
+  statusLabel: string;
+  createdBy: string | null;
+  revokedBy: string | null;
+  decided: number;
+  canRevoke: boolean;
+}
+interface MyDelegations {
+  today: string;
+  maxDays: number;
+  canDelegate: boolean;
+  given: Delegation[];
+  received: Delegation[];
+  subjectOptions: Array<{ value: string; label: string }>;
+}
+interface DelegationDraft {
+  delegate?: string;
+  startsOn?: string;
+  endsOn?: string;
+  reason?: string;
+  matches: Person[];
 }
 
 type Box = 'inbox' | 'requested' | 'all';
 type Page<T> = { items: T[]; page: number; pageSize: number; total: number };
 type ViewData =
   | { kind: 'approval_list'; page: Page<Approval>; query: { box: Box } & Record<string, unknown> }
-  | { kind: 'approval'; approval: Approval };
+  | { kind: 'approval'; approval: Approval }
+  | { kind: 'delegations'; mine: MyDelegations; draft: DelegationDraft | null };
 
 const TONE: Record<Status, Tone> = { pending: 'info', approved: 'ok', rejected: 'bad', withdrawn: 'neutral' };
 const STEP_LABEL: Record<StepStatus, string> = {
@@ -85,6 +128,8 @@ function ApprovalsApp() {
       )}
       {data.kind === 'approval_list' ? (
         <ListView data={data} view={view} />
+      ) : data.kind === 'delegations' ? (
+        <DelegationsView data={data} view={view} />
       ) : (
         <DocView a={data.approval} view={view} />
       )}
@@ -115,6 +160,14 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'approval_li
           <h1 className="title">결재함</h1>
           <p className="subtitle">문서를 눌러 내용과 결재선을 확인하고 승인·반려합니다.</p>
         </div>
+        <button
+          type="button"
+          className="btn"
+          disabled={busy}
+          onClick={() => void go('approval_delegation_list', {})}
+        >
+          결재 위임
+        </button>
       </div>
       <div className="chips">
         {BOXES.map(([box, label]) => (
@@ -166,7 +219,9 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'approval_li
                   <td>
                     <div className="row" style={{ gap: 4 }}>
                       <Badge tone={TONE[a.status]}>{a.statusLabel}</Badge>
-                      {a.canDecide && <Badge tone="warn">내 차례</Badge>}
+                      {a.canDecide && (
+                        <Badge tone="warn">{a.actingFor ? `대결 · ${a.actingFor}` : '내 차례'}</Badge>
+                      )}
                     </div>
                   </td>
                   <td className="muted">
@@ -681,6 +736,9 @@ function DocView({ a, view }: { a: Approval; view: View }) {
         </div>
       </div>
 
+      {a.actingFor && mode === 'none' && (
+        <div className="notice info">{a.actingFor}님의 위임으로 대신 결재(대결)할 수 있는 문서입니다.</div>
+      )}
       {(mode === 'approve' || mode === 'reject') && (
         <form
           className="confirm"
@@ -693,6 +751,11 @@ function DocView({ a, view }: { a: Approval; view: View }) {
             {a.steps.find((s) => s.stepNo === a.currentStep)?.label} 단계{' '}
             {mode === 'approve' ? '승인' : '반려'}
           </strong>
+          {a.actingFor && (
+            <span className="notice info">
+              {a.actingFor}님 대신 결재합니다(대결). 결재선에 함께 기록되고 {a.actingFor}님에게 알려집니다.
+            </span>
+          )}
           <span className="muted">
             {mode === 'approve'
               ? a.currentStep < a.steps.length
@@ -768,7 +831,8 @@ function DocView({ a, view }: { a: Approval; view: View }) {
               </div>
               {s.decidedBy && (
                 <div className="muted" style={{ fontSize: 12 }}>
-                  {s.decidedBy} · {when(s.decidedAt)}
+                  {s.decidedBy}
+                  {s.onBehalfOf ? ` (${s.onBehalfOf} 대결)` : ''} · {when(s.decidedAt)}
                 </div>
               )}
               {s.comment && <div style={{ fontSize: 12 }}>“{s.comment}”</div>}
@@ -782,6 +846,371 @@ function DocView({ a, view }: { a: Approval; view: View }) {
         <Snapshot a={a} />
       </div>
     </>
+  );
+}
+
+const DSTATUS_TONE: Record<DelegationStatus, Tone> = {
+  scheduled: 'info',
+  active: 'ok',
+  ended: 'neutral',
+  revoked: 'neutral',
+};
+const period = (d: { startsOn: string; endsOn: string }) =>
+  d.startsOn === d.endsOn ? d.startsOn : `${d.startsOn} ~ ${d.endsOn}`;
+const plusDays = (day: string, n: number) => {
+  const t = new Date(`${day}T00:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + n);
+  return t.toISOString().slice(0, 10);
+};
+
+/** Delegations given and received, and the form to register one (대결). */
+function DelegationsView({ data, view }: { data: Extract<ViewData, { kind: 'delegations' }>; view: View }) {
+  const { mine, draft } = data;
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [revoking, setRevoking] = useState<string | null>(null);
+
+  async function run(tool: string, args: Record<string, unknown>, done: string, tell: string) {
+    setBusy(true);
+    try {
+      view.setData(await view.call<ViewData>(tool, args));
+      view.setError(null);
+      setNotice(done || null);
+      setRevoking(null);
+      if (tell) await view.informModel(tell);
+    } catch (err) {
+      view.setError(errText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const table = (rows: Delegation[], side: 'given' | 'received') => (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>{side === 'given' ? '대결자' : '위임자'}</th>
+            <th>기간</th>
+            <th>범위</th>
+            <th>상태</th>
+            <th className="num">대결</th>
+            <th>사유</th>
+            <th aria-label="작업" />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((d) => {
+            const other = side === 'given' ? d.delegate : d.delegator;
+            const verb = d.status === 'scheduled' ? '취소' : side === 'given' ? '종료' : '반납';
+            return (
+              <tr key={d.id}>
+                <td>
+                  <strong>{other.name}</strong>
+                  <div className="muted" style={{ fontSize: 12 }}>
+                    {other.department ?? other.email}
+                  </div>
+                </td>
+                <td className="mono">
+                  {period(d)} <span className="muted">({d.days}일)</span>
+                </td>
+                <td>{d.scopeLabel}</td>
+                <td>
+                  <Badge tone={DSTATUS_TONE[d.status]}>{d.statusLabel}</Badge>
+                  {d.createdBy && d.createdBy !== d.delegator.name && (
+                    <div className="muted" style={{ fontSize: 12 }}>
+                      등록 {d.createdBy}
+                    </div>
+                  )}
+                </td>
+                <td className="num">{d.decided}건</td>
+                <td className="muted">{d.reason}</td>
+                <td>
+                  {d.canRevoke &&
+                    (revoking === d.id ? (
+                      <div className="row" style={{ gap: 4 }}>
+                        <button
+                          type="button"
+                          className="btn sm danger"
+                          disabled={busy}
+                          onClick={() =>
+                            void run(
+                              'approval_delegation_revoke',
+                              { delegationId: d.id },
+                              `위임을 ${verb}했습니다.`,
+                              `사용자가 결재 위임(${d.delegator.name} → ${d.delegate.name}, ${period(d)})을 ${verb}했습니다.`,
+                            )
+                          }
+                        >
+                          {verb} 확정
+                        </button>
+                        <button type="button" className="btn sm" onClick={() => setRevoking(null)}>
+                          닫기
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn sm"
+                        disabled={busy}
+                        onClick={() => setRevoking(d.id)}
+                      >
+                        {verb}
+                      </button>
+                    ))}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+
+  return (
+    <>
+      {notice && <div className="notice success">{notice}</div>}
+      <div className="header">
+        <div>
+          <h1 className="title">결재 위임</h1>
+          <p className="subtitle">
+            휴가·출장 등으로 자리를 비울 때 결재를 다른 사람이 대신 처리(대결)하도록 맡깁니다. 위임 중에도
+            직접 결재할 수 있습니다.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="btn ghost"
+          disabled={busy}
+          onClick={() => void run('approval_list', { box: 'inbox' }, '', '')}
+        >
+          결재함
+        </button>
+      </div>
+
+      {mine.canDelegate ? (
+        <DelegationForm
+          key={draft ? JSON.stringify(draft) : 'new'}
+          mine={mine}
+          draft={draft}
+          busy={busy}
+          view={view}
+          run={run}
+        />
+      ) : (
+        <div className="notice info">결재 권한이 있는 사용자만 위임을 등록할 수 있습니다.</div>
+      )}
+
+      {mine.canDelegate && (
+        <div className="section">
+          <h3>내가 위임한 결재</h3>
+          {mine.given.length ? (
+            table(mine.given, 'given')
+          ) : (
+            <div className="empty">위임한 결재가 없습니다.</div>
+          )}
+        </div>
+      )}
+      {(mine.received.length > 0 || !mine.canDelegate) && (
+        <div className="section">
+          <h3>내가 대신 결재하는 위임</h3>
+          {mine.received.length ? (
+            table(mine.received, 'received')
+          ) : (
+            <div className="empty">받은 위임이 없습니다.</div>
+          )}
+        </div>
+      )}
+      <p className="muted" style={{ fontSize: 12 }}>
+        대결자는 위임자가 올린 결재를 대신 처리할 수 없고, 한 사람(위임자 포함)은 한 문서에서 한 단계만
+        결재합니다. 종료·취소된 위임은 {30}일 동안 표시됩니다.
+      </p>
+    </>
+  );
+}
+
+function DelegationForm({
+  mine,
+  draft,
+  busy,
+  view,
+  run,
+}: {
+  mine: MyDelegations;
+  draft: DelegationDraft | null;
+  busy: boolean;
+  view: View;
+  run: (tool: string, args: Record<string, unknown>, done: string, tell: string) => Promise<void>;
+}) {
+  const [q, setQ] = useState(draft?.delegate ?? '');
+  const [people, setPeople] = useState<Person[]>(draft?.matches ?? []);
+  const [searched, setSearched] = useState(!!draft?.delegate);
+  const [delegate, setDelegate] = useState<Person | null>(
+    draft?.matches.length === 1 ? draft.matches[0]! : null,
+  );
+  const [startsOn, setStartsOn] = useState(draft?.startsOn ?? mine.today);
+  const [endsOn, setEndsOn] = useState(draft?.endsOn ?? draft?.startsOn ?? mine.today);
+  const [types, setTypes] = useState<string[]>([]);
+  const [reason, setReason] = useState(draft?.reason ?? '');
+  const [searching, setSearching] = useState(false);
+
+  async function search() {
+    setSearching(true);
+    try {
+      const res = await view.call<{ people: Person[] }>('approval_delegation_candidates', { q: q.trim() });
+      setPeople(res.people);
+      setSearched(true);
+      view.setError(null);
+    } catch (err) {
+      view.setError(errText(err));
+    } finally {
+      setSearching(false);
+    }
+  }
+  const toggle = (t: string) =>
+    setTypes((cur) => (cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]));
+  const maxEnd = plusDays(startsOn, mine.maxDays - 1);
+  const valid =
+    !!delegate &&
+    startsOn >= mine.today &&
+    endsOn >= startsOn &&
+    endsOn <= maxEnd &&
+    reason.trim().length >= 2;
+  const scope = types.length
+    ? mine.subjectOptions
+        .filter((o) => types.includes(o.value))
+        .map((o) => o.label)
+        .join(', ')
+    : '모든 결재';
+
+  return (
+    <form
+      className="confirm"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!valid || !delegate) return;
+        void run(
+          'approval_delegation_create',
+          {
+            delegateId: delegate.id,
+            startsOn,
+            endsOn,
+            reason: reason.trim(),
+            ...(types.length ? { subjectTypes: types } : {}),
+          },
+          `${delegate.name}님에게 결재를 위임했습니다.`,
+          `사용자가 ${delegate.name}님에게 결재를 위임했습니다 (${period({ startsOn, endsOn })}, ${scope}, 사유: ${reason.trim()}).`,
+        );
+      }}
+    >
+      <strong>새 위임</strong>
+      {draft && <span className="muted">대화 내용으로 채운 양식입니다. 확인하고 등록하세요.</span>}
+      <div className="row">
+        <input
+          className="input"
+          aria-label="대결자 검색"
+          placeholder="대결자 이름·이메일·부서"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              void search();
+            }
+          }}
+        />
+        <button type="button" className="btn" disabled={searching} onClick={() => void search()}>
+          찾기
+        </button>
+        {delegate && (
+          <span className="row" style={{ gap: 6 }}>
+            <span>
+              대결자: <strong>{delegate.name}</strong>{' '}
+              <span className="muted">{delegate.department ?? delegate.email}</span>
+            </span>
+            <button type="button" className="btn sm ghost" onClick={() => setDelegate(null)}>
+              바꾸기
+            </button>
+          </span>
+        )}
+      </div>
+      {searched && !delegate && (
+        <div className="chips">
+          {people.length ? (
+            people.map((p) => (
+              <button key={p.id} type="button" className="chip" onClick={() => setDelegate(p)}>
+                {p.name} <span className="muted">{p.department ?? p.email}</span>
+              </button>
+            ))
+          ) : (
+            <span className="muted">
+              찾는 사람이 없습니다. 결재 화면을 쓸 수 있는 사내 사용자만 대결자가 됩니다.
+            </span>
+          )}
+        </div>
+      )}
+      <div className="row">
+        <label className="row">
+          시작
+          <input
+            className="input"
+            type="date"
+            min={mine.today}
+            value={startsOn}
+            onChange={(e) => {
+              setStartsOn(e.target.value);
+              if (endsOn < e.target.value) setEndsOn(e.target.value);
+            }}
+          />
+        </label>
+        <label className="row">
+          종료
+          <input
+            className="input"
+            type="date"
+            min={startsOn}
+            max={maxEnd}
+            value={endsOn}
+            onChange={(e) => setEndsOn(e.target.value)}
+          />
+        </label>
+        <span className="muted">최대 {mine.maxDays}일 · 한국 시간 기준, 종료일 포함</span>
+      </div>
+      <div className="chips">
+        <button type="button" className="chip" aria-pressed={!types.length} onClick={() => setTypes([])}>
+          모든 결재
+        </button>
+        {mine.subjectOptions.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            className="chip"
+            aria-pressed={types.includes(o.value)}
+            onClick={() => toggle(o.value)}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+      <input
+        className="input"
+        aria-label="위임 사유"
+        placeholder="사유 (예: 연차 휴가, 해외 출장)"
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        maxLength={500}
+      />
+      <div className="row">
+        <button type="submit" className="btn primary" disabled={busy || !valid}>
+          위임 등록
+        </button>
+        <span className="muted">
+          {delegate
+            ? `${delegate.name}님 · ${period({ startsOn, endsOn })} · ${scope}`
+            : '대결자를 고르세요.'}
+        </span>
+      </div>
+    </form>
   );
 }
 

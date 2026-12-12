@@ -15,6 +15,7 @@ export interface MailMessage {
 export function topicOf(relatedType: string | undefined | null): NotificationTopic {
   switch (relatedType) {
     case 'approval':
+    case 'approval_delegation':
       return 'approval';
     case 'rfx':
     case 'auction':

@@ -3,6 +3,7 @@ import { type ReactNode, useMemo } from 'react';
 import { api, type Me } from './api';
 import { AuditPage } from './pages/Audit';
 import { ConnectionPage } from './pages/Connection';
+import { DelegationsPage } from './pages/Delegations';
 import { MailPage } from './pages/Mail';
 import { OverviewPage } from './pages/Overview';
 import { RolesPage } from './pages/Roles';
@@ -39,6 +40,7 @@ const NAV: { section: string; items: NavEntry[] }[] = [
     items: [
       { path: '/users', label: '사용자', perm: 'admin:users', render: (me) => <UsersPage me={me} /> },
       { path: '/roles', label: '역할·권한', perm: 'admin:users', render: () => <RolesPage /> },
+      { path: '/delegations', label: '결재 위임', perm: 'admin:users', render: () => <DelegationsPage /> },
     ],
   },
   {

@@ -1,6 +1,7 @@
 import type { Db } from '@zaidentia/db';
 import { AnalyticsService } from './modules/analytics/analytics.service.js';
 import { ApprovalService } from './modules/approvals/approval.service.js';
+import { DelegationService } from './modules/approvals/delegation.service.js';
 import { ContractService } from './modules/contracts/contract.service.js';
 import { CarService } from './modules/evaluation/car.service.js';
 import { EvaluationService } from './modules/evaluation/evaluation.service.js';
@@ -33,6 +34,7 @@ export interface Services {
   onboarding: OnboardingService;
   imports: ImportService;
   approvals: ApprovalService;
+  delegations: DelegationService;
   rfx: RfxService;
   auctions: AuctionService;
   contracts: ContractService;
@@ -118,6 +120,7 @@ export function createServices(db: Db, options: ServiceOptions = defaultServiceO
     }),
     imports: new ImportService(db),
     approvals,
+    delegations: new DelegationService(db),
     prices,
     rfx,
     auctions: new AuctionService(db, approvals, rfx, prices, { portalUrl: options.portalUrl }),

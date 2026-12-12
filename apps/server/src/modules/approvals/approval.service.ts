@@ -17,11 +17,13 @@ import {
   type Page,
 } from '@zaidentia/shared';
 import { and, asc, count, desc, eq, inArray, type SQL, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { appendAudit } from '../../platform/audit.js';
 import { DomainError, forbidden, invalidState, notFound } from '../../platform/errors.js';
 import { queueMail } from '../../platform/mail.js';
 import { nextNumber } from '../../platform/numbering.js';
 import { type Actor, requirePermission } from '../actor.js';
+import { type ActingDelegation, activeDelegationsFor, covers, delegatesOf } from './delegation.service.js';
 
 export type ApprovalRequestRow = typeof approvalRequests.$inferSelect;
 
@@ -43,6 +45,8 @@ export interface ApprovalStepView {
   label: string;
   status: 'waiting' | 'pending' | 'approved' | 'rejected' | 'cancelled';
   decidedBy: string | null;
+  /** The approver a delegate decided for (대결). */
+  onBehalfOf: string | null;
   decidedAt: string | null;
   comment: string | null;
 }
@@ -68,6 +72,8 @@ export interface ApprovalView {
   snapshot: Record<string, unknown>;
   /** The caller can decide the current step now. */
   canDecide: boolean;
+  /** When the caller can decide only as a delegate: for whom (대결). */
+  actingFor: string | null;
   canWithdraw: boolean;
 }
 
@@ -254,33 +260,55 @@ export class ApprovalService {
     return [...sameCurrency].reverse().find((p) => p.minAmount <= amount) ?? sameCurrency[0]!;
   }
 
-  private async approverEmails(tx: DbOrTx, roleCode: string, exceptUserId: string | null) {
+  private async approvers(tx: DbOrTx, roleCode: string, exceptUserId: string | null) {
     const rows = await tx
-      .select({ id: users.id, email: users.email, permissions: roles.permissions })
+      .select({ id: users.id, email: users.email, name: users.name, permissions: roles.permissions })
       .from(users)
       .innerJoin(userRoles, eq(userRoles.userId, users.id))
       .innerJoin(roles, eq(roles.id, userRoles.roleId))
       .where(and(eq(roles.code, roleCode), eq(users.status, 'active'), eq(users.userType, 'internal')));
-    return rows
-      .filter((r) => r.id !== exceptUserId && r.permissions.includes('approval:act'))
-      .map((r) => r.email);
+    return rows.filter((r) => r.id !== exceptUserId && r.permissions.includes('approval:act'));
   }
 
+  /** Mails the step's approvers, and the delegates standing in for them. */
   private async notifyApprovers(
     tx: DbOrTx,
     req: ApprovalRequestRow,
     roleCode: string,
     requesterId: string | null,
   ) {
-    for (const to of new Set(await this.approverEmails(tx, roleCode, requesterId))) {
+    const approvers = await this.approvers(tx, roleCode, requesterId);
+    const body =
+      `${req.code} ${req.title}\n` +
+      (req.amount !== null ? `금액: ${req.amount.toLocaleString('ko-KR')} ${req.currency ?? ''}\n` : '') +
+      `${req.reason ? `사유: ${req.reason}\n` : ''}\n` +
+      'Claude 또는 ChatGPT에서 "결재함 보여줘"라고 요청해 확인·결재하세요.';
+    const sent = new Set<string>();
+    for (const a of approvers) {
+      if (sent.has(a.email)) continue;
+      sent.add(a.email);
       await queueMail(tx, {
-        to,
+        to: a.email,
         subject: `[결재 요청] ${req.title}`,
-        body:
-          `${req.code} ${req.title}\n` +
-          (req.amount !== null ? `금액: ${req.amount.toLocaleString('ko-KR')} ${req.currency ?? ''}\n` : '') +
-          `${req.reason ? `사유: ${req.reason}\n` : ''}\n` +
-          'Claude 또는 ChatGPT에서 "결재함 보여줘"라고 요청해 확인·결재하세요.',
+        body,
+        relatedType: 'approval',
+        relatedId: req.id,
+      });
+    }
+    const names = new Map(approvers.map((a) => [a.id, a.name]));
+    const delegates = await delegatesOf(tx, [...names.keys()], req.subjectType);
+    const byDelegate = new Map<string, { email: string; principals: string[] }>();
+    for (const d of delegates) {
+      if (d.delegateId === requesterId || sent.has(d.email)) continue;
+      const entry = byDelegate.get(d.delegateId) ?? { email: d.email, principals: [] };
+      entry.principals.push(names.get(d.delegatorId) ?? '-');
+      byDelegate.set(d.delegateId, entry);
+    }
+    for (const { email, principals } of byDelegate.values()) {
+      await queueMail(tx, {
+        to: email,
+        subject: `[결재 요청·대결] ${req.title}`,
+        body: `${principals.join(', ')}님의 위임으로 대신 결재할 수 있는 문서입니다.\n\n${body}`,
         relatedType: 'approval',
         relatedId: req.id,
       });
@@ -297,21 +325,75 @@ export class ApprovalService {
     return new Set(rows.map((r) => r.code));
   }
 
+  /**
+   * Whether the actor may decide the request's pending step, and on whose behalf. Nobody decides
+   * a request they (or the approver they stand in for) submitted, and one person's authority is
+   * used for at most one step, whether they decided it themselves or through a delegate.
+   */
+  private authority(
+    req: Pick<ApprovalRequestRow, 'status' | 'subjectType' | 'requestedBy'>,
+    steps: Array<
+      Pick<typeof approvalSteps.$inferSelect, 'status' | 'roleCode' | 'label' | 'decidedBy' | 'onBehalfOf'>
+    >,
+    actor: Actor,
+    myRoles: Set<string>,
+    delegations: ActingDelegation[],
+  ): { ok: true; principal: ActingDelegation | null } | { ok: false; reason: string } {
+    if (req.status !== 'pending')
+      return { ok: false, reason: `이미 ${APPROVAL_STATUS_LABELS[req.status]}된 문서입니다.` };
+    const step = steps.find((s) => s.status === 'pending');
+    if (!step) return { ok: false, reason: '결재할 단계가 없습니다.' };
+    if (req.requestedBy === actor.userId)
+      return { ok: false, reason: '본인이 올린 결재는 결재할 수 없습니다.' };
+    const used = new Set(steps.flatMap((s) => [s.decidedBy, s.onBehalfOf]).filter((v): v is string => !!v));
+    if (actor.userId && used.has(actor.userId)) {
+      return {
+        ok: false,
+        reason: '이미 이 문서의 다른 단계를 결재했습니다. 다음 단계는 다른 결재자가 해야 합니다.',
+      };
+    }
+    if (actor.permissions.has('approval:act') && myRoles.has(step.roleCode))
+      return { ok: true, principal: null };
+    const principal = delegations.find(
+      (d) =>
+        covers(d, req.subjectType, step.roleCode) &&
+        d.principalId !== req.requestedBy &&
+        !used.has(d.principalId),
+    );
+    if (principal) return { ok: true, principal };
+    return { ok: false, reason: `${step.label} 단계의 결재 권한이 없습니다.` };
+  }
+
   // ---------------------------------------------------------------- reading
 
   async list(input: ApprovalListInput, actor: Actor): Promise<Page<ApprovalView>> {
     const filters: SQL[] = [];
     if (input.status?.length) filters.push(inArray(approvalRequests.status, input.status));
     if (input.box === 'inbox') {
-      requirePermission(actor, 'approval:act');
-      const myRoles = [...(await this.roleCodesOf(this.db, actor.userId))];
-      if (!myRoles.length) return { items: [], page: input.page, pageSize: input.pageSize, total: 0 };
+      const delegations = await activeDelegationsFor(this.db, actor.userId);
+      if (!actor.permissions.has('approval:act') && !delegations.length)
+        requirePermission(actor, 'approval:act');
+      const myRoles = actor.permissions.has('approval:act')
+        ? [...(await this.roleCodesOf(this.db, actor.userId))]
+        : [];
+      const inRoles = (codes: Iterable<string>) =>
+        sql.join(
+          [...codes].map((r) => sql`${r}`),
+          sql`, `,
+        );
+      const who: SQL[] = [];
+      if (myRoles.length) who.push(sql`s.role_code in (${inRoles(myRoles)})`);
+      for (const d of delegations) {
+        who.push(
+          sql`(s.role_code in (${inRoles(d.roles)}) and ${approvalRequests.requestedBy} is distinct from ${d.principalId}${
+            d.subjectTypes ? sql` and ${approvalRequests.subjectType} in (${inRoles(d.subjectTypes)})` : sql``
+          })`,
+        );
+      }
+      if (!who.length) return { items: [], page: input.page, pageSize: input.pageSize, total: 0 };
       filters.push(
         sql`exists (select 1 from ${approvalSteps} s where s.request_id = ${approvalRequests.id}
-          and s.status = 'pending' and s.role_code in (${sql.join(
-            myRoles.map((r) => sql`${r}`),
-            sql`, `,
-          )}))`,
+          and s.status = 'pending' and (${sql.join(who, sql` or `)}))`,
       );
       if (!input.status?.length) filters.push(eq(approvalRequests.status, 'pending'));
     } else if (input.box === 'requested') {
@@ -343,18 +425,31 @@ export class ApprovalService {
       .limit(1);
     if (!row) throw notFound('결재 문서', id);
     const r = row.r;
-    if (checkAccess && r.requestedBy !== actor.userId && !actor.permissions.has('approval:act')) {
-      throw forbidden('이 결재 문서를 볼 권한이 없습니다.');
-    }
+    const principal = alias(users, 'principal');
     const steps = await db
-      .select({ s: approvalSteps, decider: users.name })
+      .select({ s: approvalSteps, decider: users.name, principal: principal.name })
       .from(approvalSteps)
       .leftJoin(users, eq(users.id, approvalSteps.decidedBy))
+      .leftJoin(principal, eq(principal.id, approvalSteps.onBehalfOf))
       .where(eq(approvalSteps.requestId, id))
       .orderBy(asc(approvalSteps.stepNo));
+    const delegations = await activeDelegationsFor(db, actor.userId);
+    if (
+      checkAccess &&
+      r.requestedBy !== actor.userId &&
+      !actor.permissions.has('approval:act') &&
+      !delegations.some((d) => steps.some(({ s }) => covers(d, r.subjectType, s.roleCode)))
+    ) {
+      throw forbidden('이 결재 문서를 볼 권한이 없습니다.');
+    }
     const myRoles = await this.roleCodesOf(db, actor.userId);
-    const current = steps.find((s) => s.s.status === 'pending')?.s;
-    const alreadyDecided = steps.some((s) => s.s.decidedBy === actor.userId);
+    const auth = this.authority(
+      r,
+      steps.map(({ s }) => s),
+      actor,
+      myRoles,
+      delegations,
+    );
     return {
       id: r.id,
       code: r.code,
@@ -372,23 +467,19 @@ export class ApprovalService {
       reason: r.reason,
       createdAt: r.createdAt.toISOString(),
       decidedAt: r.decidedAt?.toISOString() ?? null,
-      steps: steps.map(({ s, decider }) => ({
+      steps: steps.map(({ s, decider, principal: onBehalfOf }) => ({
         stepNo: s.stepNo,
         roleCode: s.roleCode,
         label: s.label,
         status: s.status,
         decidedBy: decider,
+        onBehalfOf: s.onBehalfOf ? (onBehalfOf ?? '-') : null,
         decidedAt: s.decidedAt?.toISOString() ?? null,
         comment: s.comment,
       })),
       snapshot: r.snapshot,
-      canDecide:
-        r.status === 'pending' &&
-        !!current &&
-        actor.permissions.has('approval:act') &&
-        myRoles.has(current.roleCode) &&
-        r.requestedBy !== actor.userId &&
-        !alreadyDecided,
+      canDecide: auth.ok,
+      actingFor: auth.ok && auth.principal ? auth.principal.principalName : null,
       canWithdraw: r.status === 'pending' && r.requestedBy === actor.userId,
     };
   }
@@ -406,7 +497,6 @@ export class ApprovalService {
   // ---------------------------------------------------------------- deciding
 
   async decide(input: ApprovalDecideInput, actor: Actor): Promise<ApprovalView> {
-    requirePermission(actor, 'approval:act');
     if (input.decision === 'reject' && !input.comment?.trim()) {
       throw new DomainError('VALIDATION', '반려 사유를 입력하세요.');
     }
@@ -414,7 +504,6 @@ export class ApprovalService {
       const req = await this.lock(tx, input.requestId);
       if (req.status !== 'pending')
         throw invalidState(`이미 ${APPROVAL_STATUS_LABELS[req.status]}된 문서입니다.`);
-      if (req.requestedBy === actor.userId) throw forbidden('본인이 올린 결재는 결재할 수 없습니다.');
       const steps = await tx
         .select()
         .from(approvalSteps)
@@ -422,12 +511,12 @@ export class ApprovalService {
         .orderBy(asc(approvalSteps.stepNo));
       const step = steps.find((s) => s.status === 'pending');
       if (!step) throw invalidState('결재할 단계가 없습니다.');
-      if (steps.some((s) => s.decidedBy === actor.userId)) {
-        throw forbidden('이미 이 문서의 다른 단계를 결재했습니다. 다음 단계는 다른 결재자가 해야 합니다.');
-      }
-      if (!(await this.roleCodesOf(tx, actor.userId)).has(step.roleCode)) {
-        throw forbidden(`${step.label} 단계의 결재 권한이 없습니다.`);
-      }
+      const delegations = await activeDelegationsFor(tx, actor.userId);
+      if (!actor.permissions.has('approval:act') && !delegations.length)
+        requirePermission(actor, 'approval:act');
+      const auth = this.authority(req, steps, actor, await this.roleCodesOf(tx, actor.userId), delegations);
+      if (!auth.ok) throw forbidden(auth.reason);
+      const principal = auth.principal;
       const now = new Date();
       await tx
         .update(approvalSteps)
@@ -435,6 +524,8 @@ export class ApprovalService {
           status: input.decision === 'approve' ? 'approved' : 'rejected',
           decidedBy: actor.userId,
           decidedAt: now,
+          onBehalfOf: principal?.principalId ?? null,
+          delegationId: principal?.id ?? null,
           comment: input.comment?.trim() || null,
         })
         .where(eq(approvalSteps.id, step.id));
@@ -471,16 +562,22 @@ export class ApprovalService {
         await this.handler(req.subjectType).onApproved(tx, done!, actor);
       }
 
-      if (outcome !== 'next') await this.notifyRequester(tx, req, outcome, actor, input.comment);
+      if (outcome !== 'next') await this.notifyRequester(tx, req, outcome, actor, input.comment, principal);
+      if (principal)
+        await this.notifyPrincipal(tx, req, step.label, input.decision, actor, principal, input.comment);
       await appendAudit(tx, {
         ...actor.audit,
         action: `approval.${input.decision}`,
         entityType: 'approval',
         entityId: req.id,
         summary: `결재 ${input.decision === 'approve' ? '승인' : '반려'} ${req.code} ${step.label}${
-          outcome === 'approved' ? ' (최종 승인)' : outcome === 'next' ? ' → 다음 단계' : ''
-        }`,
-        data: { step: step.stepNo, comment: input.comment ?? null },
+          principal ? ` (대결: ${principal.principalName})` : ''
+        }${outcome === 'approved' ? ' (최종 승인)' : outcome === 'next' ? ' → 다음 단계' : ''}`,
+        data: {
+          step: step.stepNo,
+          comment: input.comment ?? null,
+          ...(principal ? { onBehalfOf: principal.principalId, delegationId: principal.id } : {}),
+        },
       });
       return this.get(req.id, actor, tx);
     });
@@ -527,12 +624,40 @@ export class ApprovalService {
     return req;
   }
 
+  /** Tells the approver what their delegate decided for them (후결 확인). */
+  private async notifyPrincipal(
+    tx: DbOrTx,
+    req: ApprovalRequestRow,
+    stepLabel: string,
+    decision: 'approve' | 'reject',
+    actor: Actor,
+    principal: ActingDelegation,
+    comment: string | undefined,
+  ) {
+    const [u] = await tx
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, principal.principalId));
+    if (!u) return;
+    const verb = decision === 'approve' ? '승인' : '반려';
+    await queueMail(tx, {
+      to: u.email,
+      subject: `[대결 ${verb}] ${req.title}`,
+      body: `${req.code} ${req.title}\n${actor.name}님이 위임에 따라 ${stepLabel} 단계를 대신 ${verb}했습니다.${
+        comment ? `\n의견: ${comment}` : ''
+      }`,
+      relatedType: 'approval',
+      relatedId: req.id,
+    });
+  }
+
   private async notifyRequester(
     tx: DbOrTx,
     req: ApprovalRequestRow,
     outcome: 'approved' | 'rejected',
     actor: Actor,
     comment: string | undefined,
+    principal: ActingDelegation | null = null,
   ) {
     if (!req.requestedBy) return;
     const [u] = await tx.select({ email: users.email }).from(users).where(eq(users.id, req.requestedBy));
@@ -540,7 +665,7 @@ export class ApprovalService {
     await queueMail(tx, {
       to: u.email,
       subject: `[결재 ${outcome === 'approved' ? '승인' : '반려'}] ${req.title}`,
-      body: `${req.code} ${req.title}\n${actor.name}님이 ${outcome === 'approved' ? '최종 승인' : '반려'}했습니다.${
+      body: `${req.code} ${req.title}\n${actor.name}님이${principal ? ` ${principal.principalName}님 대신(대결)` : ''} ${outcome === 'approved' ? '최종 승인' : '반려'}했습니다.${
         comment ? `\n의견: ${comment}` : ''
       }`,
       relatedType: 'approval',

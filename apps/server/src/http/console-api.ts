@@ -8,7 +8,15 @@ import {
   userRoles,
   users,
 } from '@zaidentia/db';
-import { ALL_PERMISSIONS, isPermission, outboxListInput, PERMISSIONS } from '@zaidentia/shared';
+import {
+  ALL_PERMISSIONS,
+  delegationAdminListInput,
+  delegationCandidatesInput,
+  delegationCreateInput,
+  isPermission,
+  outboxListInput,
+  PERMISSIONS,
+} from '@zaidentia/shared';
 import { and, asc, count, desc, eq, gte, ilike, inArray, or, type SQL, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -17,6 +25,7 @@ import type { PortalAuthService } from '../auth/portal-auth.js';
 import type { SessionStore } from '../auth/sessions.js';
 import type { IdpAdmin } from '../idp/idp-admin.js';
 import { TOOL_CATALOG, toolGroup } from '../mcp/catalog.js';
+import { DelegationService } from '../modules/approvals/delegation.service.js';
 import { NotificationService } from '../modules/notifications/notification.service.js';
 import { appendAudit, recordAudit, verifyAuditChain } from '../platform/audit.js';
 import type { AppContext } from '../platform/context.js';
@@ -71,6 +80,7 @@ export async function registerConsoleApi(
 ) {
   const { db } = ctx;
   const mail = new NotificationService(db);
+  const delegations = new DelegationService(db);
   const requireSession = await registerSessionAuth(app, ctx, {
     app: 'console',
     userType: 'internal',
@@ -616,6 +626,33 @@ export async function registerConsoleApi(
         if (!requirePerm(request, reply, 'admin:system')) return;
         const { id } = z.object({ id: z.uuid() }).parse(request.params);
         return mail.retry(id, actorFrom(request, 'console'));
+      });
+
+      // Approval delegation (ADR-0019): an administrator registers one for an absent approver.
+      api.get('/delegations', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:users')) return;
+        const input = delegationAdminListInput.parse(request.query ?? {});
+        return delegations.adminList(input, actorFrom(request, 'console'));
+      });
+      api.get('/delegations/options', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:users')) return;
+        const { q } = delegationCandidatesInput.parse(request.query ?? {});
+        const actor = actorFrom(request, 'console');
+        const [approvers, candidates] = await Promise.all([
+          delegations.approvers(),
+          delegations.candidates(q, { ...actor, userId: null }, 50),
+        ]);
+        return { approvers, candidates };
+      });
+      api.post('/delegations', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:users')) return;
+        const input = delegationCreateInput.required({ delegatorId: true }).parse(request.body);
+        return delegations.create(input, actorFrom(request, 'console'));
+      });
+      api.post<{ Params: { id: string } }>('/delegations/:id/revoke', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:users')) return;
+        const { id } = z.object({ id: z.uuid() }).parse(request.params);
+        return delegations.revoke(id, actorFrom(request, 'console'));
       });
 
       api.get('/system', async (request, reply) => {
