@@ -1,5 +1,6 @@
 export * from './labels.js';
 export * from './permissions.js';
+export * from './schemas/analytics.js';
 export * from './schemas/auction.js';
 export * from './schemas/bom.js';
 export * from './schemas/common.js';

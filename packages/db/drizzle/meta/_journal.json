@@ -99,6 +99,13 @@
       "when": 1797042258121,
       "tag": "0013_risk",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797068293202,
+      "tag": "0014_analytics",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,4 @@
+import { analyticsTools } from './tools/analytics.js';
 import { approvalTools } from './tools/approvals.js';
 import { auctionTools } from './tools/auctions.js';
 import { avlTools, bomTools } from './tools/bom.js';
@@ -34,6 +35,7 @@ export const TOOL_CATALOG: ReadonlyArray<ToolDefinition> = [
   ...qualityTools,
   ...riskTools,
   ...esgTools,
+  ...analyticsTools,
 ] as unknown as ReadonlyArray<ToolDefinition>;
 
 export const TOOL_GROUPS: Record<string, string> = {
@@ -60,6 +62,8 @@ export const TOOL_GROUPS: Record<string, string> = {
   ppap: '초도품 승인(PPAP)',
   risk: '공급 리스크',
   esg: 'ESG·분쟁광물',
+  analytics: '구매 분석',
+  fx: '환율',
 };
 
 export function toolGroup(name: string): string {

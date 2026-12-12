@@ -17,6 +17,7 @@ export const VIEW_NAMES = [
   'orders',
   'quality',
   'risk',
+  'analytics',
 ] as const;
 export type ViewName = (typeof VIEW_NAMES)[number];
 

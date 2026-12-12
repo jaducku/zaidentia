@@ -660,7 +660,11 @@ button.kpi:hover:not(:disabled) {
   color: var(--fg-2);
   font-size: 12px;
 }
+.kpis.wide {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+}
 .kpi-value {
+  white-space: nowrap;
   font-size: 20px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
@@ -763,4 +767,137 @@ table.plain td {
 }
 tr.busy {
   opacity: 0.6;
+}
+
+/* ------------------------------------------------------------------ analytics charts */
+.viz {
+  --series-1: #257de0;
+  position: relative;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz {
+    --series-1: #338ced;
+  }
+}
+:root[data-theme="dark"] .viz {
+  --series-1: #338ced;
+}
+.viz svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.viz .bar {
+  fill: var(--series-1);
+}
+.viz .bar.dim {
+  opacity: 0.45;
+}
+.viz .grid-line {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.viz .base-line {
+  stroke: var(--line-2);
+  stroke-width: 1;
+}
+.viz .target-line {
+  stroke: var(--fg-2);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+.viz text {
+  fill: var(--fg-3);
+  font-size: 11px;
+  font-family: var(--font);
+}
+.viz text.target-label {
+  fill: var(--fg-2);
+}
+.viz .hit {
+  fill: transparent;
+  cursor: default;
+}
+.viz .hit.active {
+  fill: var(--bg-3);
+  opacity: 0.6;
+}
+.viz-tip {
+  position: absolute;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 8px));
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+  z-index: 2;
+}
+.viz-tip strong {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+.share-bar {
+  display: inline-block;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--bg-3);
+  width: 80px;
+  vertical-align: middle;
+  overflow: hidden;
+}
+.share-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: #257de0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .share-bar > span {
+    background: #338ced;
+  }
+}
+:root[data-theme="dark"] .share-bar > span {
+  background: #338ced;
+}
+.period {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.period input[type="date"] {
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+.period select,
+.toolbar select,
+.section .row select {
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+.up {
+  color: var(--bad-fg);
+}
+.down {
+  color: var(--ok-fg);
+}
+.two-col {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+}
+/* biome-ignore lint/style/noDescendingSpecificity: drill-down child rows override the data-table cell rules. */
+tr.child td {
+  background: var(--bg-2);
+  font-size: 12px;
 }

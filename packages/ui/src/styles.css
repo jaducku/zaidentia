@@ -611,3 +611,52 @@ tbody tr.weak td:first-child {
 .nowrap {
   white-space: nowrap;
 }
+
+/* KPI trend charts (supplier portal) */
+.trend {
+  position: relative;
+}
+.trend svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.trend .col {
+  fill: #257de0;
+}
+.trend .grid-line {
+  stroke: var(--line);
+}
+.trend .base-line {
+  stroke: var(--line-2);
+}
+.trend .target-line {
+  stroke: var(--fg-2);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+.trend text {
+  fill: var(--fg-3);
+  font-size: 11px;
+  font-family: var(--font);
+}
+.trend text.target-label {
+  fill: var(--fg-2);
+}
+.trend .hit {
+  fill: transparent;
+}
+.trend .hit:hover {
+  fill: var(--panel-2);
+}
+.stat .sub {
+  color: var(--fg-3);
+  font-size: 12px;
+  margin-top: 2px;
+}
+.stat.ok {
+  box-shadow: inset 3px 0 0 var(--ok-fg);
+}
+.stat.warn {
+  box-shadow: inset 3px 0 0 var(--warn-fg);
+}

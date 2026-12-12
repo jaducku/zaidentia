@@ -825,3 +825,77 @@ export const SMELTER_STATUS_LABELS: Record<SmelterStatus, string> = {
   non_conformant: '미참여·부적합',
   unknown: '확인 불가',
 };
+
+// ================================================================ analytics (ADR-0017)
+
+/** Currency every analytic amount is converted to (exchange rates are KRW per 1 unit). */
+export const BASE_CURRENCY = 'KRW';
+
+/** Dimensions of the spend cube. `category` is the top-level category, `subcategory` the item's own. */
+export const SPEND_DIMENSIONS = [
+  'supplier',
+  'category',
+  'subcategory',
+  'item',
+  'month',
+  'buyer',
+  'source',
+] as const;
+export type SpendDimension = (typeof SPEND_DIMENSIONS)[number];
+export const SPEND_DIMENSION_LABELS: Record<SpendDimension, string> = {
+  supplier: '협력사',
+  category: '대분류',
+  subcategory: '품목 분류',
+  item: '품목',
+  month: '월',
+  buyer: '구매 담당',
+  source: '발주 근거',
+};
+/** ordered: purchase orders issued in the period; received: goods accepted in the period. */
+export const SPEND_BASES = ['ordered', 'received'] as const;
+export type SpendBasis = (typeof SPEND_BASES)[number];
+export const SPEND_BASIS_LABELS: Record<SpendBasis, string> = {
+  ordered: '발주 기준',
+  received: '입고 기준',
+};
+
+/** Dimensions of the delivery and quality reports. */
+export const PERFORMANCE_DIMENSIONS = ['supplier', 'category', 'item', 'month'] as const;
+export type PerformanceDimension = (typeof PERFORMANCE_DIMENSIONS)[number];
+
+/** hard: below the price paid before; soft: below a target, the first quotes or a reference total. */
+export const SAVINGS_TYPES = ['hard', 'soft'] as const;
+export type SavingsType = (typeof SAVINGS_TYPES)[number];
+export const SAVINGS_TYPE_LABELS: Record<SavingsType, string> = {
+  hard: '원가 절감',
+  soft: '원가 회피',
+};
+export const SAVINGS_BASELINES = [
+  'last_po',
+  'price_master',
+  'target',
+  'first_quotes',
+  'auction_baseline',
+  'auction_ceiling',
+] as const;
+export type SavingsBaseline = (typeof SAVINGS_BASELINES)[number];
+export const SAVINGS_BASELINE_LABELS: Record<SavingsBaseline, string> = {
+  last_po: '직전 구매 단가',
+  price_master: '기존 계약 단가',
+  target: '목표가',
+  first_quotes: '1차 견적 평균',
+  auction_baseline: '역경매 기준가',
+  auction_ceiling: '역경매 시작가',
+};
+
+/** Default KPI targets shown against the actuals. */
+export const KPI_TARGETS = {
+  /** On-time delivery, % of due lines. */
+  otd: 95,
+  /** Rejected parts per million received. */
+  ppm: 500,
+  /** Lot acceptance rate, % of judged lots. */
+  lar: 98,
+  /** Spend on contract prices (RFx, auction or price master), %. */
+  contracted: 80,
+} as const;

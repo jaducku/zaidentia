@@ -1,5 +1,10 @@
 import multipart from '@fastify/multipart';
-import { portalCarCompletionInput, portalCarPlanInput, portalObjectionInput } from '@zaidentia/shared';
+import {
+  portalCarCompletionInput,
+  portalCarPlanInput,
+  portalKpiInput,
+  portalObjectionInput,
+} from '@zaidentia/shared';
 import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
 import { z } from 'zod';
 import type { AppContext } from '../platform/context.js';
@@ -24,6 +29,13 @@ export async function registerPortalPerformance(
   const maxBytes = ctx.config.FILE_MAX_MB * 1024 * 1024;
   await api.register(multipart, { limits: { fileSize: maxBytes, files: 1 } });
   api.addHook('preHandler', requireSession);
+
+  // Own delivery and quality KPIs (ADR-0017).
+  api.get('/kpi', async (request) => {
+    const q = request.query as { months?: string };
+    const { months } = portalKpiInput.parse({ months: q.months ? Number(q.months) : undefined });
+    return services.analytics.portalKpi(months, actorFrom(request, 'portal'));
+  });
 
   api.get('/evaluations', async (request) => ({
     items: await services.evaluations.portalList(actorFrom(request, 'portal')),

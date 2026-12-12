@@ -1,4 +1,5 @@
 import type { Db } from '@zaidentia/db';
+import { AnalyticsService } from './modules/analytics/analytics.service.js';
 import { ApprovalService } from './modules/approvals/approval.service.js';
 import { ContractService } from './modules/contracts/contract.service.js';
 import { CarService } from './modules/evaluation/car.service.js';
@@ -39,6 +40,7 @@ export interface Services {
   quality: QualityService;
   risk: RiskService;
   esg: EsgService;
+  analytics: AnalyticsService;
   prices: PriceService;
   options: ServiceOptions;
 }
@@ -131,5 +133,6 @@ export function createServices(db: Db, options: ServiceOptions = defaultServiceO
       portalUrl: options.portalUrl,
       companyName: options.companyName,
     }),
+    analytics: new AnalyticsService(db),
   };
 }

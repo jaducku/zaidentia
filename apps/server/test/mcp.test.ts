@@ -474,6 +474,34 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
     expect(dash.isError).toBeFalsy();
     const qn = await buyer.callTool({ name: 'esg_questionnaire_list', arguments: {} });
     expect(JSON.stringify(qn.content)).toContain('STD-ESG');
+
+    // Analytics: read-only reports for the model and the view; only deleting a rate is app-only.
+    for (const name of [
+      'analytics_overview',
+      'analytics_spend',
+      'analytics_savings',
+      'analytics_delivery',
+      'analytics_quality',
+      'analytics_supplier',
+      'fx_rate_list',
+      'fx_rate_set',
+    ]) {
+      expect(
+        mTools.some((t) => t.name === name),
+        name,
+      ).toBe(true);
+      expect(mui(name)?.visibility, name).toBeUndefined();
+    }
+    expect(mui('fx_rate_delete')?.visibility).toEqual(['app']);
+    expect(buyerTools).toEqual(expect.arrayContaining(['analytics_spend', 'analytics_savings']));
+    expect(buyerTools).not.toContain('fx_rate_set');
+    // Quality sees delivery and quality analytics, not spend.
+    expect(quality).toEqual(expect.arrayContaining(['analytics_overview', 'analytics_quality']));
+    expect(quality).not.toContain('analytics_spend');
+    expect(executive).toEqual(expect.arrayContaining(['analytics_spend', 'analytics_savings']));
+    const ov = await buyer.callTool({ name: 'analytics_overview', arguments: {} });
+    expect(ov.isError).toBeFalsy();
+    expect(JSON.stringify(ov.content)).toContain('납기 준수');
   });
 
   it('hides tools disabled by the administrator', async () => {

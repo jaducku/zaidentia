@@ -36,7 +36,8 @@ export const PERMISSIONS = {
   'risk:read': '리스크/ESG 조회',
   'risk:write': '리스크 관리 (리스크 이벤트·재무 정보 등록, ESG 설문 발송)',
   'risk:manage': 'ESG 설문지 관리, ESG 응답 확정',
-  'analytics:read': '분석 조회',
+  'analytics:read': '성과 분석 조회 (납기·품질)',
+  'analytics:spend': '지출·절감 분석 조회',
   'approval:act': '결재 처리',
   // platform
   'admin:users': '사용자/역할 관리',
@@ -102,6 +103,7 @@ export const SYSTEM_ROLES: ReadonlyArray<{
       'risk:read',
       'risk:write',
       'analytics:read',
+      'analytics:spend',
     ],
   },
   {
@@ -136,6 +138,7 @@ export const SYSTEM_ROLES: ReadonlyArray<{
       'risk:write',
       'risk:manage',
       'analytics:read',
+      'analytics:spend',
       'approval:act',
     ],
   },
@@ -170,6 +173,7 @@ export const SYSTEM_ROLES: ReadonlyArray<{
       'car:write',
       'po:read',
       'risk:read',
+      'analytics:read',
     ],
   },
   {
@@ -185,6 +189,7 @@ export const SYSTEM_ROLES: ReadonlyArray<{
       'contract:read',
       'po:read',
       'analytics:read',
+      'analytics:spend',
       'approval:act',
       'evaluation:read',
       'car:read',

@@ -9,6 +9,7 @@ import { ContractsPage } from './Contracts';
 import { DocumentPanel, type PortalDoc } from './Documents';
 import { EsgPage } from './Esg';
 import { EvaluationsPage } from './Evaluations';
+import { KpiPage } from './Kpi';
 import { Login } from './Login';
 import { OrdersPage, ShipmentsPage } from './Orders';
 import { PricesPage } from './Prices';
@@ -212,6 +213,14 @@ function Portal({ me }: { me: Me }) {
         <button
           type="button"
           className="nav-item"
+          aria-current={page === 'kpi' ? 'page' : undefined}
+          onClick={() => setPage('kpi')}
+        >
+          성과 지표
+        </button>
+        <button
+          type="button"
+          className="nav-item"
           aria-current={page === 'evaluations' ? 'page' : undefined}
           onClick={() => {
             setEvaluationId(null);
@@ -334,6 +343,8 @@ function Portal({ me }: { me: Me }) {
               window.history.replaceState(null, '', id ? `/portal/?contract=${id}` : '/portal/');
             }}
           />
+        ) : page === 'kpi' ? (
+          <KpiPage />
         ) : page === 'evaluations' ? (
           <EvaluationsPage
             openId={evaluationId}
@@ -463,7 +474,8 @@ type Page =
   | 'shipments'
   | 'ncr'
   | 'ppap'
-  | 'esg';
+  | 'esg'
+  | 'kpi';
 
 function DocumentsPage() {
   const docs = useLoad(() => api.get<{ items: PortalDoc[] }>('/documents'));
