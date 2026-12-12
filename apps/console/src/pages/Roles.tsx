@@ -1,7 +1,25 @@
-import { Badge, Dialog, PageHead, useLoad } from '@zaidentia/ui';
+import { useLoad } from '@zaidentia/ui';
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { errorText } from '../App';
 import { api, type Role } from '../api';
+import { AppDialog, Mono, Notice, PageHeader } from '../components/app';
+import { Badge } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
+import { Card, CardContent } from '../components/ui/card';
+import { DialogFooter } from '../components/ui/dialog';
+import { Input } from '../components/ui/input';
+import { Field, Label } from '../components/ui/label';
+import { Checkbox } from '../components/ui/misc';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableEmpty,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../components/ui/table';
 
 interface Perm {
   code: string;
@@ -14,50 +32,56 @@ export function RolesPage() {
   const [editing, setEditing] = useState<Role | 'new' | null>(null);
   return (
     <>
-      <PageHead
+      <PageHeader
         title="역할·권한"
         description="역할에 권한을 묶어 사용자에게 부여합니다. MCP 도구 노출도 이 권한으로 결정됩니다."
         actions={
-          <button type="button" className="btn primary" onClick={() => setEditing('new')}>
+          <Button onClick={() => setEditing('new')}>
+            <Plus />
             역할 추가
-          </button>
+          </Button>
         }
       />
-      {roles.error && <div className="notice error">{roles.error}</div>}
-      <div className="card" style={{ overflow: 'auto' }}>
-        <table>
-          <thead>
-            <tr>
-              <th>역할</th>
-              <th>설명</th>
-              <th className="num">권한 수</th>
-              <th className="num">사용자</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {roles.data?.map((r) => (
-              <tr key={r.id}>
-                <td>
-                  <div className="row">
-                    <span style={{ fontWeight: 550 }}>{r.name}</span>
-                    {r.isSystem && <Badge tone="info">기본</Badge>}
-                  </div>
-                  <div className="mono">{r.code}</div>
-                </td>
-                <td className="small muted">{r.description}</td>
-                <td className="num">{r.permissions.length}</td>
-                <td className="num">{r.userCount}</td>
-                <td className="num">
-                  <button type="button" className="btn sm" onClick={() => setEditing(r)}>
-                    편집
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {roles.error && <Notice tone="error">{roles.error}</Notice>}
+      <Card className="py-2">
+        <CardContent className="px-3">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>역할</TableHead>
+                <TableHead>설명</TableHead>
+                <TableHead className="text-right">권한 수</TableHead>
+                <TableHead className="text-right">사용자</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody className="tabular">
+              {roles.data && !roles.data.length && <TableEmpty colSpan={5}>역할이 없습니다.</TableEmpty>}
+              {roles.data?.map((r) => (
+                <TableRow key={r.id}>
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium">{r.name}</span>
+                      {r.isSystem && <Badge variant="info">기본</Badge>}
+                    </div>
+                    <Mono className="text-muted-foreground">{r.code}</Mono>
+                  </TableCell>
+                  <TableCell className="text-muted-foreground max-w-[480px] text-sm whitespace-normal">
+                    {r.description}
+                  </TableCell>
+                  <TableCell className="text-right">{r.permissions.length}</TableCell>
+                  <TableCell className="text-right">{r.userCount}</TableCell>
+                  <TableCell className="text-right">
+                    <Button variant="outline" size="xs" onClick={() => setEditing(r)}>
+                      편집
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
       {editing && perms.data && (
         <RoleDialog
           role={editing === 'new' ? null : editing}
@@ -108,78 +132,81 @@ function RoleDialog({
   }
 
   return (
-    <Dialog title={role ? `역할 편집 · ${role.name}` : '역할 추가'} onClose={onClose}>
-      <div className="form">
-        {error && <div className="notice error">{error}</div>}
+    <AppDialog
+      title={role ? `역할 편집 · ${role.name}` : '역할 추가'}
+      onClose={onClose}
+      className="sm:max-w-2xl"
+    >
+      <div className="grid gap-4">
+        {error && (
+          <Notice tone="error" className="mb-0">
+            {error}
+          </Notice>
+        )}
         {role?.isSystem && (
-          <div className="notice info">
+          <Notice tone="info" className="mb-0">
             기본 역할입니다. 권한을 바꾸면 이 역할을 가진 모든 사용자에게 즉시 적용됩니다.
-          </div>
+          </Notice>
         )}
         {!role && (
-          <label>
-            코드
-            <input
-              className="input"
+          <Field label="코드" htmlFor="role-code">
+            <Input
+              id="role-code"
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder="예: sourcing_lead"
             />
-          </label>
+          </Field>
         )}
-        <label>
-          이름
-          <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <label>
-          설명
-          <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} />
-        </label>
-        <div>
-          <div className="small muted" style={{ fontWeight: 500, marginBottom: 6 }}>
-            권한 ({selected.size})
-          </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="이름" htmlFor="role-name">
+            <Input id="role-name" value={name} onChange={(e) => setName(e.target.value)} />
+          </Field>
+          <Field label="설명" htmlFor="role-desc">
+            <Input id="role-desc" value={description} onChange={(e) => setDescription(e.target.value)} />
+          </Field>
+        </div>
+        <div className="grid gap-3">
+          <div className="text-muted-foreground text-xs font-medium">권한 ({selected.size})</div>
           {groups.map((g) => (
-            <div key={g} style={{ marginBottom: 10 }}>
-              <div className="mono" style={{ marginBottom: 4 }}>
-                {g}
-              </div>
-              <div className="checks">
+            <fieldset key={g} className="rounded-lg border p-3">
+              <legend className="px-1 font-mono text-xs">{g}</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
                 {perms
                   .filter((p) => p.code.startsWith(`${g}:`))
-                  .map((p) => (
-                    <label key={p.code} title={p.code}>
-                      <input
-                        type="checkbox"
-                        checked={selected.has(p.code)}
-                        onChange={(e) => {
-                          const next = new Set(selected);
-                          if (e.target.checked) next.add(p.code);
-                          else next.delete(p.code);
-                          setSelected(next);
-                        }}
-                      />
-                      {p.label}
-                    </label>
-                  ))}
+                  .map((p) => {
+                    const id = `perm-${p.code}`;
+                    return (
+                      <div key={p.code} className="flex items-center gap-2" title={p.code}>
+                        <Checkbox
+                          id={id}
+                          checked={selected.has(p.code)}
+                          onCheckedChange={(v) => {
+                            const next = new Set(selected);
+                            if (v === true) next.add(p.code);
+                            else next.delete(p.code);
+                            setSelected(next);
+                          }}
+                        />
+                        <Label htmlFor={id} className="font-normal">
+                          {p.label}
+                        </Label>
+                      </div>
+                    );
+                  })}
               </div>
-            </div>
+            </fieldset>
           ))}
         </div>
-        <div className="row" style={{ justifyContent: 'flex-end' }}>
-          <button type="button" className="btn" onClick={onClose}>
-            취소
-          </button>
-          <button
-            type="button"
-            className="btn primary"
-            disabled={busy || !name || (!role && !code)}
-            onClick={() => void save()}
-          >
-            저장
-          </button>
-        </div>
       </div>
-    </Dialog>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          취소
+        </Button>
+        <Button disabled={busy || !name || (!role && !code)} onClick={() => void save()}>
+          저장
+        </Button>
+      </DialogFooter>
+    </AppDialog>
   );
 }

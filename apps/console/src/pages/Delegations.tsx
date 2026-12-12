@@ -1,8 +1,27 @@
 import { APPROVAL_SUBJECT_LABELS, DELEGATION_MAX_DAYS } from '@zaidentia/shared';
-import { Badge, Dialog, fmtDateTime, PageHead, useLoad } from '@zaidentia/ui';
+import { fmtDateTime, useLoad } from '@zaidentia/ui';
+import { Plus, RefreshCw, Search, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { errorText } from '../App';
 import { api } from '../api';
+import { AppDialog, Notice, PageHeader } from '../components/app';
+import { Badge, type BadgeVariant } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
+import { Card, CardContent } from '../components/ui/card';
+import { DialogFooter } from '../components/ui/dialog';
+import { Input, NativeSelect } from '../components/ui/input';
+import { Field, Label } from '../components/ui/label';
+import { Checkbox } from '../components/ui/misc';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableEmpty,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../components/ui/table';
+import { cn } from '../lib/utils';
 
 type Status = 'scheduled' | 'active' | 'ended' | 'revoked';
 interface Person {
@@ -40,11 +59,11 @@ interface Options {
   candidates: Person[];
 }
 
-const STATUS: Record<Status, { label: string; tone: 'ok' | 'info' | 'neutral' }> = {
-  scheduled: { label: '예정', tone: 'info' },
-  active: { label: '위임 중', tone: 'ok' },
-  ended: { label: '종료', tone: 'neutral' },
-  revoked: { label: '취소', tone: 'neutral' },
+const STATUS: Record<Status, { label: string; variant: BadgeVariant }> = {
+  scheduled: { label: '예정', variant: 'info' },
+  active: { label: '위임 중', variant: 'success' },
+  ended: { label: '종료', variant: 'secondary' },
+  revoked: { label: '취소', variant: 'outline' },
 };
 const period = (d: { startsOn: string; endsOn: string }) =>
   d.startsOn === d.endsOn ? d.startsOn : `${d.startsOn} ~ ${d.endsOn}`;
@@ -97,20 +116,20 @@ export function DelegationsPage() {
 
   return (
     <>
-      <PageHead
+      <PageHeader
         title="결재 위임"
         description="결재자가 자리를 비운 동안 다른 사람이 대신 결재(대결)하도록 맡긴 내역입니다. 결재자는 결재함에서 직접 위임하고, 급한 부재에는 관리자가 여기서 대신 등록할 수 있습니다."
         actions={
-          <button type="button" className="btn primary" onClick={() => setCreating(true)}>
+          <Button onClick={() => setCreating(true)}>
+            <Plus />
             위임 등록
-          </button>
+          </Button>
         }
       />
-      {notice && <div className="notice success">{notice}</div>}
-      <div className="toolbar">
-        <select
-          className="input"
-          style={{ width: 140 }}
+      {notice && <Notice tone="success">{notice}</Notice>}
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <NativeSelect
+          className="w-36"
           value={status}
           aria-label="상태"
           onChange={(e) => {
@@ -124,108 +143,117 @@ export function DelegationsPage() {
               {STATUS[s].label}
             </option>
           ))}
-        </select>
-        <input
-          className="input"
-          placeholder="위임자 또는 대결자"
-          value={q}
-          onChange={(e) => {
-            setPage(1);
-            setQ(e.target.value.trim());
-          }}
-          style={{ width: 240 }}
-        />
-        <span className="spacer" />
-        <button type="button" className="btn" onClick={() => void reload()} disabled={loading}>
+        </NativeSelect>
+        <div className="relative">
+          <Search className="text-muted-foreground absolute top-2.5 left-2.5 size-4" />
+          <Input
+            className="w-64 pl-8"
+            placeholder="위임자 또는 대결자"
+            aria-label="위임자 또는 대결자"
+            value={q}
+            onChange={(e) => {
+              setPage(1);
+              setQ(e.target.value.trim());
+            }}
+          />
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          className="ml-auto"
+          onClick={() => void reload()}
+          disabled={loading}
+        >
+          <RefreshCw className={cn(loading && 'animate-spin')} />
           새로고침
-        </button>
+        </Button>
       </div>
-      {(loadError || error) && <div className="notice error">{loadError ?? error}</div>}
-      <div className="card" style={{ overflow: 'auto' }}>
-        <table>
-          <thead>
-            <tr>
-              <th>위임자 → 대결자</th>
-              <th>기간</th>
-              <th>범위</th>
-              <th>상태</th>
-              <th className="num">대결</th>
-              <th>사유</th>
-              <th>등록</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {data?.items.map((d) => (
-              <tr key={d.id}>
-                <td>
-                  <strong title={d.delegator.email}>{d.delegator.name}</strong> →{' '}
-                  <strong title={d.delegate.email}>{d.delegate.name}</strong>
-                  <div className="small muted">
-                    {d.delegator.department ?? '-'} → {d.delegate.department ?? '-'}
-                  </div>
-                </td>
-                <td className="small" style={{ whiteSpace: 'nowrap' }}>
-                  {period(d)}
-                  <div className="muted">{d.days}일</div>
-                </td>
-                <td className="small">{d.scopeLabel}</td>
-                <td style={{ whiteSpace: 'nowrap' }}>
-                  <Badge tone={STATUS[d.status].tone}>{d.statusLabel}</Badge>
-                  {d.revokedBy && <div className="small muted">{d.revokedBy}</div>}
-                </td>
-                <td className="num">{d.decided}</td>
-                <td className="small">{d.reason}</td>
-                <td className="small" style={{ whiteSpace: 'nowrap' }}>
-                  {d.createdBy ?? '-'}
-                  <div className="muted">{fmtDateTime(d.createdAt)}</div>
-                </td>
-                <td>
-                  {d.canRevoke &&
-                    (revoking === d.id ? (
-                      <div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
-                        <button
-                          type="button"
-                          className="btn sm danger"
-                          disabled={busy}
-                          onClick={() => void revoke(d)}
-                        >
-                          {d.status === 'scheduled' ? '취소' : '종료'} 확정
-                        </button>
-                        <button type="button" className="btn sm" onClick={() => setRevoking(null)}>
-                          닫기
-                        </button>
-                      </div>
-                    ) : (
-                      <button type="button" className="btn sm" onClick={() => setRevoking(d.id)}>
-                        {d.status === 'scheduled' ? '취소' : '종료'}
-                      </button>
-                    ))}
-                </td>
-              </tr>
-            ))}
-            {data && data.items.length === 0 && (
-              <tr>
-                <td colSpan={8} className="muted" style={{ textAlign: 'center', padding: 24 }}>
-                  위임 내역이 없습니다.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      {(loadError || error) && <Notice tone="error">{loadError ?? error}</Notice>}
+      <Card className="py-2">
+        <CardContent className="px-3">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>위임자 → 대결자</TableHead>
+                <TableHead>기간</TableHead>
+                <TableHead>범위</TableHead>
+                <TableHead>상태</TableHead>
+                <TableHead className="text-right">대결</TableHead>
+                <TableHead>사유</TableHead>
+                <TableHead>등록</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data && data.items.length === 0 && <TableEmpty colSpan={8}>위임 내역이 없습니다.</TableEmpty>}
+              {data?.items.map((d) => (
+                <TableRow key={d.id}>
+                  <TableCell>
+                    <span className="font-medium" title={d.delegator.email}>
+                      {d.delegator.name}
+                    </span>
+                    <span className="text-muted-foreground"> → </span>
+                    <span className="font-medium" title={d.delegate.email}>
+                      {d.delegate.name}
+                    </span>
+                    <div className="text-muted-foreground text-xs">
+                      {d.delegator.department ?? '–'} → {d.delegate.department ?? '–'}
+                    </div>
+                  </TableCell>
+                  <TableCell className="tabular text-sm whitespace-nowrap">
+                    {period(d)}
+                    <div className="text-muted-foreground text-xs">{d.days}일</div>
+                  </TableCell>
+                  <TableCell className="text-sm">{d.scopeLabel}</TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    <Badge variant={STATUS[d.status].variant}>{d.statusLabel}</Badge>
+                    {d.revokedBy && <div className="text-muted-foreground mt-1 text-xs">{d.revokedBy}</div>}
+                  </TableCell>
+                  <TableCell className="tabular text-right">{d.decided}</TableCell>
+                  <TableCell className="max-w-[240px] text-sm whitespace-normal">{d.reason}</TableCell>
+                  <TableCell className="text-sm whitespace-nowrap">
+                    {d.createdBy ?? '–'}
+                    <div className="text-muted-foreground text-xs">{fmtDateTime(d.createdAt)}</div>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {d.canRevoke &&
+                      (revoking === d.id ? (
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            variant="destructive"
+                            size="xs"
+                            disabled={busy}
+                            onClick={() => void revoke(d)}
+                          >
+                            {d.status === 'scheduled' ? '취소' : '종료'} 확정
+                          </Button>
+                          <Button variant="ghost" size="xs" onClick={() => setRevoking(null)}>
+                            닫기
+                          </Button>
+                        </div>
+                      ) : (
+                        <Button variant="outline" size="xs" onClick={() => setRevoking(d.id)}>
+                          {d.status === 'scheduled' ? '취소' : '종료'}
+                        </Button>
+                      ))}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
       {data && data.total > data.pageSize && (
-        <div className="toolbar" style={{ marginTop: 12 }}>
-          <span className="small muted">
+        <div className="mt-4 flex items-center justify-end gap-2">
+          <span className="text-muted-foreground text-sm">
             {data.total.toLocaleString('ko-KR')}건 · {page}/{pages}
           </span>
-          <span className="spacer" />
-          <button type="button" className="btn sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
             이전
-          </button>
-          <button type="button" className="btn sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>
+          </Button>
+          <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>
             다음
-          </button>
+          </Button>
         </div>
       )}
       {creating && (
@@ -303,62 +331,72 @@ function CreateDialog({
   }
 
   return (
-    <Dialog title="결재 위임 등록 (관리자)" onClose={onClose}>
-      <div className="form">
-        {error && <div className="notice error">{error}</div>}
-        <label>
-          위임자 (결재 권한이 있는 사용자)
-          <select className="input" value={delegatorId} onChange={(e) => setDelegatorId(e.target.value)}>
+    <AppDialog
+      title="결재 위임 등록 (관리자)"
+      description={`결재자가 부재중일 때 관리자가 대신 등록합니다. 최대 ${DELEGATION_MAX_DAYS}일까지 위임할 수 있습니다.`}
+      onClose={onClose}
+      className="sm:max-w-xl"
+    >
+      <div className="grid gap-4">
+        {error && (
+          <Notice tone="error" className="mb-0">
+            {error}
+          </Notice>
+        )}
+        <Field label="위임자 (결재 권한이 있는 사용자)" htmlFor="dlg-delegator">
+          <NativeSelect
+            id="dlg-delegator"
+            value={delegatorId}
+            onChange={(e) => setDelegatorId(e.target.value)}
+          >
             <option value="">선택하세요</option>
             {options?.approvers.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name} · {a.roles.join(', ')} · {a.email}
               </option>
             ))}
-          </select>
-        </label>
-        <div className="form-group">
-          <span className="small muted" style={{ fontWeight: 500 }}>
-            대결자 (결재 화면을 쓸 수 있는 사내 사용자)
-          </span>
+          </NativeSelect>
+        </Field>
+        <Field label="대결자 (결재 화면을 쓸 수 있는 사내 사용자)" htmlFor="dlg-delegate">
           {delegate ? (
-            <div className="row">
-              <span className="input" style={{ flex: 1, display: 'flex', alignItems: 'center' }}>
-                {delegate.name} · {delegate.department ?? delegate.email}
-              </span>
-              <button type="button" className="btn sm" onClick={() => setDelegate(null)}>
+            <div className="bg-muted/50 flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm">
+              <span className="font-medium">{delegate.name}</span>
+              <span className="text-muted-foreground">{delegate.department ?? delegate.email}</span>
+              <Button variant="ghost" size="xs" className="ml-auto" onClick={() => setDelegate(null)}>
+                <X />
                 변경
-              </button>
+              </Button>
             </div>
           ) : (
-            <>
-              <input
-                className="input"
+            <div className="grid gap-1.5">
+              <Input
+                id="dlg-delegate"
                 placeholder="이름·이메일·부서 검색"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
-              <div style={{ display: 'grid', gap: 2, maxHeight: 160, overflow: 'auto' }}>
+              <div className="grid max-h-40 gap-0.5 overflow-auto rounded-md border p-1">
+                {candidates.length === 0 && (
+                  <div className="text-muted-foreground px-2 py-1.5 text-sm">검색 결과가 없습니다.</div>
+                )}
                 {candidates.map((p) => (
                   <button
                     key={p.id}
                     type="button"
-                    className="nav-item"
-                    style={{ color: 'var(--fg)' }}
+                    className="hover:bg-accent focus-visible:bg-accent flex items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-hidden"
                     onClick={() => setDelegate(p)}
                   >
-                    {p.name} <span className="small muted">{p.department ?? p.email}</span>
+                    {p.name} <span className="text-muted-foreground text-xs">{p.department ?? p.email}</span>
                   </button>
                 ))}
               </div>
-            </>
+            </div>
           )}
-        </div>
-        <div className="row">
-          <label style={{ flex: 1 }}>
-            시작일
-            <input
-              className="input"
+        </Field>
+        <div className="grid grid-cols-2 gap-4">
+          <Field label="시작일" htmlFor="dlg-start">
+            <Input
+              id="dlg-start"
               type="date"
               min={today}
               value={startsOn}
@@ -367,63 +405,54 @@ function CreateDialog({
                 if (endsOn < e.target.value) setEndsOn(e.target.value);
               }}
             />
-          </label>
-          <label style={{ flex: 1 }}>
-            종료일 (포함)
-            <input
-              className="input"
+          </Field>
+          <Field label="종료일 (포함)" htmlFor="dlg-end">
+            <Input
+              id="dlg-end"
               type="date"
               min={startsOn}
               max={maxEnd}
               value={endsOn}
               onChange={(e) => setEndsOn(e.target.value)}
             />
-          </label>
+          </Field>
         </div>
-        <div className="form-group">
-          <span className="small muted" style={{ fontWeight: 500 }}>
-            범위 (선택하지 않으면 모든 결재)
-          </span>
-          <div className="row">
+        <Field label="범위 (선택하지 않으면 모든 결재)">
+          <div className="flex flex-wrap gap-x-4 gap-y-2">
             {Object.entries(APPROVAL_SUBJECT_LABELS).map(([value, label]) => (
-              <label key={value} className="row" style={{ display: 'flex', gap: 4 }}>
-                <input
-                  type="checkbox"
+              <div key={value} className="flex items-center gap-2">
+                <Checkbox
+                  id={`dlg-type-${value}`}
                   checked={types.includes(value)}
-                  onChange={(e) =>
-                    setTypes((cur) => (e.target.checked ? [...cur, value] : cur.filter((t) => t !== value)))
+                  onCheckedChange={(v) =>
+                    setTypes((cur) => (v === true ? [...cur, value] : cur.filter((t) => t !== value)))
                   }
                 />
-                {label}
-              </label>
+                <Label htmlFor={`dlg-type-${value}`} className="font-normal">
+                  {label}
+                </Label>
+              </div>
             ))}
           </div>
-        </div>
-        <label>
-          사유
-          <input
-            className="input"
+        </Field>
+        <Field label="사유" htmlFor="dlg-reason">
+          <Input
+            id="dlg-reason"
             value={reason}
             maxLength={500}
             placeholder="예: 병가로 인한 부재"
             onChange={(e) => setReason(e.target.value)}
           />
-        </label>
-        <div className="row">
-          <span className="spacer" />
-          <button type="button" className="btn" onClick={onClose}>
-            닫기
-          </button>
-          <button
-            type="button"
-            className="btn primary"
-            disabled={!valid || busy}
-            onClick={() => void submit()}
-          >
-            위임 등록
-          </button>
-        </div>
+        </Field>
       </div>
-    </Dialog>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          닫기
+        </Button>
+        <Button disabled={!valid || busy} onClick={() => void submit()}>
+          위임 등록
+        </Button>
+      </DialogFooter>
+    </AppDialog>
   );
 }

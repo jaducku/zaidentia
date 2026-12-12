@@ -25,6 +25,7 @@ import type { PortalAuthService } from '../auth/portal-auth.js';
 import type { SessionStore } from '../auth/sessions.js';
 import type { IdpAdmin } from '../idp/idp-admin.js';
 import { TOOL_CATALOG, toolGroup } from '../mcp/catalog.js';
+import { McpTrafficMetrics, TRAFFIC_RANGES, type TrafficRange } from '../mcp/traffic-metrics.js';
 import { DelegationService } from '../modules/approvals/delegation.service.js';
 import { NotificationService } from '../modules/notifications/notification.service.js';
 import { appendAudit, recordAudit, verifyAuditChain } from '../platform/audit.js';
@@ -81,6 +82,7 @@ export async function registerConsoleApi(
   const { db } = ctx;
   const mail = new NotificationService(db);
   const delegations = new DelegationService(db);
+  const traffic = new McpTrafficMetrics(db);
   const requireSession = await registerSessionAuth(app, ctx, {
     app: 'console',
     userType: 'internal',
@@ -449,6 +451,16 @@ export async function registerConsoleApi(
       });
 
       // ---------- MCP ----------
+      // Traffic observability (ADR-0020).
+      api.get('/mcp/traffic', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:mcp')) return;
+        const { range } = z
+          .object({
+            range: z.enum(Object.keys(TRAFFIC_RANGES) as [TrafficRange, ...TrafficRange[]]).default('24h'),
+          })
+          .parse(request.query ?? {});
+        return traffic.overview(range);
+      });
       api.get('/mcp/tools', async () => {
         const since = new Date(Date.now() - 7 * 24 * 3600_000);
         const [policies, usage] = await Promise.all([

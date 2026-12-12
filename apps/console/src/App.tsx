@@ -1,11 +1,45 @@
 import { ApiError, LOGIN_ERRORS, useLoad, usePath } from '@zaidentia/ui';
-import { type ReactNode, useMemo } from 'react';
+import {
+  Activity,
+  ArrowRightLeft,
+  ChevronsUpDown,
+  Cpu,
+  KeyRound,
+  LayoutDashboard,
+  LogOut,
+  Mail,
+  Monitor,
+  Moon,
+  Plug,
+  ScrollText,
+  ServerCog,
+  ShieldCheck,
+  Sun,
+  Users,
+  Wrench,
+} from 'lucide-react';
+import { Component, type ComponentType, lazy, type ReactNode, Suspense, useMemo } from 'react';
 import { api, type Me } from './api';
+import { Notice } from './components/app';
+import { Button } from './components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './components/ui/card';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from './components/ui/dropdown-menu';
+import { Skeleton } from './components/ui/misc';
+import { type ThemeMode, useTheme } from './lib/theme';
+import { cn } from './lib/utils';
 import { AuditPage } from './pages/Audit';
 import { ConnectionPage } from './pages/Connection';
 import { DelegationsPage } from './pages/Delegations';
 import { MailPage } from './pages/Mail';
-import { OverviewPage } from './pages/Overview';
 import { RolesPage } from './pages/Roles';
 import { SystemPage } from './pages/System';
 import { ToolCallsPage } from './pages/ToolCalls';
@@ -14,41 +48,100 @@ import { UsersPage } from './pages/Users';
 
 const BASE = '/console/';
 
+// Chart pages pull in recharts; load them on demand so the shell and table pages stay small.
+const OverviewPage = lazy(() => import('./pages/Overview').then((m) => ({ default: m.OverviewPage })));
+const TrafficPage = lazy(() => import('./pages/Traffic').then((m) => ({ default: m.TrafficPage })));
+
 interface NavEntry {
   path: string;
   label: string;
+  icon: ComponentType<{ className?: string }>;
   perm?: string;
-  render: (me: Me) => ReactNode;
+  render: (me: Me, go: (to: string) => void) => ReactNode;
 }
 const NAV: { section: string; items: NavEntry[] }[] = [
-  { section: '운영', items: [{ path: '/', label: '대시보드', render: () => <OverviewPage /> }] },
+  {
+    section: '운영',
+    items: [
+      {
+        path: '/',
+        label: '대시보드',
+        icon: LayoutDashboard,
+        render: (me, go) => <OverviewPage me={me} go={go} />,
+      },
+    ],
+  },
   {
     section: 'MCP',
     items: [
       {
+        path: '/mcp/traffic',
+        label: '트래픽 관측',
+        icon: Activity,
+        perm: 'admin:mcp',
+        render: () => <TrafficPage />,
+      },
+      {
         path: '/mcp/tools',
         label: '도구 카탈로그',
+        icon: Wrench,
         perm: 'admin:mcp',
         render: (me) => <ToolsPage me={me} />,
       },
-      { path: '/mcp/calls', label: '호출 로그', perm: 'admin:mcp', render: () => <ToolCallsPage /> },
-      { path: '/mcp/connect', label: '연결 안내', render: () => <ConnectionPage /> },
+      {
+        path: '/mcp/calls',
+        label: '호출 로그',
+        icon: ScrollText,
+        perm: 'admin:mcp',
+        render: () => <ToolCallsPage />,
+      },
+      { path: '/mcp/connect', label: '연결 안내', icon: Plug, render: () => <ConnectionPage /> },
     ],
   },
   {
     section: '접근 관리',
     items: [
-      { path: '/users', label: '사용자', perm: 'admin:users', render: (me) => <UsersPage me={me} /> },
-      { path: '/roles', label: '역할·권한', perm: 'admin:users', render: () => <RolesPage /> },
-      { path: '/delegations', label: '결재 위임', perm: 'admin:users', render: () => <DelegationsPage /> },
+      {
+        path: '/users',
+        label: '사용자',
+        icon: Users,
+        perm: 'admin:users',
+        render: (me) => <UsersPage me={me} />,
+      },
+      {
+        path: '/roles',
+        label: '역할·권한',
+        icon: KeyRound,
+        perm: 'admin:users',
+        render: () => <RolesPage />,
+      },
+      {
+        path: '/delegations',
+        label: '결재 위임',
+        icon: ArrowRightLeft,
+        perm: 'admin:users',
+        render: () => <DelegationsPage />,
+      },
     ],
   },
   {
     section: '보안·시스템',
     items: [
-      { path: '/audit', label: '감사 로그', perm: 'admin:audit', render: () => <AuditPage /> },
-      { path: '/mail', label: '메일 발송함', perm: 'admin:system', render: () => <MailPage /> },
-      { path: '/system', label: '시스템 정보', perm: 'admin:system', render: () => <SystemPage /> },
+      {
+        path: '/audit',
+        label: '감사 로그',
+        icon: ShieldCheck,
+        perm: 'admin:audit',
+        render: () => <AuditPage />,
+      },
+      { path: '/mail', label: '메일 발송함', icon: Mail, perm: 'admin:system', render: () => <MailPage /> },
+      {
+        path: '/system',
+        label: '시스템 정보',
+        icon: ServerCog,
+        perm: 'admin:system',
+        render: () => <SystemPage />,
+      },
     ],
   },
 ];
@@ -65,33 +158,89 @@ export function App() {
   return <Shell me={me.data} />;
 }
 
+function BrandMark({ className }: { className?: string }) {
+  return (
+    <div
+      className={cn(
+        'bg-primary text-primary-foreground grid size-8 shrink-0 place-items-center rounded-lg text-sm font-bold',
+        className,
+      )}
+      aria-hidden="true"
+    >
+      Z
+    </div>
+  );
+}
+
 function Login({ error }: { error?: string | undefined }) {
   const params = new URLSearchParams(window.location.search);
   const code = params.get('login_error');
   const message = code ? (LOGIN_ERRORS[code] ?? `로그인 실패 (${code})`) : error;
   const returnTo = window.location.pathname.startsWith(BASE) ? window.location.pathname : BASE;
   return (
-    <div className="login">
-      <div className="card">
-        <div className="brand-mark">Z</div>
-        <h1>SRM 관리 콘솔</h1>
-        <p className="muted" style={{ marginTop: 0 }}>
-          사용자·권한, MCP 도구, 감사 로그를 관리합니다. 조직 계정(SSO)으로 로그인하세요.
-        </p>
-        {message && <div className="notice error">{message}</div>}
-        <a
-          className="btn primary"
-          style={{ display: 'grid', placeItems: 'center' }}
-          href={api.loginUrl(returnTo)}
-        >
-          SSO로 로그인
-        </a>
-        <p className="small muted" style={{ marginBottom: 0 }}>
-          업무 화면은 Claude·ChatGPT의 MCP 앱으로 제공됩니다. 이 콘솔은 관리자 전용입니다.
-        </p>
+    <div className="bg-muted/40 grid min-h-svh place-items-center p-6">
+      <div className="absolute top-4 right-4">
+        <ThemeMenu />
       </div>
+      <Card className="w-full max-w-sm">
+        <CardHeader>
+          <BrandMark className="mb-2 size-10 text-base" />
+          <CardTitle className="text-xl">SRM 관리 콘솔</CardTitle>
+          <CardDescription>
+            사용자·권한, MCP 도구와 트래픽, 감사 로그를 관리합니다. 조직 계정(SSO)으로 로그인하세요.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          {message && (
+            <Notice tone="error" className="mb-0">
+              {message}
+            </Notice>
+          )}
+          <Button asChild size="lg">
+            <a href={api.loginUrl(returnTo)}>SSO로 로그인</a>
+          </Button>
+          <p className="text-muted-foreground text-xs">
+            업무 화면은 Claude·ChatGPT의 MCP 앱으로 제공됩니다. 이 콘솔은 관리자 전용입니다.
+          </p>
+        </CardContent>
+      </Card>
     </div>
   );
+}
+
+const THEME_OPTIONS: { value: ThemeMode; label: string; icon: ComponentType<{ className?: string }> }[] = [
+  { value: 'light', label: '라이트', icon: Sun },
+  { value: 'dark', label: '다크', icon: Moon },
+  { value: 'system', label: '시스템 설정', icon: Monitor },
+];
+
+function ThemeMenu() {
+  const { mode, setMode } = useTheme();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label="화면 테마">
+          <Sun className="dark:hidden" />
+          <Moon className="hidden dark:block" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuLabel>화면 테마</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={mode} onValueChange={(v) => setMode(v as ThemeMode)}>
+          {THEME_OPTIONS.map((o) => (
+            <DropdownMenuRadioItem key={o.value} value={o.value}>
+              <o.icon className="size-4" />
+              {o.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function initials(name: string) {
+  return name.trim().slice(0, 1).toUpperCase() || '?';
 }
 
 function Shell({ me }: { me: Me }) {
@@ -101,43 +250,163 @@ function Shell({ me }: { me: Me }) {
     (s) => s.items.length,
   );
   const current = nav.flatMap((s) => s.items).find((i) => i.path === path) ?? nav[0]!.items[0]!;
+  const section = nav.find((s) => s.items.includes(current))?.section;
   return (
-    <div className="shell">
-      <aside className="side">
-        <div className="brand">
-          <div className="brand-mark">Z</div>
-          <div>
-            Zaidentia SRM
-            <small>관리 콘솔</small>
+    <div className="flex min-h-svh">
+      <aside className="bg-sidebar text-sidebar-foreground border-sidebar-border sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r md:flex">
+        <div className="flex h-14 items-center gap-2.5 px-4">
+          <BrandMark />
+          <div className="leading-tight">
+            <div className="text-sm font-semibold">Zaidentia SRM</div>
+            <div className="text-muted-foreground text-xs">관리 콘솔</div>
           </div>
         </div>
-        {nav.map((s) => (
-          <div key={s.section}>
-            <div className="nav-label">{s.section}</div>
-            {s.items.map((i) => (
+        <nav className="flex-1 overflow-y-auto px-2 pb-4" aria-label="콘솔 메뉴">
+          {nav.map((s) => (
+            <div key={s.section} className="pt-4">
+              <div className="text-muted-foreground px-2 pb-1.5 text-[11px] font-medium tracking-wide">
+                {s.section}
+              </div>
+              <ul className="grid gap-0.5">
+                {s.items.map((i) => {
+                  const active = i.path === current.path;
+                  return (
+                    <li key={i.path}>
+                      <button
+                        type="button"
+                        aria-current={active ? 'page' : undefined}
+                        onClick={() => go(i.path)}
+                        className={cn(
+                          'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-sidebar-ring flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm outline-hidden transition-colors focus-visible:ring-2 [&_svg]:size-4 [&_svg]:shrink-0',
+                          active && 'bg-sidebar-accent text-sidebar-accent-foreground font-medium',
+                        )}
+                      >
+                        <i.icon className={active ? 'text-sidebar-primary' : 'text-muted-foreground'} />
+                        {i.label}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </nav>
+        <div className="border-sidebar-border border-t p-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
               <button
-                key={i.path}
                 type="button"
-                className="nav-item"
-                aria-current={i.path === current.path ? 'page' : undefined}
-                onClick={() => go(i.path)}
+                className="hover:bg-sidebar-accent focus-visible:ring-sidebar-ring flex w-full items-center gap-2 rounded-md p-2 text-left outline-hidden focus-visible:ring-2"
               >
-                {i.label}
+                <span className="bg-muted grid size-8 shrink-0 place-items-center rounded-lg text-sm font-medium">
+                  {initials(me.name)}
+                </span>
+                <span className="grid min-w-0 flex-1 leading-tight">
+                  <span className="truncate text-sm font-medium">{me.name}</span>
+                  <span className="text-muted-foreground truncate text-xs">{me.email}</span>
+                </span>
+                <ChevronsUpDown className="text-muted-foreground size-4" />
               </button>
-            ))}
-          </div>
-        ))}
-        <div className="side-foot">
-          <strong>{me.name}</strong>
-          {me.email}
-          <div style={{ marginTop: 8 }}>
-            <button type="button" className="btn sm" onClick={() => void api.logout()}>
-              로그아웃
-            </button>
-          </div>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top" align="start" className="w-56">
+              <DropdownMenuLabel className="font-normal">
+                <div className="text-sm font-medium">{me.name}</div>
+                <div className="text-muted-foreground text-xs">{me.roles.join(', ') || '역할 없음'}</div>
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => void api.logout()}>
+                <LogOut />
+                로그아웃
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </aside>
-      <main className="main">{current.render(me)}</main>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="bg-background/80 sticky top-0 z-30 flex h-14 items-center gap-3 border-b px-4 backdrop-blur md:px-8">
+          <MobileNav nav={nav} current={current.path} go={go} />
+          <div className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-sm">
+            <Cpu className="size-4 shrink-0" />
+            <span className="hidden sm:inline">{section}</span>
+            <span className="hidden sm:inline">/</span>
+            <span className="text-foreground truncate font-medium">{current.label}</span>
+          </div>
+          <div className="ml-auto flex items-center gap-1">
+            <ThemeMenu />
+          </div>
+        </header>
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 md:px-8 md:py-8">
+          <PageErrorBoundary key={current.path}>
+            <Suspense fallback={<PageFallback />}>{current.render(me, go)}</Suspense>
+          </PageErrorBoundary>
+        </main>
+      </div>
+    </div>
+  );
+}
+
+/** Keeps the shell usable when one page throws while rendering. */
+class PageErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  override state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  override render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <Notice tone="error">
+        화면을 표시하는 중 오류가 발생했습니다: {this.state.error.message}. 새로고침 후에도 반복되면
+        관리자에게 알려 주세요.
+      </Notice>
+    );
+  }
+}
+
+function PageFallback() {
+  return (
+    <div className="grid gap-4" aria-busy="true">
+      <Skeleton className="h-8 w-64" />
+      <Skeleton className="h-[320px] rounded-xl" />
+    </div>
+  );
+}
+
+function MobileNav({
+  nav,
+  current,
+  go,
+}: {
+  nav: { section: string; items: NavEntry[] }[];
+  current: string;
+  go: (to: string) => void;
+}) {
+  return (
+    <div className="md:hidden">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" size="sm">
+            메뉴
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-56">
+          {nav.map((s, idx) => (
+            <div key={s.section}>
+              {idx > 0 && <DropdownMenuSeparator />}
+              <DropdownMenuLabel className="text-muted-foreground text-xs">{s.section}</DropdownMenuLabel>
+              {s.items.map((i) => (
+                <DropdownMenuItem
+                  key={i.path}
+                  onSelect={() => go(i.path)}
+                  className={i.path === current ? 'bg-accent' : undefined}
+                >
+                  <i.icon />
+                  {i.label}
+                </DropdownMenuItem>
+              ))}
+            </div>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }

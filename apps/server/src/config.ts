@@ -61,6 +61,8 @@ const envSchema = z.object({
   MCP_REQUIRED_SCOPE: z.string().optional(),
   /** Scopes advertised to MCP clients in Protected Resource Metadata (clients request these). */
   MCP_ADVERTISED_SCOPES: csv(['srm']),
+  /** Days of MCP request traffic kept for the console's observability page (ADR-0020). */
+  MCP_TRAFFIC_RETENTION_DAYS: z.coerce.number().int().min(1).max(400).default(30),
   /** Signing algorithms accepted for access tokens. */
   OIDC_ALLOWED_ALGS: csv(['RS256', 'ES256', 'PS256']),
 

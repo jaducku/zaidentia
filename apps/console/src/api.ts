@@ -96,3 +96,96 @@ export interface Overview {
   topTools: { tool: string; n: number }[];
   hourly: { hour: string; calls: number; errors: number }[];
 }
+
+export type TrafficRange = '1h' | '6h' | '24h' | '7d' | '30d';
+export interface TrafficSummary {
+  requests: number;
+  toolCalls: number;
+  errors: number;
+  errorRate: number | null;
+  p50: number | null;
+  p95: number | null;
+  p99: number | null;
+  activeUsers: number;
+  clients: number;
+  authFailures: number;
+  discovery: number;
+  viewLoads: number;
+  bytesIn: number;
+  bytesOut: number;
+}
+/** GET /console/api/mcp/traffic (ADR-0020). */
+export interface TrafficOverview {
+  range: TrafficRange;
+  from: string;
+  to: string;
+  bucketSec: number;
+  generatedAt: string;
+  perMinuteNow: number;
+  summary: TrafficSummary;
+  previous: TrafficSummary;
+  series: {
+    t: string;
+    ok: number;
+    failed: number;
+    unauthorized: number;
+    p50: number | null;
+    p95: number | null;
+  }[];
+  methods: {
+    method: string;
+    requests: number;
+    errors: number;
+    p50: number | null;
+    p95: number | null;
+    avgBytes: number;
+  }[];
+  hosts: {
+    host: string;
+    label: string;
+    clientName: string | null;
+    clientVersion: string | null;
+    requests: number;
+    users: number;
+    errors: number;
+    p95: number | null;
+    lastSeen: string | null;
+  }[];
+  tools: {
+    tool: string;
+    title: string;
+    group: string;
+    calls: number;
+    errors: number;
+    denied: number;
+    users: number;
+    p50: number | null;
+    p95: number | null;
+    max: number | null;
+    last: string | null;
+  }[];
+  users: {
+    userId: string;
+    name: string;
+    email: string | null;
+    department: string | null;
+    requests: number;
+    toolCalls: number;
+    errors: number;
+    hosts: string[];
+    last: string | null;
+  }[];
+  views: { view: string; uri: string; loads: number; p95: number | null; avgBytes: number }[];
+  errorCodes: { source: string; code: string; count: number }[];
+  recentErrors: {
+    at: string | null;
+    source: 'request' | 'tool';
+    subject: string;
+    kind: string;
+    code: string | null;
+    message: string | null;
+    httpStatus: number | null;
+    user: string | null;
+    host: string | null;
+  }[];
+}

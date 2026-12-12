@@ -9,6 +9,7 @@ import {
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { McpAuthInfo } from '../auth/access-token.js';
 import type { createMcpServerFactory } from '../mcp/server.js';
+import { captureResponse, describeRequest, McpTrafficRecorder, outcomeOf } from '../mcp/traffic.js';
 import type { AppContext } from '../platform/context.js';
 
 async function sendWebResponse(reply: FastifyReply, res: Response) {
@@ -22,7 +23,11 @@ async function sendWebResponse(reply: FastifyReply, res: Response) {
 export async function registerMcpEndpoint(
   app: FastifyInstance,
   ctx: AppContext,
-  opts: { verifier: OAuthTokenVerifier; factory: ReturnType<typeof createMcpServerFactory> },
+  opts: {
+    verifier: OAuthTokenVerifier;
+    factory: ReturnType<typeof createMcpServerFactory>;
+    recorder?: McpTrafficRecorder;
+  },
 ): Promise<void> {
   const resourceUrl = new URL(ctx.config.mcpResourceUrl);
   const resourceMetadataUrl = getOAuthProtectedResourceMetadataUrl(resourceUrl);
@@ -50,12 +55,28 @@ export async function registerMcpEndpoint(
     },
   );
   const nodeHandler = toNodeHandler(handler);
+  const traffic = opts.recorder ?? new McpTrafficRecorder(ctx.db, ctx.logger);
+  const bytesOf = (body: unknown) => {
+    if (body === undefined || body === null) return 0;
+    try {
+      return Buffer.byteLength(typeof body === 'string' ? body : JSON.stringify(body));
+    } catch {
+      return 0;
+    }
+  };
 
   app.route({
     method: ['GET', 'POST', 'DELETE'],
     url: '/mcp',
     bodyLimit: 4 * 1024 * 1024,
     handler: async (request, reply) => {
+      const started = performance.now();
+      const described = describeRequest(request.method, request.body);
+      const base = {
+        ...described,
+        requestBytes: bytesOf(request.body),
+        userAgent: request.headers['user-agent'],
+      };
       let auth: McpAuthInfo;
       try {
         auth = (await verifyBearerToken(request.headers.authorization, {
@@ -64,16 +85,56 @@ export async function registerMcpEndpoint(
           expectedResource: resourceUrl,
         })) as McpAuthInfo;
       } catch (err) {
-        return sendWebResponse(reply, bearerAuthChallengeResponse(err, { resourceMetadataUrl }));
+        const res = bearerAuthChallengeResponse(err, { resourceMetadataUrl });
+        traffic.record({
+          ...base,
+          userId: null,
+          clientId: null,
+          status: 'unauthorized',
+          httpStatus: res.status,
+          // A request without a token is how clients discover the authorization server.
+          errorCode: request.headers.authorization
+            ? ((err as { code?: string }).code ?? 'invalid_token')
+            : 'no_token',
+          errorMessage: request.headers.authorization ? (err as Error).message?.slice(0, 300) || null : null,
+          durationMs: Math.round(performance.now() - started),
+          responseBytes: 0,
+        });
+        return sendWebResponse(reply, res);
       }
       reply.hijack();
       const raw = request.raw as typeof request.raw & { auth?: McpAuthInfo };
       raw.auth = auth;
+      const capture = captureResponse(reply.raw);
+      let recorded = false;
+      const done = () => {
+        if (recorded) return;
+        recorded = true;
+        const httpStatus = reply.raw.statusCode;
+        const contentType = reply.raw.getHeader('content-type');
+        const outcome = outcomeOf(
+          httpStatus,
+          typeof contentType === 'string' ? contentType : undefined,
+          capture.body(),
+        );
+        traffic.record({
+          ...base,
+          userId: auth.extra?.userId ?? null,
+          clientId: auth.clientId || null,
+          ...outcome,
+          httpStatus,
+          durationMs: Math.round(performance.now() - started),
+          responseBytes: capture.bytes(),
+        });
+      };
+      reply.raw.once('finish', done);
+      reply.raw.once('close', done);
       await nodeHandler(raw, reply.raw, request.body);
     },
   });
 
   app.addHook('onClose', async () => {
+    await traffic.flush();
     await handler.close();
   });
 }

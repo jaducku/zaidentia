@@ -1,36 +1,42 @@
-import { PageHead, useLoad } from '@zaidentia/ui';
+import { useLoad } from '@zaidentia/ui';
 import { api } from '../api';
+import { Mono, Notice, PageHeader } from '../components/app';
+import { Card, CardContent } from '../components/ui/card';
+import { Table, TableBody, TableCell, TableRow } from '../components/ui/table';
+
+const LABELS: Record<string, string> = {
+  version: '버전',
+  role: '실행 역할',
+  nodeVersion: 'Node.js',
+  publicUrl: 'MCP 공개 주소',
+  consoleUrl: '콘솔 주소',
+  portalUrl: '포털 주소',
+  issuer: 'OIDC Issuer',
+};
 
 export function SystemPage() {
   const { data, error } = useLoad(() => api.get<Record<string, string>>('/system'));
-  const LABELS: Record<string, string> = {
-    version: '버전',
-    role: '실행 역할',
-    nodeVersion: 'Node.js',
-    publicUrl: 'MCP 공개 주소',
-    consoleUrl: '콘솔 주소',
-    portalUrl: '포털 주소',
-    issuer: 'OIDC Issuer',
-  };
   return (
     <>
-      <PageHead title="시스템 정보" />
-      {error && <div className="notice error">{error}</div>}
-      <div className="card" style={{ maxWidth: 720 }}>
-        <table>
-          <tbody>
-            {data &&
-              Object.entries(data).map(([k, v]) => (
-                <tr key={k}>
-                  <td className="muted small" style={{ width: 180 }}>
-                    {LABELS[k] ?? k}
-                  </td>
-                  <td className="mono">{v}</td>
-                </tr>
-              ))}
-          </tbody>
-        </table>
-      </div>
+      <PageHeader title="시스템 정보" description="이 SRM 인스턴스의 실행 정보입니다." />
+      {error && <Notice tone="error">{error}</Notice>}
+      <Card className="max-w-3xl py-2">
+        <CardContent className="px-3">
+          <Table>
+            <TableBody>
+              {data &&
+                Object.entries(data).map(([k, v]) => (
+                  <TableRow key={k}>
+                    <TableCell className="text-muted-foreground w-48 text-xs">{LABELS[k] ?? k}</TableCell>
+                    <TableCell>
+                      <Mono className="break-all">{v}</Mono>
+                    </TableCell>
+                  </TableRow>
+                ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
     </>
   );
 }

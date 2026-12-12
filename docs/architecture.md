@@ -53,7 +53,7 @@ Because console and portal are separate processes, an installation can keep the 
 - Services (`apps/server/src/modules/**`) hold business rules and are shared by MCP tools and the web APIs. Each mutation runs in one transaction together with its audit event.
 - IDs are UUIDv7. Document numbers (`SUP-000001`, `RM-000001`, …) come from `number_sequences` under row locks.
 - **Audit:** `audit_events` is an append-only hash chain. `hash = sha256(prev_hash | canonical_json(event))`, serialized with a transaction-scoped advisory lock. The console can verify the whole chain.
-- **MCP observability:** `mcp_tool_calls` records each tool execution (user, client, outcome, duration, error code), not the arguments.
+- **MCP observability:** `mcp_requests` records every request to `/mcp` (method, tool or view, client/host, outcome, HTTP status, duration, bytes; never the arguments) through a buffered recorder, and `mcp_tool_calls` records each tool execution (user, client, outcome, duration, error code). The console's traffic dashboard aggregates both (ADR-0020); `MCP_TRAFFIC_RETENTION_DAYS` bounds the request log.
 - **Fuzzy search:** `pg_trgm` GIN indexes on supplier and item names. Search also tolerates differences in spacing and business-number formatting.
 
 ## MCP Apps

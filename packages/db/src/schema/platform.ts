@@ -182,6 +182,41 @@ export const numberSequences = pgTable(
  * trail so read traffic never contends on the chain lock; data changes are audited
  * by the domain services themselves.
  */
+/**
+ * Every request to the MCP endpoint, for traffic observability (ADR-0020). One row per HTTP
+ * request: the JSON-RPC method, who and which client, the outcome and timings. Kept for
+ * `MCP_TRAFFIC_RETENTION_DAYS`. Tool-level detail stays in `mcp_tool_calls`.
+ */
+export const mcpRequests = pgTable(
+  'mcp_requests',
+  {
+    id: bigserial({ mode: 'number' }).primaryKey(),
+    occurredAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    userId: uuid(),
+    clientId: text(),
+    /** claude | chatgpt | other | unknown, from the client's name or user agent. */
+    host: text().notNull().default('unknown'),
+    clientName: text(),
+    clientVersion: text(),
+    /** JSON-RPC method (`tools/call`, `resources/read`, ...), `batch`, or `http:<verb>`. */
+    method: text().notNull(),
+    /** Tool name, resource URI or prompt name. */
+    target: text(),
+    status: text({ enum: ['ok', 'rpc_error', 'tool_error', 'unauthorized', 'http_error'] }).notNull(),
+    httpStatus: integer().notNull(),
+    errorCode: text(),
+    errorMessage: text(),
+    durationMs: integer().notNull(),
+    requestBytes: integer().notNull().default(0),
+    responseBytes: integer().notNull().default(0),
+  },
+  (t) => [
+    index('mcp_requests_occurred_idx').on(t.occurredAt),
+    index('mcp_requests_method_idx').on(t.method, t.occurredAt),
+    index('mcp_requests_user_idx').on(t.userId, t.occurredAt),
+  ],
+);
+
 export const mcpToolCalls = pgTable(
   'mcp_tool_calls',
   {

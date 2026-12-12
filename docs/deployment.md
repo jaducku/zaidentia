@@ -43,24 +43,25 @@ Then:
 
 ### Key environment variables
 
-| Variable                                                      | Purpose                                                              |
-| ------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `SRM_ROLE`                                                    | `all`, `mcp`, `console`, `portal`, `worker`                          |
-| `PUBLIC_URL` / `CONSOLE_URL` / `PORTAL_URL`                   | Public origins (used for redirects, token audience, cookies)         |
-| `DATABASE_URL`, `REDIS_URL`                                   | Data stores                                                          |
-| `APP_SECRET`                                                  | ≥32 chars; signs cookies and derives encryption keys                 |
-| `OIDC_ISSUER`                                                 | IdP issuer, for example `https://login.example.com/realms/zaidentia` |
-| `MCP_TOKEN_AUDIENCE`                                          | Defaults to `${PUBLIC_URL}/mcp`                                      |
-| `MCP_REQUIRED_SCOPE`                                          | Optional scope every MCP token must carry                            |
-| `CONSOLE_OIDC_CLIENT_SECRET`                                  | Console confidential client secret                                   |
-| `PORTAL_MFA_REQUIRED`, `PORTAL_LOCKOUT_THRESHOLD`/`_MINUTES`  | Supplier portal login policy (portal has its own ID/password + OTP)  |
-| `IDP_ADMIN` (`keycloak`/`none`), `IDP_ADMIN_CLIENT_SECRET`    | User provisioning at the IdP                                         |
-| `KEYCLOAK_SETUP_ON_START`, `KEYCLOAK_URL`, `KEYCLOAK_ADMIN_*` | Idempotent realm setup                                               |
-| `KEYCLOAK_TRUSTED_HOSTS`                                      | DCR redirect hosts (default `claude.ai,claude.com,chatgpt.com`)      |
-| `RUN_MIGRATIONS_ON_START`, `EMBEDDED_WORKER`                  | Startup behaviour                                                    |
-| `FILE_STORAGE` (`db`/`fs`), `FILE_STORAGE_DIR`, `FILE_MAX_MB` | Uploaded supplier documents (ADR-0007)                               |
-| `SMTP_URL`, `MAIL_FROM`                                       | Outgoing mail; unset keeps mail in the outbox (ADR-0007)             |
-| `COMPANY_NAME`                                                | Legal name of the buying company: party "갑" in contracts (ADR-0012) |
+| Variable                                                      | Purpose                                                                |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `SRM_ROLE`                                                    | `all`, `mcp`, `console`, `portal`, `worker`                            |
+| `PUBLIC_URL` / `CONSOLE_URL` / `PORTAL_URL`                   | Public origins (used for redirects, token audience, cookies)           |
+| `DATABASE_URL`, `REDIS_URL`                                   | Data stores                                                            |
+| `APP_SECRET`                                                  | ≥32 chars; signs cookies and derives encryption keys                   |
+| `OIDC_ISSUER`                                                 | IdP issuer, for example `https://login.example.com/realms/zaidentia`   |
+| `MCP_TOKEN_AUDIENCE`                                          | Defaults to `${PUBLIC_URL}/mcp`                                        |
+| `MCP_REQUIRED_SCOPE`                                          | Optional scope every MCP token must carry                              |
+| `CONSOLE_OIDC_CLIENT_SECRET`                                  | Console confidential client secret                                     |
+| `PORTAL_MFA_REQUIRED`, `PORTAL_LOCKOUT_THRESHOLD`/`_MINUTES`  | Supplier portal login policy (portal has its own ID/password + OTP)    |
+| `IDP_ADMIN` (`keycloak`/`none`), `IDP_ADMIN_CLIENT_SECRET`    | User provisioning at the IdP                                           |
+| `KEYCLOAK_SETUP_ON_START`, `KEYCLOAK_URL`, `KEYCLOAK_ADMIN_*` | Idempotent realm setup                                                 |
+| `KEYCLOAK_TRUSTED_HOSTS`                                      | DCR redirect hosts (default `claude.ai,claude.com,chatgpt.com`)        |
+| `RUN_MIGRATIONS_ON_START`, `EMBEDDED_WORKER`                  | Startup behaviour                                                      |
+| `FILE_STORAGE` (`db`/`fs`), `FILE_STORAGE_DIR`, `FILE_MAX_MB` | Uploaded supplier documents (ADR-0007)                                 |
+| `SMTP_URL`, `MAIL_FROM`                                       | Outgoing mail; unset keeps mail in the outbox (ADR-0007)               |
+| `COMPANY_NAME`                                                | Legal name of the buying company: party "갑" in contracts (ADR-0012)   |
+| `MCP_TRAFFIC_RETENTION_DAYS`                                  | Days of `/mcp` request log kept for the console (default 30; ADR-0020) |
 
 ## Using Okta
 

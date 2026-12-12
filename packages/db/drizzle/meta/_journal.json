@@ -120,6 +120,13 @@
       "when": 1797075256025,
       "tag": "0016_approval_delegation",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797094410167,
+      "tag": "0017_mcp_requests",
+      "breakpoints": true
     }
   ]
 }

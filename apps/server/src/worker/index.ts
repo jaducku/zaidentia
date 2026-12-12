@@ -1,5 +1,6 @@
 import { type Job, Queue, Worker } from 'bullmq';
 import { SessionStore } from '../auth/sessions.js';
+import { purgeMcpRequests } from '../mcp/traffic.js';
 import type { AppContext } from '../platform/context.js';
 import { deliverQueuedMail } from '../platform/mail.js';
 import { createSmtpTransport } from '../platform/smtp.js';
@@ -65,7 +66,8 @@ export async function startWorkers(ctx: AppContext) {
       switch (job.name) {
         case 'purge-expired-sessions': {
           const n = await sessions.purgeExpired();
-          return { purged: n };
+          const traffic = await purgeMcpRequests(ctx.db, ctx.config.MCP_TRAFFIC_RETENTION_DAYS);
+          return { purged: n, mcpRequests: traffic };
         }
         case 'deliver-mail':
           return ctx.db.transaction((tx) => deliverQueuedMail(tx, smtp, ctx.config.MAIL_FROM, ctx.logger));

@@ -1,6 +1,24 @@
-import { Badge, fmtDateTime, PageHead, useLoad } from '@zaidentia/ui';
+import { fmtDateTime, useLoad } from '@zaidentia/ui';
+import { RefreshCw, Search } from 'lucide-react';
 import { useState } from 'react';
 import { api, type ToolCall } from '../api';
+import { Mono, Notice, PageHeader } from '../components/app';
+import { Badge } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
+import { Card, CardContent } from '../components/ui/card';
+import { Input } from '../components/ui/input';
+import { Label } from '../components/ui/label';
+import { Checkbox } from '../components/ui/misc';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableEmpty,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../components/ui/table';
+import { cn } from '../lib/utils';
 
 export function ToolCallsPage() {
   const [tool, setTool] = useState('');
@@ -13,63 +31,98 @@ export function ToolCallsPage() {
   }, [tool, errorsOnly]);
   return (
     <>
-      <PageHead
+      <PageHeader
         title="MCP 호출 로그"
-        description="최근 200건. 인자 원문은 저장하지 않고 결과·소요시간만 기록합니다."
+        description="도구 호출 최근 200건. 인자 원문은 저장하지 않고 결과·소요시간만 기록합니다."
       />
-      <div className="toolbar">
-        <input
-          className="input"
-          placeholder="도구 이름 (예: supplier_search)"
-          value={tool}
-          onChange={(e) => setTool(e.target.value.trim())}
-          style={{ width: 260 }}
-        />
-        <label className="row small">
-          <input type="checkbox" checked={errorsOnly} onChange={(e) => setErrorsOnly(e.target.checked)} />{' '}
-          실패만
-        </label>
-        <span className="spacer" />
-        <button type="button" className="btn" onClick={() => void reload()} disabled={loading}>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <div className="relative">
+          <Search className="text-muted-foreground absolute top-2.5 left-2.5 size-4" />
+          <Input
+            className="w-72 pl-8"
+            placeholder="도구 이름 (예: supplier_search)"
+            aria-label="도구 이름"
+            value={tool}
+            onChange={(e) => setTool(e.target.value.trim())}
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          <Checkbox
+            id="errors-only"
+            checked={errorsOnly}
+            onCheckedChange={(v) => setErrorsOnly(v === true)}
+          />
+          <Label htmlFor="errors-only" className="font-normal">
+            실패만
+          </Label>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          className="ml-auto"
+          onClick={() => void reload()}
+          disabled={loading}
+        >
+          <RefreshCw className={cn(loading && 'animate-spin')} />
           새로고침
-        </button>
+        </Button>
       </div>
-      {error && <div className="notice error">{error}</div>}
-      <div className="card" style={{ overflow: 'auto' }}>
-        <table>
-          <thead>
-            <tr>
-              <th>시각</th>
-              <th>도구</th>
-              <th>사용자</th>
-              <th>클라이언트</th>
-              <th>결과</th>
-              <th className="num">소요</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data?.map((c) => (
-              <tr key={c.id}>
-                <td className="small">{fmtDateTime(c.occurredAt)}</td>
-                <td className="mono">{c.toolName}</td>
-                <td className="small">{c.userName ?? '-'}</td>
-                <td className="mono">{c.clientId ? c.clientId.slice(0, 12) : '-'}</td>
-                <td>
-                  {c.outcome === 'success' ? (
-                    <Badge tone="ok">성공</Badge>
-                  ) : (
-                    <span title={c.errorMessage ?? ''}>
-                      <Badge tone={c.outcome === 'denied' ? 'warn' : 'bad'}>{c.errorCode ?? c.outcome}</Badge>
-                    </span>
-                  )}
-                </td>
-                <td className="num">{c.durationMs}ms</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {data && !data.length && <div className="empty">호출 기록이 없습니다.</div>}
-      </div>
+      {error && <Notice tone="error">{error}</Notice>}
+      <Card className="py-2">
+        <CardContent className="px-3">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>시각</TableHead>
+                <TableHead>도구</TableHead>
+                <TableHead>사용자</TableHead>
+                <TableHead>클라이언트</TableHead>
+                <TableHead>결과</TableHead>
+                <TableHead className="text-right">소요</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="tabular">
+              {data && !data.length && <TableEmpty colSpan={6}>호출 기록이 없습니다.</TableEmpty>}
+              {data?.map((c) => (
+                <TableRow key={c.id}>
+                  <TableCell className="text-muted-foreground text-xs whitespace-nowrap">
+                    {fmtDateTime(c.occurredAt)}
+                  </TableCell>
+                  <TableCell>
+                    <Mono>{c.toolName}</Mono>
+                  </TableCell>
+                  <TableCell>{c.userName ?? <span className="text-muted-foreground">–</span>}</TableCell>
+                  <TableCell>
+                    <Mono className="text-muted-foreground">
+                      {c.clientId ? c.clientId.slice(0, 12) : '–'}
+                    </Mono>
+                  </TableCell>
+                  <TableCell>
+                    {c.outcome === 'success' ? (
+                      <Badge variant="success">성공</Badge>
+                    ) : (
+                      <div>
+                        <Badge variant={c.outcome === 'denied' ? 'warning' : 'destructive'}>
+                          {c.errorCode ?? c.outcome}
+                        </Badge>
+                        {c.errorMessage && (
+                          <div
+                            className="text-muted-foreground mt-1 max-w-[360px] truncate text-xs"
+                            title={c.errorMessage}
+                          >
+                            {c.errorMessage}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right">{c.durationMs}ms</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
     </>
   );
 }
