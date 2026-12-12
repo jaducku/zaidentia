@@ -7,6 +7,7 @@ import { AuctionsPage } from './Auctions';
 import { CarPage } from './Car';
 import { ContractsPage } from './Contracts';
 import { DocumentPanel, type PortalDoc } from './Documents';
+import { EsgPage } from './Esg';
 import { EvaluationsPage } from './Evaluations';
 import { Login } from './Login';
 import { OrdersPage, ShipmentsPage } from './Orders';
@@ -104,24 +105,29 @@ function Portal({ me }: { me: Me }) {
   const [ppapId, setPpapId] = useState<string | null>(() =>
     new URLSearchParams(window.location.search).get('ppap'),
   );
+  const [esgId, setEsgId] = useState<string | null>(() =>
+    new URLSearchParams(window.location.search).get('esg'),
+  );
   const [chosen, setPage] = useState<Page | null>(
-    ncrId
-      ? 'ncr'
-      : ppapId
-        ? 'ppap'
-        : poId
-          ? 'orders'
-          : rfxId
-            ? 'rfx'
-            : auctionId
-              ? 'auctions'
-              : contractId
-                ? 'contracts'
-                : evaluationId
-                  ? 'evaluations'
-                  : carId
-                    ? 'car'
-                    : null,
+    esgId
+      ? 'esg'
+      : ncrId
+        ? 'ncr'
+        : ppapId
+          ? 'ppap'
+          : poId
+            ? 'orders'
+            : rfxId
+              ? 'rfx'
+              : auctionId
+                ? 'auctions'
+                : contractId
+                  ? 'contracts'
+                  : evaluationId
+                    ? 'evaluations'
+                    : carId
+                      ? 'car'
+                      : null,
   );
   const c0 = company.data;
   // Suppliers still onboarding land on their application; approved ones on the company page.
@@ -248,6 +254,17 @@ function Portal({ me }: { me: Me }) {
         >
           초도품 승인(PPAP)
         </button>
+        <button
+          type="button"
+          className="nav-item"
+          aria-current={page === 'esg' ? 'page' : undefined}
+          onClick={() => {
+            setEsgId(null);
+            setPage('esg');
+          }}
+        >
+          ESG 자가진단
+        </button>
         <div className="nav-label">우리 회사</div>
         <button
           type="button"
@@ -372,6 +389,14 @@ function Portal({ me }: { me: Me }) {
               window.history.replaceState(null, '', id ? `/portal/?ppap=${id}` : '/portal/');
             }}
           />
+        ) : page === 'esg' ? (
+          <EsgPage
+            openId={esgId}
+            onOpen={(id) => {
+              setEsgId(id);
+              window.history.replaceState(null, '', id ? `/portal/?esg=${id}` : '/portal/');
+            }}
+          />
         ) : page === 'shipments' ? (
           <ShipmentsPage
             onOpenPo={(id) => {
@@ -437,7 +462,8 @@ type Page =
   | 'orders'
   | 'shipments'
   | 'ncr'
-  | 'ppap';
+  | 'ppap'
+  | 'esg';
 
 function DocumentsPage() {
   const docs = useLoad(() => api.get<{ items: PortalDoc[] }>('/documents'));

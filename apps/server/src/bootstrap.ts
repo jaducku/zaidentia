@@ -20,6 +20,7 @@ import { seedApprovalPolicies } from './modules/approvals/approval.service.js';
 import { seedContractLibrary } from './modules/contracts/library.js';
 import { seedEvaluationLibrary } from './modules/evaluation/library.js';
 import { itemPrefix } from './modules/masterdata/items.service.js';
+import { seedEsgLibrary } from './modules/risk/library.js';
 import { recordAudit } from './platform/audit.js';
 import { nextNumber } from './platform/numbering.js';
 
@@ -116,6 +117,7 @@ export async function bootstrap(
   await seedApprovalPolicies(db);
   await seedContractLibrary(db);
   await seedEvaluationLibrary(db);
+  await seedEsgLibrary(db);
 
   if (config.INITIAL_ADMIN_EMAIL) {
     const email = config.INITIAL_ADMIN_EMAIL.toLowerCase();

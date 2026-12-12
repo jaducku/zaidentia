@@ -3,6 +3,8 @@ import {
   type DbOrTx,
   type EvaluationMetricSource,
   type EvaluationMetricValue,
+  esgCampaigns,
+  esgResponses,
   goodsReceiptLines,
   goodsReceipts,
   inspectionLots,
@@ -313,6 +315,41 @@ export async function measureMetrics(
               detail: `수입검사 ${judged}로트 중 합격 ${r!.accepted}로트`,
             }
           : { value: null, detail: '평가 기간 수입검사 없음' },
+      );
+    }
+  }
+  if (sources.has('esg_score')) {
+    // The latest accepted self-assessment reviewed by the end of the period.
+    const rows = await db
+      .select({
+        supplierId: esgResponses.supplierId,
+        score: esgResponses.score,
+        rating: esgResponses.rating,
+        reviewedAt: esgResponses.reviewedAt,
+        campaign: esgCampaigns.code,
+      })
+      .from(esgResponses)
+      .innerJoin(esgCampaigns, eq(esgCampaigns.id, esgResponses.campaignId))
+      .where(
+        and(
+          inArray(esgResponses.supplierId, supplierIds),
+          eq(esgResponses.status, 'accepted'),
+          sql`${esgResponses.reviewedAt}::date <= ${period.end}`,
+        ),
+      );
+    for (const id of supplierIds) {
+      const latest = rows
+        .filter((r) => r.supplierId === id && r.score !== null)
+        .sort((a, b) => +b.reviewedAt! - +a.reviewedAt!)[0];
+      set(
+        id,
+        'esg_score',
+        latest
+          ? {
+              value: latest.score,
+              detail: `${latest.campaign} 자가진단 ${latest.score}점 (${latest.rating ?? '-'}등급)`,
+            }
+          : { value: null, detail: '확정된 ESG 자가진단 없음' },
       );
     }
   }

@@ -420,6 +420,60 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
       arguments: { lotSize: 1000, aql: 2.5 },
     });
     expect(JSON.stringify(sampling.content)).toContain('샘플 80개');
+
+    // Risk and ESG: events, financials and campaign drafting by conversation; closing events,
+    // launching/closing/cancelling campaigns and reviewing responses in the view.
+    const mTools = (await (await connect(await userWithRole('purchasing_manager'))).listTools()).tools;
+    const mui = (name: string) =>
+      (mTools.find((t) => t.name === name)?._meta as { ui?: { visibility?: string[] } } | undefined)?.ui;
+    for (const name of [
+      'risk_dashboard',
+      'risk_list',
+      'risk_get',
+      'risk_recompute',
+      'risk_single_source',
+      'risk_event_list',
+      'risk_event_create',
+      'risk_event_update',
+      'risk_financial_list',
+      'risk_financial_set',
+      'esg_questionnaire_list',
+      'esg_questionnaire_get',
+      'esg_questionnaire_save',
+      'esg_campaign_list',
+      'esg_campaign_get',
+      'esg_campaign_create',
+      'esg_campaign_update',
+      'esg_response_get',
+      'esg_file_open',
+      'esg_minerals_report',
+    ]) {
+      expect(
+        mTools.some((t) => t.name === name),
+        name,
+      ).toBe(true);
+      expect(mui(name)?.visibility, name).toBeUndefined();
+    }
+    for (const name of [
+      'risk_event_close',
+      'esg_campaign_launch',
+      'esg_campaign_close',
+      'esg_campaign_cancel',
+      'esg_response_review',
+    ]) {
+      expect(mui(name)?.visibility, name).toEqual(['app']);
+    }
+    expect(buyerTools).toEqual(expect.arrayContaining(['risk_event_create', 'esg_campaign_create']));
+    expect(buyerTools).not.toContain('esg_response_review');
+    expect(buyerTools).not.toContain('esg_questionnaire_save');
+    expect(quality).toContain('risk_get');
+    expect(quality).not.toContain('risk_event_create');
+    expect(executive).toContain('risk_dashboard');
+    expect(executive).not.toContain('risk_financial_set');
+    const dash = await buyer.callTool({ name: 'risk_dashboard', arguments: {} });
+    expect(dash.isError).toBeFalsy();
+    const qn = await buyer.callTool({ name: 'esg_questionnaire_list', arguments: {} });
+    expect(JSON.stringify(qn.content)).toContain('STD-ESG');
   });
 
   it('hides tools disabled by the administrator', async () => {

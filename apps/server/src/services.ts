@@ -13,6 +13,8 @@ import { OnboardingService } from './modules/onboarding/onboarding.service.js';
 import { PriceService } from './modules/pricing/price.service.js';
 import { PoService } from './modules/procurement/po.service.js';
 import { QualityService } from './modules/quality/quality.service.js';
+import { EsgService } from './modules/risk/esg.service.js';
+import { RiskService } from './modules/risk/risk.service.js';
 import { AuctionService } from './modules/sourcing/auction.service.js';
 import { RfxService } from './modules/sourcing/rfx.service.js';
 import type { AppContext } from './platform/context.js';
@@ -35,6 +37,8 @@ export interface Services {
   cars: CarService;
   orders: PoService;
   quality: QualityService;
+  risk: RiskService;
+  esg: EsgService;
   prices: PriceService;
   options: ServiceOptions;
 }
@@ -93,6 +97,7 @@ export function createServices(db: Db, options: ServiceOptions = defaultServiceO
     portalUrl: options.portalUrl,
     companyName: options.companyName,
   });
+  const risk = new RiskService(db);
   const rfx = new RfxService(db, approvals, avl, bom, prices, { portalUrl: options.portalUrl });
   return {
     options,
@@ -118,6 +123,11 @@ export function createServices(db: Db, options: ServiceOptions = defaultServiceO
     evaluations: new EvaluationService(db, approvals, cars, { portalUrl: options.portalUrl }),
     orders,
     quality: new QualityService(db, fileStore, cars, orders, {
+      portalUrl: options.portalUrl,
+      companyName: options.companyName,
+    }),
+    risk,
+    esg: new EsgService(db, fileStore, risk, {
       portalUrl: options.portalUrl,
       companyName: options.companyName,
     }),

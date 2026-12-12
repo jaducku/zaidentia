@@ -37,6 +37,7 @@ export const EVALUATION_METRIC_SOURCES = [
   'po_otd',
   'receipt_ppm',
   'inspection_lar',
+  'esg_score',
 ] as const;
 export type EvaluationMetricSource = (typeof EVALUATION_METRIC_SOURCES)[number];
 

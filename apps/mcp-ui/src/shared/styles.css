@@ -617,3 +617,150 @@ tbody tr.weak td:first-child {
 .nowrap {
   white-space: nowrap;
 }
+
+/* ---------------------------------------------------------------- risk & ESG */
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+}
+.kpi {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left-width: 3px;
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+}
+button.kpi {
+  cursor: pointer;
+}
+button.kpi:hover:not(:disabled) {
+  background: var(--bg-2);
+}
+.kpi.ok {
+  border-left-color: var(--ok-fg);
+}
+.kpi.info {
+  border-left-color: var(--info-fg);
+}
+.kpi.warn {
+  border-left-color: var(--warn-fg);
+}
+.kpi.bad {
+  border-left-color: var(--bad-fg);
+}
+.kpi-label {
+  color: var(--fg-2);
+  font-size: 12px;
+}
+.kpi-value {
+  font-size: 20px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.kpi-sub {
+  color: var(--fg-3);
+  font-size: 11.5px;
+}
+.meter.risk > span.ok {
+  background: var(--ok-fg);
+}
+.meter.risk > span.info {
+  background: var(--info-fg);
+}
+.meter.risk > span.warn {
+  background: var(--warn-fg);
+}
+.meter.risk > span.bad {
+  background: var(--bad-fg);
+}
+.meter.risk > span.neutral {
+  background: var(--fg-3);
+}
+.dims {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-width: 280px;
+}
+.dim {
+  display: grid;
+  grid-template-columns: 110px 90px 32px 1fr;
+  gap: 8px;
+  align-items: center;
+}
+.dim .meter {
+  width: 100%;
+}
+.dim-label {
+  color: var(--fg-2);
+}
+.dim-why {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.event + .event {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.event-body {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+}
+.list.notes {
+  margin-top: 6px;
+  gap: 2px;
+  font-size: 12px;
+}
+.link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.tags .tag + .tag {
+  margin-left: 0;
+}
+table.plain {
+  width: 100%;
+  border-collapse: collapse;
+}
+table.plain th {
+  text-align: left;
+  color: var(--fg-3);
+  font-weight: 500;
+  font-size: 12px;
+  padding: 4px 8px 4px 0;
+}
+/* biome-ignore lint/style/noDescendingSpecificity: plain tables are separate from the data-table rules above. */
+table.plain td {
+  padding: 6px 8px 6px 0;
+  border-top: 1px solid var(--line);
+  vertical-align: top;
+}
+tr.busy {
+  opacity: 0.6;
+}

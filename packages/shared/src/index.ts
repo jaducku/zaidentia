@@ -11,5 +11,6 @@ export * from './schemas/onboarding.js';
 export * from './schemas/pricing.js';
 export * from './schemas/procurement.js';
 export * from './schemas/quality.js';
+export * from './schemas/risk.js';
 export * from './schemas/sourcing.js';
 export * from './validators.js';

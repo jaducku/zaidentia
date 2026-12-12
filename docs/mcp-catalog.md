@@ -154,6 +154,31 @@ Tools are registered per user: a tool appears only if the user's roles grant its
 | `ppap_review`                  | PPAP 판정                  | quality:manage                                                    | write, app-only (AVL approved/conditional)           | quality     |
 | `ppap_cancel`                  | PPAP 취소                  | quality:write                                                     | write, app-only                                      | quality     |
 | `ppap_file_open`               | PPAP 자료 열기             | quality:read                                                      | read (signed link)                                   | quality     |
+| `risk_dashboard`               | 공급 리스크 현황           | risk:read                                                         | read                                                 | risk        |
+| `risk_list`                    | 협력사 리스크 목록         | risk:read                                                         | read (`levels`, `dimension`)                         | risk        |
+| `risk_get`                     | 협력사 리스크 보기         | risk:read                                                         | read                                                 | risk        |
+| `risk_recompute`               | 리스크 다시 계산           | risk:write                                                        | write                                                | risk        |
+| `risk_single_source`           | 단일 공급원 품목           | risk:read                                                         | read (`riskyOnly`)                                   | risk        |
+| `risk_event_list`              | 리스크 이벤트 목록         | risk:read                                                         | read (`open`)                                        | risk        |
+| `risk_event_create`            | 리스크 이벤트 등록         | risk:write                                                        | write (recomputes the score)                         | risk        |
+| `risk_event_update`            | 리스크 이벤트 갱신         | risk:write                                                        | write                                                | risk        |
+| `risk_event_close`             | 리스크 이벤트 종결         | risk:write                                                        | write, app-only                                      | risk        |
+| `risk_financial_list`          | 협력사 재무 정보           | risk:read                                                         | read                                                 | risk        |
+| `risk_financial_set`           | 재무 정보 등록             | risk:write                                                        | write (millions of KRW)                              | risk        |
+| `esg_questionnaire_list`       | ESG 설문지 목록            | risk:read                                                         | read                                                 | risk        |
+| `esg_questionnaire_get`        | ESG 설문지 보기            | risk:read                                                         | read                                                 | risk        |
+| `esg_questionnaire_save`       | ESG 설문지 저장            | risk:manage                                                       | write (new version once used)                        | risk        |
+| `esg_campaign_list`            | ESG 자가진단 캠페인        | risk:read                                                         | read                                                 | risk        |
+| `esg_campaign_get`             | ESG 캠페인 보기            | risk:read                                                         | read                                                 | risk        |
+| `esg_campaign_create`          | ESG 캠페인 작성            | risk:write                                                        | write (draft)                                        | risk        |
+| `esg_campaign_update`          | ESG 캠페인 수정            | risk:write                                                        | write (mails suppliers added to an open campaign)    | risk        |
+| `esg_campaign_launch`          | ESG 캠페인 발송            | risk:write                                                        | write, app-only (mails suppliers)                    | risk        |
+| `esg_campaign_close`           | ESG 캠페인 마감            | risk:write                                                        | write, app-only (unanswered → expired)               | risk        |
+| `esg_campaign_cancel`          | ESG 캠페인 취소            | risk:write                                                        | write, app-only                                      | risk        |
+| `esg_response_get`             | ESG 응답 보기              | risk:read                                                         | read                                                 | risk        |
+| `esg_response_review`          | ESG 응답 확정·보완 요청    | risk:manage                                                       | write, app-only                                      | risk        |
+| `esg_file_open`                | ESG 증빙 열기              | risk:read                                                         | read (signed link)                                   | risk        |
+| `esg_minerals_report`          | 분쟁광물 보고서            | risk:read                                                         | read (`metal`, `issuesOnly`)                         | risk        |
 | `approval_list`                | 결재함                     | rfx:read (inbox/all also approval:act)                            | read                                                 | approvals   |
 | `approval_get`                 | 결재 문서                  | rfx:read (requester or approval:act)                              | read                                                 | approvals   |
 | `approval_decide`              | 결재 승인/반려             | approval:act                                                      | write, app-only                                      | approvals   |
@@ -216,7 +241,7 @@ Tools are registered per user: a tool appears only if the user's roles grant its
 
 - Flow: `evaluation_cycle_create` (template, period, suppliers, evaluators per area) → [평가 시작] in the view → evaluators fill `evaluation_sheet` / `evaluation_score_save` → [입력 마감] → review: `evaluation_adjust` and `evaluation_feedback` → [결재 올리기] → `approvals` view → published to suppliers.
 - Weights add up to 100. Ratings 1–5 become 0–100; metrics map to scores through bands. Several evaluators on one area are averaged; N/A criteria drop out of the total instead of counting as zero.
-- Automatic metrics (certificates, contract coverage, RFx response rate and price index, PO on-time delivery `po_otd`, receipt PPM `receipt_ppm` and lot acceptance rate `inspection_lar`) are measured at start and at close. The seeded templates still take PPM and OTD as manual entries; switch a criterion's source to measure them from orders.
+- Automatic metrics (certificates, contract coverage, RFx response rate and price index, PO on-time delivery `po_otd`, receipt PPM `receipt_ppm`, lot acceptance rate `inspection_lar` and accepted ESG self-assessment score `esg_score`) are measured at start and at close. The seeded templates still take PPM and OTD as manual entries; switch a criterion's source to measure them from orders.
 - Every adjustment needs a reason and keeps the original value. Only complete scorecards can be submitted.
 - Publication updates the supplier grade, mails suppliers, and drafts a CAR for each CAR grade, prefilled with the weak criteria. Drafts are reviewed and issued by a person ([발행]).
 - Suppliers can object within the objection period, one open objection at a time; an accepted objection may adjust scores and recomputes the grade. Evaluator names and comments are never shown in the portal.
@@ -238,6 +263,15 @@ Tools are registered per user: a tool appears only if the user's roles grant its
 - A rejected lot opens an incoming NCR. [처분]: return and scrap reject the lot, sort rejects the defectives found, rework and use-as-is keep it. Rejected quantity reopens the line for a replacement.
 - [협력사 통보] mails the supplier and can issue an 8D CAR. The supplier acknowledges or disputes in the portal. An NCR closes after its disposition and its CAR are done.
 - PPAP: `ppap_create` → [협력사에 요청] → the supplier uploads per element and submits → [판정] per element: approve (AVL approved), interim with an expiry (AVL conditional), or reject (new round). Reminders 5 days before due, overdue, and 14 days before interim expiry. See ADR-0015.
+
+## Risk and ESG rules
+
+- Risk is 0–100 (higher is riskier) over five dimensions: financial, supply concentration, quality & delivery, compliance & ESG, risk events. Each factor maps to a score by fixed bands, and `risk_get` lists them. The overall score is the weighted average of the dimensions that have data, but never more than 15 below the worst one. Levels: 25 medium, 50 high, 75 critical.
+- Scores are recomputed every six hours, and at once after an event, a financial statement, an ESG review or a campaign close. Risk managers (`risk:manage`) are mailed when a supplier rises to high or critical.
+- Single source means an active item with exactly one valid approved or conditional item-level AVL entry. Order concentration compares 12 months of issued order value within each currency.
+- Financial figures (millions of KRW) come only from documents the user provides; never estimate them.
+- ESG: `esg_campaign_create` (questionnaire, default `STD-ESG`; suppliers or `allApproved`) → [발송] → the supplier answers in the portal, uploads evidence and declares smelters → [확정] or [보완 요청] → the accepted score feeds compliance risk and the `esg_score` metric. [마감] expires unanswered responses. Reminders go 7 days before the due date and when it has passed. See ADR-0016.
+- Conflict minerals: `esg_minerals_report` rolls up the latest declarations for CMRT/EMRT answers. Non-conformant or unknown smelters, and 3TG metals without smelters, are flagged.
 
 ## Conventions
 

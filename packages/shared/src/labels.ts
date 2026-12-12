@@ -377,6 +377,7 @@ export const EVALUATION_METRIC_SOURCES = [
   'po_otd',
   'receipt_ppm',
   'inspection_lar',
+  'esg_score',
 ] as const;
 export type EvaluationMetricSource = (typeof EVALUATION_METRIC_SOURCES)[number];
 export const EVALUATION_METRIC_LABELS: Record<EvaluationMetricSource, string> = {
@@ -389,6 +390,7 @@ export const EVALUATION_METRIC_LABELS: Record<EvaluationMetricSource, string> = 
   po_otd: '납기 준수율 (발주 라인 납기일+1일 안에 전량 입고)',
   receipt_ppm: '입고 불량률 PPM (불합격 수량 ÷ 입고 수량)',
   inspection_lar: '수입검사 로트 합격률 (합격 로트 ÷ 판정 로트)',
+  esg_score: 'ESG 자가진단 점수 (확정된 최근 응답, 0~100)',
 };
 
 export const EVALUATION_CYCLE_STATUSES = [
@@ -675,3 +677,151 @@ export const PPAP_DEFAULT_DAYS = 21;
 export const PPAP_REMINDER_DAYS = 5;
 /** Remind the owner this many days before an interim approval expires. */
 export const PPAP_INTERIM_REMINDER_DAYS = 14;
+
+// ================================================================ risk & ESG (ADR-0016)
+
+export const RISK_LEVELS = ['low', 'medium', 'high', 'critical'] as const;
+export type RiskLevel = (typeof RISK_LEVELS)[number];
+export const RISK_LEVEL_LABELS: Record<RiskLevel, string> = {
+  low: '낮음',
+  medium: '보통',
+  high: '높음',
+  critical: '심각',
+};
+/** Lowest risk score (0–100, higher is riskier) of each level. */
+export const RISK_LEVEL_MIN: Record<RiskLevel, number> = { low: 0, medium: 25, high: 50, critical: 75 };
+
+export const RISK_DIMENSIONS = ['financial', 'supply', 'performance', 'compliance', 'events'] as const;
+export type RiskDimension = (typeof RISK_DIMENSIONS)[number];
+export const RISK_DIMENSION_LABELS: Record<RiskDimension, string> = {
+  financial: '재무',
+  supply: '공급 집중',
+  performance: '품질·납기',
+  compliance: '컴플라이언스·ESG',
+  events: '리스크 이벤트',
+};
+/** Weights of the overall score; dimensions without data drop out. */
+export const RISK_DIMENSION_WEIGHTS: Record<RiskDimension, number> = {
+  financial: 25,
+  supply: 20,
+  performance: 25,
+  compliance: 15,
+  events: 15,
+};
+
+export const RISK_EVENT_CATEGORIES = [
+  'financial',
+  'quality',
+  'delivery',
+  'disaster',
+  'geopolitical',
+  'compliance',
+  'labor',
+  'cyber',
+  'other',
+] as const;
+export type RiskEventCategory = (typeof RISK_EVENT_CATEGORIES)[number];
+export const RISK_EVENT_CATEGORY_LABELS: Record<RiskEventCategory, string> = {
+  financial: '재무 (부도·회생·자금난)',
+  quality: '품질 사고',
+  delivery: '공급 차질',
+  disaster: '재해 (화재·홍수·지진)',
+  geopolitical: '지정학·통상 (제재·관세)',
+  compliance: '법규 위반·소송',
+  labor: '노사·인권',
+  cyber: '사이버 보안',
+  other: '기타',
+};
+export const RISK_EVENT_STATUSES = ['open', 'monitoring', 'closed'] as const;
+export type RiskEventStatus = (typeof RISK_EVENT_STATUSES)[number];
+export const RISK_EVENT_STATUS_LABELS: Record<RiskEventStatus, string> = {
+  open: '대응중',
+  monitoring: '모니터링',
+  closed: '종결',
+};
+export const RISK_SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
+export type RiskSeverity = (typeof RISK_SEVERITIES)[number];
+export const RISK_SEVERITY_LABELS: Record<RiskSeverity, string> = {
+  low: '경미',
+  medium: '보통',
+  high: '중대',
+  critical: '치명',
+};
+
+export const CREDIT_RATINGS = ['AAA', 'AA', 'A', 'BBB', 'BB', 'B', 'CCC', 'CC', 'C', 'D'] as const;
+export type CreditRating = (typeof CREDIT_RATINGS)[number];
+
+export const ESG_SECTIONS = ['environment', 'social', 'governance'] as const;
+export type EsgSection = (typeof ESG_SECTIONS)[number];
+export const ESG_SECTION_LABELS: Record<EsgSection, string> = {
+  environment: '환경 (E)',
+  social: '사회 (S) — 노동·인권·안전',
+  governance: '지배구조·윤리 (G)',
+};
+export const ESG_QUESTION_TYPES = ['yes_no', 'choice', 'number', 'text'] as const;
+export type EsgQuestionType = (typeof ESG_QUESTION_TYPES)[number];
+export const ESG_EVIDENCE_RULES = ['none', 'optional', 'on_yes', 'required'] as const;
+export type EsgEvidenceRule = (typeof ESG_EVIDENCE_RULES)[number];
+
+export const ESG_CAMPAIGN_STATUSES = ['draft', 'open', 'closed', 'cancelled'] as const;
+export type EsgCampaignStatus = (typeof ESG_CAMPAIGN_STATUSES)[number];
+export const ESG_CAMPAIGN_STATUS_LABELS: Record<EsgCampaignStatus, string> = {
+  draft: '작성중',
+  open: '진행중',
+  closed: '마감',
+  cancelled: '취소',
+};
+export const ESG_RESPONSE_STATUSES = [
+  'requested',
+  'draft',
+  'submitted',
+  'returned',
+  'accepted',
+  'expired',
+] as const;
+export type EsgResponseStatus = (typeof ESG_RESPONSE_STATUSES)[number];
+export const ESG_RESPONSE_STATUS_LABELS: Record<EsgResponseStatus, string> = {
+  requested: '미응답',
+  draft: '작성중',
+  submitted: '검토 대기',
+  returned: '보완 요청',
+  accepted: '확정',
+  expired: '기한 마감',
+};
+export const ESG_PORTAL_STATUS_LABELS: Record<EsgResponseStatus, string> = {
+  requested: '응답 필요',
+  draft: '작성중',
+  submitted: '제출함 (검토중)',
+  returned: '보완 필요',
+  accepted: '확정',
+  expired: '마감',
+};
+/** ESG rating from the self-assessment score. */
+export const ESG_RATINGS: Array<{ rating: string; min: number; label: string }> = [
+  { rating: 'A', min: 80, label: '우수' },
+  { rating: 'B', min: 60, label: '양호' },
+  { rating: 'C', min: 40, label: '미흡' },
+  { rating: 'D', min: 0, label: '취약' },
+];
+export const ESG_DEFAULT_DAYS = 30;
+export const ESG_REMINDER_DAYS = 7;
+
+/** Conflict minerals (3TG) and the extended minerals of the EMRT. */
+export const MINERALS = ['tin', 'tantalum', 'tungsten', 'gold', 'cobalt', 'mica'] as const;
+export type Mineral = (typeof MINERALS)[number];
+export const MINERAL_LABELS: Record<Mineral, string> = {
+  tin: '주석 (Sn)',
+  tantalum: '탄탈럼 (Ta)',
+  tungsten: '텅스텐 (W)',
+  gold: '금 (Au)',
+  cobalt: '코발트 (Co)',
+  mica: '운모 (Mica)',
+};
+export const SMELTER_STATUSES = ['conformant', 'active', 'non_conformant', 'unknown'] as const;
+export type SmelterStatus = (typeof SMELTER_STATUSES)[number];
+export const SMELTER_STATUS_LABELS: Record<SmelterStatus, string> = {
+  conformant: 'RMAP 적합',
+  active: 'RMAP 심사중',
+  non_conformant: '미참여·부적합',
+  unknown: '확인 불가',
+};

@@ -34,6 +34,8 @@ export const PERMISSIONS = {
   'quality:write': '품질 협업 등록 (수입검사, 부적합 보고서, PPAP 요청)',
   'quality:manage': '품질 판정 (검사 기준, 부적합 처분·특채, PPAP 승인)',
   'risk:read': '리스크/ESG 조회',
+  'risk:write': '리스크 관리 (리스크 이벤트·재무 정보 등록, ESG 설문 발송)',
+  'risk:manage': 'ESG 설문지 관리, ESG 응답 확정',
   'analytics:read': '분석 조회',
   'approval:act': '결재 처리',
   // platform
@@ -98,6 +100,7 @@ export const SYSTEM_ROLES: ReadonlyArray<{
       'po:write',
       'quality:read',
       'risk:read',
+      'risk:write',
       'analytics:read',
     ],
   },
@@ -130,6 +133,8 @@ export const SYSTEM_ROLES: ReadonlyArray<{
       'po:write',
       'quality:read',
       'risk:read',
+      'risk:write',
+      'risk:manage',
       'analytics:read',
       'approval:act',
     ],
@@ -164,6 +169,7 @@ export const SYSTEM_ROLES: ReadonlyArray<{
       'car:read',
       'car:write',
       'po:read',
+      'risk:read',
     ],
   },
   {
@@ -183,6 +189,7 @@ export const SYSTEM_ROLES: ReadonlyArray<{
       'evaluation:read',
       'car:read',
       'quality:read',
+      'risk:read',
     ],
   },
   {
