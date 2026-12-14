@@ -10,7 +10,13 @@ import { resolveUser } from './identity.js';
 import type { OidcDiscovery } from './oidc.js';
 
 export interface McpAuthInfo extends AuthInfo {
-  extra: { userId: string; subject: string };
+  extra: {
+    userId: string;
+    subject: string;
+    /** `oauth` for IdP access tokens, `pat` for personal access tokens (ADR-0021). */
+    authMethod: 'oauth' | 'pat';
+    tokenId?: string;
+  };
 }
 
 function audienceMatches(aud: JWTPayload['aud'], expected: string): boolean {
@@ -91,7 +97,7 @@ export function createAccessTokenVerifier(opts: {
         scopes,
         expiresAt: payload.exp,
         resource: new URL(opts.resourceUrl),
-        extra: { userId: resolved.userId, subject: payload.sub },
+        extra: { userId: resolved.userId, subject: payload.sub, authMethod: 'oauth' },
       };
       return info;
     },

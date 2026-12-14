@@ -44,6 +44,7 @@ export const PERMISSIONS = {
   'admin:mcp': 'MCP 클라이언트/도구 정책 관리',
   'admin:system': '시스템 설정',
   'admin:audit': '감사 로그 조회',
+  'mcp:pat': 'MCP 개인 액세스 토큰(PAT) 발급',
   // supplier portal
   'portal:access': '협력사 포털 사용',
 } as const;
@@ -68,6 +69,7 @@ export const SYSTEM_ROLES: ReadonlyArray<{
     name: '시스템 관리자',
     description: '관리 콘솔 전체 권한',
     permissions: [
+      'mcp:pat',
       'admin:users',
       'admin:mcp',
       'admin:system',
@@ -81,6 +83,7 @@ export const SYSTEM_ROLES: ReadonlyArray<{
     name: '구매 담당자',
     description: '소싱/RFx/단가/계약 업무 수행',
     permissions: [
+      'mcp:pat',
       'masterdata:read',
       'supplier:read',
       'supplier:write',
@@ -111,6 +114,7 @@ export const SYSTEM_ROLES: ReadonlyArray<{
     name: '구매 팀장',
     description: '구매 담당자 권한 + 개찰/낙찰/협력사 승인/결재',
     permissions: [
+      'mcp:pat',
       'masterdata:read',
       'masterdata:write',
       'supplier:read',
@@ -147,6 +151,7 @@ export const SYSTEM_ROLES: ReadonlyArray<{
     name: '개발/설계 담당자',
     description: 'BOM 및 품목 관리',
     permissions: [
+      'mcp:pat',
       'masterdata:read',
       'masterdata:write',
       'bom:read',
@@ -161,6 +166,7 @@ export const SYSTEM_ROLES: ReadonlyArray<{
     name: '품질 담당자',
     description: '품질 협업 및 협력사 평가',
     permissions: [
+      'mcp:pat',
       'masterdata:read',
       'supplier:read',
       'bom:read',
@@ -181,6 +187,7 @@ export const SYSTEM_ROLES: ReadonlyArray<{
     name: '임원',
     description: '고액 결재 및 현황 조회',
     permissions: [
+      'mcp:pat',
       'masterdata:read',
       'supplier:read',
       'bom:read',

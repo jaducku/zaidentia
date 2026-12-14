@@ -6,6 +6,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { ZodError } from 'zod';
 import { createAccessTokenVerifier } from '../auth/access-token.js';
 import { OidcDiscovery } from '../auth/oidc.js';
+import { createPatVerifier, PatService } from '../auth/pat.js';
 import { PortalAuthService } from '../auth/portal-auth.js';
 import { SessionStore } from '../auth/sessions.js';
 import type { ServerRole } from '../config.js';
@@ -98,6 +99,8 @@ export async function buildApp(ctx: AppContext, opts: { version: string }): Prom
     totpIssuer: config.PORTAL_TOTP_ISSUER,
   });
   let invalidateMcp: (() => void) | undefined;
+  // Shared by the MCP endpoint and the console so a policy change applies at once (ADR-0021).
+  const pats = new PatService(ctx.db);
 
   if (has(config.SRM_ROLE, 'mcp')) {
     const factory = createMcpServerFactory({
@@ -117,7 +120,8 @@ export async function buildApp(ctx: AppContext, opts: { version: string }): Prom
       algorithms: config.OIDC_ALLOWED_ALGS,
       requiredScope: config.MCP_REQUIRED_SCOPE,
     });
-    await registerMcpEndpoint(app, ctx, { verifier, factory });
+    const pat = createPatVerifier({ db: ctx.db, service: pats, resourceUrl: config.mcpResourceUrl });
+    await registerMcpEndpoint(app, ctx, { verifier, pat, factory });
     await registerSignedFiles(app, ctx, services);
   }
 
@@ -129,6 +133,7 @@ export async function buildApp(ctx: AppContext, opts: { version: string }): Prom
       discovery,
       idpAdmin,
       portalAuth,
+      pats,
       ...(invalidateMcp ? { invalidateMcp } : {}),
     });
     await registerSpa(app, config.STATIC_ROOT, 'console');

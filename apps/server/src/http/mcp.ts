@@ -8,6 +8,7 @@ import {
 } from '@modelcontextprotocol/server';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { McpAuthInfo } from '../auth/access-token.js';
+import { isPatToken } from '../auth/pat.js';
 import type { createMcpServerFactory } from '../mcp/server.js';
 import { captureResponse, describeRequest, McpTrafficRecorder, outcomeOf } from '../mcp/traffic.js';
 import type { AppContext } from '../platform/context.js';
@@ -25,6 +26,8 @@ export async function registerMcpEndpoint(
   ctx: AppContext,
   opts: {
     verifier: OAuthTokenVerifier;
+    /** Personal access token verifier (ADR-0021); without it only OAuth tokens are accepted. */
+    pat?: { verifyPat(token: string, ip?: string): Promise<McpAuthInfo> };
     factory: ReturnType<typeof createMcpServerFactory>;
     recorder?: McpTrafficRecorder;
   },
@@ -77,10 +80,19 @@ export async function registerMcpEndpoint(
         requestBytes: bytesOf(request.body),
         userAgent: request.headers['user-agent'],
       };
+      const pat = opts.pat;
+      const verifier: OAuthTokenVerifier = pat
+        ? {
+            verifyAccessToken: (token) =>
+              isPatToken(token) ? pat.verifyPat(token, request.ip) : opts.verifier.verifyAccessToken(token),
+          }
+        : opts.verifier;
+      const presented = /^bearer\s+(\S+)/i.exec(request.headers.authorization ?? '')?.[1];
+      const attemptedMethod = presented ? (isPatToken(presented) ? 'pat' : 'oauth') : null;
       let auth: McpAuthInfo;
       try {
         auth = (await verifyBearerToken(request.headers.authorization, {
-          verifier: opts.verifier,
+          verifier,
           resourceMetadataUrl,
           expectedResource: resourceUrl,
         })) as McpAuthInfo;
@@ -91,6 +103,7 @@ export async function registerMcpEndpoint(
           userId: null,
           clientId: null,
           status: 'unauthorized',
+          authMethod: attemptedMethod,
           httpStatus: res.status,
           // A request without a token is how clients discover the authorization server.
           errorCode: request.headers.authorization
@@ -121,6 +134,7 @@ export async function registerMcpEndpoint(
           ...base,
           userId: auth.extra?.userId ?? null,
           clientId: auth.clientId || null,
+          authMethod: auth.extra?.authMethod ?? 'oauth',
           ...outcome,
           httpStatus,
           durationMs: Math.round(performance.now() - started),

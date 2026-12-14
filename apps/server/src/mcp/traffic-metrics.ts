@@ -115,6 +115,7 @@ export class McpTrafficMetrics {
       errorCodes,
       recentErrors,
       lastFive,
+      authMethods,
     ] = await Promise.all([
       this.summary(from, end),
       this.summary(prevFrom, from),
@@ -163,6 +164,7 @@ export class McpTrafficMetrics {
                  count(*) filter (where r.method = 'tools/call')::int as tool_calls,
                  count(*) filter (where ${sql.raw(`r.status in ('rpc_error', 'tool_error', 'http_error')`)})::int as errors,
                  array_agg(distinct r.host) as hosts,
+                 array_agg(distinct coalesce(r.auth_method, 'oauth')) as auth_methods,
                  max(r.occurred_at) as last
             from mcp_requests r left join users u on u.id = r.user_id
            where r.occurred_at >= ${f}::timestamptz and r.occurred_at < ${t}::timestamptz and r.user_id is not null
@@ -201,6 +203,17 @@ export class McpTrafficMetrics {
           select count(*)::int as n from mcp_requests
            where occurred_at >= ${new Date(now.getTime() - 5 * 60_000).toISOString()}::timestamptz
              and ${AUTHED}`),
+      // OAuth vs personal access tokens (ADR-0021). Rows before auth_method existed are OAuth.
+      this.db.execute<Record<string, unknown>>(sql`
+          select coalesce(auth_method, 'oauth') as method,
+                 count(*) filter (where status <> 'unauthorized')::int as n,
+                 count(distinct user_id)::int as users,
+                 count(distinct client_id) filter (where auth_method = 'pat')::int as tokens,
+                 count(*) filter (where ${FAILED})::int as errors,
+                 count(*) filter (where status = 'unauthorized')::int as rejected
+            from mcp_requests
+           where ${window} and coalesce(error_code, '') <> 'no_token'
+           group by 1 order by n desc`),
     ]);
 
     const byBucket = new Map(series.map((r) => [Number(r.bucket), r]));
@@ -270,6 +283,7 @@ export class McpTrafficMetrics {
         toolCalls: num(u.tool_calls),
         errors: num(u.errors),
         hosts: ((u.hosts as string[] | null) ?? []).map((h) => HOST_LABELS[h] ?? h),
+        authMethods: ((u.auth_methods as string[] | null) ?? []).filter((m) => m === 'oauth' || m === 'pat'),
         last: iso(u.last),
       })),
       views: views.map((v) => ({
@@ -280,6 +294,14 @@ export class McpTrafficMetrics {
         loads: num(v.n),
         p95: numOrNull(v.p95),
         avgBytes: num(v.avg_bytes),
+      })),
+      authMethods: authMethods.map((a) => ({
+        method: String(a.method) as 'oauth' | 'pat',
+        requests: num(a.n),
+        users: num(a.users),
+        tokens: num(a.tokens),
+        errors: num(a.errors),
+        rejected: num(a.rejected),
       })),
       errorCodes: errorCodes.map((e) => ({
         source: String(e.source),

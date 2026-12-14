@@ -203,6 +203,8 @@ export const mcpRequests = pgTable(
     /** Tool name, resource URI or prompt name. */
     target: text(),
     status: text({ enum: ['ok', 'rpc_error', 'tool_error', 'unauthorized', 'http_error'] }).notNull(),
+    /** How the request authenticated: `oauth` (IdP access token) or `pat` (ADR-0021). */
+    authMethod: text({ enum: ['oauth', 'pat'] }),
     httpStatus: integer().notNull(),
     errorCode: text(),
     errorMessage: text(),
@@ -234,5 +236,34 @@ export const mcpToolCalls = pgTable(
     index('mcp_tool_calls_occurred_idx').on(t.occurredAt),
     index('mcp_tool_calls_tool_idx').on(t.toolName, t.occurredAt),
     index('mcp_tool_calls_user_idx').on(t.userId, t.occurredAt),
+  ],
+);
+
+/**
+ * Personal access tokens for the MCP endpoint (ADR-0021). A token acts as its owner with the
+ * owner's current roles; only the SHA-256 of the secret is stored and the secret is shown once.
+ */
+export const mcpAccessTokens = pgTable(
+  'mcp_access_tokens',
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    /** First characters of the secret (`zsrm_pat_xxxx`), shown so people can tell tokens apart. */
+    tokenPrefix: text().notNull(),
+    tokenHash: text().notNull(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    lastUsedAt: timestamp({ withTimezone: true }),
+    lastUsedIp: text(),
+    revokedAt: timestamp({ withTimezone: true }),
+    revokedBy: uuid(),
+    createdBy: uuid(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('mcp_access_tokens_hash_uq').on(t.tokenHash),
+    index('mcp_access_tokens_user_idx').on(t.userId),
   ],
 );

@@ -585,8 +585,42 @@ function ClientsCard({ data }: { data: TrafficOverview }) {
             </div>
           </div>
         ))}
+        <AuthMethods data={data} />
       </CardContent>
     </Card>
+  );
+}
+
+const AUTH_LABELS = { oauth: 'OAuth (SSO)', pat: '개인 액세스 토큰' } as const;
+
+/** OAuth vs personal access tokens (ADR-0021). */
+function AuthMethods({ data }: { data: TrafficOverview }) {
+  const rows = data.authMethods ?? [];
+  const total = rows.reduce((a, r) => a + r.requests, 0);
+  if (!rows.length) return null;
+  return (
+    <div className="grid gap-3 border-t pt-4">
+      <div className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium">
+        <KeyRound className="size-3.5" />
+        인증 방식
+      </div>
+      {rows.map((r) => (
+        <div key={r.method} className="grid gap-1.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-sm font-medium">{AUTH_LABELS[r.method] ?? r.method}</span>
+            <span className="tabular text-sm font-medium">{fmtPct(total ? r.requests / total : 0, 0)}</span>
+          </div>
+          <ShareBar value={r.requests} max={total} />
+          <div className="text-muted-foreground tabular flex flex-wrap gap-x-3 text-xs">
+            <span>요청 {fmtNum(r.requests)}</span>
+            <span>사용자 {fmtNum(r.users)}</span>
+            {r.method === 'pat' && <span>토큰 {fmtNum(r.tokens)}</span>}
+            <span>오류 {fmtNum(r.errors)}</span>
+            <span>인증 거부 {fmtNum(r.rejected)}</span>
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -747,6 +781,7 @@ function UsersTable({ data }: { data: TrafficOverview }) {
                         {h}
                       </Badge>
                     ))}
+                    {u.authMethods?.includes('pat') && <Badge variant="info">PAT</Badge>}
                   </div>
                 </TableCell>
                 <TableCell className="text-right">{fmtNum(u.requests)}</TableCell>

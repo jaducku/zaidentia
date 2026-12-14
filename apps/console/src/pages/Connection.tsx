@@ -3,6 +3,7 @@ import { Check, Copy } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../api';
 import { Mono, Notice, PageHeader } from '../components/app';
+import { PatUsage } from '../components/pat';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../components/ui/card';
 import { Separator } from '../components/ui/misc';
@@ -113,6 +114,19 @@ export function ConnectionPage() {
                 권한은 SRM 역할로 관리됩니다.
               </p>
             </CardFooter>
+          </Card>
+          <Card className="xl:col-span-2">
+            <CardHeader>
+              <CardTitle>개인 액세스 토큰(PAT)으로 연결</CardTitle>
+              <CardDescription>
+                OAuth 로그인 창을 띄울 수 없는 도구(Claude Code, Claude API, 자동화 스크립트)용입니다.
+                사용자는 이 콘솔의 '내 MCP 토큰'에서 직접 발급하고, 관리자는 'MCP → 개인 액세스 토큰'에서
+                정책과 폐기를 관리합니다. Claude·ChatGPT 앱의 커넥터는 위의 SSO(OAuth) 방식을 쓰세요.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <PatUsage mcpUrl={data.mcpUrl} />
+            </CardContent>
           </Card>
         </div>
       )}

@@ -173,9 +173,18 @@ export interface TrafficOverview {
     toolCalls: number;
     errors: number;
     hosts: string[];
+    authMethods: Array<'oauth' | 'pat'>;
     last: string | null;
   }[];
   views: { view: string; uri: string; loads: number; p95: number | null; avgBytes: number }[];
+  authMethods: {
+    method: 'oauth' | 'pat';
+    requests: number;
+    users: number;
+    tokens: number;
+    errors: number;
+    rejected: number;
+  }[];
   errorCodes: { source: string; code: string; count: number }[];
   recentErrors: {
     at: string | null;
@@ -188,4 +197,36 @@ export interface TrafficOverview {
     user: string | null;
     host: string | null;
   }[];
+}
+
+/** Personal access tokens for the MCP endpoint (ADR-0021). */
+export type PatStatus = 'active' | 'expired' | 'revoked';
+export interface PatPolicy {
+  enabled: boolean;
+  maxDays: number;
+  defaultDays: number;
+}
+export interface PatItem {
+  id: string;
+  name: string;
+  tokenPrefix: string;
+  status: PatStatus;
+  expiresAt: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  lastUsedIp: string | null;
+  revokedAt: string | null;
+}
+export interface PatAdminItem extends PatItem {
+  userId: string;
+  userName: string;
+  userEmail: string;
+  userStatus: string;
+}
+export interface PatSummary {
+  active: number;
+  owners: number;
+  usedLast7d: number;
+  expiringIn14d: number;
+  neverUsed: number;
 }

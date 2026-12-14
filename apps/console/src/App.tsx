@@ -5,6 +5,7 @@ import {
   ChevronsUpDown,
   Cpu,
   KeyRound,
+  KeySquare,
   LayoutDashboard,
   LogOut,
   Mail,
@@ -15,6 +16,7 @@ import {
   ServerCog,
   ShieldCheck,
   Sun,
+  Ticket,
   Users,
   Wrench,
 } from 'lucide-react';
@@ -40,8 +42,10 @@ import { AuditPage } from './pages/Audit';
 import { ConnectionPage } from './pages/Connection';
 import { DelegationsPage } from './pages/Delegations';
 import { MailPage } from './pages/Mail';
+import { MyTokensPage } from './pages/MyTokens';
 import { RolesPage } from './pages/Roles';
 import { SystemPage } from './pages/System';
+import { TokensPage } from './pages/Tokens';
 import { ToolCallsPage } from './pages/ToolCalls';
 import { ToolsPage } from './pages/Tools';
 import { UsersPage } from './pages/Users';
@@ -57,6 +61,8 @@ interface NavEntry {
   label: string;
   icon: ComponentType<{ className?: string }>;
   perm?: string;
+  /** Reachable by users without an admin permission (self-service, ADR-0021). */
+  self?: boolean;
   render: (me: Me, go: (to: string) => void) => ReactNode;
 }
 const NAV: { section: string; items: NavEntry[] }[] = [
@@ -94,6 +100,13 @@ const NAV: { section: string; items: NavEntry[] }[] = [
         icon: ScrollText,
         perm: 'admin:mcp',
         render: () => <ToolCallsPage />,
+      },
+      {
+        path: '/mcp/tokens',
+        label: '개인 액세스 토큰',
+        icon: Ticket,
+        perm: 'admin:mcp',
+        render: () => <TokensPage />,
       },
       { path: '/mcp/connect', label: '연결 안내', icon: Plug, render: () => <ConnectionPage /> },
     ],
@@ -144,7 +157,21 @@ const NAV: { section: string; items: NavEntry[] }[] = [
       },
     ],
   },
+  {
+    section: '내 계정',
+    items: [
+      {
+        path: '/me/tokens',
+        label: '내 MCP 토큰',
+        icon: KeySquare,
+        perm: 'mcp:pat',
+        self: true,
+        render: () => <MyTokensPage />,
+      },
+    ],
+  },
 ];
+const ADMIN_PERMISSIONS = ['admin:users', 'admin:mcp', 'admin:system', 'admin:audit'];
 
 export function App() {
   const me = useLoad(() =>
@@ -200,7 +227,8 @@ function Login({ error }: { error?: string | undefined }) {
             <a href={api.loginUrl(returnTo)}>SSO로 로그인</a>
           </Button>
           <p className="text-muted-foreground text-xs">
-            업무 화면은 Claude·ChatGPT의 MCP 앱으로 제공됩니다. 이 콘솔은 관리자 전용입니다.
+            업무 화면은 Claude·ChatGPT의 MCP 앱으로 제공됩니다. 관리자가 아닌 사용자는 로그인하면 MCP 개인
+            액세스 토큰(PAT) 발급 화면만 볼 수 있습니다.
           </p>
         </CardContent>
       </Card>
@@ -246,9 +274,11 @@ function initials(name: string) {
 function Shell({ me }: { me: Me }) {
   const [path, go] = usePath(BASE);
   const perms = useMemo(() => new Set(me.permissions), [me.permissions]);
-  const nav = NAV.map((s) => ({ ...s, items: s.items.filter((i) => !i.perm || perms.has(i.perm)) })).filter(
-    (s) => s.items.length,
-  );
+  const isAdmin = ADMIN_PERMISSIONS.some((p) => perms.has(p));
+  const nav = NAV.map((s) => ({
+    ...s,
+    items: s.items.filter((i) => (!i.perm || perms.has(i.perm)) && (isAdmin || i.self)),
+  })).filter((s) => s.items.length);
   const current = nav.flatMap((s) => s.items).find((i) => i.path === path) ?? nav[0]!.items[0]!;
   const section = nav.find((s) => s.items.includes(current))?.section;
   return (
@@ -258,7 +288,7 @@ function Shell({ me }: { me: Me }) {
           <BrandMark />
           <div className="leading-tight">
             <div className="text-sm font-semibold">Zaidentia SRM</div>
-            <div className="text-muted-foreground text-xs">관리 콘솔</div>
+            <div className="text-muted-foreground text-xs">{isAdmin ? '관리 콘솔' : '내 계정'}</div>
           </div>
         </div>
         <nav className="flex-1 overflow-y-auto px-2 pb-4" aria-label="콘솔 메뉴">

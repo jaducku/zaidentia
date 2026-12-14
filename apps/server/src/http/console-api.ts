@@ -21,6 +21,7 @@ import { and, asc, count, desc, eq, gte, ilike, inArray, or, type SQL, sql } fro
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { OidcDiscovery } from '../auth/oidc.js';
+import { type PatService, patCreateInput, patListInput, patPolicySchema } from '../auth/pat.js';
 import type { PortalAuthService } from '../auth/portal-auth.js';
 import type { SessionStore } from '../auth/sessions.js';
 import type { IdpAdmin } from '../idp/idp-admin.js';
@@ -67,6 +68,9 @@ const roleInput = z.object({
     .refine((ps) => ps.every(isPermission), '알 수 없는 권한이 포함되어 있습니다'),
 });
 
+const ADMIN_PERMISSIONS = ['admin:users', 'admin:mcp', 'admin:system', 'admin:audit'] as const;
+const SELF_SERVICE_ROUTE = /^\/console\/api\/me(\/|$)/;
+
 export async function registerConsoleApi(
   app: FastifyInstance,
   ctx: AppContext,
@@ -76,6 +80,7 @@ export async function registerConsoleApi(
     discovery: OidcDiscovery;
     idpAdmin: IdpAdmin;
     portalAuth: PortalAuthService;
+    pats: PatService;
     invalidateMcp?: () => void;
   },
 ) {
@@ -86,7 +91,8 @@ export async function registerConsoleApi(
   const requireSession = await registerSessionAuth(app, ctx, {
     app: 'console',
     userType: 'internal',
-    anyOf: ['admin:users', 'admin:mcp', 'admin:system', 'admin:audit'],
+    // `mcp:pat` alone signs a user in to the self-service token page only (ADR-0021).
+    anyOf: [...ADMIN_PERMISSIONS, 'mcp:pat'],
     sessions: deps.sessions,
     oidc: {
       discovery: deps.discovery,
@@ -99,8 +105,55 @@ export async function registerConsoleApi(
   await app.register(
     async (api) => {
       api.addHook('preHandler', requireSession);
+      // Users without an admin permission reach only their own pages (`/me`, `/me/...`).
+      api.addHook('preHandler', async (request, reply) => {
+        const p = request.principal;
+        if (!p || ADMIN_PERMISSIONS.some((perm) => p.permissions.has(perm))) return;
+        if (SELF_SERVICE_ROUTE.test(request.routeOptions.url ?? '')) return;
+        return reply.code(403).send({ error: 'forbidden', message: '관리자 권한이 없습니다' });
+      });
 
       api.get('/me', async (request) => principalView(request.principal!));
+
+      // Personal access tokens: self-service (ADR-0021).
+      api.get('/me/tokens', async (request, reply) => {
+        if (!requirePerm(request, reply, 'mcp:pat')) return;
+        const [items, policy] = await Promise.all([
+          deps.pats.listMine(request.principal!.userId),
+          deps.pats.policy(),
+        ]);
+        return { items, policy, mcpUrl: ctx.config.mcpResourceUrl };
+      });
+      api.post('/me/tokens', async (request, reply) => {
+        if (!requirePerm(request, reply, 'mcp:pat')) return;
+        const input = patCreateInput.parse(request.body);
+        const userId = request.principal!.userId;
+        return deps.pats.create(userId, input, { userId });
+      });
+      api.post<{ Params: { id: string } }>('/me/tokens/:id/revoke', async (request, reply) => {
+        if (!requirePerm(request, reply, 'mcp:pat')) return;
+        const { id } = z.object({ id: z.uuid() }).parse(request.params);
+        const userId = request.principal!.userId;
+        return deps.pats.revoke(id, { userId }, userId);
+      });
+
+      // Personal access tokens: administration.
+      api.get('/mcp/tokens', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:mcp')) return;
+        const input = patListInput.parse(request.query ?? {});
+        const [list, policy] = await Promise.all([deps.pats.listAll(input), deps.pats.policy()]);
+        return { ...list, policy };
+      });
+      api.post<{ Params: { id: string } }>('/mcp/tokens/:id/revoke', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:mcp')) return;
+        const { id } = z.object({ id: z.uuid() }).parse(request.params);
+        return deps.pats.revoke(id, { userId: request.principal!.userId });
+      });
+      api.put('/mcp/token-policy', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:mcp')) return;
+        const input = patPolicySchema.parse(request.body);
+        return deps.pats.setPolicy(input, { userId: request.principal!.userId });
+      });
 
       api.get('/overview', async () => {
         const since = new Date(Date.now() - 24 * 3600_000);

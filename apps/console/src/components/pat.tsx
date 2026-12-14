@@ -1,0 +1,116 @@
+import { Check, Copy } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/misc';
+import { cn } from '@/lib/utils';
+import type { PatStatus } from '../api';
+import type { Tone } from './app';
+
+export const PAT_STATUS: Record<PatStatus, { label: string; tone: Tone }> = {
+  active: { label: '사용 중', tone: 'ok' },
+  expired: { label: '만료', tone: 'neutral' },
+  revoked: { label: '폐기', tone: 'bad' },
+};
+
+export function CopyButton({
+  value,
+  label = '복사',
+  className,
+  size = 'sm',
+}: {
+  value: string;
+  label?: string;
+  className?: string;
+  size?: 'sm' | 'xs' | 'default';
+}) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(t);
+  }, [copied]);
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size={size}
+      className={className}
+      onClick={() => {
+        void navigator.clipboard?.writeText(value).then(() => setCopied(true));
+      }}
+    >
+      {copied ? <Check /> : <Copy />}
+      {copied ? '복사됨' : label}
+    </Button>
+  );
+}
+
+export function CodeBlock({ code, className }: { code: string; className?: string }) {
+  return (
+    <div className={cn('bg-muted relative min-w-0 rounded-md border', className)}>
+      <pre className="overflow-x-auto p-3 pr-24 font-mono text-xs leading-relaxed whitespace-pre">{code}</pre>
+      <CopyButton value={code} size="xs" className="bg-background absolute top-2 right-2" />
+    </div>
+  );
+}
+
+/** Where a PAT goes in each client. `token` defaults to a placeholder. */
+export function PatUsage({ mcpUrl, token }: { mcpUrl: string; token?: string }) {
+  const t = token ?? '<발급받은 토큰>';
+  const claudeCode = `claude mcp add --transport http zaidentia-srm ${mcpUrl} \\\n  --header "Authorization: Bearer ${t}"`;
+  const mcpJson = JSON.stringify(
+    {
+      mcpServers: {
+        'zaidentia-srm': {
+          type: 'http',
+          url: mcpUrl,
+          // biome-ignore lint/suspicious/noTemplateCurlyInString: literal env-var reference for .mcp.json
+          headers: { Authorization: 'Bearer ${ZSRM_PAT}' },
+        },
+      },
+    },
+    null,
+    2,
+  );
+  const api = JSON.stringify(
+    {
+      mcp_servers: [{ type: 'url', url: mcpUrl, name: 'zaidentia-srm', authorization_token: t }],
+    },
+    null,
+    2,
+  );
+  const http = `POST ${mcpUrl}\nAuthorization: Bearer ${t}\nContent-Type: application/json\nAccept: application/json, text/event-stream`;
+  return (
+    <Tabs defaultValue="claude-code" className="min-w-0 gap-3">
+      <TabsList>
+        <TabsTrigger value="claude-code">Claude Code</TabsTrigger>
+        <TabsTrigger value="mcp-json">.mcp.json</TabsTrigger>
+        <TabsTrigger value="api">API</TabsTrigger>
+        <TabsTrigger value="http">HTTP</TabsTrigger>
+      </TabsList>
+      <TabsContent value="claude-code" className="grid min-w-0 grid-cols-1 gap-2">
+        <CodeBlock code={claudeCode} />
+        <p className="text-muted-foreground text-xs">
+          터미널에서 실행하면 Claude Code에 SRM 서버가 등록됩니다.
+        </p>
+      </TabsContent>
+      <TabsContent value="mcp-json" className="grid min-w-0 grid-cols-1 gap-2">
+        <CodeBlock code={mcpJson} />
+        <p className="text-muted-foreground text-xs">
+          프로젝트의 <code>.mcp.json</code>에 넣고 토큰은 환경변수 <code>ZSRM_PAT</code>로 전달하세요. 토큰을
+          파일에 직접 적어 저장소에 올리지 마세요.
+        </p>
+      </TabsContent>
+      <TabsContent value="api" className="grid min-w-0 grid-cols-1 gap-2">
+        <CodeBlock code={api} />
+        <p className="text-muted-foreground text-xs">Messages API 요청 본문의 MCP 커넥터 설정입니다.</p>
+      </TabsContent>
+      <TabsContent value="http" className="grid min-w-0 grid-cols-1 gap-2">
+        <CodeBlock code={http} />
+        <p className="text-muted-foreground text-xs">
+          MCP Streamable HTTP 규격의 클라이언트·스크립트에서 사용합니다.
+        </p>
+      </TabsContent>
+    </Tabs>
+  );
+}
