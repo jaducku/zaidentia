@@ -17,10 +17,10 @@ The admin console used zinc neutrals with a blue primary (ADR-0020). Administrat
 - **Card hover.** Every card lifts 2px and gets a deeper shadow and a stronger border on hover. The lift is skipped when the user prefers reduced motion.
 - **Card tool catalog.**
   - Tools are cards, filtered by search, type (조회/변경/입력 화면) and group.
-  - Clicking a card flips it over in 3D while it grows into a centred panel.
-  - Both faces are laid out once at the panel's final box and animated separately, with transform and opacity only (FLIP technique, Web Animations API). The front turns from 0 to 90 degrees, then the back turns in from -90 to 0 while the pair grows from the card's box, so the compositor runs it with no layout or repaint per frame. It does not rely on `preserve-3d` or `backface-visibility`: some browser and GPU settings flatten those, and the flip then showed only as a zoom. The other cards are memoised so opening one does not re-render the grid, and the parameter list appears once the flip has finished.
+  - Clicking a card grows it in place into a centred panel (a container transform, not a flip).
+  - The card copy and the panel are laid out once at the panel's final box and moved with transform and opacity only (FLIP technique, Web Animations API, 420 ms, decelerating), so the compositor runs it with no layout or repaint per frame. The card's content fades out early over the already opaque panel. A 3D flip was tried first and dropped: it needs `preserve-3d`/`backface-visibility`, which some browser and GPU settings (such as VDI) flatten, and it cost more to render. The other cards are memoised so opening one does not re-render the grid, and the parameter list appears once the panel has opened.
   - The back shows the full description, attributes (permission, result view URI, visibility, input form, MCP hints, 7-day usage) and the parameter list.
-  - Esc, the close button or the backdrop flips it back. With reduced motion the panel fades instead of flipping.
+  - Esc, the close button or the backdrop shrinks it back into the card. With reduced motion the panel fades instead of growing.
 - **Tool detail API.** `GET /console/api/mcp/tools/:name` (`admin:mcp`) returns the view, resource URI, visibility, annotations and parameters. The parameters come from the tool's Zod input via `z.toJSONSchema`: name, Korean label, type, required, nullable, default, enum values, and one level of nested fields.
 
 ## Consequences

@@ -191,8 +191,8 @@
   }
 }
 
-/* Tool catalog: card that flips over while it grows into a detail panel. */
-.flip-face {
+/* Tool catalog: card that grows in place into the detail panel. */
+.zoom-layer {
   position: fixed;
   z-index: 60;
   will-change: transform, opacity;

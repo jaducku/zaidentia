@@ -149,7 +149,7 @@ export function ToolsPage({ me }: { me: Me }) {
         ))}
       </div>
       {open && (
-        <ToolFlip
+        <ToolZoom
           tool={open.tool}
           card={open.card}
           canEdit={canEdit}
@@ -200,7 +200,7 @@ function Metrics({ tool }: { tool: ToolRow }) {
   );
 }
 
-/** Front face content, shared by the grid card and the flipping copy. */
+/** Card content, shared by the grid card and the copy that grows into the panel. */
 function ToolFront({
   tool,
   canEdit,
@@ -218,7 +218,7 @@ function ToolFront({
           <div className="truncate font-semibold">{tool.title}</div>
           <Mono className="text-muted-foreground block truncate text-xs">{tool.name}</Mono>
         </div>
-        {/* The switch must not flip the card. */}
+        {/* The switch must not open the card. */}
         {/* biome-ignore lint/a11y/noStaticElementInteractions: only stops the click from reaching the card. */}
         <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           <Switch
@@ -244,7 +244,7 @@ function ToolFront({
   );
 }
 
-/** Memoised: opening one card must not re-render the other ~200 while the flip runs. */
+/** Memoised: opening one card must not re-render the other ~200 while the panel opens. */
 const ToolCard = memo(function ToolCard({
   tool,
   hidden,
@@ -288,9 +288,9 @@ const ToolCard = memo(function ToolCard({
   );
 });
 
-const FLIP_MS = 620;
-// One ease over the whole move; keyframe segments stay linear so the turn never stalls half way.
-const FLIP_EASE = 'cubic-bezier(0.45, 0, 0.2, 1)';
+const ZOOM_MS = 420;
+// Fast start, long soft landing: the panel reaches its size early and settles into place.
+const ZOOM_EASE = 'cubic-bezier(0.2, 0, 0, 1)';
 
 type Box = { left: number; top: number; width: number; height: number };
 
@@ -303,40 +303,33 @@ function panelBox(): Box {
 }
 
 /**
- * Keyframes for the two faces. Each face is an ordinary 2D element with its own perspective, laid out
- * once at the panel's box: the front turns from 0 to 90 degrees (edge-on, invisible), then the back
- * turns from -90 to 0 while the pair grows from the card's box to the panel's. No preserve-3d and no
- * backface-visibility, which some browsers and GPU settings flatten (the flip then shows as a zoom).
- * Only transform and opacity change, so the compositor runs it with no layout or repaint per frame.
+ * Keyframes that grow the card into the detail panel in place. Both layers are laid out once at the
+ * panel's box and moved with transform and opacity only, so the compositor runs it with no layout or
+ * repaint per frame. The card's own content sits on top and fades out early; the panel under it is
+ * already opaque, so the surface never looks see-through.
  */
-function flipFrames(from: DOMRect, to: Box): { front: Keyframe[]; back: Keyframe[] } {
+function zoomFrames(from: DOMRect, to: Box): { front: Keyframe[]; back: Keyframe[] } {
   const dx = from.left + from.width / 2 - (to.left + to.width / 2);
   const dy = from.top + from.height / 2 - (to.top + to.height / 2);
-  const sx = from.width / to.width;
-  const sy = from.height / to.height;
-  const at = (p: number, z: number, r: number) =>
-    `perspective(1600px) translate3d(${dx * (1 - p)}px, ${dy * (1 - p)}px, ${z}px) ` +
-    `scale(${sx + (1 - sx) * p}, ${sy + (1 - sy) * p}) rotateY(${r}deg)`;
-  // Lift towards the viewer while edge-on, for depth.
-  const LIFT = 80;
+  const start = `translate(${dx}px, ${dy}px) scale(${from.width / to.width}, ${from.height / to.height})`;
+  const end = 'translate(0px, 0px) scale(1, 1)';
   return {
     front: [
-      { offset: 0, transform: at(0, 0, 0), opacity: 1 },
-      { offset: 0.5, transform: at(0.5, LIFT, 90), opacity: 1 },
-      { offset: 0.5, transform: at(0.5, LIFT, 90), opacity: 0 },
-      { offset: 1, transform: at(1, 0, 90), opacity: 0 },
+      { offset: 0, transform: start, opacity: 1 },
+      { offset: 0.15, opacity: 1 },
+      { offset: 0.4, opacity: 0 },
+      { offset: 1, transform: end, opacity: 0 },
     ],
     back: [
-      { offset: 0, transform: at(0, 0, -90), opacity: 0 },
-      { offset: 0.5, transform: at(0.5, LIFT, -90), opacity: 0 },
-      { offset: 0.5, transform: at(0.5, LIFT, -90), opacity: 1 },
-      { offset: 1, transform: at(1, 0, 0), opacity: 1 },
+      { offset: 0, transform: start, opacity: 0 },
+      { offset: 0.15, opacity: 1 },
+      { offset: 1, transform: end, opacity: 1 },
     ],
   };
 }
 
-/** The clicked card, lifted out of the grid: it flips over while growing into the detail panel. */
-function ToolFlip({
+/** The clicked card, lifted out of the grid: it grows in place into the detail panel. */
+function ToolZoom({
   tool,
   card,
   canEdit,
@@ -351,7 +344,7 @@ function ToolFlip({
 }) {
   const [box] = useState(panelBox);
   const [from] = useState(() => card.getBoundingClientRect());
-  // The detail is shown once the flip has finished, so its arrival never repaints a face mid-turn.
+  // The detail is shown once the panel has opened, so its arrival never repaints a layer mid-move.
   const [settled, setSettled] = useState(false);
   const frontRef = useRef<HTMLDivElement>(null);
   const backRef = useRef<HTMLDivElement>(null);
@@ -369,14 +362,14 @@ function ToolFlip({
     const bd = backdrop.current;
     if (!back || !bd) return;
     const timing: KeyframeAnimationOptions = {
-      duration: reduced ? 150 : FLIP_MS,
-      easing: FLIP_EASE,
+      duration: reduced ? 150 : ZOOM_MS,
+      easing: ZOOM_EASE,
       fill: 'both',
     };
     const list: Animation[] = [bd.animate([{ opacity: 0 }, { opacity: 1 }], timing)];
     if (reduced) list.push(back.animate([{ opacity: 0 }, { opacity: 1 }], timing));
     else {
-      const frames = flipFrames(from, box);
+      const frames = zoomFrames(from, box);
       list.push(back.animate(frames.back, timing));
       if (frontRef.current) list.push(frontRef.current.animate(frames.front, timing));
     }
@@ -399,9 +392,9 @@ function ToolFlip({
     closing.current = true;
     const [fade, back, front] = anims.current;
     if (!fade || !back) return onClosed();
-    // Go back to where the card is now (the page may have scrolled), from wherever the flip is.
+    // Shrink back to where the card is now (the page may have scrolled), from wherever the zoom is.
     if (!reduced && front) {
-      const frames = flipFrames(card.getBoundingClientRect(), box);
+      const frames = zoomFrames(card.getBoundingClientRect(), box);
       (back.effect as KeyframeEffect).setKeyframes(frames.back);
       (front.effect as KeyframeEffect).setKeyframes(frames.front);
     }
@@ -427,7 +420,7 @@ function ToolFlip({
       />
       <div role="dialog" aria-modal="true" aria-label={`${tool.title} 상세`}>
         {!reduced && (
-          <div ref={frontRef} className="flip-face" style={box} aria-hidden="true">
+          <div ref={frontRef} className="zoom-layer" style={{ ...box, zIndex: 61 }} aria-hidden="true">
             {/* Laid out at the card's own size and stretched to the panel, so at the start it is pixel-exact. */}
             <div
               className="bg-card text-card-foreground origin-top-left overflow-hidden rounded-xl border shadow-sm"
@@ -443,7 +436,7 @@ function ToolFlip({
         )}
         <div
           ref={backRef}
-          className="flip-face bg-card text-card-foreground flex flex-col overflow-hidden rounded-2xl border shadow-2xl"
+          className="zoom-layer bg-card text-card-foreground flex flex-col overflow-hidden rounded-2xl border shadow-2xl"
           style={box}
         >
           <div className="flex items-start gap-3 border-b px-6 py-5">
