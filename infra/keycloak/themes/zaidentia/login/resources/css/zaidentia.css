@@ -1,0 +1,659 @@
+/*
+ * Zaidentia SRM login theme (ADR-0022), on top of keycloak.v2 / PatternFly 5.
+ * Split layout: brand panel (left, ≥ 1024px) + form column. Tokens follow the admin console
+ * (zinc neutrals, blue primary, Pretendard). Dark mode follows the OS via `.pf-v5-theme-dark`.
+ */
+
+:root {
+  --zs-primary: #155dfc;
+  --zs-primary-hover: #1447e6;
+  --zs-primary-soft: rgb(21 93 252 / 0.12);
+  --zs-ring: rgb(21 93 252 / 0.35);
+  --zs-bg: #fafafa;
+  --zs-surface: #ffffff;
+  --zs-fg: #18181b;
+  --zs-muted: #71717a;
+  --zs-border: #e4e4e7;
+  --zs-input: #d4d4d8;
+  --zs-danger: #dc2626;
+  --zs-radius: 10px;
+  --zs-font: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
+    "Noto Sans KR", "Segoe UI", system-ui, sans-serif;
+
+  /* PatternFly globals used by every page template */
+  --pf-v5-global--FontFamily--text: var(--zs-font);
+  --pf-v5-global--FontFamily--heading: var(--zs-font);
+  --pf-v5-global--FontFamily--redhatfont--text: var(--zs-font);
+  --pf-v5-global--FontFamily--redhatfont--heading: var(--zs-font);
+  --pf-v5-global--primary-color--100: var(--zs-primary);
+  --pf-v5-global--primary-color--200: var(--zs-primary-hover);
+  --pf-v5-global--link--Color: var(--zs-primary);
+  --pf-v5-global--link--Color--hover: var(--zs-primary-hover);
+  --pf-v5-global--BorderRadius--sm: var(--zs-radius);
+  --pf-v5-global--Color--100: var(--zs-fg);
+  --pf-v5-global--Color--200: var(--zs-muted);
+  --pf-v5-global--BorderColor--100: var(--zs-border);
+  --pf-v5-global--BackgroundColor--100: var(--zs-surface);
+  --keycloak-card-top-color: transparent;
+}
+
+:root.pf-v5-theme-dark {
+  --zs-primary: #3b82f6;
+  --zs-primary-hover: #60a5fa;
+  --zs-primary-soft: rgb(59 130 246 / 0.16);
+  --zs-ring: rgb(96 165 250 / 0.45);
+  --zs-bg: #09090b;
+  --zs-surface: #111113;
+  --zs-fg: #fafafa;
+  --zs-muted: #a1a1aa;
+  --zs-border: rgb(255 255 255 / 0.1);
+  --zs-input: rgb(255 255 255 / 0.16);
+  --zs-danger: #f87171;
+  --pf-v5-global--BackgroundColor--100: var(--zs-surface);
+}
+
+html.login-pf,
+.login-pf body {
+  background: var(--zs-bg) !important;
+  color: var(--zs-fg);
+  font-family: var(--zs-font);
+  -webkit-font-smoothing: antialiased;
+  min-height: 100%;
+}
+
+/* ---------------------------------------------------------------- layout */
+
+.zs-shell {
+  display: grid;
+  grid-template-columns: 1fr;
+  min-height: 100vh;
+  min-height: 100svh;
+}
+
+@media (min-width: 1024px) {
+  .zs-shell {
+    grid-template-columns: minmax(440px, 46%) 1fr;
+  }
+}
+
+.zs-panel {
+  display: flex;
+  min-width: 0;
+  background: var(--zs-bg);
+}
+
+.zs-panel .pf-v5-c-login {
+  flex: 1;
+  min-height: auto;
+  background: transparent;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.zs-panel .pf-v5-c-login__container {
+  display: block;
+  width: 100%;
+  max-width: 440px;
+  padding: 40px 24px 32px;
+  margin: 0 auto;
+}
+
+/* The realm name header: a compact logo on small screens, hidden next to the brand panel. */
+.zs-panel .pf-v5-c-login__header {
+  padding: 0 0 28px;
+  margin: 0;
+}
+
+.zs-compact-logo {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px !important;
+  font-weight: 650;
+  letter-spacing: -0.01em !important;
+  text-transform: none !important;
+  color: var(--zs-fg) !important;
+  text-align: left !important;
+}
+
+@media (min-width: 1024px) {
+  .zs-panel .pf-v5-c-login__header {
+    display: none;
+  }
+  .zs-panel .pf-v5-c-login__container {
+    padding-block: 56px;
+  }
+}
+
+.zs-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  font-size: 16px;
+  font-weight: 800;
+  color: #fff;
+  background: linear-gradient(135deg, #3b82f6 0%, #155dfc 55%, #1e3a8a 100%);
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.25) inset,
+    0 6px 16px rgb(21 93 252 / 0.35);
+}
+
+/* ------------------------------------------------------------ form column */
+
+.zs-panel .pf-v5-c-login__main {
+  background: transparent;
+  box-shadow: none;
+  margin: 0;
+  padding: 0;
+}
+
+.zs-panel .pf-v5-c-login__main-header {
+  border-top: 0;
+  padding: 0;
+  margin-bottom: 24px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.zs-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.zs-panel .pf-v5-c-login__main-header .pf-v5-c-title {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+  color: var(--zs-fg);
+}
+
+.zs-subtitle {
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--zs-muted);
+}
+
+/* Language picker: small, top-right */
+.pf-v5-c-login__main-header-utilities {
+  flex-shrink: 0;
+}
+.pf-v5-c-login__main-header-utilities .pf-v5-c-form-control {
+  min-height: 34px;
+  width: auto;
+  box-shadow: none;
+}
+.pf-v5-c-login__main-header-utilities .pf-v5-c-form-control > select {
+  font-size: 13px;
+  padding-block: 6px;
+  padding-inline: 12px 32px;
+}
+
+.zs-panel .pf-v5-c-login__main-body,
+.zs-panel .pf-v5-c-login__main-footer {
+  padding: 0;
+}
+
+.pf-v5-c-form {
+  --pf-v5-c-form--GridGap: 18px;
+}
+
+.pf-v5-c-form__label-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--zs-fg);
+}
+
+/* Inputs: one bordered box with a focus ring instead of PatternFly's underline */
+.pf-v5-c-form-control {
+  --pf-v5-c-form-control--BorderRadius: var(--zs-radius);
+  min-height: 44px;
+  border-radius: var(--zs-radius);
+  background: var(--zs-surface);
+  border: 1px solid var(--zs-input);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.pf-v5-c-form-control::before,
+.pf-v5-c-form-control::after {
+  border: 0 !important;
+}
+.pf-v5-c-form-control > input,
+.pf-v5-c-form-control > select {
+  font-size: 15px;
+  padding-inline: 14px;
+  color: var(--zs-fg);
+}
+.pf-v5-c-form-control > input:focus,
+.pf-v5-c-form-control > input:focus-visible,
+.pf-v5-c-form-control > select:focus {
+  outline: none;
+}
+.pf-v5-c-form-control:hover {
+  border-color: color-mix(in srgb, var(--zs-input) 60%, var(--zs-fg) 40%);
+}
+.pf-v5-c-form-control:focus-within {
+  border-color: var(--zs-primary);
+  box-shadow: 0 0 0 4px var(--zs-ring);
+}
+.pf-v5-c-form-control.pf-m-error,
+.pf-v5-c-form-control:has([aria-invalid="true"]) {
+  border-color: var(--zs-danger);
+}
+.pf-v5-c-form-control.pf-m-readonly {
+  background: color-mix(in srgb, var(--zs-surface) 70%, var(--zs-border) 30%);
+}
+
+/* Input groups (password + reveal button, username + restart) read as one control */
+.pf-v5-c-input-group {
+  border-radius: var(--zs-radius);
+}
+.pf-v5-c-input-group > .pf-v5-c-input-group__item:not(:last-child) .pf-v5-c-form-control {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.pf-v5-c-input-group > .pf-v5-c-input-group__item:last-child > .pf-v5-c-button {
+  min-height: 44px;
+  border: 1px solid var(--zs-input);
+  border-inline-start: 0;
+  border-start-end-radius: var(--zs-radius);
+  border-end-end-radius: var(--zs-radius);
+  background: var(--zs-surface);
+  color: var(--zs-muted);
+}
+.pf-v5-c-input-group > .pf-v5-c-input-group__item:last-child > .pf-v5-c-button::after {
+  border: 0;
+}
+/* Focus ring wraps the whole group, not just the text field */
+.pf-v5-c-input-group:has(.pf-v5-c-button) .pf-v5-c-form-control:focus-within {
+  box-shadow: none;
+}
+.pf-v5-c-input-group:has(.pf-v5-c-button):focus-within {
+  box-shadow: 0 0 0 4px var(--zs-ring);
+}
+.pf-v5-c-input-group:has(.pf-v5-c-button):focus-within > .pf-v5-c-input-group__item > .pf-v5-c-button {
+  border-color: var(--zs-primary);
+}
+
+/* Buttons */
+.pf-v5-c-button {
+  --pf-v5-c-button--BorderRadius: var(--zs-radius);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+.pf-v5-c-button.pf-m-primary {
+  --pf-v5-c-button--m-primary--BackgroundColor: var(--zs-primary);
+  --pf-v5-c-button--m-primary--hover--BackgroundColor: var(--zs-primary-hover);
+  --pf-v5-c-button--m-primary--focus--BackgroundColor: var(--zs-primary-hover);
+  --pf-v5-c-button--m-primary--active--BackgroundColor: var(--zs-primary-hover);
+  min-height: 46px;
+  font-size: 15px;
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.18) inset,
+    0 8px 20px -8px rgb(21 93 252 / 0.6);
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.15s ease,
+    background-color 0.15s ease;
+}
+.pf-v5-c-button.pf-m-primary:hover {
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.18) inset,
+    0 10px 24px -8px rgb(21 93 252 / 0.7);
+}
+.pf-v5-c-button.pf-m-primary:active {
+  transform: translateY(1px);
+}
+.pf-v5-c-button.pf-m-secondary {
+  --pf-v5-c-button--m-secondary--Color: var(--zs-fg);
+  --pf-v5-c-button--m-secondary--hover--Color: var(--zs-fg);
+  --pf-v5-c-button--m-secondary--after--BorderColor: var(--zs-input);
+  --pf-v5-c-button--m-secondary--hover--after--BorderColor: var(--zs-muted);
+  min-height: 44px;
+  background: var(--zs-surface);
+}
+.pf-v5-c-button:focus-visible {
+  outline: 3px solid var(--zs-ring);
+  outline-offset: 2px;
+}
+
+a,
+.pf-v5-c-button.pf-m-link {
+  color: var(--zs-primary);
+  font-weight: 500;
+  text-underline-offset: 3px;
+}
+
+/* Remember me / forgot password row */
+.pf-v5-c-check__label,
+#kc-form-options,
+.pf-v5-c-login__main-footer-band-item {
+  font-size: 13.5px;
+  color: var(--zs-muted);
+}
+
+/* Alerts: soft tinted boxes */
+.pf-v5-c-alert.pf-m-inline {
+  border-radius: var(--zs-radius);
+  border: 1px solid transparent;
+  box-shadow: none;
+  padding: 12px 14px;
+  margin-bottom: 18px !important;
+}
+.pf-v5-c-alert.pf-m-inline::before {
+  display: none;
+}
+.pf-v5-c-alert.pf-m-danger {
+  background: color-mix(in srgb, var(--zs-danger) 9%, transparent);
+  border-color: color-mix(in srgb, var(--zs-danger) 28%, transparent);
+}
+.pf-v5-c-alert.pf-m-warning {
+  background: rgb(245 158 11 / 0.1);
+  border-color: rgb(245 158 11 / 0.3);
+}
+.pf-v5-c-alert.pf-m-info,
+.pf-v5-c-alert.pf-m-success {
+  background: var(--zs-primary-soft);
+  border-color: color-mix(in srgb, var(--zs-primary) 25%, transparent);
+}
+.pf-v5-c-alert__title {
+  font-weight: 500;
+  font-size: 14px;
+}
+
+/* Footer band, info and help */
+.pf-v5-c-login__main-footer-band {
+  border-top: 1px solid var(--zs-border);
+  padding: 18px 0 0;
+  margin-top: 24px;
+}
+.zs-help {
+  margin-top: 28px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--zs-muted);
+}
+
+/* OTP setup: numbered steps, QR and manual key read as one card */
+#kc-totp-settings,
+.pf-v5-c-login__main-body ol {
+  padding-left: 1.2em;
+  line-height: 1.6;
+}
+#kc-totp-settings li,
+.pf-v5-c-login__main-body ol > li {
+  margin-bottom: 10px;
+  font-size: 14px;
+}
+#kc-totp-secret-key,
+#kc-totp-secret-qr-code {
+  margin-top: 10px;
+}
+#kc-totp-secret-key {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 15px;
+  letter-spacing: 0.06em;
+  padding: 12px 14px;
+  border-radius: var(--zs-radius);
+  background: color-mix(in srgb, var(--zs-surface) 60%, var(--zs-border) 40%);
+  border: 1px dashed var(--zs-input);
+  word-break: break-all;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  line-height: 1.6;
+  color: var(--zs-fg);
+}
+.kc-qr-code img,
+#kc-totp-secret-qr-code {
+  border-radius: 14px;
+  border: 1px solid var(--zs-border);
+  background: #fff;
+  padding: 8px;
+  box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.25);
+}
+
+/* OTP credential picker tiles */
+.pf-v5-c-tile {
+  border-radius: var(--zs-radius);
+}
+.pf-v5-c-tile.pf-m-selected {
+  box-shadow: 0 0 0 2px var(--zs-primary) inset;
+}
+
+/* ------------------------------------------------------------ brand panel */
+
+.zs-brand {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .zs-brand {
+    display: block;
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    color: #e5edff;
+    background:
+      radial-gradient(900px 520px at 0% 0%, rgb(21 93 252 / 0.55), transparent 62%),
+      radial-gradient(700px 520px at 105% 100%, rgb(56 189 248 / 0.28), transparent 60%),
+      radial-gradient(520px 380px at 70% 35%, rgb(99 102 241 / 0.22), transparent 70%),
+      linear-gradient(180deg, #0a1022 0%, #070b18 100%);
+  }
+}
+
+.zs-brand__grid {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+  background-size: 44px 44px;
+  -webkit-mask-image: radial-gradient(ellipse at 40% 45%, #000 30%, transparent 75%);
+  mask-image: radial-gradient(ellipse at 40% 45%, #000 30%, transparent 75%);
+}
+
+.zs-brand__net {
+  position: absolute;
+  z-index: -1;
+  width: min(72%, 540px);
+  right: -20%;
+  bottom: -16%;
+  opacity: 0.55;
+}
+.zs-nodes circle {
+  fill: #0a1022;
+  stroke: #7cc4ff;
+  stroke-width: 2;
+}
+.zs-edge {
+  stroke-dasharray: 4 6;
+  animation: zs-flow 3.2s linear infinite;
+}
+.zs-pulse {
+  transform-origin: 260px 260px;
+  animation: zs-pulse 2.8s ease-out infinite;
+}
+@keyframes zs-flow {
+  to {
+    stroke-dashoffset: -40;
+  }
+}
+@keyframes zs-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zs-edge,
+  .zs-pulse {
+    animation: none;
+  }
+}
+
+.zs-brand__inner {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 48px;
+  padding: 44px clamp(40px, 5vw, 72px);
+}
+
+.zs-brand__logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 16px;
+  font-weight: 650;
+  color: #fff;
+  letter-spacing: -0.01em;
+}
+
+.zs-brand__copy {
+  max-width: 460px;
+}
+
+.zs-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  background: rgb(255 255 255 / 0.06);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #bcd3ff;
+}
+.zs-eyebrow::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 0 3px rgb(74 222 128 / 0.2);
+}
+
+.zs-headline {
+  margin: 22px 0 16px;
+  font-size: clamp(34px, 3.3vw, 46px);
+  line-height: 1.16;
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  color: #fff;
+  background: linear-gradient(180deg, #ffffff 30%, #a9c6ff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.zs-lead {
+  font-size: 16px;
+  line-height: 1.65;
+  color: rgb(229 237 255 / 0.72);
+  word-break: keep-all;
+}
+
+.zs-features {
+  list-style: none;
+  margin: 32px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.zs-features li {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0.02));
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: rgb(229 237 255 / 0.7);
+  word-break: keep-all;
+}
+.zs-features strong {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 14.5px;
+  font-weight: 650;
+  color: #fff;
+}
+.zs-features__icon {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgb(21 93 252 / 0.22);
+  border: 1px solid rgb(124 196 255 / 0.25);
+}
+.zs-features__icon svg,
+.zs-brand__foot svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: #9cc8ff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.zs-brand__foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: rgb(229 237 255 / 0.55);
+}
+.zs-brand__foot svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ------------------------------------------------------------ small screens */
+
+@media (max-width: 1023.98px) {
+  .zs-panel {
+    background:
+      radial-gradient(600px 300px at 0% 0%, var(--zs-primary-soft), transparent 70%),
+      var(--zs-bg);
+  }
+  .zs-panel .pf-v5-c-login {
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 480px) {
+  .zs-panel .pf-v5-c-login__container {
+    padding: 28px 20px 24px;
+  }
+  .zs-panel .pf-v5-c-login__main-header .pf-v5-c-title {
+    font-size: 24px;
+  }
+}

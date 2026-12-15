@@ -57,6 +57,7 @@ Then:
 | `IDP_ADMIN` (`keycloak`/`none`), `IDP_ADMIN_CLIENT_SECRET`    | User provisioning at the IdP                                           |
 | `KEYCLOAK_SETUP_ON_START`, `KEYCLOAK_URL`, `KEYCLOAK_ADMIN_*` | Idempotent realm setup                                                 |
 | `KEYCLOAK_TRUSTED_HOSTS`                                      | DCR redirect hosts (default `claude.ai,claude.com,chatgpt.com`)        |
+| `KEYCLOAK_LOGIN_THEME`                                        | Realm login theme, e.g. `zaidentia` (needs the image below; ADR-0022)  |
 | `RUN_MIGRATIONS_ON_START`, `EMBEDDED_WORKER`                  | Startup behaviour                                                      |
 | `FILE_STORAGE` (`db`/`fs`), `FILE_STORAGE_DIR`, `FILE_MAX_MB` | Uploaded supplier documents (ADR-0007)                                 |
 | `SMTP_URL`, `MAIL_FROM`                                       | Outgoing mail; unset keeps mail in the outbox (ADR-0007)               |
@@ -82,7 +83,7 @@ See ADR-0003.
 The project runs these services:
 
 - `Postgres` and `Redis` (Railway plugins);
-- `keycloak` (image `quay.io/keycloak/keycloak:26.8.2`, `start --http-enabled=true --proxy-headers=xforwarded`, its own database);
+- `keycloak` (built from `infra/keycloak/Dockerfile`: Keycloak 26.8.2 plus the `zaidentia` login theme; `start --http-enabled=true --proxy-headers=xforwarded`, its own database);
 - `srm` (this repo's Dockerfile, `SRM_ROLE=all`, `EMBEDDED_WORKER=true`).
 
 Railway terminates TLS, so `TRUST_PROXY=true`. In bigger environments, split `srm` into `mcp`, `console`, `portal` and `worker` services from the same image.

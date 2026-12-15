@@ -10,6 +10,8 @@ export interface KeycloakSetupOptions {
   mcpAudience: string;
   /** Redirect-URI hosts dynamically registered MCP clients may use (Claude, ChatGPT). */
   trustedHosts: string[];
+  /** Realm login theme (e.g. `zaidentia`); left unchanged when undefined. */
+  loginTheme?: string | undefined;
   console: { clientId: string; secret: string; baseUrl: string };
   admin: { clientId: string; secret: string };
   initialUser?: { email: string; name: string; temporaryPassword: string } | undefined;
@@ -96,6 +98,7 @@ export async function setupKeycloak(opts: KeycloakSetupOptions, logger: Logger):
     otpPolicyAlgorithm: 'HmacSHA1',
     otpPolicyDigits: 6,
     otpPolicyPeriod: 30,
+    ...(opts.loginTheme ? { loginTheme: opts.loginTheme } : {}),
   });
 
   // 2. Everyone must enrol an authenticator app (MFA).
@@ -320,6 +323,7 @@ export function keycloakSetupFromConfig(config: import('../config.js').AppConfig
     adminPassword: required('KEYCLOAK_ADMIN_PASSWORD', config.KEYCLOAK_ADMIN_PASSWORD),
     mcpAudience: config.mcpTokenAudience,
     trustedHosts: config.KEYCLOAK_TRUSTED_HOSTS,
+    loginTheme: config.KEYCLOAK_LOGIN_THEME,
     console: {
       clientId: config.CONSOLE_OIDC_CLIENT_ID,
       secret: required('CONSOLE_OIDC_CLIENT_SECRET', config.CONSOLE_OIDC_CLIENT_SECRET),

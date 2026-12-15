@@ -53,7 +53,8 @@ services:
       retries: 20
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.2
+    # Stock Keycloak plus the Zaidentia login theme (infra/keycloak/themes).
+    build: ./infra/keycloak
     restart: unless-stopped
     command: ["start", "--http-enabled=true", "--proxy-headers=xforwarded", "--health-enabled=true"]
     depends_on:

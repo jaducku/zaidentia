@@ -82,6 +82,14 @@ const envSchema = z.object({
   KEYCLOAK_ADMIN_USER: z.string().optional(),
   KEYCLOAK_ADMIN_PASSWORD: z.string().optional(),
   KEYCLOAK_TRUSTED_HOSTS: csv(['claude.ai', 'claude.com', 'chatgpt.com']),
+  /**
+   * Realm login theme. `zaidentia` needs the theme baked into the Keycloak image
+   * (infra/keycloak/Dockerfile). Unset leaves the realm's current theme alone.
+   */
+  KEYCLOAK_LOGIN_THEME: z
+    .string()
+    .regex(/^[a-zA-Z0-9._-]+$/)
+    .optional(),
   /** Temporary password for INITIAL_ADMIN_EMAIL at Keycloak (must be changed at first login). */
   KEYCLOAK_INITIAL_ADMIN_PASSWORD: z.string().min(12).optional(),
 
