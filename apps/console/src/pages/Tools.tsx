@@ -2,6 +2,7 @@ import { useLoad } from '@zaidentia/ui';
 import { AppWindow, FormInput, Lock, Search, X } from 'lucide-react';
 import {
   type KeyboardEvent,
+  memo,
   type ReactNode,
   useCallback,
   useEffect,
@@ -36,20 +37,26 @@ export function ToolsPage({ me }: { me: Me }) {
   const [open, setOpen] = useState<{ tool: ToolRow; card: HTMLElement } | null>(null);
   const canEdit = me.permissions.includes('admin:mcp');
 
-  async function toggle(tool: ToolRow, enabled: boolean) {
-    setData((rows) => rows?.map((r) => (r.name === tool.name ? { ...r, enabled } : r)) ?? rows);
-    setOpen((o) => (o && o.tool.name === tool.name ? { ...o, tool: { ...o.tool, enabled } } : o));
-    try {
-      await api.put(`/mcp/tools/${encodeURIComponent(tool.name)}`, { enabled });
-      setNotice({
-        ok: true,
-        text: `${tool.name} 도구를 ${enabled ? '활성화' : '비활성화'}했습니다. 연결된 MCP 클라이언트에 30초 안에 반영됩니다.`,
-      });
-    } catch (err) {
-      setNotice({ ok: false, text: errorText(err) });
-      void reload();
-    }
-  }
+  const toggle = useCallback(
+    async (tool: ToolRow, enabled: boolean) => {
+      setData((rows) => rows?.map((r) => (r.name === tool.name ? { ...r, enabled } : r)) ?? rows);
+      setOpen((o) => (o && o.tool.name === tool.name ? { ...o, tool: { ...o.tool, enabled } } : o));
+      try {
+        await api.put(`/mcp/tools/${encodeURIComponent(tool.name)}`, { enabled });
+        setNotice({
+          ok: true,
+          text: `${tool.name} 도구를 ${enabled ? '활성화' : '비활성화'}했습니다. 연결된 MCP 클라이언트에 30초 안에 반영됩니다.`,
+        });
+      } catch (err) {
+        setNotice({ ok: false, text: errorText(err) });
+        void reload();
+      }
+    },
+    [setData, reload],
+  );
+  const onToggle = useCallback((tool: ToolRow, v: boolean) => void toggle(tool, v), [toggle]);
+  const onOpen = useCallback((tool: ToolRow, card: HTMLElement) => setOpen({ tool, card }), []);
+  const onClosed = useCallback(() => setOpen(null), []);
 
   const groups = useMemo(() => [...new Set(data?.map((t) => t.group) ?? [])], [data]);
   const visible = useMemo(() => {
@@ -136,8 +143,8 @@ export function ToolsPage({ me }: { me: Me }) {
             tool={t}
             hidden={open?.tool.name === t.name}
             canEdit={canEdit}
-            onToggle={(v) => void toggle(t, v)}
-            onOpen={(card) => setOpen({ tool: t, card })}
+            onToggle={onToggle}
+            onOpen={onOpen}
           />
         ))}
       </div>
@@ -146,8 +153,8 @@ export function ToolsPage({ me }: { me: Me }) {
           tool={open.tool}
           card={open.card}
           canEdit={canEdit}
-          onToggle={(v) => void toggle(open.tool, v)}
-          onClosed={() => setOpen(null)}
+          onToggle={(v) => onToggle(open.tool, v)}
+          onClosed={onClosed}
         />
       )}
     </>
@@ -237,7 +244,8 @@ function ToolFront({
   );
 }
 
-function ToolCard({
+/** Memoised: opening one card must not re-render the other ~200 while the flip runs. */
+const ToolCard = memo(function ToolCard({
   tool,
   hidden,
   canEdit,
@@ -247,11 +255,11 @@ function ToolCard({
   tool: ToolRow;
   hidden: boolean;
   canEdit: boolean;
-  onToggle: (v: boolean) => void;
-  onOpen: (card: HTMLElement) => void;
+  onToggle: (tool: ToolRow, v: boolean) => void;
+  onOpen: (tool: ToolRow, card: HTMLElement) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const open = () => ref.current && onOpen(ref.current);
+  const open = () => ref.current && onOpen(tool, ref.current);
   return (
     // A <div> rather than a <button>: the card contains the enable switch, and buttons cannot nest.
     // biome-ignore lint/a11y/useSemanticElements: see above.
@@ -275,10 +283,10 @@ function ToolCard({
         hidden && 'invisible',
       )}
     >
-      <ToolFront tool={tool} canEdit={canEdit} onToggle={onToggle} />
+      <ToolFront tool={tool} canEdit={canEdit} onToggle={(v) => onToggle(tool, v)} />
     </div>
   );
-}
+});
 
 const FLIP_MS = 620;
 // One ease over the whole move; keyframe segments stay linear so the turn never stalls half way.
@@ -295,22 +303,36 @@ function panelBox(): Box {
 }
 
 /**
- * Keyframes that take the panel (laid out once, at its final box) from the card's box to its own.
- * Only transform changes, so the browser runs it on the compositor: no layout or repaint per frame.
+ * Keyframes for the two faces. Each face is an ordinary 2D element with its own perspective, laid out
+ * once at the panel's box: the front turns from 0 to 90 degrees (edge-on, invisible), then the back
+ * turns from -90 to 0 while the pair grows from the card's box to the panel's. No preserve-3d and no
+ * backface-visibility, which some browsers and GPU settings flatten (the flip then shows as a zoom).
+ * Only transform and opacity change, so the compositor runs it with no layout or repaint per frame.
  */
-function flipFrames(from: DOMRect, to: Box): Keyframe[] {
+function flipFrames(from: DOMRect, to: Box): { front: Keyframe[]; back: Keyframe[] } {
   const dx = from.left + from.width / 2 - (to.left + to.width / 2);
   const dy = from.top + from.height / 2 - (to.top + to.height / 2);
   const sx = from.width / to.width;
   const sy = from.height / to.height;
-  const t = (x: number, y: number, z: number, scx: number, scy: number, r: number) =>
-    `perspective(1800px) translate3d(${x}px, ${y}px, ${z}px) scale(${scx}, ${scy}) rotateY(${r}deg)`;
-  return [
-    { offset: 0, transform: t(dx, dy, 0, sx, sy, 0) },
-    // Lift towards the viewer while edge-on, for depth.
-    { offset: 0.5, transform: t(dx / 2, dy / 2, 90, (sx + 1) / 2, (sy + 1) / 2, 90) },
-    { offset: 1, transform: t(0, 0, 0, 1, 1, 180) },
-  ];
+  const at = (p: number, z: number, r: number) =>
+    `perspective(1600px) translate3d(${dx * (1 - p)}px, ${dy * (1 - p)}px, ${z}px) ` +
+    `scale(${sx + (1 - sx) * p}, ${sy + (1 - sy) * p}) rotateY(${r}deg)`;
+  // Lift towards the viewer while edge-on, for depth.
+  const LIFT = 80;
+  return {
+    front: [
+      { offset: 0, transform: at(0, 0, 0), opacity: 1 },
+      { offset: 0.5, transform: at(0.5, LIFT, 90), opacity: 1 },
+      { offset: 0.5, transform: at(0.5, LIFT, 90), opacity: 0 },
+      { offset: 1, transform: at(1, 0, 90), opacity: 0 },
+    ],
+    back: [
+      { offset: 0, transform: at(0, 0, -90), opacity: 0 },
+      { offset: 0.5, transform: at(0.5, LIFT, -90), opacity: 0 },
+      { offset: 0.5, transform: at(0.5, LIFT, -90), opacity: 1 },
+      { offset: 1, transform: at(1, 0, 0), opacity: 1 },
+    ],
+  };
 }
 
 /** The clicked card, lifted out of the grid: it flips over while growing into the detail panel. */
@@ -329,52 +351,62 @@ function ToolFlip({
 }) {
   const [box] = useState(panelBox);
   const [from] = useState(() => card.getBoundingClientRect());
-  const flipper = useRef<HTMLDivElement>(null);
+  // The detail is shown once the flip has finished, so its arrival never repaints a face mid-turn.
+  const [settled, setSettled] = useState(false);
+  const frontRef = useRef<HTMLDivElement>(null);
+  const backRef = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLButtonElement>(null);
   const anims = useRef<Animation[]>([]);
   const closing = useRef(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   const detail = useLoad(() => api.get<ToolDetail>(`/mcp/tools/${encodeURIComponent(tool.name)}`));
   const reduced = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
+  const shown = settled ? detail.data : null;
 
   // Before the first paint, so the panel never shows at full size for a frame.
   useLayoutEffect(() => {
-    const el = flipper.current;
+    const back = backRef.current;
     const bd = backdrop.current;
-    if (!el || !bd) return;
+    if (!back || !bd) return;
     const timing: KeyframeAnimationOptions = {
       duration: reduced ? 150 : FLIP_MS,
       easing: FLIP_EASE,
       fill: 'both',
     };
-    const main = reduced
-      ? el.animate([{ opacity: 0 }, { opacity: 1 }], timing)
-      : el.animate(flipFrames(from, box), timing);
-    const fade = bd.animate([{ opacity: 0 }, { opacity: 1 }], timing);
-    anims.current = [main, fade];
-    main.finished.then(
+    const list: Animation[] = [bd.animate([{ opacity: 0 }, { opacity: 1 }], timing)];
+    if (reduced) list.push(back.animate([{ opacity: 0 }, { opacity: 1 }], timing));
+    else {
+      const frames = flipFrames(from, box);
+      list.push(back.animate(frames.back, timing));
+      if (frontRef.current) list.push(frontRef.current.animate(frames.front, timing));
+    }
+    anims.current = list;
+    list[1]?.finished.then(
       () => {
         if (closing.current) return;
+        setSettled(true);
         closeRef.current?.focus({ preventScroll: true });
       },
       () => {},
     );
     return () => {
-      main.cancel();
-      fade.cancel();
+      for (const a of list) a.cancel();
     };
   }, [box, from, reduced]);
 
   const close = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
-    const [main, fade] = anims.current;
-    if (!main || !fade) return onClosed();
+    const [fade, back, front] = anims.current;
+    if (!fade || !back) return onClosed();
     // Go back to where the card is now (the page may have scrolled), from wherever the flip is.
-    if (!reduced) (main.effect as KeyframeEffect).setKeyframes(flipFrames(card.getBoundingClientRect(), box));
-    main.reverse();
-    fade.reverse();
-    main.finished.then(onClosed, onClosed);
+    if (!reduced && front) {
+      const frames = flipFrames(card.getBoundingClientRect(), box);
+      (back.effect as KeyframeEffect).setKeyframes(frames.back);
+      (front.effect as KeyframeEffect).setKeyframes(frames.front);
+    }
+    for (const a of anims.current) a.reverse();
+    back.finished.then(onClosed, onClosed);
   }, [box, card, onClosed, reduced]);
 
   useEffect(() => {
@@ -393,16 +425,9 @@ function ToolFlip({
         onClick={close}
         className="absolute inset-0 bg-black/45 opacity-0"
       />
-      <div
-        ref={flipper}
-        className="flipper"
-        style={box}
-        role="dialog"
-        aria-modal="true"
-        aria-label={`${tool.title} 상세`}
-      >
+      <div role="dialog" aria-modal="true" aria-label={`${tool.title} 상세`}>
         {!reduced && (
-          <div className="flip-face" aria-hidden="true">
+          <div ref={frontRef} className="flip-face" style={box} aria-hidden="true">
             {/* Laid out at the card's own size and stretched to the panel, so at the start it is pixel-exact. */}
             <div
               className="bg-card text-card-foreground origin-top-left overflow-hidden rounded-xl border shadow-sm"
@@ -417,8 +442,9 @@ function ToolFlip({
           </div>
         )}
         <div
-          className="flip-face back bg-card text-card-foreground flex flex-col overflow-hidden rounded-2xl border shadow-2xl"
-          style={reduced ? { transform: 'none' } : undefined}
+          ref={backRef}
+          className="flip-face bg-card text-card-foreground flex flex-col overflow-hidden rounded-2xl border shadow-2xl"
+          style={box}
         >
           <div className="flex items-start gap-3 border-b px-6 py-5">
             <div className="min-w-0 flex-1">
@@ -443,20 +469,18 @@ function ToolFlip({
             </section>
             <section className="mb-6">
               <SectionTitle>속성</SectionTitle>
-              <Attributes tool={tool} detail={detail.data} />
+              <Attributes tool={tool} detail={shown ?? null} />
             </section>
             <section>
               <SectionTitle>
                 파라미터
-                {detail.data && (
-                  <span className="text-muted-foreground ml-1.5 font-normal">
-                    {detail.data.params.length}개
-                  </span>
+                {shown && (
+                  <span className="text-muted-foreground ml-1.5 font-normal">{shown.params.length}개</span>
                 )}
               </SectionTitle>
               {detail.error && <Notice tone="error">{detail.error}</Notice>}
-              {!detail.data && !detail.error && <Skeleton className="h-32 rounded-lg" />}
-              {detail.data && <Params params={detail.data.params} />}
+              {!shown && !detail.error && <Skeleton className="h-32 rounded-lg" />}
+              {shown && <Params params={shown.params} />}
             </section>
           </div>
         </div>

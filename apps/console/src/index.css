@@ -192,19 +192,9 @@
 }
 
 /* Tool catalog: card that flips over while it grows into a detail panel. */
-.flipper {
+.flip-face {
   position: fixed;
   z-index: 60;
-  transform-style: preserve-3d;
-  will-change: transform;
-}
-.flip-face {
-  position: absolute;
-  inset: 0;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
+  will-change: transform, opacity;
   contain: layout paint;
-}
-.flip-face.back {
-  transform: rotateY(180deg);
 }
