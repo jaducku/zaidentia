@@ -1,6 +1,7 @@
 import { useLoad } from '@zaidentia/ui';
-import { AppWindow, FormInput, Lock, Search, X } from 'lucide-react';
+import { AppWindow, ArrowLeft, FormInput, Lock, Search } from 'lucide-react';
 import {
+  forwardRef,
   type KeyboardEvent,
   memo,
   type ReactNode,
@@ -28,19 +29,38 @@ const KINDS: ReadonlyArray<{ value: Kind; label: string }> = [
   { value: 'form', label: '입력 화면' },
 ];
 
+const TOOL_PARAM = 'tool';
+
+function toolInUrl(): string | null {
+  return new URLSearchParams(window.location.search).get(TOOL_PARAM);
+}
+
+function setToolInUrl(name: string | null, push: boolean) {
+  const url = new URL(window.location.href);
+  if (name) url.searchParams.set(TOOL_PARAM, name);
+  else url.searchParams.delete(TOOL_PARAM);
+  if (push) window.history.pushState({ [TOOL_PARAM]: name }, '', url);
+  else window.history.replaceState(null, '', url);
+}
+
 export function ToolsPage({ me }: { me: Me }) {
   const { data, error, reload, setData } = useLoad(() => api.get<ToolRow[]>('/mcp/tools'));
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState<string>('all');
   const [kind, setKind] = useState<Kind>('all');
-  const [open, setOpen] = useState<{ tool: ToolRow; card: HTMLElement } | null>(null);
+  // The tool whose detail fills the page (also in the URL), and the expansion running towards or from it.
+  const [view, setView] = useState<string | null>(toolInUrl);
+  const [morph, setMorph] = useState<Morph | null>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const detailRef = useRef<HTMLDivElement>(null);
+  const catalogScroll = useRef(0);
+  const reduced = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
   const canEdit = me.permissions.includes('admin:mcp');
 
   const toggle = useCallback(
     async (tool: ToolRow, enabled: boolean) => {
       setData((rows) => rows?.map((r) => (r.name === tool.name ? { ...r, enabled } : r)) ?? rows);
-      setOpen((o) => (o && o.tool.name === tool.name ? { ...o, tool: { ...o.tool, enabled } } : o));
       try {
         await api.put(`/mcp/tools/${encodeURIComponent(tool.name)}`, { enabled });
         setNotice({
@@ -55,8 +75,102 @@ export function ToolsPage({ me }: { me: Me }) {
     [setData, reload],
   );
   const onToggle = useCallback((tool: ToolRow, v: boolean) => void toggle(tool, v), [toggle]);
-  const onOpen = useCallback((tool: ToolRow, card: HTMLElement) => setOpen({ tool, card }), []);
-  const onClosed = useCallback(() => setOpen(null), []);
+
+  /** The box the detail page occupies on screen when the window is scrolled to the top. */
+  const pageBox = useCallback((): Box => {
+    const r = pageRef.current?.getBoundingClientRect();
+    const top = r ? r.top + window.scrollY : 88;
+    return {
+      left: r?.left ?? 0,
+      top,
+      width: r?.width ?? window.innerWidth,
+      height: Math.max(320, window.innerHeight - top - 24),
+    };
+  }, []);
+
+  const onOpen = useCallback(
+    (tool: ToolRow, card: HTMLElement) => {
+      catalogScroll.current = window.scrollY;
+      setToolInUrl(tool.name, true);
+      if (reduced) {
+        setView(tool.name);
+        return;
+      }
+      // Grow from where the card is to the page's box on screen once the window is back at the top.
+      setMorph({ tool, dir: 'open', from: card.getBoundingClientRect(), to: pageBox() });
+    },
+    [pageBox, reduced],
+  );
+
+  // Leaving the detail: show the catalog again where it was, then shrink the page back into its card.
+  const leave = useCallback(() => {
+    const rect = detailRef.current?.getBoundingClientRect();
+    const name = view;
+    setView(null);
+    if (!name || !rect || reduced) return;
+    const tool = data?.find((t) => t.name === name);
+    if (!tool) return;
+    const top = Math.max(rect.top, 56);
+    const bottom = Math.min(rect.bottom, window.innerHeight);
+    setMorph({
+      tool,
+      dir: 'close',
+      from: { left: rect.left, top, width: rect.width, height: Math.max(bottom - top, 200) },
+      to: null,
+    });
+  }, [data, reduced, view]);
+
+  const back = useCallback(() => {
+    // Undo our own history entry when there is one, so the browser's back and forward stay in step.
+    if (window.history.state?.[TOOL_PARAM]) window.history.back();
+    else {
+      setToolInUrl(null, false);
+      leave();
+    }
+  }, [leave]);
+
+  // Browser back/forward.
+  useEffect(() => {
+    const onPop = () => {
+      const name = toolInUrl();
+      if (name === view) return;
+      if (name) {
+        catalogScroll.current = window.scrollY;
+        setView(name);
+      } else leave();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [leave, view]);
+
+  useEffect(() => {
+    if (!view) return;
+    const onKey = (e: globalThis.KeyboardEvent) => e.key === 'Escape' && back();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [back, view]);
+
+  // Scroll positions are set before paint, so neither swap shows a jump.
+  useLayoutEffect(() => {
+    if (view) window.scrollTo(0, 0);
+  }, [view]);
+  useLayoutEffect(() => {
+    if (morph?.dir !== 'close' || morph.to) return;
+    window.scrollTo(0, catalogScroll.current);
+    const card = document.querySelector<HTMLElement>(`[data-tool="${CSS.escape(morph.tool.name)}"]`);
+    if (!card) return setMorph(null);
+    let r = card.getBoundingClientRect();
+    if (r.bottom < 56 || r.top > window.innerHeight) {
+      card.scrollIntoView({ block: 'center' });
+      r = card.getBoundingClientRect();
+    }
+    setMorph({ ...morph, to: r });
+  }, [morph]);
+
+  const onMorphDone = useCallback(() => {
+    if (morph?.dir === 'open') setView(morph.tool.name);
+    setMorph(null);
+  }, [morph]);
 
   const groups = useMemo(() => [...new Set(data?.map((t) => t.group) ?? [])], [data]);
   const visible = useMemo(() => {
@@ -72,92 +186,105 @@ export function ToolsPage({ me }: { me: Me }) {
     );
   }, [data, query, group, kind]);
   const enabled = data?.filter((t) => t.enabled).length ?? 0;
+  const viewTool = view ? data?.find((t) => t.name === view) : undefined;
 
   return (
-    <>
-      <PageHeader
-        title="MCP 도구 카탈로그"
-        description="Claude·ChatGPT에 노출되는 업무 도구입니다. 카드를 누르면 파라미터와 속성을 볼 수 있습니다. 사용자는 자신의 권한에 해당하는 도구만 봅니다."
-        actions={
-          data && (
-            <span className="text-muted-foreground text-sm">
-              전체 {data.length}개 · 사용 중 {enabled}개
-            </span>
-          )
-        }
-      />
-      {error && <Notice tone="error">{error}</Notice>}
-      {notice && <Notice tone={notice.ok ? 'success' : 'error'}>{notice.text}</Notice>}
-
-      <div className="mb-4 flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-full sm:w-72">
-            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="도구 이름·설명 검색"
-              aria-label="도구 검색"
-              className="pl-8"
-            />
-          </div>
-          <Segmented label="도구 유형" value={kind} onValueChange={setKind} options={KINDS} />
-          <span className="text-muted-foreground ml-auto text-sm tabular">{visible.length}개 표시</span>
-        </div>
-        <fieldset className="m-0 flex flex-wrap gap-1.5 border-0 p-0">
-          <legend className="sr-only">업무 그룹</legend>
-          {['all', ...groups].map((g) => (
-            <button
-              key={g}
-              type="button"
-              aria-pressed={group === g}
-              onClick={() => setGroup(g)}
-              className={cn(
-                'hover:bg-muted h-7 rounded-full border px-3 text-xs font-medium transition-colors',
-                group === g && 'bg-primary text-primary-foreground hover:bg-primary/90 border-transparent',
-              )}
-            >
-              {g === 'all' ? '전체 그룹' : g}
-            </button>
-          ))}
-        </fieldset>
-      </div>
-
-      {!data && !error && (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {Array.from({ length: 6 }, (_, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: static placeholders.
-            <Skeleton key={i} className="h-48 rounded-xl" />
-          ))}
-        </div>
-      )}
-      {data && visible.length === 0 && (
-        <div className="text-muted-foreground rounded-xl border border-dashed py-16 text-center text-sm">
-          조건에 맞는 도구가 없습니다.
-        </div>
-      )}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {visible.map((t) => (
-          <ToolCard
-            key={t.name}
-            tool={t}
-            hidden={open?.tool.name === t.name}
-            canEdit={canEdit}
-            onToggle={onToggle}
-            onOpen={onOpen}
-          />
-        ))}
-      </div>
-      {open && (
-        <ToolZoom
-          tool={open.tool}
-          card={open.card}
+    <div ref={pageRef} className="relative">
+      {view && (
+        <ToolDetailPage
+          ref={detailRef}
+          name={view}
+          tool={viewTool}
+          loading={!data && !error}
+          minHeight={pageBox().height}
           canEdit={canEdit}
-          onToggle={(v) => onToggle(open.tool, v)}
-          onClosed={onClosed}
+          onToggle={onToggle}
+          onBack={back}
         />
       )}
-    </>
+      {/* Kept mounted and laid out while a detail is open, so search, filters and scroll survive the
+          round trip and showing it again costs no layout of ~200 cards. */}
+      <div
+        className={cn(view && 'catalog-parked')}
+        inert={!!view || undefined}
+        aria-hidden={!!view || undefined}
+      >
+        <PageHeader
+          title="MCP 도구 카탈로그"
+          description="Claude·ChatGPT에 노출되는 업무 도구입니다. 카드를 누르면 파라미터와 속성을 볼 수 있습니다. 사용자는 자신의 권한에 해당하는 도구만 봅니다."
+          actions={
+            data && (
+              <span className="text-muted-foreground text-sm">
+                전체 {data.length}개 · 사용 중 {enabled}개
+              </span>
+            )
+          }
+        />
+        {error && <Notice tone="error">{error}</Notice>}
+        {notice && <Notice tone={notice.ok ? 'success' : 'error'}>{notice.text}</Notice>}
+
+        <div className="mb-4 flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-72">
+              <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="도구 이름·설명 검색"
+                aria-label="도구 검색"
+                className="pl-8"
+              />
+            </div>
+            <Segmented label="도구 유형" value={kind} onValueChange={setKind} options={KINDS} />
+            <span className="text-muted-foreground ml-auto text-sm tabular">{visible.length}개 표시</span>
+          </div>
+          <fieldset className="m-0 flex flex-wrap gap-1.5 border-0 p-0">
+            <legend className="sr-only">업무 그룹</legend>
+            {['all', ...groups].map((g) => (
+              <button
+                key={g}
+                type="button"
+                aria-pressed={group === g}
+                onClick={() => setGroup(g)}
+                className={cn(
+                  'hover:bg-muted h-7 rounded-full border px-3 text-xs font-medium transition-colors',
+                  group === g && 'bg-primary text-primary-foreground hover:bg-primary/90 border-transparent',
+                )}
+              >
+                {g === 'all' ? '전체 그룹' : g}
+              </button>
+            ))}
+          </fieldset>
+        </div>
+
+        {!data && !error && (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: 6 }, (_, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: static placeholders.
+              <Skeleton key={i} className="h-48 rounded-xl" />
+            ))}
+          </div>
+        )}
+        {data && visible.length === 0 && (
+          <div className="text-muted-foreground rounded-xl border border-dashed py-16 text-center text-sm">
+            조건에 맞는 도구가 없습니다.
+          </div>
+        )}
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {visible.map((t) => (
+            <ToolCard
+              key={t.name}
+              tool={t}
+              hidden={morph?.tool.name === t.name}
+              canEdit={canEdit}
+              onToggle={onToggle}
+              onOpen={onOpen}
+            />
+          ))}
+        </div>
+      </div>
+      {morph?.to && <Expand morph={morph as Morph & { to: Box }} onDone={onMorphDone} />}
+    </div>
   );
 }
 
@@ -266,6 +393,7 @@ const ToolCard = memo(function ToolCard({
     <div
       ref={ref}
       data-slot="card"
+      data-tool={tool.name}
       role="button"
       tabIndex={0}
       aria-label={`${tool.title} 상세 보기`}
@@ -278,7 +406,7 @@ const ToolCard = memo(function ToolCard({
         }
       }}
       className={cn(
-        'bg-card text-card-foreground focus-visible:ring-ring/50 h-52 cursor-pointer rounded-xl border shadow-sm outline-none focus-visible:ring-[3px]',
+        'tool-card bg-card text-card-foreground focus-visible:ring-ring/50 h-52 cursor-pointer rounded-xl border shadow-sm outline-none focus-visible:ring-[3px]',
         !tool.enabled && 'opacity-60',
         hidden && 'invisible',
       )}
@@ -288,199 +416,165 @@ const ToolCard = memo(function ToolCard({
   );
 });
 
-const ZOOM_MS = 420;
-// Fast start, long soft landing: the panel reaches its size early and settles into place.
-const ZOOM_EASE = 'cubic-bezier(0.2, 0, 0, 1)';
+const OPEN_MS = 400;
+const CLOSE_MS = 320;
+// Fast start, long soft landing when opening; a quicker, symmetric ease when going back.
+const OPEN_EASE = 'cubic-bezier(0.2, 0, 0, 1)';
+const CLOSE_EASE = 'cubic-bezier(0.4, 0, 0.2, 1)';
 
 type Box = { left: number; top: number; width: number; height: number };
-
-function panelBox(): Box {
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const width = Math.min(760, vw - 32);
-  const height = Math.min(720, vh - 48);
-  return { left: (vw - width) / 2, top: (vh - height) / 2, width, height };
-}
+type Morph = { tool: ToolRow; dir: 'open' | 'close'; from: Box; to: Box | null };
 
 /**
- * Keyframes that grow the card into the detail panel in place. Both layers are laid out once at the
- * panel's box and moved with transform and opacity only, so the compositor runs it with no layout or
- * repaint per frame. The card's own content sits on top and fades out early; the panel under it is
- * already opaque, so the surface never looks see-through.
+ * The card's surface growing into the page (or the page shrinking back into its card). It is laid
+ * out once at the large box and moved with transform and opacity only, so the compositor runs it
+ * with no layout or repaint per frame. The surface is a plain panel, so stretching it shows no
+ * distortion; the card's own content rides on it and fades out (in, when going back) near the card.
  */
-function zoomFrames(from: DOMRect, to: Box): { front: Keyframe[]; back: Keyframe[] } {
-  const dx = from.left + from.width / 2 - (to.left + to.width / 2);
-  const dy = from.top + from.height / 2 - (to.top + to.height / 2);
-  const start = `translate(${dx}px, ${dy}px) scale(${from.width / to.width}, ${from.height / to.height})`;
-  const end = 'translate(0px, 0px) scale(1, 1)';
-  return {
-    front: [
-      { offset: 0, transform: start, opacity: 1 },
-      { offset: 0.15, opacity: 1 },
-      { offset: 0.4, opacity: 0 },
-      { offset: 1, transform: end, opacity: 0 },
-    ],
-    back: [
-      { offset: 0, transform: start, opacity: 0 },
-      { offset: 0.15, opacity: 1 },
-      { offset: 1, transform: end, opacity: 1 },
-    ],
-  };
-}
+function Expand({ morph, onDone }: { morph: Morph & { to: Box }; onDone: () => void }) {
+  const opening = morph.dir === 'open';
+  const big = opening ? morph.to : morph.from;
+  const small = opening ? morph.from : morph.to;
+  // The animation must start once per morph, not on every render: read the callback through a ref.
+  const done = useRef(onDone);
+  done.current = onDone;
+  const surface = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
 
-/** The clicked card, lifted out of the grid: it grows in place into the detail panel. */
-function ToolZoom({
-  tool,
-  card,
-  canEdit,
-  onToggle,
-  onClosed,
-}: {
-  tool: ToolRow;
-  card: HTMLElement;
-  canEdit: boolean;
-  onToggle: (v: boolean) => void;
-  onClosed: () => void;
-}) {
-  const [box] = useState(panelBox);
-  const [from] = useState(() => card.getBoundingClientRect());
-  // The detail is shown once the panel has opened, so its arrival never repaints a layer mid-move.
-  const [settled, setSettled] = useState(false);
-  const frontRef = useRef<HTMLDivElement>(null);
-  const backRef = useRef<HTMLDivElement>(null);
-  const backdrop = useRef<HTMLButtonElement>(null);
-  const anims = useRef<Animation[]>([]);
-  const closing = useRef(false);
-  const closeRef = useRef<HTMLButtonElement>(null);
-  const detail = useLoad(() => api.get<ToolDetail>(`/mcp/tools/${encodeURIComponent(tool.name)}`));
-  const reduced = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
-  const shown = settled ? detail.data : null;
-
-  // Before the first paint, so the panel never shows at full size for a frame.
   useLayoutEffect(() => {
-    const back = backRef.current;
-    const bd = backdrop.current;
-    if (!back || !bd) return;
+    const el = surface.current;
+    const fg = content.current;
+    if (!el || !fg) return;
+    const opening = morph.dir === 'open';
+    const big = opening ? morph.to : morph.from;
+    const small = opening ? morph.from : morph.to;
+    const dx = small.left + small.width / 2 - (big.left + big.width / 2);
+    const dy = small.top + small.height / 2 - (big.top + big.height / 2);
+    const asCard = `translate(${dx}px, ${dy}px) scale(${small.width / big.width}, ${small.height / big.height})`;
+    const asPage = 'translate(0px, 0px) scale(1, 1)';
     const timing: KeyframeAnimationOptions = {
-      duration: reduced ? 150 : ZOOM_MS,
-      easing: ZOOM_EASE,
+      duration: opening ? OPEN_MS : CLOSE_MS,
+      easing: opening ? OPEN_EASE : CLOSE_EASE,
       fill: 'both',
     };
-    const list: Animation[] = [bd.animate([{ opacity: 0 }, { opacity: 1 }], timing)];
-    if (reduced) list.push(back.animate([{ opacity: 0 }, { opacity: 1 }], timing));
-    else {
-      const frames = zoomFrames(from, box);
-      list.push(back.animate(frames.back, timing));
-      if (frontRef.current) list.push(frontRef.current.animate(frames.front, timing));
-    }
-    anims.current = list;
-    list[1]?.finished.then(
-      () => {
-        if (closing.current) return;
-        setSettled(true);
-        closeRef.current?.focus({ preventScroll: true });
-      },
+    const moves = opening
+      ? [{ transform: asCard }, { transform: asPage }]
+      : [{ transform: asPage }, { transform: asCard }];
+    const a = el.animate(moves, timing);
+    const b = fg.animate(
+      opening
+        ? [{ opacity: 1 }, { opacity: 1, offset: 0.1 }, { opacity: 0, offset: 0.35 }, { opacity: 0 }]
+        : [{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }],
+      { ...timing, composite: 'replace' },
+    );
+    a.finished.then(
+      () => done.current(),
       () => {},
     );
     return () => {
-      for (const a of list) a.cancel();
+      a.cancel();
+      b.cancel();
     };
-  }, [box, from, reduced]);
-
-  const close = useCallback(() => {
-    if (closing.current) return;
-    closing.current = true;
-    const [fade, back, front] = anims.current;
-    if (!fade || !back) return onClosed();
-    // Shrink back to where the card is now (the page may have scrolled), from wherever the zoom is.
-    if (!reduced && front) {
-      const frames = zoomFrames(card.getBoundingClientRect(), box);
-      (back.effect as KeyframeEffect).setKeyframes(frames.back);
-      (front.effect as KeyframeEffect).setKeyframes(frames.front);
-    }
-    for (const a of anims.current) a.reverse();
-    back.finished.then(onClosed, onClosed);
-  }, [box, card, onClosed, reduced]);
-
-  useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => e.key === 'Escape' && close();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [close]);
+  }, [morph]);
 
   return (
-    <div className="fixed inset-0 z-50">
-      <button
-        ref={backdrop}
-        type="button"
-        aria-label="닫기"
-        tabIndex={-1}
-        onClick={close}
-        className="absolute inset-0 bg-black/45 opacity-0"
-      />
-      <div role="dialog" aria-modal="true" aria-label={`${tool.title} 상세`}>
-        {!reduced && (
-          <div ref={frontRef} className="zoom-layer" style={{ ...box, zIndex: 61 }} aria-hidden="true">
-            {/* Laid out at the card's own size and stretched to the panel, so at the start it is pixel-exact. */}
-            <div
-              className="bg-card text-card-foreground origin-top-left overflow-hidden rounded-xl border shadow-sm"
-              style={{
-                width: from.width,
-                height: from.height,
-                transform: `scale(${box.width / from.width}, ${box.height / from.height})`,
-              }}
-            >
-              <ToolFront tool={tool} canEdit={false} onToggle={() => {}} />
-            </div>
-          </div>
-        )}
-        <div
-          ref={backRef}
-          className="zoom-layer bg-card text-card-foreground flex flex-col overflow-hidden rounded-2xl border shadow-2xl"
-          style={box}
-        >
-          <div className="flex items-start gap-3 border-b px-6 py-5">
-            <div className="min-w-0 flex-1">
+    <div
+      ref={surface}
+      aria-hidden="true"
+      className="expand-layer bg-card text-card-foreground overflow-hidden rounded-xl border shadow-lg"
+      style={big}
+    >
+      {/* The card's content at the card's own size, stretched to the surface, so the first frame is exact. */}
+      <div
+        ref={content}
+        className="origin-top-left"
+        style={{
+          width: small.width,
+          height: small.height,
+          transform: `scale(${big.width / small.width}, ${big.height / small.height})`,
+        }}
+      >
+        <ToolFront tool={morph.tool} canEdit={false} onToggle={() => {}} />
+      </div>
+    </div>
+  );
+}
+
+/** A tool's detail, filling the page in place of the catalog. */
+const ToolDetailPage = forwardRef<
+  HTMLDivElement,
+  {
+    name: string;
+    tool: ToolRow | undefined;
+    loading: boolean;
+    minHeight: number;
+    canEdit: boolean;
+    onToggle: (tool: ToolRow, v: boolean) => void;
+    onBack: () => void;
+  }
+>(function ToolDetailPage({ name, tool, loading, minHeight, canEdit, onToggle, onBack }, ref) {
+  const detail = useLoad(() => api.get<ToolDetail>(`/mcp/tools/${encodeURIComponent(name)}`));
+  const backRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => backRef.current?.focus({ preventScroll: true }), []);
+
+  return (
+    <div
+      ref={ref}
+      className="bg-card text-card-foreground detail-enter flex flex-col rounded-xl border shadow-sm"
+      style={{ minHeight }}
+    >
+      <div className="flex items-start gap-3 border-b px-6 py-5">
+        <Button ref={backRef} variant="ghost" size="sm" onClick={onBack} className="-ml-2 shrink-0">
+          <ArrowLeft />
+          카탈로그
+        </Button>
+        <div className="min-w-0 flex-1 pt-0.5">
+          {tool && (
+            <>
               <div className="text-muted-foreground mb-1 text-xs font-medium">{tool.group}</div>
               <h2 className="text-lg leading-tight font-semibold">{tool.title}</h2>
-              <Mono className="text-muted-foreground text-xs">{tool.name}</Mono>
-            </div>
-            <Switch
-              checked={tool.enabled}
-              disabled={!canEdit || tool.name === 'srm_whoami'}
-              aria-label={`${tool.name} 사용`}
-              onCheckedChange={onToggle}
-            />
-            <Button ref={closeRef} variant="ghost" size="icon" onClick={close} aria-label="닫기">
-              <X />
-            </Button>
-          </div>
-          <div className="flex-1 overflow-y-auto px-6 py-5">
+            </>
+          )}
+          <Mono className="text-muted-foreground text-xs">{name}</Mono>
+        </div>
+        {tool && (
+          <Switch
+            checked={tool.enabled}
+            disabled={!canEdit || tool.name === 'srm_whoami'}
+            aria-label={`${tool.name} 사용`}
+            onCheckedChange={(v) => onToggle(tool, v)}
+          />
+        )}
+      </div>
+      <div className="px-6 py-5">
+        {!tool && !loading && <Notice tone="error">{name} 도구를 찾을 수 없습니다.</Notice>}
+        {tool && (
+          <>
             <section className="mb-6">
               <SectionTitle>설명</SectionTitle>
               <p className="text-sm leading-relaxed whitespace-pre-line">{tool.description}</p>
             </section>
             <section className="mb-6">
               <SectionTitle>속성</SectionTitle>
-              <Attributes tool={tool} detail={shown ?? null} />
+              <Attributes tool={tool} detail={detail.data} />
             </section>
-            <section>
-              <SectionTitle>
-                파라미터
-                {shown && (
-                  <span className="text-muted-foreground ml-1.5 font-normal">{shown.params.length}개</span>
-                )}
-              </SectionTitle>
-              {detail.error && <Notice tone="error">{detail.error}</Notice>}
-              {!shown && !detail.error && <Skeleton className="h-32 rounded-lg" />}
-              {shown && <Params params={shown.params} />}
-            </section>
-          </div>
-        </div>
+          </>
+        )}
+        <section>
+          <SectionTitle>
+            파라미터
+            {detail.data && (
+              <span className="text-muted-foreground ml-1.5 font-normal">{detail.data.params.length}개</span>
+            )}
+          </SectionTitle>
+          {detail.error && <Notice tone="error">{detail.error}</Notice>}
+          {!detail.data && !detail.error && <Skeleton className="h-32 rounded-lg" />}
+          {detail.data && <Params params={detail.data.params} />}
+        </section>
       </div>
     </div>
   );
-}
+});
 
 function SectionTitle({ children }: { children: ReactNode }) {
   return <h3 className="mb-2.5 text-sm font-semibold">{children}</h3>;
