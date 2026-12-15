@@ -115,7 +115,7 @@ export function DocumentPanel({
                 {d.reviewNote && (
                   <div
                     className="small"
-                    style={{ color: d.status === 'rejected' ? 'var(--bad-fg, #b3261e)' : undefined }}
+                    style={{ color: d.status === 'rejected' ? 'var(--bad-fg)' : undefined }}
                   >
                     검토 의견: {d.reviewNote}
                   </div>
@@ -205,7 +205,7 @@ function UploadForm({
   }
 
   return (
-    <form className="card-pad" style={{ borderTop: '1px solid var(--border, #e3e5ea)' }} onSubmit={submit}>
+    <form className="card-pad" style={{ borderTop: '1px solid var(--line)' }} onSubmit={submit}>
       {error && <div className="notice error">{error}</div>}
       <div className="form" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
         <label>

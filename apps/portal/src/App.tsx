@@ -17,6 +17,7 @@ import { PricesPage } from './Prices';
 import { NcrPage, PpapPage } from './Quality';
 import { Register } from './Register';
 import { RfxPage } from './Rfx';
+import { type ThemeMode, useThemeMode } from './theme';
 
 const api = createApi('portal');
 interface Me {
@@ -390,6 +391,7 @@ function Portal({ me }: { me: Me }) {
               로그아웃
             </button>
           </div>
+          <ThemePicker />
         </div>
       </aside>
       <main className="main">
@@ -835,5 +837,25 @@ function CompanyEdit({
         </button>
       </div>
     </div>
+  );
+}
+
+const THEMES: { value: ThemeMode; label: string }[] = [
+  { value: 'system', label: '시스템' },
+  { value: 'light', label: '라이트' },
+  { value: 'dark', label: '다크' },
+];
+
+function ThemePicker() {
+  const [mode, setMode] = useThemeMode();
+  return (
+    <fieldset className="theme-pick" style={{ marginTop: 10 }}>
+      <legend className="sr-only">화면 테마</legend>
+      {THEMES.map((t) => (
+        <button key={t.value} type="button" aria-pressed={mode === t.value} onClick={() => setMode(t.value)}>
+          {t.label}
+        </button>
+      ))}
+    </fieldset>
   );
 }

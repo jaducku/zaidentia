@@ -28,6 +28,7 @@ The admin console used zinc neutrals with a blue primary (ADR-0020). Administrat
 - The same zinc palette is applied to every surface, so they share one look:
   - MCP App views (`apps/mcp-ui/src/shared/styles.css`): accent zinc-900 in light mode and zinc-200 in dark mode, with zinc-50 / zinc-900 text on it.
   - Supplier portal (`packages/ui/src/styles.css`): the same tokens, and a light zinc sidebar in place of the dark one.
+    It also has a dark mode now, like the other surfaces: it follows the OS by default, and a 시스템/라이트/다크 picker in the sidebar footer pins it (`data-theme` on `<html>`, kept in `localStorage`).
   - Keycloak login theme (`infra/keycloak/.../zaidentia.css`): the primary button uses the same zinc pair, and the brand panel is a zinc gradient.
 - Blue remains only for links (`#155dfc`, `#60a5fa` in dark mode), the info status and the validated chart series colour. This supersedes the blue primary of ADR-0023.
 - Parameter documentation cannot drift from the code, because it is read from the same schema the MCP server validates with.
