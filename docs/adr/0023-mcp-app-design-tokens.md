@@ -20,7 +20,7 @@ There was also a gap in dark mode. Dark tokens were only defined under `prefers-
 
 - `apps/mcp-ui/src/shared/styles.css` uses the console's design tokens directly:
   - zinc neutrals;
-  - primary `#155dfc` (`#3b82f6` in dark mode);
+  - primary `#155dfc` (`#3b82f6` in dark mode) — later replaced by zinc-900 / zinc-200, with blue kept for links only (ADR-0025);
   - the console's soft status colors;
   - 10px radius for cards and 8px for controls;
   - the Pretendard font stack;

@@ -1,14 +1,16 @@
 /*
  * Zaidentia SRM login theme (ADR-0022), on top of keycloak.v2 / PatternFly 5.
  * Split layout: brand panel (left, ≥ 1024px) + form column. Tokens follow the admin console
- * (zinc neutrals, blue primary, Pretendard). Dark mode follows the OS via `.pf-v5-theme-dark`.
+ * (zinc neutrals, zinc primary, Pretendard; blue for links only). Dark mode follows the OS via `.pf-v5-theme-dark`.
  */
 
 :root {
-  --zs-primary: #155dfc;
-  --zs-primary-hover: #1447e6;
-  --zs-primary-soft: rgb(21 93 252 / 0.12);
-  --zs-ring: rgb(21 93 252 / 0.35);
+  --zs-primary: #18181b;
+  --zs-primary-hover: #27272a;
+  --zs-primary-soft: rgb(24 24 27 / 0.06);
+  --zs-link: #155dfc;
+  --zs-primary-fg: #fafafa;
+  --zs-ring: rgb(161 161 170 / 0.45);
   --zs-bg: #fafafa;
   --zs-surface: #ffffff;
   --zs-fg: #18181b;
@@ -27,8 +29,8 @@
   --pf-v5-global--FontFamily--redhatfont--heading: var(--zs-font);
   --pf-v5-global--primary-color--100: var(--zs-primary);
   --pf-v5-global--primary-color--200: var(--zs-primary-hover);
-  --pf-v5-global--link--Color: var(--zs-primary);
-  --pf-v5-global--link--Color--hover: var(--zs-primary-hover);
+  --pf-v5-global--link--Color: var(--zs-link);
+  --pf-v5-global--link--Color--hover: var(--zs-link);
   --pf-v5-global--BorderRadius--sm: var(--zs-radius);
   --pf-v5-global--Color--100: var(--zs-fg);
   --pf-v5-global--Color--200: var(--zs-muted);
@@ -38,10 +40,12 @@
 }
 
 :root.pf-v5-theme-dark {
-  --zs-primary: #3b82f6;
-  --zs-primary-hover: #60a5fa;
-  --zs-primary-soft: rgb(59 130 246 / 0.16);
-  --zs-ring: rgb(96 165 250 / 0.45);
+  --zs-primary: #e4e4e7;
+  --zs-primary-hover: #ffffff;
+  --zs-primary-soft: rgb(255 255 255 / 0.08);
+  --zs-link: #60a5fa;
+  --zs-primary-fg: #18181b;
+  --zs-ring: rgb(113 113 122 / 0.5);
   --zs-bg: #09090b;
   --zs-surface: #111113;
   --zs-fg: #fafafa;
@@ -138,10 +142,10 @@ html.login-pf,
   font-size: 16px;
   font-weight: 800;
   color: #fff;
-  background: linear-gradient(135deg, #3b82f6 0%, #155dfc 55%, #1e3a8a 100%);
+  background: linear-gradient(135deg, #3f3f46 0%, #18181b 55%, #09090b 100%);
   box-shadow:
     0 1px 0 rgb(255 255 255 / 0.25) inset,
-    0 6px 16px rgb(21 93 252 / 0.35);
+    0 6px 16px rgb(9 9 11 / 0.28);
 }
 
 /* ------------------------------------------------------------ form column */
@@ -297,11 +301,15 @@ html.login-pf,
   --pf-v5-c-button--m-primary--hover--BackgroundColor: var(--zs-primary-hover);
   --pf-v5-c-button--m-primary--focus--BackgroundColor: var(--zs-primary-hover);
   --pf-v5-c-button--m-primary--active--BackgroundColor: var(--zs-primary-hover);
+  --pf-v5-c-button--m-primary--Color: var(--zs-primary-fg);
+  --pf-v5-c-button--m-primary--hover--Color: var(--zs-primary-fg);
+  --pf-v5-c-button--m-primary--focus--Color: var(--zs-primary-fg);
+  --pf-v5-c-button--m-primary--active--Color: var(--zs-primary-fg);
   min-height: 46px;
   font-size: 15px;
   box-shadow:
     0 1px 0 rgb(255 255 255 / 0.18) inset,
-    0 8px 20px -8px rgb(21 93 252 / 0.6);
+    0 8px 20px -8px rgb(9 9 11 / 0.35);
   transition:
     transform 0.12s ease,
     box-shadow 0.15s ease,
@@ -310,7 +318,7 @@ html.login-pf,
 .pf-v5-c-button.pf-m-primary:hover {
   box-shadow:
     0 1px 0 rgb(255 255 255 / 0.18) inset,
-    0 10px 24px -8px rgb(21 93 252 / 0.7);
+    0 10px 24px -8px rgb(9 9 11 / 0.45);
 }
 .pf-v5-c-button.pf-m-primary:active {
   transform: translateY(1px);
@@ -444,12 +452,12 @@ a,
     position: relative;
     overflow: hidden;
     isolation: isolate;
-    color: #e5edff;
+    color: #f4f4f5;
     background:
-      radial-gradient(900px 520px at 0% 0%, rgb(21 93 252 / 0.55), transparent 62%),
-      radial-gradient(700px 520px at 105% 100%, rgb(56 189 248 / 0.28), transparent 60%),
-      radial-gradient(520px 380px at 70% 35%, rgb(99 102 241 / 0.22), transparent 70%),
-      linear-gradient(180deg, #0a1022 0%, #070b18 100%);
+      radial-gradient(900px 520px at 0% 0%, rgb(255 255 255 / 0.10), transparent 62%),
+      radial-gradient(700px 520px at 105% 100%, rgb(161 161 170 / 0.14), transparent 60%),
+      radial-gradient(520px 380px at 70% 35%, rgb(255 255 255 / 0.05), transparent 70%),
+      linear-gradient(180deg, #18181b 0%, #09090b 100%);
   }
 }
 
@@ -474,8 +482,8 @@ a,
   opacity: 0.55;
 }
 .zs-nodes circle {
-  fill: #0a1022;
-  stroke: #7cc4ff;
+  fill: #09090b;
+  stroke: #a1a1aa;
   stroke-width: 2;
 }
 .zs-edge {
@@ -545,7 +553,7 @@ a,
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: #bcd3ff;
+  color: #d4d4d8;
 }
 .zs-eyebrow::before {
   content: "";
@@ -563,7 +571,7 @@ a,
   font-weight: 750;
   letter-spacing: -0.035em;
   color: #fff;
-  background: linear-gradient(180deg, #ffffff 30%, #a9c6ff 100%);
+  background: linear-gradient(180deg, #ffffff 30%, #a1a1aa 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -572,7 +580,7 @@ a,
 .zs-lead {
   font-size: 16px;
   line-height: 1.65;
-  color: rgb(229 237 255 / 0.72);
+  color: rgb(228 228 231 / 0.72);
   word-break: keep-all;
 }
 
@@ -595,7 +603,7 @@ a,
   backdrop-filter: blur(8px);
   font-size: 13.5px;
   line-height: 1.55;
-  color: rgb(229 237 255 / 0.7);
+  color: rgb(228 228 231 / 0.7);
   word-break: keep-all;
 }
 .zs-features strong {
@@ -612,15 +620,15 @@ a,
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  background: rgb(21 93 252 / 0.22);
-  border: 1px solid rgb(124 196 255 / 0.25);
+  background: rgb(255 255 255 / 0.08);
+  border: 1px solid rgb(255 255 255 / 0.14);
 }
 .zs-features__icon svg,
 .zs-brand__foot svg {
   width: 17px;
   height: 17px;
   fill: none;
-  stroke: #9cc8ff;
+  stroke: #d4d4d8;
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -631,7 +639,7 @@ a,
   align-items: center;
   gap: 8px;
   font-size: 12.5px;
-  color: rgb(229 237 255 / 0.55);
+  color: rgb(228 228 231 / 0.55);
 }
 .zs-brand__foot svg {
   width: 14px;

@@ -156,12 +156,12 @@
     <svg class="zs-brand__net" viewBox="0 0 520 520" aria-hidden="true" focusable="false">
       <defs>
         <radialGradient id="zsHub" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="#7cc4ff"/>
-          <stop offset="100%" stop-color="#155dfc"/>
+          <stop offset="0%" stop-color="#d4d4d8"/>
+          <stop offset="100%" stop-color="#52525b"/>
         </radialGradient>
         <linearGradient id="zsEdge" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#7cc4ff" stop-opacity=".9"/>
-          <stop offset="100%" stop-color="#155dfc" stop-opacity=".25"/>
+          <stop offset="0%" stop-color="#d4d4d8" stop-opacity=".9"/>
+          <stop offset="100%" stop-color="#52525b" stop-opacity=".25"/>
         </linearGradient>
       </defs>
       <g fill="none" stroke="url(#zsEdge)" stroke-width="1.4">
@@ -180,7 +180,7 @@
         <circle cx="338" cy="452" r="8"/><circle cx="136" cy="410" r="6"/><circle cx="60" cy="270" r="5"/>
       </g>
       <circle cx="260" cy="260" r="26" fill="url(#zsHub)"/>
-      <circle class="zs-pulse" cx="260" cy="260" r="26" fill="none" stroke="#7cc4ff"/>
+      <circle class="zs-pulse" cx="260" cy="260" r="26" fill="none" stroke="#d4d4d8"/>
     </svg>
     <div class="zs-brand__inner">
       <div class="zs-brand__logo">
