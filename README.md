@@ -46,6 +46,12 @@ Run the tests with a disposable database:
 TEST_DATABASE_URL=postgresql://srm:srm@localhost:5432/srm_test pnpm test
 ```
 
+Browser end-to-end tests run the built server on a database they wipe first (ADR-0026). Run them after `pnpm build`, with PostgreSQL and Redis running:
+
+```bash
+E2E_DATABASE_URL=postgresql://srm:srm@localhost:5432/srm_e2e pnpm e2e
+```
+
 ## Documentation
 
 - [Architecture](docs/architecture.md)

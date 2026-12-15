@@ -1,0 +1,21 @@
+{
+  "name": "@zaidentia/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser end-to-end regression suite: real server, real database, data created by the tests themselves",
+  "scripts": {
+    "e2e": "playwright test",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@fastify/cookie": "11.1.5",
+    "@modelcontextprotocol/client": "2.5.0",
+    "@modelcontextprotocol/ext-apps": "2.0.4",
+    "@playwright/test": "1.63.0",
+    "@types/node": "24.19.5",
+    "esbuild": "0.28.2",
+    "ioredis": "5.11.1",
+    "postgres": "3.4.11"
+  }
+}

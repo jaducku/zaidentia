@@ -15,7 +15,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:17-alpine
@@ -48,6 +48,22 @@ jobs:
         run: pnpm test
       - name: Build
         run: pnpm build
+      - name: Install browser for E2E
+        run: pnpm --filter @zaidentia/e2e exec playwright install --with-deps chromium
+      - name: E2E (built server, real PostgreSQL/Valkey, browser)
+        run: pnpm e2e
+        env:
+          E2E_DATABASE_URL: postgresql://srm:srm@localhost:5432/srm_e2e
+          E2E_REDIS_URL: redis://localhost:6379/9
+      - name: Upload E2E report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            apps/e2e/playwright-report
+            apps/e2e/test-results
+          retention-days: 7
 
   image:
     runs-on: ubuntu-latest

@@ -11,6 +11,7 @@
     "dev": "turbo run dev --parallel",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "e2e": "pnpm --filter @zaidentia/e2e e2e",
     "lint": "biome check .",
     "format": "biome format --write .",
     "db:generate": "pnpm --filter @zaidentia/db generate",

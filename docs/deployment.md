@@ -86,7 +86,7 @@ The project runs these services:
 - `keycloak` (built from `infra/keycloak/Dockerfile`: Keycloak 26.8.2 plus the `zaidentia` login theme; `start --http-enabled=true --proxy-headers=xforwarded`, its own database);
 - `srm` (this repo's Dockerfile, `SRM_ROLE=all`, `EMBEDDED_WORKER=true`).
 
-Railway terminates TLS, so `TRUST_PROXY=true`. In bigger environments, split `srm` into `mcp`, `console`, `portal` and `worker` services from the same image.
+Railway terminates TLS, so `TRUST_PROXY=true`. Turn on **Wait for CI** in the `srm` service settings. With it on, a push is deployed only after the CI workflow passes, including the browser E2E suite (ADR-0026). In bigger environments, split `srm` into `mcp`, `console`, `portal` and `worker` services from the same image.
 
 ## Operations
 
