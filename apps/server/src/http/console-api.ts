@@ -26,6 +26,7 @@ import type { PortalAuthService } from '../auth/portal-auth.js';
 import type { SessionStore } from '../auth/sessions.js';
 import type { IdpAdmin } from '../idp/idp-admin.js';
 import { TOOL_CATALOG, toolGroup } from '../mcp/catalog.js';
+import { toolParams } from '../mcp/tool-params.js';
 import { FORM_TOOLS } from '../mcp/tools/forms.js';
 import { McpTrafficMetrics, TRAFFIC_RANGES, type TrafficRange } from '../mcp/traffic-metrics.js';
 import { DelegationService } from '../modules/approvals/delegation.service.js';
@@ -551,6 +552,21 @@ export async function registerConsoleApi(
             p95Ms: u?.p95 ?? 0,
           };
         });
+      });
+
+      // Input parameters and MCP App wiring of one tool, for the catalog's detail view.
+      api.get<{ Params: { name: string } }>('/mcp/tools/:name', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:mcp')) return;
+        const def = TOOL_CATALOG.find((t) => t.name === request.params.name);
+        if (!def) return reply.code(404).send({ error: 'not_found' });
+        return {
+          name: def.name,
+          view: def.ui?.view ?? null,
+          resourceUri: def.ui ? `ui://zaidentia/${def.ui.view}.html` : null,
+          visibility: def.ui?.visibility ?? ['model', 'app'],
+          annotations: def.annotations ?? {},
+          params: toolParams(def),
+        };
       });
 
       api.put<{ Params: { name: string } }>('/mcp/tools/:name', async (request, reply) => {

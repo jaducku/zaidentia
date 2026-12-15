@@ -53,7 +53,7 @@ The endpoint needs `admin:mcp`.
 
 The console moves to [shadcn/ui](https://ui.shadcn.com) components (new-york style). They are copied into `apps/console/src/components/ui`, as shadcn intends, and built on Radix UI primitives, Tailwind CSS v4, `class-variance-authority` and `lucide-react` icons. Charts use the shadcn chart pattern on Recharts.
 
-- **Theme.** A single theme in `src/index.css`: zinc neutrals, a blue primary, and light and dark tokens. The user picks light, dark or system from the header (stored in `localStorage`).
+- **Theme.** A single theme in `src/index.css`: zinc neutrals, a blue primary, and light and dark tokens (changed to a zinc primary in ADR-0025). The user picks light, dark or system from the header (stored in `localStorage`).
 - **Chart colours.** The chart slots `--chart-1…5` use a categorical palette validated for colour-vision deficiency and contrast in both modes. Status colours (good, warning, critical) are reserved for state and always appear with a text label. Every chart has a legend, a hover tooltip and a "표" (table) view of the same numbers.
 - **Code splitting.** Pages with charts are lazy-loaded, so Recharts is its own chunk. An error boundary per page keeps the shell usable if one page fails.
 - **Other apps unchanged.** The MCP views and the portal keep `@zaidentia/ui`: they run inside host iframes and on supplier PCs, and are unchanged by this decision. The console still uses that package's non-visual helpers: the API client, `useLoad` and the router.

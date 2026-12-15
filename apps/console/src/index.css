@@ -4,30 +4,30 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * shadcn/ui theme (new-york, zinc neutrals with a blue primary).
+ * shadcn/ui theme (new-york, zinc base: zinc neutrals and a zinc primary; blue stays for info and links).
  * Chart slots use the validated categorical palette (CVD-safe adjacent order, ADR-0020);
  * status colors are reserved for state and always ship with a label.
  */
 :root {
   --radius: 0.625rem;
-  --background: oklch(0.985 0.002 286);
+  --background: oklch(0.985 0 0);
   --foreground: oklch(0.141 0.005 285.823);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.141 0.005 285.823);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.141 0.005 285.823);
-  --primary: oklch(0.546 0.245 262.881);
-  --primary-foreground: oklch(0.985 0.01 255);
+  --primary: oklch(0.21 0.006 285.885);
+  --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.967 0.001 286.375);
   --secondary-foreground: oklch(0.21 0.006 285.885);
   --muted: oklch(0.967 0.001 286.375);
   --muted-foreground: oklch(0.552 0.016 285.938);
-  --accent: oklch(0.955 0.012 264);
+  --accent: oklch(0.967 0.001 286.375);
   --accent-foreground: oklch(0.21 0.006 285.885);
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.92 0.004 286.32);
   --input: oklch(0.92 0.004 286.32);
-  --ring: oklch(0.623 0.214 259.815);
+  --ring: oklch(0.705 0.015 286.067);
   --chart-1: #257de0;
   --chart-2: #f47230;
   --chart-3: #00b894;
@@ -46,12 +46,12 @@
   --grid: #e7e7e7;
   --sidebar: oklch(1 0 0);
   --sidebar-foreground: oklch(0.141 0.005 285.823);
-  --sidebar-primary: oklch(0.546 0.245 262.881);
+  --sidebar-primary: oklch(0.21 0.006 285.885);
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.967 0.001 286.375);
   --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
   --sidebar-border: oklch(0.92 0.004 286.32);
-  --sidebar-ring: oklch(0.623 0.214 259.815);
+  --sidebar-ring: oklch(0.705 0.015 286.067);
 }
 
 .dark {
@@ -61,18 +61,18 @@
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.21 0.006 285.885);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.623 0.214 259.815);
-  --primary-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.92 0.004 286.32);
+  --primary-foreground: oklch(0.21 0.006 285.885);
   --secondary: oklch(0.274 0.006 286.033);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.274 0.006 286.033);
   --muted-foreground: oklch(0.705 0.015 286.067);
-  --accent: oklch(0.3 0.03 264);
+  --accent: oklch(0.274 0.006 286.033);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.488 0.243 264.376);
+  --ring: oklch(0.552 0.016 285.938);
   --chart-1: #338ced;
   --chart-2: #e76624;
   --chart-3: #00a888;
@@ -86,14 +86,14 @@
   --info-soft: oklch(0.379 0.146 265.522 / 45%);
   --danger-soft: oklch(0.396 0.141 25.723 / 45%);
   --grid: #303030;
-  --sidebar: oklch(0.21 0.006 285.885);
+  --sidebar: oklch(0.18 0.005 285.823);
   --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.623 0.214 259.815);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.985 0 0);
+  --sidebar-primary-foreground: oklch(0.21 0.006 285.885);
   --sidebar-accent: oklch(0.274 0.006 286.033);
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.488 0.243 264.376);
+  --sidebar-ring: oklch(0.552 0.016 285.938);
 }
 
 @theme inline {
@@ -163,5 +163,63 @@
   }
   .tabular {
     font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Card hover: a quiet lift so the pointer's target is obvious (respects reduced motion). */
+@layer components {
+  [data-slot="card"] {
+    transition:
+      box-shadow 0.2s ease,
+      border-color 0.2s ease,
+      transform 0.2s ease;
+  }
+  [data-slot="card"]:hover {
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.04),
+      0 8px 24px -8px rgb(24 24 27 / 0.16);
+    border-color: color-mix(in oklch, var(--foreground) 16%, var(--border));
+  }
+  .dark [data-slot="card"]:hover {
+    box-shadow: 0 8px 28px -10px rgb(0 0 0 / 0.7);
+    border-color: oklch(1 0 0 / 18%);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    [data-slot="card"]:hover {
+      transform: translateY(-2px);
+    }
+  }
+}
+
+/* Tool catalog: card that flips over while it grows into a detail panel. */
+.flip-stage {
+  perspective: 2000px;
+}
+.flipper {
+  position: fixed;
+  z-index: 60;
+  transform-style: preserve-3d;
+  transition:
+    top 0.65s cubic-bezier(0.65, 0, 0.35, 1),
+    left 0.65s cubic-bezier(0.65, 0, 0.35, 1),
+    width 0.65s cubic-bezier(0.65, 0, 0.35, 1),
+    height 0.65s cubic-bezier(0.65, 0, 0.35, 1),
+    transform 0.65s cubic-bezier(0.65, 0, 0.35, 1);
+}
+.flipper[data-flipped="true"] {
+  transform: rotateY(180deg);
+}
+.flip-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.flip-face.back {
+  transform: rotateY(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .flipper {
+    transition: opacity 0.15s ease;
   }
 }

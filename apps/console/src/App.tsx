@@ -2,8 +2,8 @@ import { ApiError, LOGIN_ERRORS, useLoad, usePath } from '@zaidentia/ui';
 import {
   Activity,
   ArrowRightLeft,
+  ChevronRight,
   ChevronsUpDown,
-  Cpu,
   KeyRound,
   KeySquare,
   LayoutDashboard,
@@ -11,6 +11,7 @@ import {
   Mail,
   Monitor,
   Moon,
+  PanelLeft,
   Plug,
   ScrollText,
   ServerCog,
@@ -20,7 +21,17 @@ import {
   Users,
   Wrench,
 } from 'lucide-react';
-import { Component, type ComponentType, lazy, type ReactNode, Suspense, useMemo } from 'react';
+import {
+  Component,
+  type ComponentType,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { api, type Me } from './api';
 import { Notice } from './components/app';
 import { Button } from './components/ui/button';
@@ -36,6 +47,7 @@ import {
   DropdownMenuTrigger,
 } from './components/ui/dropdown-menu';
 import { Skeleton } from './components/ui/misc';
+import { Sheet, SheetContent } from './components/ui/sheet';
 import { type ThemeMode, useTheme } from './lib/theme';
 import { cn } from './lib/utils';
 import { AuditPage } from './pages/Audit';
@@ -271,8 +283,149 @@ function initials(name: string) {
   return name.trim().slice(0, 1).toUpperCase() || '?';
 }
 
+type NavSection = { section: string; items: NavEntry[] };
+const COLLAPSE_KEY = 'zaidentia.console.sidebar';
+
+/** Desktop collapse state, kept across visits. */
+function useCollapsed() {
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(COLLAPSE_KEY) === 'collapsed';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(COLLAPSE_KEY, collapsed ? 'collapsed' : 'expanded');
+    } catch {
+      // Storage may be unavailable (private mode); the toggle still works for this visit.
+    }
+  }, [collapsed]);
+  return [collapsed, setCollapsed] as const;
+}
+
+function SidebarBrand({ collapsed, isAdmin }: { collapsed: boolean; isAdmin: boolean }) {
+  return (
+    <div
+      className={cn('flex h-14 shrink-0 items-center gap-2.5', collapsed ? 'justify-center px-0' : 'px-4')}
+    >
+      <BrandMark />
+      {!collapsed && (
+        <div className="min-w-0 leading-tight">
+          <div className="truncate text-sm font-semibold">Zaidentia SRM</div>
+          <div className="text-muted-foreground text-xs">{isAdmin ? '관리 콘솔' : '내 계정'}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SidebarNav({
+  nav,
+  current,
+  collapsed,
+  onSelect,
+}: {
+  nav: NavSection[];
+  current: string;
+  collapsed: boolean;
+  onSelect: (path: string) => void;
+}) {
+  return (
+    <nav className="flex-1 overflow-y-auto px-2 pb-4" aria-label="콘솔 메뉴">
+      {nav.map((s, idx) => (
+        <div key={s.section} className={collapsed ? 'pt-2' : 'pt-4'}>
+          {collapsed ? (
+            idx > 0 && <div className="bg-sidebar-border mx-2 mb-2 h-px" />
+          ) : (
+            <div className="text-muted-foreground px-2 pb-1.5 text-[11px] font-medium tracking-wide">
+              {s.section}
+            </div>
+          )}
+          <ul className="grid gap-0.5">
+            {s.items.map((i) => {
+              const active = i.path === current;
+              return (
+                <li key={i.path}>
+                  <button
+                    type="button"
+                    aria-current={active ? 'page' : undefined}
+                    aria-label={collapsed ? i.label : undefined}
+                    title={collapsed ? i.label : undefined}
+                    onClick={() => onSelect(i.path)}
+                    className={cn(
+                      'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-sidebar-ring relative flex h-9 w-full items-center gap-2.5 rounded-md text-left text-sm outline-hidden transition-colors focus-visible:ring-2 [&_svg]:size-4 [&_svg]:shrink-0',
+                      collapsed ? 'justify-center px-0' : 'px-2.5',
+                      active && 'bg-sidebar-accent text-sidebar-accent-foreground font-medium',
+                    )}
+                  >
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className="bg-sidebar-primary absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-full"
+                      />
+                    )}
+                    <i.icon className={active ? 'text-sidebar-primary' : 'text-muted-foreground'} />
+                    {!collapsed && <span className="truncate">{i.label}</span>}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+function UserMenu({ me, collapsed }: { me: Me; collapsed: boolean }) {
+  return (
+    <div className="border-sidebar-border border-t p-2">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={collapsed ? `${me.name} 계정 메뉴` : undefined}
+            className={cn(
+              'hover:bg-sidebar-accent focus-visible:ring-sidebar-ring flex w-full items-center gap-2 rounded-md p-2 text-left outline-hidden focus-visible:ring-2',
+              collapsed && 'justify-center p-1.5',
+            )}
+          >
+            <span className="bg-muted grid size-8 shrink-0 place-items-center rounded-lg text-sm font-medium">
+              {initials(me.name)}
+            </span>
+            {!collapsed && (
+              <>
+                <span className="grid min-w-0 flex-1 leading-tight">
+                  <span className="truncate text-sm font-medium">{me.name}</span>
+                  <span className="text-muted-foreground truncate text-xs">{me.email}</span>
+                </span>
+                <ChevronsUpDown className="text-muted-foreground size-4" />
+              </>
+            )}
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="top" align="start" className="w-56">
+          <DropdownMenuLabel className="font-normal">
+            <div className="text-sm font-medium">{me.name}</div>
+            <div className="text-muted-foreground text-xs">{me.roles.join(', ') || '역할 없음'}</div>
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => void api.logout()}>
+            <LogOut />
+            로그아웃
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
 function Shell({ me }: { me: Me }) {
   const [path, go] = usePath(BASE);
+  const [collapsed, setCollapsed] = useCollapsed();
+  const [drawer, setDrawer] = useState(false);
   const perms = useMemo(() => new Set(me.permissions), [me.permissions]);
   const isAdmin = ADMIN_PERMISSIONS.some((p) => perms.has(p));
   const nav = NAV.map((s) => ({
@@ -281,84 +434,67 @@ function Shell({ me }: { me: Me }) {
   })).filter((s) => s.items.length);
   const current = nav.flatMap((s) => s.items).find((i) => i.path === path) ?? nav[0]!.items[0]!;
   const section = nav.find((s) => s.items.includes(current))?.section;
+
+  // One toggle: collapses the rail on desktop, opens the drawer on small screens.
+  const toggle = useCallback(() => {
+    if (window.matchMedia('(min-width: 768px)').matches) setCollapsed((c) => !c);
+    else setDrawer((o) => !o);
+  }, [setCollapsed]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        toggle();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [toggle]);
+
   return (
     <div className="flex min-h-svh">
-      <aside className="bg-sidebar text-sidebar-foreground border-sidebar-border sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r md:flex">
-        <div className="flex h-14 items-center gap-2.5 px-4">
-          <BrandMark />
-          <div className="leading-tight">
-            <div className="text-sm font-semibold">Zaidentia SRM</div>
-            <div className="text-muted-foreground text-xs">{isAdmin ? '관리 콘솔' : '내 계정'}</div>
-          </div>
-        </div>
-        <nav className="flex-1 overflow-y-auto px-2 pb-4" aria-label="콘솔 메뉴">
-          {nav.map((s) => (
-            <div key={s.section} className="pt-4">
-              <div className="text-muted-foreground px-2 pb-1.5 text-[11px] font-medium tracking-wide">
-                {s.section}
-              </div>
-              <ul className="grid gap-0.5">
-                {s.items.map((i) => {
-                  const active = i.path === current.path;
-                  return (
-                    <li key={i.path}>
-                      <button
-                        type="button"
-                        aria-current={active ? 'page' : undefined}
-                        onClick={() => go(i.path)}
-                        className={cn(
-                          'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-sidebar-ring flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm outline-hidden transition-colors focus-visible:ring-2 [&_svg]:size-4 [&_svg]:shrink-0',
-                          active && 'bg-sidebar-accent text-sidebar-accent-foreground font-medium',
-                        )}
-                      >
-                        <i.icon className={active ? 'text-sidebar-primary' : 'text-muted-foreground'} />
-                        {i.label}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </nav>
-        <div className="border-sidebar-border border-t p-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                className="hover:bg-sidebar-accent focus-visible:ring-sidebar-ring flex w-full items-center gap-2 rounded-md p-2 text-left outline-hidden focus-visible:ring-2"
-              >
-                <span className="bg-muted grid size-8 shrink-0 place-items-center rounded-lg text-sm font-medium">
-                  {initials(me.name)}
-                </span>
-                <span className="grid min-w-0 flex-1 leading-tight">
-                  <span className="truncate text-sm font-medium">{me.name}</span>
-                  <span className="text-muted-foreground truncate text-xs">{me.email}</span>
-                </span>
-                <ChevronsUpDown className="text-muted-foreground size-4" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent side="top" align="start" className="w-56">
-              <DropdownMenuLabel className="font-normal">
-                <div className="text-sm font-medium">{me.name}</div>
-                <div className="text-muted-foreground text-xs">{me.roles.join(', ') || '역할 없음'}</div>
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => void api.logout()}>
-                <LogOut />
-                로그아웃
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+      <aside
+        data-collapsed={collapsed}
+        className={cn(
+          'bg-sidebar text-sidebar-foreground border-sidebar-border sticky top-0 hidden h-svh shrink-0 flex-col overflow-hidden border-r transition-[width] duration-300 ease-out md:flex',
+          collapsed ? 'w-[60px]' : 'w-60',
+        )}
+      >
+        <SidebarBrand collapsed={collapsed} isAdmin={isAdmin} />
+        <SidebarNav nav={nav} current={current.path} collapsed={collapsed} onSelect={go} />
+        <UserMenu me={me} collapsed={collapsed} />
       </aside>
+      <Sheet open={drawer} onOpenChange={setDrawer}>
+        <SheetContent title="콘솔 메뉴" className="md:hidden">
+          <SidebarBrand collapsed={false} isAdmin={isAdmin} />
+          <SidebarNav
+            nav={nav}
+            current={current.path}
+            collapsed={false}
+            onSelect={(p) => {
+              go(p);
+              setDrawer(false);
+            }}
+          />
+          <UserMenu me={me} collapsed={false} />
+        </SheetContent>
+      </Sheet>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="bg-background/80 sticky top-0 z-30 flex h-14 items-center gap-3 border-b px-4 backdrop-blur md:px-8">
-          <MobileNav nav={nav} current={current.path} go={go} />
+        <header className="bg-background/80 sticky top-0 z-30 flex h-14 items-center gap-2 border-b px-3 backdrop-blur md:px-6">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={toggle}
+            aria-label="메뉴 열기·접기 (Ctrl+B)"
+            title="메뉴 열기·접기 (Ctrl+B)"
+            className="shrink-0"
+          >
+            <PanelLeft />
+          </Button>
+          <div className="bg-border mx-1 h-4 w-px" aria-hidden="true" />
           <div className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-sm">
-            <Cpu className="size-4 shrink-0" />
             <span className="hidden sm:inline">{section}</span>
-            <span className="hidden sm:inline">/</span>
+            <ChevronRight className="hidden size-3.5 sm:inline" />
             <span className="text-foreground truncate font-medium">{current.label}</span>
           </div>
           <div className="ml-auto flex items-center gap-1">
@@ -397,46 +533,6 @@ function PageFallback() {
     <div className="grid gap-4" aria-busy="true">
       <Skeleton className="h-8 w-64" />
       <Skeleton className="h-[320px] rounded-xl" />
-    </div>
-  );
-}
-
-function MobileNav({
-  nav,
-  current,
-  go,
-}: {
-  nav: { section: string; items: NavEntry[] }[];
-  current: string;
-  go: (to: string) => void;
-}) {
-  return (
-    <div className="md:hidden">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm">
-            메뉴
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-56">
-          {nav.map((s, idx) => (
-            <div key={s.section}>
-              {idx > 0 && <DropdownMenuSeparator />}
-              <DropdownMenuLabel className="text-muted-foreground text-xs">{s.section}</DropdownMenuLabel>
-              {s.items.map((i) => (
-                <DropdownMenuItem
-                  key={i.path}
-                  onSelect={() => go(i.path)}
-                  className={i.path === current ? 'bg-accent' : undefined}
-                >
-                  <i.icon />
-                  {i.label}
-                </DropdownMenuItem>
-              ))}
-            </div>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
     </div>
   );
 }

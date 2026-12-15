@@ -61,6 +61,25 @@ export interface ToolRow {
   errors7d: number;
   p95Ms: number;
 }
+export interface ToolParam {
+  name: string;
+  label: string | null;
+  type: string;
+  required: boolean;
+  nullable: boolean;
+  description: string | null;
+  enumValues: string[] | null;
+  defaultValue: unknown;
+  children: ToolParam[] | null;
+}
+export interface ToolDetail {
+  name: string;
+  view: string | null;
+  resourceUri: string | null;
+  visibility: Array<'model' | 'app'>;
+  annotations: Record<string, boolean | string | undefined>;
+  params: ToolParam[];
+}
 export interface ToolCall {
   id: number;
   occurredAt: string;
