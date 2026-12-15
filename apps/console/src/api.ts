@@ -52,6 +52,8 @@ export interface ToolRow {
   permissionLabel: string;
   hasView: boolean;
   appOnly: boolean;
+  /** Opened as an input form by `form_open`. */
+  hasForm: boolean;
   readOnly: boolean;
   enabled: boolean;
   note: string | null;

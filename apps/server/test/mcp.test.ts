@@ -543,4 +543,51 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
     await db.delete(mcpToolPolicies).where(eq(mcpToolPolicies.toolName, 'supplier_search'));
     factory.invalidate();
   });
+
+  it('opens an input form for write tools the user may call', async () => {
+    const buyer = await connect(await userWithRole('buyer'));
+    const tool = (await buyer.listTools()).tools.find((t) => t.name === 'form_open');
+    expect((tool?._meta as { ui?: { resourceUri?: string } })?.ui?.resourceUri).toBe(
+      'ui://zaidentia/forms.html',
+    );
+
+    const res = await buyer.callTool({
+      name: 'form_open',
+      arguments: { tool: 'supplier_create', prefill: { name: '대한정밀' } },
+    });
+    expect(res.isError).toBeFalsy();
+    expect(res.structuredContent).toMatchObject({
+      kind: 'tool_form',
+      tool: 'supplier_create',
+      prefill: { name: '대한정밀' },
+    });
+    const meta = (
+      res._meta as {
+        viewOnly: {
+          schema: { required: string[] };
+          labels: Record<string, string>;
+          topLabels: Record<string, string>;
+          pickers: Record<string, unknown>;
+        };
+      }
+    ).viewOnly;
+    expect(meta.schema.required).toEqual(expect.arrayContaining(['name', 'bizRegNo']));
+    expect(meta.topLabels).toMatchObject({ name: '협력사명' });
+    expect(meta.labels).toMatchObject({ name: '이름', ceoName: '대표자' });
+    expect(meta.pickers.categoryIds).toMatchObject({ tool: 'masterdata_reference', value: 'id' });
+
+    // Engineers cannot register suppliers, so they cannot open its form either.
+    const engineer = await connect(await userWithRole('engineer'));
+    const denied = await engineer.callTool({ name: 'form_open', arguments: { tool: 'supplier_create' } });
+    expect(denied.isError).toBe(true);
+
+    // A tool the administrator switched off has no form.
+    await db.insert(mcpToolPolicies).values({ toolName: 'po_create', enabled: false });
+    factory.invalidate();
+    const again = await connect(await userWithRole('buyer'));
+    const off = await again.callTool({ name: 'form_open', arguments: { tool: 'po_create' } });
+    expect(off.isError).toBe(true);
+    await db.delete(mcpToolPolicies).where(eq(mcpToolPolicies.toolName, 'po_create'));
+    factory.invalidate();
+  });
 });

@@ -25,6 +25,7 @@ export const SERVER_INSTRUCTIONS = `Zaidentia SRM (제조업 협력사 관리) �
 - 신규 협력사는 직접 등록하기보다 onboarding_invite로 초대해 협력사가 포털에서 정보·서류를 직접 제출하게 하세요. 심사는 onboarding_queue → onboarding_get 화면에서 합니다.
 - 여러 건을 한꺼번에 등록할 때는 import_template으로 양식을 안내하고, 붙여넣은 표는 import_stage로 검증합니다. 반영은 사용자가 검증 결과 화면에서 직접 합니다. 순서: 품목 → BOM.
 - 승인/낙찰/개찰처럼 되돌리기 어려운 결정은 화면(MCP App)에서 사용자가 직접 수행합니다. 대신 처리할 수 없다고 안내하세요.
+- 사용자가 직접 입력할 화면(등록·수정 폼)을 원하면 form_open으로 해당 도구의 입력 화면을 여세요.
 - 사용자에게 권한이 없는 도구는 노출되지 않습니다. 필요한 업무가 안 보이면 srm_whoami로 권한을 확인하세요.`;
 
 interface Cached<T> {
@@ -201,8 +202,13 @@ export function createMcpServerFactory(deps: McpServerDeps) {
       supplierId: null,
       audit: { channel: 'mcp', actorType: 'user', actorUserId: principal.userId, clientId },
     };
-    const toolCtx: ToolContext = { principal, actor, services: deps.services };
     const disabled = await disabledTools();
+    const byName = new Map(TOOL_CATALOG.map((t) => [t.name, t]));
+    const isAvailable = (name: string) => {
+      const def = byName.get(name);
+      return !!def && !disabled.has(name) && principal.permissions.has(def.permission);
+    };
+    const toolCtx: ToolContext = { principal, actor, services: deps.services, isAvailable };
 
     for (const def of TOOL_CATALOG) {
       if (disabled.has(def.name) || !principal.permissions.has(def.permission)) continue;

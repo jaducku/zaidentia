@@ -33,6 +33,8 @@ function unwrap<T>(result: ToolResultLike): T {
 export function useSrmView<T extends Record<string, unknown>>(name: string) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** `_meta.viewOnly` of the tool call that opened the view (hosts that strip `_meta` leave it null). */
+  const [viewOnly, setViewOnly] = useState<Record<string, unknown> | null>(null);
 
   const {
     app,
@@ -44,6 +46,8 @@ export function useSrmView<T extends Record<string, unknown>>(name: string) {
     onAppCreated: (created: App) => {
       created.ontoolresult = (result) => {
         try {
+          const meta = (result as { _meta?: { viewOnly?: Record<string, unknown> } })._meta;
+          setViewOnly(meta?.viewOnly ?? null);
           setData(unwrap<T>(result as ToolResultLike));
           setError(null);
         } catch (err) {
@@ -102,12 +106,16 @@ export function useSrmView<T extends Record<string, unknown>>(name: string) {
     async <R = Record<string, unknown>, M = Record<string, unknown>>(
       tool: string,
       args: Record<string, unknown>,
-    ): Promise<{ data: R; viewOnly: M }> => {
+    ): Promise<{ data: R; viewOnly: M; text: string }> => {
       if (!app) throw new ToolCallError('호스트와 연결되지 않았습니다.', 'DISCONNECTED');
       const result = (await app.callServerTool({ name: tool, arguments: args })) as ToolResultLike & {
         _meta?: { viewOnly?: M };
       };
-      return { data: unwrap<R>(result), viewOnly: (result._meta?.viewOnly ?? {}) as M };
+      return {
+        data: unwrap<R>(result),
+        viewOnly: (result._meta?.viewOnly ?? {}) as M,
+        text: result.content?.find((c) => c.type === 'text')?.text ?? '',
+      };
     },
     [app],
   );
@@ -131,6 +139,7 @@ export function useSrmView<T extends Record<string, unknown>>(name: string) {
     connectError,
     data,
     setData,
+    viewOnly,
     error,
     setError,
     call,

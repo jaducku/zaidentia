@@ -9,6 +9,8 @@ export interface ToolContext {
   principal: Principal;
   actor: Actor;
   services: Services;
+  /** Whether this user may call the named tool right now (permission and admin toggle). */
+  isAvailable?: (tool: string) => boolean;
 }
 
 export interface ToolOutput {

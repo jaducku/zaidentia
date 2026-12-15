@@ -26,6 +26,7 @@ import type { PortalAuthService } from '../auth/portal-auth.js';
 import type { SessionStore } from '../auth/sessions.js';
 import type { IdpAdmin } from '../idp/idp-admin.js';
 import { TOOL_CATALOG, toolGroup } from '../mcp/catalog.js';
+import { FORM_TOOLS } from '../mcp/tools/forms.js';
 import { McpTrafficMetrics, TRAFFIC_RANGES, type TrafficRange } from '../mcp/traffic-metrics.js';
 import { DelegationService } from '../modules/approvals/delegation.service.js';
 import { NotificationService } from '../modules/notifications/notification.service.js';
@@ -541,6 +542,7 @@ export async function registerConsoleApi(
             permissionLabel: PERMISSIONS[t.permission],
             hasView: Boolean(t.ui),
             appOnly: t.ui?.visibility?.length === 1 && t.ui.visibility[0] === 'app',
+            hasForm: (FORM_TOOLS as readonly string[]).includes(t.name),
             readOnly: t.annotations?.readOnlyHint ?? false,
             enabled: policy?.enabled ?? true,
             note: policy?.note ?? null,

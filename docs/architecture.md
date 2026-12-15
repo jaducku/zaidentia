@@ -60,7 +60,7 @@ Because console and portal are separate processes, an installation can keep the 
 
 ## MCP Apps
 
-Views are React bundles compiled into single HTML files (`apps/mcp-ui`). The server serves them as `ui://zaidentia/<view>.html` resources with the `text/html;profile=mcp-app` MIME type. Tools that render a view declare `_meta.ui.resourceUri`. Tools that only views may call (for example status changes that need an explicit confirmation) declare `visibility: ['app']`. Views use the same design tokens as the admin console and the login theme (zinc neutrals, blue primary, 10px radius, Pretendard), so the product looks the same in Claude and ChatGPT. Light or dark mode follows the host's `theme` (ADR-0023). After user actions, they report the result to the model with `updateModelContext`.
+Views are React bundles compiled into single HTML files (`apps/mcp-ui`). The server serves them as `ui://zaidentia/<view>.html` resources with the `text/html;profile=mcp-app` MIME type. Tools that render a view declare `_meta.ui.resourceUri`. Tools that only views may call (for example status changes that need an explicit confirmation) declare `visibility: ['app']`. Views use the same design tokens as the admin console and the login theme (zinc neutrals, blue primary, 10px radius, Pretendard), so the product looks the same in Claude and ChatGPT. Light or dark mode follows the host's `theme` (ADR-0023). After user actions, they report the result to the model with `updateModelContext`. Write tools without their own editing view get a generic input form: `form_open` opens the `forms` view, which renders the target tool's input schema and submits by calling that tool (ADR-0024).
 
 ## Reliability
 

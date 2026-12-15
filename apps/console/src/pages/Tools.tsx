@@ -92,8 +92,9 @@ export function ToolsPage({ me }: { me: Me }) {
                             ) : (
                               <Badge variant="warning">변경</Badge>
                             )}
-                            {t.hasView && <Badge variant="info">화면</Badge>}
+                            {t.hasView && <Badge variant="info">결과 화면</Badge>}
                             {t.appOnly && <Badge variant="outline">앱 전용</Badge>}
+                            {t.hasForm && <Badge variant="info">입력 화면</Badge>}
                           </div>
                         </TableCell>
                         <TableCell className="text-right">{fmtNum(t.calls7d)}</TableCell>

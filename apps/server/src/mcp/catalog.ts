@@ -4,6 +4,7 @@ import { auctionTools } from './tools/auctions.js';
 import { avlTools, bomTools } from './tools/bom.js';
 import { contractTools } from './tools/contracts.js';
 import { carTools, evaluationTools } from './tools/evaluation.js';
+import { formTools } from './tools/forms.js';
 import { importTools } from './tools/imports.js';
 import { itemTools, supplierTools } from './tools/masterdata.js';
 import { notificationTools } from './tools/notifications.js';
@@ -16,8 +17,8 @@ import { esgTools, riskTools } from './tools/risk.js';
 import { systemTools } from './tools/system.js';
 import type { ToolDefinition } from './types.js';
 
-/** Every MCP tool the product offers. The admin console lists and toggles these. */
-export const TOOL_CATALOG: ReadonlyArray<ToolDefinition> = [
+/** Business tools; `form_open` is derived from them. */
+const BUSINESS_TOOLS: ReadonlyArray<ToolDefinition> = [
   ...systemTools,
   ...supplierTools,
   ...itemTools,
@@ -39,6 +40,12 @@ export const TOOL_CATALOG: ReadonlyArray<ToolDefinition> = [
   ...analyticsTools,
   ...notificationTools,
 ] as unknown as ReadonlyArray<ToolDefinition>;
+
+/** Every MCP tool the product offers. The admin console lists and toggles these. */
+export const TOOL_CATALOG: ReadonlyArray<ToolDefinition> = [
+  ...BUSINESS_TOOLS,
+  ...(formTools(BUSINESS_TOOLS) as unknown as ReadonlyArray<ToolDefinition>),
+];
 
 export const TOOL_GROUPS: Record<string, string> = {
   srm: '공통',
@@ -68,6 +75,7 @@ export const TOOL_GROUPS: Record<string, string> = {
   agenda: '할 일·알림',
   notification: '할 일·알림',
   fx: '환율',
+  form: '입력 화면',
 };
 
 export function toolGroup(name: string): string {
