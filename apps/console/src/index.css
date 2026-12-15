@@ -192,34 +192,19 @@
 }
 
 /* Tool catalog: card that flips over while it grows into a detail panel. */
-.flip-stage {
-  perspective: 2000px;
-}
 .flipper {
   position: fixed;
   z-index: 60;
   transform-style: preserve-3d;
-  transition:
-    top 0.65s cubic-bezier(0.65, 0, 0.35, 1),
-    left 0.65s cubic-bezier(0.65, 0, 0.35, 1),
-    width 0.65s cubic-bezier(0.65, 0, 0.35, 1),
-    height 0.65s cubic-bezier(0.65, 0, 0.35, 1),
-    transform 0.65s cubic-bezier(0.65, 0, 0.35, 1);
-}
-.flipper[data-flipped="true"] {
-  transform: rotateY(180deg);
+  will-change: transform;
 }
 .flip-face {
   position: absolute;
   inset: 0;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
+  contain: layout paint;
 }
 .flip-face.back {
   transform: rotateY(180deg);
-}
-@media (prefers-reduced-motion: reduce) {
-  .flipper {
-    transition: opacity 0.15s ease;
-  }
 }

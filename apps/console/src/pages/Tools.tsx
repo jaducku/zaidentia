@@ -1,6 +1,15 @@
 import { useLoad } from '@zaidentia/ui';
 import { AppWindow, FormInput, Lock, Search, X } from 'lucide-react';
-import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { errorText } from '../App';
 import { api, type Me, type ToolDetail, type ToolParam, type ToolRow } from '../api';
 import { fmtNum, Mono, Notice, PageHeader } from '../components/app';
@@ -24,7 +33,7 @@ export function ToolsPage({ me }: { me: Me }) {
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState<string>('all');
   const [kind, setKind] = useState<Kind>('all');
-  const [open, setOpen] = useState<{ tool: ToolRow; rect: DOMRect } | null>(null);
+  const [open, setOpen] = useState<{ tool: ToolRow; card: HTMLElement } | null>(null);
   const canEdit = me.permissions.includes('admin:mcp');
 
   async function toggle(tool: ToolRow, enabled: boolean) {
@@ -128,14 +137,14 @@ export function ToolsPage({ me }: { me: Me }) {
             hidden={open?.tool.name === t.name}
             canEdit={canEdit}
             onToggle={(v) => void toggle(t, v)}
-            onOpen={(rect) => setOpen({ tool: t, rect })}
+            onOpen={(card) => setOpen({ tool: t, card })}
           />
         ))}
       </div>
       {open && (
         <ToolFlip
           tool={open.tool}
-          from={open.rect}
+          card={open.card}
           canEdit={canEdit}
           onToggle={(v) => void toggle(open.tool, v)}
           onClosed={() => setOpen(null)}
@@ -239,10 +248,10 @@ function ToolCard({
   hidden: boolean;
   canEdit: boolean;
   onToggle: (v: boolean) => void;
-  onOpen: (rect: DOMRect) => void;
+  onOpen: (card: HTMLElement) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const open = () => ref.current && onOpen(ref.current.getBoundingClientRect());
+  const open = () => ref.current && onOpen(ref.current);
   return (
     // A <div> rather than a <button>: the card contains the enable switch, and buttons cannot nest.
     // biome-ignore lint/a11y/useSemanticElements: see above.
@@ -271,40 +280,102 @@ function ToolCard({
   );
 }
 
-type Phase = 'start' | 'open' | 'closing';
+const FLIP_MS = 620;
+// One ease over the whole move; keyframe segments stay linear so the turn never stalls half way.
+const FLIP_EASE = 'cubic-bezier(0.45, 0, 0.2, 1)';
+
+type Box = { left: number; top: number; width: number; height: number };
+
+function panelBox(): Box {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const width = Math.min(760, vw - 32);
+  const height = Math.min(720, vh - 48);
+  return { left: (vw - width) / 2, top: (vh - height) / 2, width, height };
+}
+
+/**
+ * Keyframes that take the panel (laid out once, at its final box) from the card's box to its own.
+ * Only transform changes, so the browser runs it on the compositor: no layout or repaint per frame.
+ */
+function flipFrames(from: DOMRect, to: Box): Keyframe[] {
+  const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+  const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+  const sx = from.width / to.width;
+  const sy = from.height / to.height;
+  const t = (x: number, y: number, z: number, scx: number, scy: number, r: number) =>
+    `perspective(1800px) translate3d(${x}px, ${y}px, ${z}px) scale(${scx}, ${scy}) rotateY(${r}deg)`;
+  return [
+    { offset: 0, transform: t(dx, dy, 0, sx, sy, 0) },
+    // Lift towards the viewer while edge-on, for depth.
+    { offset: 0.5, transform: t(dx / 2, dy / 2, 90, (sx + 1) / 2, (sy + 1) / 2, 90) },
+    { offset: 1, transform: t(0, 0, 0, 1, 1, 180) },
+  ];
+}
 
 /** The clicked card, lifted out of the grid: it flips over while growing into the detail panel. */
 function ToolFlip({
   tool,
-  from,
+  card,
   canEdit,
   onToggle,
   onClosed,
 }: {
   tool: ToolRow;
-  from: DOMRect;
+  card: HTMLElement;
   canEdit: boolean;
   onToggle: (v: boolean) => void;
   onClosed: () => void;
 }) {
-  const [phase, setPhase] = useState<Phase>('start');
+  const [box] = useState(panelBox);
+  const [from] = useState(() => card.getBoundingClientRect());
+  const flipper = useRef<HTMLDivElement>(null);
+  const backdrop = useRef<HTMLButtonElement>(null);
+  const anims = useRef<Animation[]>([]);
+  const closing = useRef(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   const detail = useLoad(() => api.get<ToolDetail>(`/mcp/tools/${encodeURIComponent(tool.name)}`));
   const reduced = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
 
-  useEffect(() => {
-    // Two frames so the start geometry is painted before the transition begins.
-    const id = requestAnimationFrame(() => requestAnimationFrame(() => setPhase('open')));
-    return () => cancelAnimationFrame(id);
-  }, []);
-  useEffect(() => {
-    if (phase === 'open') closeRef.current?.focus({ preventScroll: true });
-  }, [phase]);
+  // Before the first paint, so the panel never shows at full size for a frame.
+  useLayoutEffect(() => {
+    const el = flipper.current;
+    const bd = backdrop.current;
+    if (!el || !bd) return;
+    const timing: KeyframeAnimationOptions = {
+      duration: reduced ? 150 : FLIP_MS,
+      easing: FLIP_EASE,
+      fill: 'both',
+    };
+    const main = reduced
+      ? el.animate([{ opacity: 0 }, { opacity: 1 }], timing)
+      : el.animate(flipFrames(from, box), timing);
+    const fade = bd.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+    anims.current = [main, fade];
+    main.finished.then(
+      () => {
+        if (closing.current) return;
+        closeRef.current?.focus({ preventScroll: true });
+      },
+      () => {},
+    );
+    return () => {
+      main.cancel();
+      fade.cancel();
+    };
+  }, [box, from, reduced]);
 
   const close = useCallback(() => {
-    setPhase('closing');
-    window.setTimeout(onClosed, reduced ? 150 : 660);
-  }, [onClosed, reduced]);
+    if (closing.current) return;
+    closing.current = true;
+    const [main, fade] = anims.current;
+    if (!main || !fade) return onClosed();
+    // Go back to where the card is now (the page may have scrolled), from wherever the flip is.
+    if (!reduced) (main.effect as KeyframeEffect).setKeyframes(flipFrames(card.getBoundingClientRect(), box));
+    main.reverse();
+    fade.reverse();
+    main.finished.then(onClosed, onClosed);
+  }, [box, card, onClosed, reduced]);
 
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => e.key === 'Escape' && close();
@@ -312,41 +383,39 @@ function ToolFlip({
     return () => window.removeEventListener('keydown', onKey);
   }, [close]);
 
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const width = Math.min(760, vw - 32);
-  const height = Math.min(720, vh - 48);
-  const target = { top: (vh - height) / 2, left: (vw - width) / 2, width, height };
-  const start = { top: from.top, left: from.left, width: from.width, height: from.height };
-  const expanded = phase === 'open';
-  const geometry = expanded ? target : start;
-
   return (
-    <div className="flip-stage fixed inset-0 z-50">
+    <div className="fixed inset-0 z-50">
       <button
+        ref={backdrop}
         type="button"
         aria-label="닫기"
         tabIndex={-1}
         onClick={close}
-        className={cn(
-          'absolute inset-0 bg-black/40 backdrop-blur-[2px] transition-opacity duration-500',
-          expanded ? 'opacity-100' : 'opacity-0',
-        )}
+        className="absolute inset-0 bg-black/45 opacity-0"
       />
       <div
+        ref={flipper}
         className="flipper"
-        data-flipped={expanded && !reduced}
-        style={{ ...geometry, opacity: reduced && !expanded ? 0 : 1 }}
+        style={box}
         role="dialog"
         aria-modal="true"
         aria-label={`${tool.title} 상세`}
       >
-        <div
-          className="flip-face bg-card text-card-foreground overflow-hidden rounded-xl border shadow-sm"
-          aria-hidden="true"
-        >
-          <ToolFront tool={tool} canEdit={false} onToggle={() => {}} />
-        </div>
+        {!reduced && (
+          <div className="flip-face" aria-hidden="true">
+            {/* Laid out at the card's own size and stretched to the panel, so at the start it is pixel-exact. */}
+            <div
+              className="bg-card text-card-foreground origin-top-left overflow-hidden rounded-xl border shadow-sm"
+              style={{
+                width: from.width,
+                height: from.height,
+                transform: `scale(${box.width / from.width}, ${box.height / from.height})`,
+              }}
+            >
+              <ToolFront tool={tool} canEdit={false} onToggle={() => {}} />
+            </div>
+          </div>
+        )}
         <div
           className="flip-face back bg-card text-card-foreground flex flex-col overflow-hidden rounded-2xl border shadow-2xl"
           style={reduced ? { transform: 'none' } : undefined}

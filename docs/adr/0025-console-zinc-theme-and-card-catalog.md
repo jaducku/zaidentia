@@ -18,6 +18,7 @@ The admin console used zinc neutrals with a blue primary (ADR-0020). Administrat
 - **Card tool catalog.**
   - Tools are cards, filtered by search, type (조회/변경/입력 화면) and group.
   - Clicking a card flips it over in 3D while it grows into a centred panel.
+  - The panel is laid out once at its final size and only `transform` is animated (FLIP technique, Web Animations API), so the browser runs the move on the compositor without layout or repaint per frame. Animating `top/left/width/height` made both faces reflow every frame and stuttered.
   - The back shows the full description, attributes (permission, result view URI, visibility, input form, MCP hints, 7-day usage) and the parameter list.
   - Esc, the close button or the backdrop flips it back. With reduced motion the panel fades instead of flipping.
 - **Tool detail API.** `GET /console/api/mcp/tools/:name` (`admin:mcp`) returns the view, resource URI, visibility, annotations and parameters. The parameters come from the tool's Zod input via `z.toJSONSchema`: name, Korean label, type, required, nullable, default, enum values, and one level of nested fields.
