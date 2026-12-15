@@ -58,6 +58,8 @@ html.login-pf,
   color: var(--zs-fg);
   font-family: var(--zs-font);
   -webkit-font-smoothing: antialiased;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
   min-height: 100%;
 }
 
@@ -106,7 +108,7 @@ html.login-pf,
   margin: 0;
 }
 
-.zs-compact-logo {
+#kc-header-wrapper.zs-compact-logo {
   display: inline-flex !important;
   align-items: center;
   gap: 10px;
