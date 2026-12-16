@@ -1,3 +1,4 @@
+import { intlLocale, msg, t, tr, tx } from '@zaidentia/shared/i18n';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
@@ -148,12 +149,12 @@ type ViewData =
 
 type CostCategory = 'material' | 'process' | 'overhead' | 'logistics' | 'profit' | 'other';
 const COST_CATEGORIES: Array<[CostCategory, string]> = [
-  ['material', '재료비'],
-  ['process', '가공비'],
-  ['overhead', '경비·관리비'],
-  ['logistics', '물류·포장비'],
-  ['profit', '이윤'],
-  ['other', '기타'],
+  ['material', msg('재료비')],
+  ['process', msg('가공비')],
+  ['overhead', msg('경비·관리비')],
+  ['logistics', msg('물류·포장비')],
+  ['profit', msg('이윤')],
+  ['other', msg('기타')],
 ];
 interface CostLine {
   category: CostCategory;
@@ -209,9 +210,9 @@ const SUP_TONE: Record<SupplierStatus, Tone> = {
 };
 
 const money = (n: number | null | undefined) =>
-  n === null || n === undefined ? '-' : n.toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+  n === null || n === undefined ? '-' : n.toLocaleString(intlLocale(), { maximumFractionDigits: 2 });
 const when = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' }) : '-';
+  iso ? new Date(iso).toLocaleString(intlLocale(), { dateStyle: 'short', timeStyle: 'short' }) : '-';
 /** datetime-local value (browser local time) → ISO with offset. */
 const toIso = (local: string) => new Date(local).toISOString();
 const localInput = (d: Date) => {
@@ -219,7 +220,7 @@ const localInput = (d: Date) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 const errText = (err: unknown) =>
-  err instanceof ToolCallError ? err.message : '요청을 처리하지 못했습니다.';
+  err instanceof ToolCallError ? err.message : t`요청을 처리하지 못했습니다.`;
 
 function RfxApp() {
   const view = useSrmView<ViewData>('rfx');
@@ -260,25 +261,25 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'rfx_list' }
     <>
       <div className="header">
         <div>
-          <h1 className="title">견적 요청 (RFx)</h1>
+          <h1 className="title">{t`견적 요청 (RFx)`}</h1>
           <p className="subtitle">
-            “브래킷 100개 RFQ 만들어줘”처럼 대화로 작성하고, 발송·개찰·낙찰은 이 화면에서 합니다.
+            {t`“브래킷 100개 RFQ 만들어줘”처럼 대화로 작성하고, 발송·개찰·낙찰은 이 화면에서 합니다.`}
           </p>
         </div>
       </div>
       {page.items.length === 0 ? (
-        <div className="empty">RFx가 없습니다.</div>
+        <div className="empty">{t`RFx가 없습니다.`}</div>
       ) : (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>번호</th>
-                <th>제목</th>
-                <th>상태</th>
-                <th>마감</th>
-                <th className="num">응답</th>
-                <th>담당</th>
+                <th>{t`번호`}</th>
+                <th>{t`제목`}</th>
+                <th>{t`상태`}</th>
+                <th>{tx('field')`마감`}</th>
+                <th className="num">{t`응답`}</th>
+                <th>{t`담당`}</th>
               </tr>
             </thead>
             <tbody>
@@ -288,7 +289,8 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'rfx_list' }
                   <td>
                     <strong>{r.title}</strong>
                     <div className="muted" style={{ fontSize: 12 }}>
-                      {r.typeLabel} · {r.lineCount}개 라인{r.currentRound > 1 ? ` · ${r.currentRound}차` : ''}
+                      {r.typeLabel} · {t`${r.lineCount}개 라인`}
+                      {r.currentRound > 1 ? t` · ${r.currentRound}차` : ''}
                     </div>
                   </td>
                   <td>
@@ -351,23 +353,25 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
           <div className="row">
             <h1 className="title">{d.title}</h1>
             <Badge tone={STATUS_TONE[d.status]}>{d.statusLabel}</Badge>
-            {d.sealed && <span className="tag">밀봉</span>}
-            {d.costBreakdown !== 'none' && <span className="tag">원가 내역 {d.costBreakdownLabel}</span>}
+            {d.sealed && <span className="tag">{t`밀봉`}</span>}
+            {d.costBreakdown !== 'none' && (
+              <span className="tag">{t`원가 내역 ${d.costBreakdownLabel}`}</span>
+            )}
           </div>
           <p className="subtitle mono">
             {d.code} · {d.typeLabel}
-            {d.currentRound > 1 ? ` · ${d.currentRound}차` : ''} · 담당 {d.owner ?? '-'}
+            {d.currentRound > 1 ? t` · ${d.currentRound}차` : ''} · {t`담당 ${d.owner ?? '-'}`}
           </p>
         </div>
         <div className="row">
           {d.status === 'draft' && d.can.write && (
             <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('publish')}>
-              발송
+              {tx('action')`발송`}
             </button>
           )}
           {d.canOpen && (
             <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('open')}>
-              개찰
+              {t`개찰`}
             </button>
           )}
           {(d.status === 'opened' ||
@@ -379,20 +383,20 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
               className="btn"
               disabled={busy}
               onClick={() =>
-                void act('rfx_compare', { rfxId: d.id }, '', `사용자가 ${d.code} 견적 비교표를 열었습니다.`)
+                void act('rfx_compare', { rfxId: d.id }, '', t`사용자가 ${d.code} 견적 비교표를 열었습니다.`)
               }
             >
-              견적 비교
+              {t`견적 비교`}
             </button>
           )}
           {(d.status === 'published' || d.status === 'closed') && d.can.write && (
             <button type="button" className="btn" disabled={busy} onClick={() => setMode('extend')}>
-              마감 변경
+              {t`마감 변경`}
             </button>
           )}
           {canCancel && (
             <button type="button" className="btn danger" disabled={busy} onClick={() => setMode('cancel')}>
-              취소
+              {tx('action')`취소`}
             </button>
           )}
         </div>
@@ -400,12 +404,9 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
 
       {mode === 'publish' && (
         <div className="confirm">
-          <strong>
-            협력사 {d.suppliers.length}곳에 발송합니다. 마감 {when(d.dueAt)}
-          </strong>
+          <strong>{t`협력사 ${d.suppliers.length}곳에 발송합니다. 마감 ${when(d.dueAt)}`}</strong>
           <span className="muted">
-            발송하면 협력사에게 메일이 나가고 포털에서 요청을 볼 수 있습니다. 발송 후에는 라인을 바꿀 수
-            없습니다.
+            {t`발송하면 협력사에게 메일이 나가고 포털에서 요청을 볼 수 있습니다. 발송 후에는 라인을 바꿀 수 없습니다.`}
           </span>
           <div className="row">
             <button
@@ -416,27 +417,26 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
                 act(
                   'rfx_publish',
                   { rfxId: d.id },
-                  '발송했습니다.',
-                  `사용자가 ${d.code}를 협력사 ${d.suppliers.length}곳에 발송했습니다.`,
+                  t`발송했습니다.`,
+                  t`사용자가 ${d.code}를 협력사 ${d.suppliers.length}곳에 발송했습니다.`,
                 )
               }
             >
-              발송 확정
+              {t`발송 확정`}
             </button>
             <button type="button" className="btn" onClick={() => setMode('none')}>
-              닫기
+              {t`닫기`}
             </button>
           </div>
         </div>
       )}
       {mode === 'open' && (
         <div className="confirm">
-          <strong>{d.currentRound}차 견적을 개찰합니다.</strong>
+          <strong>{t`${d.currentRound}차 견적을 개찰합니다.`}</strong>
           <span className="muted">
-            개찰하면 제출된 견적 금액이 담당자에게 공개되며 되돌릴 수 없습니다. 개찰 기록은 감사 로그에
-            남습니다.
+            {t`개찰하면 제출된 견적 금액이 담당자에게 공개되며 되돌릴 수 없습니다. 개찰 기록은 감사 로그에 남습니다.`}
             {pending.length === 0 && d.status === 'published'
-              ? ' 모든 협력사가 응답해 마감 전 개찰합니다.'
+              ? t` 모든 협력사가 응답해 마감 전 개찰합니다.`
               : ''}
           </span>
           <div className="row">
@@ -448,15 +448,15 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
                 act(
                   'rfx_open',
                   { rfxId: d.id },
-                  '개찰했습니다. [견적 비교]에서 비교표를 보세요.',
-                  `사용자가 ${d.code} ${d.currentRound}차를 개찰했습니다. rfx_compare로 비교 결과를 볼 수 있습니다.`,
+                  t`개찰했습니다. [견적 비교]에서 비교표를 보세요.`,
+                  t`사용자가 ${d.code} ${d.currentRound}차를 개찰했습니다. rfx_compare로 비교 결과를 볼 수 있습니다.`,
                 )
               }
             >
-              개찰 확정
+              {t`개찰 확정`}
             </button>
             <button type="button" className="btn" onClick={() => setMode('none')}>
-              닫기
+              {t`닫기`}
             </button>
           </div>
         </div>
@@ -469,12 +469,12 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
             void act(
               'rfx_extend',
               { rfxId: d.id, dueAt: toIso(due), reason: extendReason.trim() },
-              '마감을 변경했습니다.',
-              `사용자가 ${d.code} 마감을 ${due}(으)로 변경했습니다. 사유: ${extendReason}`,
+              t`마감을 변경했습니다.`,
+              t`사용자가 ${d.code} 마감을 ${due}(으)로 변경했습니다. 사유: ${extendReason}`,
             );
           }}
         >
-          <strong>마감 변경 (협력사에게 메일이 나갑니다)</strong>
+          <strong>{t`마감 변경 (협력사에게 메일이 나갑니다)`}</strong>
           <input
             className="input"
             type="datetime-local"
@@ -485,32 +485,32 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
           <textarea
             value={extendReason}
             onChange={(e) => setExtendReason(e.target.value)}
-            placeholder="사유 (2자 이상)"
+            placeholder={t`사유 (2자 이상)`}
             required
             minLength={2}
           />
           <div className="row">
             <button type="submit" className="btn primary" disabled={busy || extendReason.trim().length < 2}>
-              변경
+              {tx('action')`변경`}
             </button>
             <button type="button" className="btn" onClick={() => setMode('none')}>
-              닫기
+              {t`닫기`}
             </button>
           </div>
         </form>
       )}
       {mode === 'cancel' && (
         <ReasonConfirm
-          title={`${d.code} 취소${d.status !== 'draft' ? ' (협력사에게 취소 메일이 나갑니다)' : ''}`}
-          actionLabel="RFx 취소"
+          title={t`${d.code} 취소${d.status !== 'draft' ? t` (협력사에게 취소 메일이 나갑니다)` : ''}`}
+          actionLabel={t`RFx 취소`}
           danger
           busy={busy}
           onConfirm={(reason) =>
             act(
               'rfx_cancel',
               { rfxId: d.id, reason },
-              '취소했습니다.',
-              `사용자가 ${d.code}를 취소했습니다. 사유: ${reason}`,
+              t`취소했습니다.`,
+              t`사용자가 ${d.code}를 취소했습니다. 사유: ${reason}`,
             )
           }
           onCancel={() => setMode('none')}
@@ -518,15 +518,13 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
       )}
 
       <div className="grid">
-        <Field label="마감">{when(d.dueAt)}</Field>
-        <Field label="통화">{d.currency}</Field>
-        <Field label="결제 조건">{d.paymentTerms}</Field>
-        <Field label="인도 조건">{d.deliveryTerms}</Field>
-        <Field label="응답">
-          {d.respondedCount}/{d.supplierCount}곳
-        </Field>
+        <Field label={tx('field')`마감`}>{when(d.dueAt)}</Field>
+        <Field label={t`통화`}>{d.currency}</Field>
+        <Field label={t`결제 조건`}>{d.paymentTerms}</Field>
+        <Field label={t`인도 조건`}>{d.deliveryTerms}</Field>
+        <Field label={t`응답`}>{t`${d.respondedCount}/${d.supplierCount}곳`}</Field>
         {d.sourceBom && (
-          <Field label="원천 BOM">
+          <Field label={t`원천 BOM`}>
             {d.sourceBom.itemCode} Rev.{d.sourceBom.revision}
           </Field>
         )}
@@ -534,25 +532,25 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
       {d.description && <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{d.description}</p>}
       {d.approval && (
         <div className="notice info">
-          낙찰 결재 {d.approval.code}: {d.approval.statusLabel}
-          {d.approval.status === 'pending' && ' — 결재함(approval_list)에서 진행 상황을 볼 수 있습니다.'}
+          {t`낙찰 결재 ${d.approval.code}: ${d.approval.statusLabel}`}
+          {d.approval.status === 'pending' && t` — 결재함(approval_list)에서 진행 상황을 볼 수 있습니다.`}
         </div>
       )}
       {d.sealedNow && d.status !== 'draft' && (
-        <div className="notice info">밀봉 견적: 개찰 전에는 제출 여부만 보이고 금액은 보이지 않습니다.</div>
+        <div className="notice info">{t`밀봉 견적: 개찰 전에는 제출 여부만 보이고 금액은 보이지 않습니다.`}</div>
       )}
 
       <div className="section">
-        <h3>라인</h3>
+        <h3>{t`라인`}</h3>
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>라인</th>
-                <th>품목</th>
-                <th className="num">수량</th>
-                <th>납기</th>
-                <th className="num">목표 단가(내부)</th>
+                <th>{t`라인`}</th>
+                <th>{t`품목`}</th>
+                <th className="num">{t`수량`}</th>
+                <th>{t`납기`}</th>
+                <th className="num">{t`목표 단가(내부)`}</th>
               </tr>
             </thead>
             <tbody>
@@ -578,18 +576,18 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
       </div>
 
       <div className="section">
-        <h3>협력사</h3>
+        <h3>{t`협력사`}</h3>
         {d.suppliers.length === 0 ? (
-          <div className="muted">초대한 협력사가 없습니다. 대화로 “AVL 협력사 초대해줘”라고 요청하세요.</div>
+          <div className="muted">{t`초대한 협력사가 없습니다. 대화로 “AVL 협력사 초대해줘”라고 요청하세요.`}</div>
         ) : (
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>협력사</th>
-                  <th>응답</th>
-                  <th>견적</th>
-                  <th className="num">합계</th>
+                  <th>{t`협력사`}</th>
+                  <th>{t`응답`}</th>
+                  <th>{t`견적`}</th>
+                  <th className="num">{t`합계`}</th>
                 </tr>
               </thead>
               <tbody>
@@ -600,7 +598,7 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
                       <div className="mono">
                         {s.supplier.code}
                         {s.source === 'avl' ? ' · AVL' : ''}
-                        {!s.inCurrentRound && d.currentRound > 1 ? ` · ${s.activeRound}차까지 참여` : ''}
+                        {!s.inCurrentRound && d.currentRound > 1 ? t` · ${s.activeRound}차까지 참여` : ''}
                       </div>
                     </td>
                     <td>
@@ -613,11 +611,11 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
                     </td>
                     <td className="muted">
                       {s.quote
-                        ? `${s.quote.round}차 · ${when(s.quote.submittedAt)}${s.quote.revision > 1 ? ` (수정 ${s.quote.revision - 1}회)` : ''}`
+                        ? t`${s.quote.round}차 · ${when(s.quote.submittedAt)}${s.quote.revision > 1 ? t` (수정 ${s.quote.revision - 1}회)` : ''}`
                         : '-'}
                     </td>
                     <td className="num">
-                      {s.quote ? (s.quote.totalAmount === null ? '밀봉' : money(s.quote.totalAmount)) : '-'}
+                      {s.quote ? (s.quote.totalAmount === null ? t`밀봉` : money(s.quote.totalAmount)) : '-'}
                     </td>
                   </tr>
                 ))}
@@ -631,7 +629,10 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
 
       {d.awards.length > 0 && (
         <div className="section">
-          <h3>낙찰{d.status === 'awarding' ? ' (결재 대기)' : ''}</h3>
+          <h3>
+            {t`낙찰`}
+            {d.status === 'awarding' ? t` (결재 대기)` : ''}
+          </h3>
           <ul className="list">
             {d.awards.map((a) => (
               <li key={`${a.lineNo}-${a.supplier.name}`}>
@@ -648,14 +649,14 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
       )}
       {d.rounds.length > 1 && (
         <div className="section">
-          <h3>차수</h3>
+          <h3>{t`차수`}</h3>
           <ul className="list">
             {d.rounds.map((r) => (
               <li key={r.round}>
-                <strong>{r.round}차</strong>
-                <span className="muted">마감 {when(r.dueAt)}</span>
+                <strong>{t`${r.round}차`}</strong>
+                <span className="muted">{t`마감 ${when(r.dueAt)}`}</span>
                 <span className="muted">
-                  {r.openedAt ? `개찰 ${when(r.openedAt)} (${r.openedBy ?? '-'})` : '미개찰'}
+                  {r.openedAt ? t`개찰 ${when(r.openedAt)} (${r.openedBy ?? '-'})` : t`미개찰`}
                 </span>
                 {r.message && <span>{r.message}</span>}
               </li>
@@ -688,9 +689,11 @@ function QnA({ d, view, onChanged }: { d: Detail; view: View; onChanged: (msg: s
       view.setError(null);
       setReplyTo(null);
       setBody('');
-      onChanged(questionId ? '답변을 보냈습니다.' : '공지를 보냈습니다.');
+      onChanged(questionId ? t`답변을 보냈습니다.` : t`공지를 보냈습니다.`);
       await view.informModel(
-        `사용자가 ${d.code}에 ${questionId ? '질문 답변' : '공지'}을 보냈습니다: ${body.trim()}`,
+        questionId
+          ? t`사용자가 ${d.code}에 질문 답변을 보냈습니다: ${body.trim()}`
+          : t`사용자가 ${d.code}에 공지을 보냈습니다: ${body.trim()}`,
       );
     } catch (err) {
       view.setError(errText(err));
@@ -709,21 +712,21 @@ function QnA({ d, view, onChanged }: { d: Detail; view: View; onChanged: (msg: s
       <textarea
         value={body}
         onChange={(e) => setBody(e.target.value)}
-        placeholder={questionId ? '답변' : '모든 초대 협력사에게 보낼 공지'}
+        placeholder={questionId ? t`답변` : t`모든 초대 협력사에게 보낼 공지`}
         required
       />
       {questionId && (
         <label className="row" style={{ gap: 6 }}>
           <input type="checkbox" checked={isPublic} onChange={(e) => setPublic(e.target.checked)} />
-          모든 초대 협력사에게 공개 (질문한 회사는 밝혀지지 않음)
+          {t`모든 초대 협력사에게 공개 (질문한 회사는 밝혀지지 않음)`}
         </label>
       )}
       <div className="row">
         <button type="submit" className="btn primary" disabled={busy || !body.trim()}>
-          보내기
+          {t`보내기`}
         </button>
         <button type="button" className="btn" onClick={() => setReplyTo(null)}>
-          닫기
+          {t`닫기`}
         </button>
       </div>
     </form>
@@ -732,32 +735,33 @@ function QnA({ d, view, onChanged }: { d: Detail; view: View; onChanged: (msg: s
     <div className="section">
       <div className="row">
         <h3 style={{ margin: 0 }}>
-          질의응답{d.unansweredQuestions > 0 ? ` · 미답변 ${d.unansweredQuestions}건` : ''}
+          {t`질의응답`}
+          {d.unansweredQuestions > 0 ? t` · 미답변 ${d.unansweredQuestions}건` : ''}
         </h3>
         <span className="spacer" />
         {d.can.write && replyTo === null && (
           <button type="button" className="btn" onClick={() => setReplyTo('')}>
-            공지 보내기
+            {t`공지 보내기`}
           </button>
         )}
       </div>
       {replyTo === '' && form(null)}
       {questions.length === 0 ? (
-        <div className="muted">질의응답이 없습니다.</div>
+        <div className="muted">{t`질의응답이 없습니다.`}</div>
       ) : (
         <ul className="list" style={{ marginTop: 8 }}>
           {questions.map((q) => (
             <li key={q.id} style={{ display: 'block' }}>
               <div className="muted" style={{ fontSize: 12 }}>
-                {q.authorType === 'buyer' ? `공지 · ${q.authorName ?? ''}` : q.supplier?.name} ·{' '}
+                {q.authorType === 'buyer' ? t`공지 · ${q.authorName ?? ''}` : q.supplier?.name} ·{' '}
                 {when(q.createdAt)}
-                {!q.answered && <Badge tone="warn">미답변</Badge>}
+                {!q.answered && <Badge tone="warn">{t`미답변`}</Badge>}
               </div>
               <div style={{ whiteSpace: 'pre-wrap' }}>{q.body}</div>
               {replies(q.id).map((r) => (
                 <div key={r.id} className="reply">
                   <div className="muted" style={{ fontSize: 12 }}>
-                    답변 {r.isPublic ? '(공개)' : '(질문 협력사에게만)'} · {r.authorName} ·{' '}
+                    {r.isPublic ? t`답변 (공개)` : t`답변 (질문 협력사에게만)`} · {r.authorName} ·{' '}
                     {when(r.createdAt)}
                   </div>
                   <div style={{ whiteSpace: 'pre-wrap' }}>{r.body}</div>
@@ -765,7 +769,7 @@ function QnA({ d, view, onChanged }: { d: Detail; view: View; onChanged: (msg: s
               ))}
               {q.authorType === 'supplier' && !q.answered && d.can.write && replyTo !== q.id && (
                 <button type="button" className="btn ghost" onClick={() => setReplyTo(q.id)}>
-                  답변하기
+                  {t`답변하기`}
                 </button>
               )}
               {replyTo === q.id && form(q.id)}
@@ -834,7 +838,7 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
       view.setData(next);
       view.setError(null);
       await view.informModel(
-        `사용자가 ${c.rfx.code} 낙찰 결재를 올렸습니다 (${awards.length}건, ${money(total)} ${c.rfx.currency}). 사유: ${reason.trim()}`,
+        t`사용자가 ${c.rfx.code} 낙찰 결재를 올렸습니다 (${awards.length}건, ${money(total)} ${c.rfx.currency}). 사유: ${reason.trim()}`,
       );
     } catch (err) {
       view.setError(errText(err));
@@ -856,7 +860,7 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
       view.setData(next);
       view.setError(null);
       await view.informModel(
-        `사용자가 ${c.rfx.code} 재견적(다음 차수)을 협력사 ${round.ids.size}곳에 요청했습니다.`,
+        t`사용자가 ${c.rfx.code} 재견적(다음 차수)을 협력사 ${round.ids.size}곳에 요청했습니다.`,
       );
     } catch (err) {
       view.setError(errText(err));
@@ -870,12 +874,12 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
       <div className="header">
         <div>
           <div className="row">
-            <h1 className="title">견적 비교 · {c.rfx.title}</h1>
+            <h1 className="title">{t`견적 비교 · ${c.rfx.title}`}</h1>
             <Badge tone={STATUS_TONE[c.rfx.status]}>{c.rfx.statusLabel}</Badge>
           </div>
           <p className="subtitle mono">
-            {c.rfx.code} · {c.openedRounds.join(', ')}차 개찰분 · {c.rfx.currency} · 순위는
-            총소유비용(단가×max(수량, MOQ)+일회성 비용) 기준
+            {c.rfx.code} · {t`${c.openedRounds.join(', ')}차 개찰분`} · {c.rfx.currency} ·{' '}
+            {t`순위는 총소유비용(단가×max(수량, MOQ)+일회성 비용) 기준`}
           </p>
         </div>
         <button
@@ -890,7 +894,7 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
             }
           }}
         >
-          RFx 상세
+          {t`RFx 상세`}
         </button>
       </div>
 
@@ -898,12 +902,12 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
         <table className="matrix">
           <thead>
             <tr>
-              <th>라인 / 품목</th>
+              <th>{t`라인 / 품목`}</th>
               {c.suppliers.map((s) => (
                 <th key={s.supplierId} className="num">
                   {s.name}
                   <div className="muted" style={{ fontWeight: 400 }}>
-                    {s.round}차 · {s.linesBid}/{c.lines.length}라인
+                    {t`${s.round}차`} · {t`${s.linesBid}/${c.lines.length}라인`}
                   </div>
                 </th>
               ))}
@@ -920,8 +924,8 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
                     {l.item.code} · {fmtQty(l.qty)} {l.uom}
                   </div>
                   <div className="muted" style={{ fontSize: 12 }}>
-                    목표 {money(l.targetPrice)} · 현재 단가 {money(l.currentPrice?.unitPrice)}
-                    {l.shouldCost !== null && ` · 적정 원가 ${money(l.shouldCost)}`}
+                    {t`목표 ${money(l.targetPrice)}`} · {t`현재 단가 ${money(l.currentPrice?.unitPrice)}`}
+                    {l.shouldCost !== null && t` · 적정 원가 ${money(l.shouldCost)}`}
                   </div>
                   {(l.shouldCost !== null || l.cells.some((x) => x.hasCostBreakdown)) && (
                     <button
@@ -939,7 +943,7 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
                         }
                       }}
                     >
-                      원가 분석
+                      {t`원가 분석`}
                     </button>
                   )}
                 </td>
@@ -949,7 +953,7 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
                   if (!x || x.unitPrice === null) {
                     return (
                       <td key={s.supplierId} className="num muted">
-                        {x?.noBid ? '미응찰' : '-'}
+                        {x?.noBid ? t`미응찰` : '-'}
                       </td>
                     );
                   }
@@ -964,17 +968,18 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
                       </div>
                       <div className="muted" style={{ fontSize: 12 }}>
                         TCO {money(x.tco)}
-                        {x.vsTargetPct !== null && ` · 목표 ${x.vsTargetPct > 0 ? '+' : ''}${x.vsTargetPct}%`}
+                        {x.vsTargetPct !== null &&
+                          t` · 목표 ${x.vsTargetPct > 0 ? '+' : ''}${x.vsTargetPct}%`}
                         {x.vsShouldCostPct !== null &&
-                          ` · 적정원가 ${x.vsShouldCostPct > 0 ? '+' : ''}${x.vsShouldCostPct}%`}
-                        {x.hasCostBreakdown && ' · 원가내역'}
+                          t` · 적정원가 ${x.vsShouldCostPct > 0 ? '+' : ''}${x.vsShouldCostPct}%`}
+                        {x.hasCostBreakdown && t` · 원가내역`}
                       </div>
                       <div className="muted" style={{ fontSize: 12 }}>
                         {[
-                          x.leadTimeDays !== null ? `${x.leadTimeDays}일` : null,
+                          x.leadTimeDays !== null ? t`${x.leadTimeDays}일` : null,
                           x.moq ? `MOQ ${fmtQty(x.moq)}` : null,
-                          x.toolingCost ? `일회성 ${money(x.toolingCost)}` : null,
-                          x.prevRoundPrice !== null ? `직전 ${money(x.prevRoundPrice)}` : null,
+                          x.toolingCost ? t`일회성 ${money(x.toolingCost)}` : null,
+                          x.prevRoundPrice !== null ? t`직전 ${money(x.prevRoundPrice)}` : null,
                         ]
                           .filter(Boolean)
                           .join(' · ')}
@@ -986,7 +991,7 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
                             <input
                               className="input"
                               style={{ width: 90, textAlign: 'right' }}
-                              aria-label={`${s.name} 낙찰 수량`}
+                              aria-label={t`${s.name} 낙찰 수량`}
                               value={chosen}
                               onChange={(e) => setQty(l.lineId, s.supplierId, e.target.value)}
                             />
@@ -996,7 +1001,7 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
                             className={`btn${chosen !== undefined ? ' primary' : ''}`}
                             onClick={() => toggle(l.lineId, s.supplierId, l.qty)}
                           >
-                            {chosen !== undefined ? '선택됨' : '선택'}
+                            {chosen !== undefined ? t`선택됨` : tx('action')`선택`}
                           </button>
                         </div>
                       )}
@@ -1007,14 +1012,14 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
             ))}
             <tr>
               <td>
-                <strong>합계</strong>
+                <strong>{t`합계`}</strong>
               </td>
               {c.suppliers.map((s) => (
                 <td key={s.supplierId} className="num">
                   <strong>{money(s.total)}</strong>
                   <div className="muted" style={{ fontSize: 12 }}>
                     TCO {money(s.tco)}
-                    {s.avgLeadTimeDays !== null ? ` · 평균 ${s.avgLeadTimeDays}일` : ''}
+                    {s.avgLeadTimeDays !== null ? t` · 평균 ${s.avgLeadTimeDays}일` : ''}
                   </div>
                   {s.paymentTerms && (
                     <div className="muted" style={{ fontSize: 12 }}>
@@ -1023,7 +1028,7 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
                   )}
                   {s.validUntil && (
                     <div className="muted" style={{ fontSize: 12 }}>
-                      유효 {s.validUntil}
+                      {t`유효 ${s.validUntil}`}
                     </div>
                   )}
                 </td>
@@ -1035,19 +1040,19 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
 
       <div className="row">
         <span className="muted">
-          라인별 최저 조합 {money(c.recommendation.perLineTotal)}
+          {t`라인별 최저 조합 ${money(c.recommendation.perLineTotal)}`}
           {c.recommendation.singleSupplier
-            ? ` · 단일 협력사 최저 ${c.recommendation.singleSupplier.name} ${money(c.recommendation.singleSupplier.tco)}`
+            ? t` · 단일 협력사 최저 ${c.recommendation.singleSupplier.name} ${money(c.recommendation.singleSupplier.tco)}`
             : ''}
         </span>
       </div>
 
       {canAct && c.rfx.rfxType !== 'rfi' && (
         <div className="section">
-          <h3>낙찰 상신</h3>
+          <h3>{t`낙찰 상신`}</h3>
           <div className="row" style={{ marginBottom: 8 }}>
             <button type="button" className="btn" onClick={applyPerLine}>
-              라인별 최저 적용
+              {t`라인별 최저 적용`}
             </button>
             {c.recommendation.singleSupplier && (
               <button
@@ -1055,16 +1060,16 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
                 className="btn"
                 onClick={() => applySingle(c.recommendation.singleSupplier!.supplierId)}
               >
-                {c.recommendation.singleSupplier.name} 일괄 적용
+                {t`${c.recommendation.singleSupplier.name} 일괄 적용`}
               </button>
             )}
             <button type="button" className="btn ghost" onClick={() => setPick({})}>
-              선택 해제
+              {tx('action')`선택 해제`}
             </button>
           </div>
           {awards.length === 0 ? (
             <div className="muted">
-              비교표에서 라인별 낙찰 협력사를 선택하세요. 한 라인에 여러 곳을 고르면 수량을 나눠 입력합니다.
+              {t`비교표에서 라인별 낙찰 협력사를 선택하세요. 한 라인에 여러 곳을 고르면 수량을 나눠 입력합니다.`}
             </div>
           ) : (
             <form
@@ -1089,18 +1094,16 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
                   );
                 })}
               </ul>
-              <strong>
-                합계 {money(total)} {c.rfx.currency}
-              </strong>
+              <strong>{t`합계 ${money(total)} ${c.rfx.currency}`}</strong>
               {overLines.length > 0 && (
                 <div className="notice error">
-                  낙찰 수량이 요청 수량을 넘는 라인: {overLines.map((l) => l.lineNo).join(', ')}
+                  {t`낙찰 수량이 요청 수량을 넘는 라인: ${overLines.map((l) => l.lineNo).join(', ')}`}
                 </div>
               )}
               <textarea
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder="낙찰 사유 (결재 문서에 기록, 2자 이상)"
+                placeholder={t`낙찰 사유 (결재 문서에 기록, 2자 이상)`}
                 required
                 minLength={2}
               />
@@ -1110,7 +1113,7 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
                   className="btn primary"
                   disabled={busy || reason.trim().length < 2 || overLines.length > 0}
                 >
-                  결재 올리기
+                  {t`결재 올리기`}
                 </button>
               </div>
             </form>
@@ -1120,7 +1123,7 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
 
       {canAct && (
         <div className="section">
-          <h3>재견적 (다음 차수)</h3>
+          <h3>{t`재견적 (다음 차수)`}</h3>
           {round === null ? (
             <button
               type="button"
@@ -1133,7 +1136,7 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
                 })
               }
             >
-              재견적 요청 작성
+              {t`재견적 요청 작성`}
             </button>
           ) : (
             <form
@@ -1170,7 +1173,7 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
               <textarea
                 value={round.message}
                 onChange={(e) => setRound({ ...round, message: e.target.value })}
-                placeholder="협력사에게 보낼 요청 사항 (예: 목표 단가 수준으로 재검토 부탁드립니다)"
+                placeholder={t`협력사에게 보낼 요청 사항 (예: 목표 단가 수준으로 재검토 부탁드립니다)`}
                 required
                 minLength={2}
               />
@@ -1180,10 +1183,10 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
                   className="btn primary"
                   disabled={busy || round.ids.size === 0 || round.message.trim().length < 2}
                 >
-                  재견적 요청
+                  {t`재견적 요청`}
                 </button>
                 <button type="button" className="btn" onClick={() => setRound(null)}>
-                  닫기
+                  {t`닫기`}
                 </button>
               </div>
             </form>
@@ -1193,8 +1196,8 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
       {!canAct && c.rfx.status !== 'awarded' && (
         <div className="notice info">
           {c.rfx.status === 'awarding'
-            ? '낙찰 결재가 진행중입니다.'
-            : '개찰 완료 상태에서 낙찰·재견적을 할 수 있습니다.'}
+            ? t`낙찰 결재가 진행중입니다.`
+            : t`개찰 완료 상태에서 낙찰·재견적을 할 수 있습니다.`}
         </div>
       )}
     </>
@@ -1226,31 +1229,30 @@ function CostView({ c, view }: { c: CostDetail; view: View }) {
     <>
       <div className="header">
         <div>
-          <h1 className="title">
-            원가 분석 · {c.line.lineNo} {c.line.item.name}
-          </h1>
+          <h1 className="title">{t`원가 분석 · ${c.line.lineNo} ${c.line.item.name}`}</h1>
           <p className="subtitle mono">
-            {c.rfx.code} · {c.line.item.code} · {fmtQty(c.line.qty)} {c.line.uom} · 단위당 {c.rfx.currency}
+            {c.rfx.code} · {c.line.item.code} · {fmtQty(c.line.qty)} {c.line.uom} ·{' '}
+            {t`단위당 ${c.rfx.currency}`}
           </p>
         </div>
         <button type="button" className="btn" disabled={busy} onClick={() => void back()}>
-          견적 비교
+          {t`견적 비교`}
         </button>
       </div>
       <p className="muted">
-        목표 {money(c.line.targetPrice)} · 현재 단가 {money(c.line.currentPrice?.unitPrice)}
-        {c.line.currentPrice ? ` (${c.line.currentPrice.supplierName})` : ''}. 괄호 안은 적정 원가 대비
-        차이이며, 10% 넘게 높은 항목을 표시합니다.
+        {t`목표 ${money(c.line.targetPrice)}`} · {t`현재 단가 ${money(c.line.currentPrice?.unitPrice)}`}
+        {c.line.currentPrice ? ` (${c.line.currentPrice.supplierName})` : ''}
+        {t`. 괄호 안은 적정 원가 대비 차이이며, 10% 넘게 높은 항목을 표시합니다.`}
       </p>
       {used.length === 0 ? (
-        <div className="empty">원가 내역을 제출한 협력사가 없고 적정 원가도 등록되지 않았습니다.</div>
+        <div className="empty">{t`원가 내역을 제출한 협력사가 없고 적정 원가도 등록되지 않았습니다.`}</div>
       ) : (
         <div className="table-wrap">
           <table className="matrix">
             <thead>
               <tr>
-                <th>원가 항목</th>
-                <th className="num">적정 원가</th>
+                <th>{t`원가 항목`}</th>
+                <th className="num">{t`적정 원가`}</th>
                 {c.suppliers.map((s) => (
                   <th key={s.supplierId} className="num">
                     {s.name}
@@ -1262,7 +1264,7 @@ function CostView({ c, view }: { c: CostDetail; view: View }) {
             <tbody>
               {used.map(([k, label]) => (
                 <tr key={k}>
-                  <td>{label}</td>
+                  <td>{tr(label)}</td>
                   <td className="num">{sc ? money(sc.totals[k] ?? 0) : '-'}</td>
                   {c.suppliers.map((s) => {
                     const d = s.categoryDiffPct[k];
@@ -1284,7 +1286,7 @@ function CostView({ c, view }: { c: CostDetail; view: View }) {
               ))}
               <tr>
                 <td>
-                  <strong>단가</strong>
+                  <strong>{t`단가`}</strong>
                 </td>
                 <td className="num">
                   <strong>{sc ? money(sc.total) : '-'}</strong>
@@ -1299,7 +1301,7 @@ function CostView({ c, view }: { c: CostDetail; view: View }) {
                     )}
                     {!s.breakdown && (
                       <div className="muted" style={{ fontSize: 12 }}>
-                        내역 미제출
+                        {t`내역 미제출`}
                       </div>
                     )}
                   </td>
@@ -1311,20 +1313,18 @@ function CostView({ c, view }: { c: CostDetail; view: View }) {
       )}
       {sc?.basis && (
         <div className="section">
-          <h3>적정 원가 산정 근거</h3>
+          <h3>{t`적정 원가 산정 근거`}</h3>
           <p style={{ whiteSpace: 'pre-wrap' }}>{sc.basis}</p>
         </div>
       )}
       {[
-        ...(sc ? [{ key: 'should', name: '적정 원가', block: sc as CostBlock }] : []),
+        ...(sc ? [{ key: 'should', name: t`적정 원가`, block: sc as CostBlock }] : []),
         ...c.suppliers
           .filter((s) => s.breakdown)
           .map((s) => ({ key: s.supplierId, name: s.name, block: s.breakdown! })),
       ].map((b) => (
         <details key={b.key} className="section">
-          <summary>
-            {b.name} 상세 내역 ({b.block.lines.length}행)
-          </summary>
+          <summary>{t`${b.name} 상세 내역 (${b.block.lines.length}행)`}</summary>
           <CostLines lines={b.block.lines} />
         </details>
       ))}
@@ -1339,18 +1339,18 @@ function CostLines({ lines }: { lines: CostLine[] }) {
       <table>
         <thead>
           <tr>
-            <th>항목</th>
-            <th>내용</th>
-            <th className="num">수량</th>
-            <th className="num">단가</th>
-            <th className="num">금액</th>
+            <th>{t`항목`}</th>
+            <th>{t`내용`}</th>
+            <th className="num">{t`수량`}</th>
+            <th className="num">{t`단가`}</th>
+            <th className="num">{t`금액`}</th>
           </tr>
         </thead>
         <tbody>
           {lines.map((l, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: static rows
             <tr key={i}>
-              <td>{label.get(l.category)}</td>
+              <td>{tr(label.get(l.category))}</td>
               <td>
                 {l.name}
                 {l.spec && <span className="muted"> · {l.spec}</span>}

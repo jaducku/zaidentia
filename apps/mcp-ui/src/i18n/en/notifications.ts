@@ -1,4 +1,48 @@
 import type { Catalog } from '@zaidentia/shared/i18n';
 
 /** English for the notifications view. */
-export const en: Catalog = {};
+export const en: Catalog = {
+  '하루 한 번 요약': 'Daily digest',
+  'email\u0004받지 않음': 'Off',
+  '메일 발송': 'e-mailed',
+  '요약 메일': 'in digest',
+  '메일 없음': 'no e-mail',
+  '결재 문서': 'approval document',
+  '부적합 보고서': 'nonconformance report',
+  시정조치: 'corrective action',
+  '협력사 등록 신청': 'supplier registration application',
+  'ESG 응답': 'ESG response',
+  '협력사 리스크': 'supplier risk',
+  '오늘 {0}': 'Today {0}',
+  '대화창에 "{0}"라고 입력해 주세요.': 'Type "{0}" in the conversation.',
+  '할 일': 'To-do',
+  '알림 {0}': 'Notifications {0}',
+  알림: 'Notifications',
+  '메일 설정': 'E-mail settings',
+  '이후 (~{0})': 'Later (until {0})',
+  '내 할 일': 'My to-dos',
+  '{0} 기준 · 앞으로 {1}일 · 지난 기한과 내 처리 건은 모두 표시':
+    'As of {0} · next {1} days · overdue items and items waiting on you are always shown',
+  '읽지 않은 알림': 'Unread notifications',
+  '회신·결재 대기': 'Awaiting reply or approval',
+  '처리할 일이 없습니다.': 'Nothing to do.',
+  '메일로 받은 내용도 모두 여기에 남습니다 · 읽은 알림은 180일 후 정리':
+    'Everything sent by e-mail is kept here too · read notifications are cleared after 180 days',
+  '읽지 않음 {0}': 'Unread {0}',
+  '모두 읽음': 'Mark all as read',
+  '읽지 않은 알림이 없습니다.': 'No unread notifications.',
+  '알림이 없습니다.': 'No notifications.',
+  읽음: 'Read',
+  '읽지 않음': 'Unread',
+  '이 알림의 {0} 열어줘: {1}': 'Open the {0} of this notification: {1}',
+  '{0} 열기': 'Open {0}',
+  '불러오는 중…': 'Loading…',
+  '더 보기': 'Show more',
+  '알림 메일 설정': 'Notification e-mail settings',
+  '어떤 방식을 고르든 알림함에는 모두 남습니다. 요약 메일은 매일 오전 8시에 한 번 보냅니다.':
+    'Whatever you choose, every notification stays in your inbox. The digest is sent once a day at 8 a.m.',
+  주제: 'Topic',
+  '메일 수신': 'E-mail',
+  되돌리기: 'Revert',
+  '사용자가 알림 메일 설정을 바꿨습니다: {0}': 'The user changed their notification e-mail settings: {0}',
+};

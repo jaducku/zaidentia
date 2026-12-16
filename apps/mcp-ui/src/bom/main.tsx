@@ -1,3 +1,4 @@
+import { msg, t, tr, tx } from '@zaidentia/shared/i18n';
 import type { BomStatus, ProcurementType } from '@zaidentia/shared/labels';
 import { StrictMode, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -125,9 +126,9 @@ const STATUS_TONE: Record<BomStatus, 'ok' | 'info' | 'neutral'> = {
   obsolete: 'neutral',
 };
 const RISK: Record<Coverage['risk'], { tone: 'bad' | 'warn' | 'ok'; label: string }> = {
-  none: { tone: 'bad', label: '공급처 없음' },
-  single: { tone: 'warn', label: '단일 공급처' },
-  multi: { tone: 'ok', label: '복수 공급처' },
+  none: { tone: 'bad', label: msg('공급처 없음') },
+  single: { tone: 'warn', label: msg('단일 공급처') },
+  multi: { tone: 'ok', label: msg('복수 공급처') },
 };
 
 type Tab = 'structure' | 'explode' | 'coverage' | 'where' | 'compare';
@@ -160,7 +161,7 @@ function BomView() {
   if (connectError)
     return (
       <div className="app">
-        <div className="notice error">호스트 연결 실패: {connectError.message}</div>
+        <div className="notice error">{t`호스트 연결 실패: ${connectError.message}`}</div>
       </div>
     );
   if (!isConnected || !data)
@@ -175,7 +176,7 @@ function BomView() {
       setError(null);
       return next;
     } catch (err) {
-      setError(err instanceof ToolCallError ? err.message : '요청을 처리하지 못했습니다.');
+      setError(err instanceof ToolCallError ? err.message : t`요청을 처리하지 못했습니다.`);
       return null;
     } finally {
       setBusy(false);
@@ -202,7 +203,7 @@ function BomView() {
           {error}
         </div>
       )}
-      {data.kind === 'bom_discarded' && <div className="notice success">작성중 BOM을 삭제했습니다.</div>}
+      {data.kind === 'bom_discarded' && <div className="notice success">{t`작성중 BOM을 삭제했습니다.`}</div>}
       {h && (
         <>
           <div className="header">
@@ -211,7 +212,7 @@ function BomView() {
                 <h1 className="title">{h.item.name}</h1>
                 <Badge tone={STATUS_TONE[h.status]}>{h.statusLabel}</Badge>
                 <span className="tag">
-                  {h.bomTypeLabel} · 리비전 {h.revision}
+                  {h.bomTypeLabel} · {t`리비전 ${h.revision}`}
                 </span>
               </div>
               <p className="subtitle mono">
@@ -220,7 +221,7 @@ function BomView() {
               </p>
             </div>
           </div>
-          <fieldset className="chips" aria-label="BOM 화면">
+          <fieldset className="chips" aria-label={t`BOM 화면`}>
             <button
               type="button"
               className="chip"
@@ -228,7 +229,7 @@ function BomView() {
               disabled={busy}
               onClick={() => void run('bom_get', { bomId: h.id })}
             >
-              구성
+              {t`구성`}
             </button>
             <button
               type="button"
@@ -237,7 +238,7 @@ function BomView() {
               disabled={busy || h.status === 'obsolete'}
               onClick={() => void run('bom_explode', { bomId: h.id, qty, maxDepth: 10 })}
             >
-              정전개
+              {t`정전개`}
             </button>
             {current?.canSeeSuppliers && (
               <button
@@ -247,7 +248,7 @@ function BomView() {
                 disabled={busy}
                 onClick={() => void run('bom_sourcing_coverage', { bomId: h.id, qty, maxDepth: 10 })}
               >
-                소싱 커버리지
+                {t`소싱 커버리지`}
               </button>
             )}
             <button
@@ -257,7 +258,7 @@ function BomView() {
               disabled={busy}
               onClick={() => void run('bom_where_used', { itemId: h.item.id })}
             >
-              사용처
+              {t`사용처`}
             </button>
             {previous && (
               <button
@@ -267,7 +268,7 @@ function BomView() {
                 disabled={busy}
                 onClick={() => void run('bom_compare', { fromBomId: previous.id, toBomId: h.id })}
               >
-                {previous.revision} 대비 변경
+                {t`${previous.revision} 대비 변경`}
               </button>
             )}
           </fieldset>
@@ -283,7 +284,7 @@ function BomView() {
             const next = await run('bom_release', { bomId: data.bom.header.id, reason });
             if (next)
               await informModel(
-                `사용자가 ${data.bom.header.item.code} BOM 리비전 ${data.bom.header.revision}을(를) 확정했습니다. 사유: ${reason}`,
+                t`사용자가 ${data.bom.header.item.code} BOM 리비전 ${data.bom.header.revision}을(를) 확정했습니다. 사유: ${reason}`,
               );
           }}
           onDiscard={async () => {
@@ -291,7 +292,7 @@ function BomView() {
             if (next) {
               setCtx(null);
               await informModel(
-                `사용자가 ${data.bom.header.item.code} BOM 리비전 ${data.bom.header.revision} 작성본을 삭제했습니다.`,
+                t`사용자가 ${data.bom.header.item.code} BOM 리비전 ${data.bom.header.revision} 작성본을 삭제했습니다.`,
               );
             }
           }}
@@ -311,7 +312,7 @@ function BomView() {
           }}
         >
           <label className="row">
-            <span className="muted">생산 수량</span>
+            <span className="muted">{t`생산 수량`}</span>
             <input
               className="input"
               type="number"
@@ -323,7 +324,7 @@ function BomView() {
             />
           </label>
           <button type="submit" className="btn" disabled={busy}>
-            다시 계산
+            {t`다시 계산`}
           </button>
         </form>
       )}
@@ -356,7 +357,7 @@ function Structure({
     <>
       {revisions.length > 1 && (
         <div className="row" style={{ marginBottom: 10 }}>
-          <span className="muted">리비전</span>
+          <span className="muted">{t`리비전`}</span>
           {revisions.map((r) => (
             <button
               key={r.id}
@@ -374,18 +375,18 @@ function Structure({
       {data.canEdit && h.status === 'draft' && !confirm && (
         <div className="row" style={{ marginBottom: 10 }}>
           <button type="button" className="btn primary" disabled={busy} onClick={() => setConfirm('release')}>
-            확정
+            {tx('action')`확정`}
           </button>
           <button type="button" className="btn danger" disabled={busy} onClick={() => setConfirm('discard')}>
-            작성본 삭제
+            {t`작성본 삭제`}
           </button>
-          <span className="muted">라인 수정은 대화로 요청하세요 (예: “20번 라인 수량을 6으로”).</span>
+          <span className="muted">{t`라인 수정은 대화로 요청하세요 (예: “20번 라인 수량을 6으로”).`}</span>
         </div>
       )}
       {confirm === 'release' && (
         <ReasonConfirm
-          title={`리비전 ${h.revision} 확정 — 기존 확정본은 폐기됩니다`}
-          actionLabel="확정"
+          title={t`리비전 ${h.revision} 확정 — 기존 확정본은 폐기됩니다`}
+          actionLabel={tx('action')`확정`}
           busy={busy}
           onConfirm={async (reason) => {
             await onRelease(reason);
@@ -396,7 +397,7 @@ function Structure({
       )}
       {confirm === 'discard' && (
         <div className="confirm">
-          <strong>리비전 {h.revision} 작성본을 삭제할까요?</strong>
+          <strong>{t`리비전 ${h.revision} 작성본을 삭제할까요?`}</strong>
           <div className="row">
             <button
               type="button"
@@ -407,39 +408,39 @@ function Structure({
                 setConfirm(null);
               }}
             >
-              삭제
+              {t`삭제`}
             </button>
             <button type="button" className="btn" onClick={() => setConfirm(null)}>
-              취소
+              {tx('action')`취소`}
             </button>
           </div>
         </div>
       )}
       <div className="section">
         <div className="grid">
-          <Field label="기준수량">
+          <Field label={t`기준수량`}>
             {fmtQty(h.baseQty)} {h.item.uom}
           </Field>
-          <Field label="적용 기간">
+          <Field label={t`적용 기간`}>
             {h.effectiveFrom ? `${h.effectiveFrom} ~ ${h.effectiveTo ?? ''}` : null}
           </Field>
           <Field label="ECO">{h.ecoNo}</Field>
-          <Field label="변경 사유">{h.changeReason}</Field>
-          <Field label="확정일">{h.releasedAt ? formatDate(h.releasedAt) : null}</Field>
-          <Field label="설명">{h.description}</Field>
+          <Field label={t`변경 사유`}>{h.changeReason}</Field>
+          <Field label={t`확정일`}>{h.releasedAt ? formatDate(h.releasedAt) : null}</Field>
+          <Field label={t`설명`}>{h.description}</Field>
         </div>
       </div>
       <div className="table-wrap">
         <table>
           <thead>
             <tr>
-              <th className="num">라인</th>
-              <th>구성품</th>
-              <th>규격</th>
-              <th className="num">소요량</th>
-              <th className="num">손실률</th>
-              <th>조달</th>
-              <th>위치</th>
+              <th className="num">{t`라인`}</th>
+              <th>{t`구성품`}</th>
+              <th>{t`규격`}</th>
+              <th className="num">{t`소요량`}</th>
+              <th className="num">{t`손실률`}</th>
+              <th>{t`조달`}</th>
+              <th>{t`위치`}</th>
             </tr>
           </thead>
           <tbody>
@@ -448,11 +449,12 @@ function Structure({
                 key={l.id}
                 className={l.hasBom ? 'clickable' : undefined}
                 onClick={l.hasBom ? () => onOpen({ itemId: l.component.id, bomType: h.bomType }) : undefined}
-                title={l.hasBom ? '하위 BOM 열기' : undefined}
+                title={l.hasBom ? t`하위 BOM 열기` : undefined}
               >
                 <td className="num mono">{l.lineNo}</td>
                 <td>
-                  <strong>{l.component.name}</strong> {l.hasBom && <span className="tag">하위 BOM ▸</span>}
+                  <strong>{l.component.name}</strong>{' '}
+                  {l.hasBom && <span className="tag">{t`하위 BOM ▸`}</span>}
                   <div className="mono">{l.component.code}</div>
                 </td>
                 <td className="muted">{l.component.spec ?? '-'}</td>
@@ -478,15 +480,15 @@ function Explosion({ ex }: { ex: Extract<ViewData, { kind: 'bom_explosion' }>['e
   const visible = ex.rows.filter((r) => ![...collapsed].some((p) => r.path.startsWith(`${p}.`)));
   return (
     <>
-      {ex.truncated && <div className="notice info">행이 많아 일부만 표시합니다.</div>}
+      {ex.truncated && <div className="notice info">{t`행이 많아 일부만 표시합니다.`}</div>}
       <div className="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>레벨 · 구성품</th>
-              <th className="num">단위당</th>
-              <th className="num">총소요량</th>
-              <th>조달</th>
+              <th>{t`레벨 · 구성품`}</th>
+              <th className="num">{t`단위당`}</th>
+              <th className="num">{t`총소요량`}</th>
+              <th>{t`조달`}</th>
             </tr>
           </thead>
           <tbody>
@@ -533,14 +535,14 @@ function Explosion({ ex }: { ex: Extract<ViewData, { kind: 'bom_explosion' }>['e
         </table>
       </div>
       <div className="section">
-        <h3>조달 자재 총소요량 ({ex.materials.length}종)</h3>
+        <h3>{t`조달 자재 총소요량 (${ex.materials.length}종)`}</h3>
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>자재</th>
-                <th className="num">총소요량</th>
-                <th className="num">사용 위치 수</th>
+                <th>{t`자재`}</th>
+                <th className="num">{t`총소요량`}</th>
+                <th className="num">{t`사용 위치 수`}</th>
               </tr>
             </thead>
             <tbody>
@@ -569,18 +571,24 @@ function CoverageTable({ rows }: { rows: Array<Material & { coverage: Coverage }
   return (
     <>
       <div className="row" style={{ marginBottom: 10 }}>
-        <Badge tone="bad">공급처 없음 {counts.none}</Badge>
-        <Badge tone="warn">단일 공급처 {counts.single}</Badge>
-        <Badge tone="ok">복수 공급처 {counts.multi}</Badge>
+        <Badge tone="bad">
+          {t`공급처 없음`} {counts.none}
+        </Badge>
+        <Badge tone="warn">
+          {t`단일 공급처`} {counts.single}
+        </Badge>
+        <Badge tone="ok">
+          {t`복수 공급처`} {counts.multi}
+        </Badge>
       </div>
       <div className="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>자재</th>
-              <th className="num">총소요량</th>
-              <th>리스크</th>
-              <th>AVL 협력사</th>
+              <th>{t`자재`}</th>
+              <th className="num">{t`총소요량`}</th>
+              <th>{t`리스크`}</th>
+              <th>{t`AVL 협력사`}</th>
             </tr>
           </thead>
           <tbody>
@@ -596,7 +604,7 @@ function CoverageTable({ rows }: { rows: Array<Material & { coverage: Coverage }
                     {fmtQty(r.totalQty)} {r.uom}
                   </td>
                   <td>
-                    <Badge tone={RISK[r.coverage.risk].tone}>{RISK[r.coverage.risk].label}</Badge>
+                    <Badge tone={RISK[r.coverage.risk].tone}>{tr(RISK[r.coverage.risk].label)}</Badge>
                   </td>
                   <td>
                     {r.coverage.suppliers.length ? (
@@ -606,12 +614,12 @@ function CoverageTable({ rows }: { rows: Array<Material & { coverage: Coverage }
                             {s.usable ? '✓ ' : ''}
                             {s.name}
                             {s.sharePct != null ? ` ${s.sharePct}%` : ''}
-                            {!s.usable ? ' (미승인)' : ''}
+                            {!s.usable ? t` (미승인)` : ''}
                           </span>
                         ))}
                       </div>
                     ) : (
-                      <span className="muted">등록된 협력사 없음</span>
+                      <span className="muted">{t`등록된 협력사 없음`}</span>
                     )}
                   </td>
                 </tr>
@@ -631,20 +639,20 @@ function WhereUsed({
   onOpen: (bomId: string) => void;
 }) {
   if (!data.usages.length)
-    return <div className="empty">{data.item.name}을(를) 사용하는 BOM이 없습니다.</div>;
+    return <div className="empty">{t`${data.item.name}을(를) 사용하는 BOM이 없습니다.`}</div>;
   return (
     <>
       <h3>
-        {data.item.name} <span className="mono">{data.item.code}</span> 사용처
+        {data.item.name} <span className="mono">{data.item.code}</span> {t`사용처`}
       </h3>
       <div className="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>레벨</th>
-              <th>모품목</th>
-              <th>리비전</th>
-              <th className="num">소요량</th>
+              <th>{t`레벨`}</th>
+              <th>{t`모품목`}</th>
+              <th>{t`리비전`}</th>
+              <th className="num">{t`소요량`}</th>
             </tr>
           </thead>
           <tbody>
@@ -676,34 +684,33 @@ function WhereUsed({
 function Compare({ diff }: { diff: Diff }) {
   const none = !diff.added.length && !diff.removed.length && !diff.changed.length;
   const LABEL: Record<string, string> = {
-    qty: '소요량',
-    uom: '단위',
-    scrapPct: '손실률',
-    procurement: '조달',
-    lineNo: '라인',
+    qty: t`소요량`,
+    uom: t`단위`,
+    scrapPct: t`손실률`,
+    procurement: t`조달`,
+    lineNo: t`라인`,
   };
   return (
     <>
       <p className="muted">
-        리비전 {diff.from.revision}({diff.from.status}) → {diff.to.revision}({diff.to.status}) · 동일{' '}
-        {diff.unchanged}개
+        {t`리비전 ${diff.from.revision}(${diff.from.status}) → ${diff.to.revision}(${diff.to.status}) · 동일 ${diff.unchanged}개`}
       </p>
-      {none && <div className="empty">변경된 구성품이 없습니다.</div>}
+      {none && <div className="empty">{t`변경된 구성품이 없습니다.`}</div>}
       {!none && (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>구분</th>
-                <th>구성품</th>
-                <th>내용</th>
+                <th>{t`구분`}</th>
+                <th>{t`구성품`}</th>
+                <th>{t`내용`}</th>
               </tr>
             </thead>
             <tbody>
               {diff.added.map((l) => (
                 <tr key={`a${l.id}`}>
                   <td>
-                    <Badge tone="ok">추가</Badge>
+                    <Badge tone="ok">{t`추가`}</Badge>
                   </td>
                   <td>
                     <strong>{l.component.name}</strong> <span className="mono">{l.component.code}</span>
@@ -716,7 +723,7 @@ function Compare({ diff }: { diff: Diff }) {
               {diff.removed.map((l) => (
                 <tr key={`r${l.id}`}>
                   <td>
-                    <Badge tone="bad">삭제</Badge>
+                    <Badge tone="bad">{tx('diff')`삭제`}</Badge>
                   </td>
                   <td>
                     <strong>{l.component.name}</strong> <span className="mono">{l.component.code}</span>
@@ -729,7 +736,7 @@ function Compare({ diff }: { diff: Diff }) {
               {diff.changed.map((c) => (
                 <tr key={`c${c.component.id}`}>
                   <td>
-                    <Badge tone="warn">변경</Badge>
+                    <Badge tone="warn">{t`변경`}</Badge>
                   </td>
                   <td>
                     <strong>{c.component.name}</strong> <span className="mono">{c.component.code}</span>

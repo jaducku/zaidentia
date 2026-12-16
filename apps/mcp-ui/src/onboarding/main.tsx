@@ -1,4 +1,6 @@
+import { intlLocale, t, tx } from '@zaidentia/shared/i18n';
 import {
+  APPLICATION_STATUS_LABELS,
   type ApplicationStatus,
   type DocStatus,
   INVITATION_STATUS_LABELS,
@@ -131,7 +133,8 @@ const INV_TONE: Record<InvitationStatus, Tone> = {
 function ExpiryBadge({ d }: { d: Pick<Doc, 'expiresOn' | 'daysToExpiry' | 'expiry'> }) {
   if (!d.expiresOn) return <span className="muted">-</span>;
   const tone: Tone = d.expiry === 'expired' ? 'bad' : d.expiry === 'expiring' ? 'warn' : 'neutral';
-  const label = d.expiry === 'expired' ? '만료' : d.daysToExpiry === 0 ? '오늘 만료' : `D-${d.daysToExpiry}`;
+  const label =
+    d.expiry === 'expired' ? t`만료` : d.daysToExpiry === 0 ? t`오늘 만료` : `D-${d.daysToExpiry}`;
   return (
     <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
       <span className="mono">{d.expiresOn}</span>
@@ -163,7 +166,7 @@ function View() {
   if (connectError)
     return (
       <div className="app">
-        <div className="notice error">호스트 연결 실패: {connectError.message}</div>
+        <div className="notice error">{t`호스트 연결 실패: ${connectError.message}`}</div>
       </div>
     );
   if (!isConnected || !data)
@@ -184,7 +187,7 @@ function View() {
       if (msg) setNotice(msg);
       return r;
     } catch (err) {
-      setError(err instanceof ToolCallError ? err.message : '요청을 처리하지 못했습니다.');
+      setError(err instanceof ToolCallError ? err.message : t`요청을 처리하지 못했습니다.`);
       return null;
     } finally {
       setBusy(false);
@@ -196,7 +199,7 @@ function View() {
       const r = await call<{ url: string }>('supplier_document_open', { documentId: doc.id });
       await openLink(r.url);
     } catch (err) {
-      setError(err instanceof ToolCallError ? err.message : '파일을 열지 못했습니다.');
+      setError(err instanceof ToolCallError ? err.message : t`파일을 열지 못했습니다.`);
     }
   }
 
@@ -226,10 +229,10 @@ function View() {
       {data.kind === 'document_link' && (
         <div className="section">
           <p>
-            {data.fileName} <span className="muted">(링크 5분간 유효)</span>
+            {data.fileName} <span className="muted">{t`(링크 5분간 유효)`}</span>
           </p>
           <button type="button" className="btn primary" onClick={() => void openLink(data.url)}>
-            파일 열기
+            {t`파일 열기`}
           </button>
         </div>
       )}
@@ -253,13 +256,7 @@ type Shared = {
   setBusy: (b: boolean) => void;
 };
 
-const QUEUE_FILTERS: Array<{ label: string; status: ApplicationStatus[] }> = [
-  { label: '심사 대기', status: ['submitted'] },
-  { label: '보완 요청', status: ['returned'] },
-  { label: '작성중', status: ['draft'] },
-  { label: '승인', status: ['approved'] },
-  { label: '반려', status: ['rejected'] },
-];
+const QUEUE_FILTERS: ApplicationStatus[] = ['submitted', 'returned', 'draft', 'approved', 'rejected'];
 
 function Queue({ data, busy, run }: { data: Extract<ViewData, { kind: 'onboarding_queue' }> } & Shared) {
   const current = ((data.query.status as ApplicationStatus[] | undefined) ?? ['submitted']).join(',');
@@ -267,38 +264,38 @@ function Queue({ data, busy, run }: { data: Extract<ViewData, { kind: 'onboardin
     <>
       <div className="header">
         <div>
-          <h1 className="title">협력사 등록 심사</h1>
-          <p className="subtitle">협력사가 포털에서 제출한 등록 신청서 · {data.total}건</p>
+          <h1 className="title">{t`협력사 등록 심사`}</h1>
+          <p className="subtitle">{t`협력사가 포털에서 제출한 등록 신청서 · ${data.total}건`}</p>
         </div>
       </div>
-      <fieldset className="chips" aria-label="상태">
+      <fieldset className="chips" aria-label={t`상태`}>
         {QUEUE_FILTERS.map((f) => (
           <button
-            key={f.label}
+            key={f}
             type="button"
             className="chip"
-            aria-pressed={f.status.join(',') === current}
+            aria-pressed={f === current}
             disabled={busy}
-            onClick={() => void run('onboarding_queue', { ...data.query, status: f.status, page: 1 })}
+            onClick={() => void run('onboarding_queue', { ...data.query, status: [f], page: 1 })}
           >
-            {f.label}
+            {APPLICATION_STATUS_LABELS[f]}
           </button>
         ))}
       </fieldset>
       {data.items.length === 0 ? (
         <div className="empty" style={{ marginTop: 10 }}>
-          해당 상태의 신청서가 없습니다. 신규 협력사는 대화로 “○○에 협력사 등록 초대 보내줘”라고 요청하세요.
+          {t`해당 상태의 신청서가 없습니다. 신규 협력사는 대화로 “○○에 협력사 등록 초대 보내줘”라고 요청하세요.`}
         </div>
       ) : (
         <div className="table-wrap" style={{ marginTop: 10 }}>
           <table>
             <thead>
               <tr>
-                <th>신청번호</th>
-                <th>협력사</th>
-                <th>사업자번호</th>
-                <th>상태</th>
-                <th>제출일</th>
+                <th>{t`신청번호`}</th>
+                <th>{t`협력사`}</th>
+                <th>{t`사업자번호`}</th>
+                <th>{t`상태`}</th>
+                <th>{t`제출일`}</th>
               </tr>
             </thead>
             <tbody>
@@ -318,7 +315,7 @@ function Queue({ data, busy, run }: { data: Extract<ViewData, { kind: 'onboardin
                   <td className="mono">{a.supplier.bizRegNo}</td>
                   <td>
                     <Badge tone={APP_TONE[a.status]}>{a.statusLabel}</Badge>
-                    {a.submitCount > 1 && <span className="muted"> {a.submitCount}차</span>}
+                    {a.submitCount > 1 && <span className="muted"> {t`${a.submitCount}차`}</span>}
                   </td>
                   <td>{formatDate(a.submittedAt)}</td>
                 </tr>
@@ -363,28 +360,39 @@ function Detail({
       await call('supplier_document_review', { documentId: doc.id, decision: d, ...(note ? { note } : {}) });
       setRejecting(null);
       await reload();
-      setNotice(`${doc.docTypeLabel}: ${d === 'verify' ? '확인 완료' : '반려'} 처리했습니다.`);
+      setNotice(
+        d === 'verify'
+          ? t`${doc.docTypeLabel}: 확인 완료 처리했습니다.`
+          : t`${doc.docTypeLabel}: 반려 처리했습니다.`,
+      );
       await informModel(
-        `사용자가 ${a.supplier.name}의 ${doc.docTypeLabel}을(를) ${d === 'verify' ? '확인 완료' : `반려(사유: ${note})`} 처리했습니다.`,
+        d === 'verify'
+          ? t`사용자가 ${a.supplier.name}의 ${doc.docTypeLabel}을(를) 확인 완료 처리했습니다.`
+          : t`사용자가 ${a.supplier.name}의 ${doc.docTypeLabel}을(를) 반려(사유: ${note}) 처리했습니다.`,
       );
     } catch (err) {
-      setError(err instanceof ToolCallError ? err.message : '요청을 처리하지 못했습니다.');
+      setError(err instanceof ToolCallError ? err.message : t`요청을 처리하지 못했습니다.`);
     } finally {
       setBusy(false);
     }
   }
 
   async function decide(d: 'approve' | 'return' | 'reject', reason: string) {
-    const label = d === 'approve' ? '승인' : d === 'return' ? '보완 요청' : '반려';
-    const r = await run(
-      'onboarding_decide',
-      { applicationId: a.id, decision: d, reason },
-      () => `등록 신청을 ${label}했습니다.`,
+    const r = await run('onboarding_decide', { applicationId: a.id, decision: d, reason }, () =>
+      d === 'approve'
+        ? t`등록 신청을 승인했습니다.`
+        : d === 'return'
+          ? t`등록 신청을 보완 요청했습니다.`
+          : t`등록 신청을 반려했습니다.`,
     );
     setDecision(null);
     if (r)
       await informModel(
-        `사용자가 ${a.supplier.name}의 협력사 등록 신청(${a.code})을 ${label}했습니다. 사유: ${reason}`,
+        d === 'approve'
+          ? t`사용자가 ${a.supplier.name}의 협력사 등록 신청(${a.code})을 승인했습니다. 사유: ${reason}`
+          : d === 'return'
+            ? t`사용자가 ${a.supplier.name}의 협력사 등록 신청(${a.code})을 보완 요청했습니다. 사유: ${reason}`
+            : t`사용자가 ${a.supplier.name}의 협력사 등록 신청(${a.code})을 반려했습니다. 사유: ${reason}`,
       );
   }
 
@@ -393,9 +401,9 @@ function Detail({
       const r = await callWithMeta<unknown, { accountNo?: string | null }>('onboarding_reveal_account', {
         applicationId: a.id,
       });
-      setAccount(r.viewOnly.accountNo ?? '(없음)');
+      setAccount(r.viewOnly.accountNo ?? t`(없음)`);
     } catch (err) {
-      setError(err instanceof ToolCallError ? err.message : '요청을 처리하지 못했습니다.');
+      setError(err instanceof ToolCallError ? err.message : t`요청을 처리하지 못했습니다.`);
     }
   }
 
@@ -406,11 +414,11 @@ function Detail({
           <div className="row">
             <h1 className="title">{a.company.name}</h1>
             <Badge tone={APP_TONE[a.status]}>{a.statusLabel}</Badge>
-            <span className="tag">협력사 {a.supplier.statusLabel}</span>
+            <span className="tag">{t`협력사 ${a.supplier.statusLabel}`}</span>
           </div>
           <p className="subtitle mono">
             {a.code} · {a.company.bizRegNo} · {a.supplier.code}
-            {a.submitCount > 1 ? ` · ${a.submitCount}차 제출` : ''}
+            {a.submitCount > 1 ? t` · ${a.submitCount}차 제출` : ''}
           </p>
         </div>
         <button
@@ -419,12 +427,12 @@ function Detail({
           disabled={busy}
           onClick={() => void run('onboarding_queue', {})}
         >
-          심사 목록
+          {t`심사 목록`}
         </button>
       </div>
 
       <div className="section">
-        <h3>심사 체크리스트</h3>
+        <h3>{t`심사 체크리스트`}</h3>
         <ul className="checklist">
           {a.checklist.map((c) => (
             <li key={c.key} className={c.ok ? 'ok' : 'todo'}>
@@ -441,14 +449,14 @@ function Detail({
               type="button"
               className="btn primary"
               disabled={busy || !docsOk}
-              title={docsOk ? undefined : '체크리스트를 모두 충족해야 승인할 수 있습니다'}
+              title={docsOk ? undefined : t`체크리스트를 모두 충족해야 승인할 수 있습니다`}
               onClick={() => setDecision('approve')}
             >
-              승인
+              {tx('action')`승인`}
             </button>
           )}
           <button type="button" className="btn" disabled={busy} onClick={() => setDecision('return')}>
-            보완 요청
+            {tx('action')`보완 요청`}
           </button>
           {data.canApprove && (
             <button
@@ -457,23 +465,23 @@ function Detail({
               disabled={busy}
               onClick={() => setDecision('reject')}
             >
-              반려
+              {tx('action')`반려`}
             </button>
           )}
-          {!docsOk && <span className="muted">필수 서류를 확인 완료해야 승인할 수 있습니다.</span>}
+          {!docsOk && <span className="muted">{t`필수 서류를 확인 완료해야 승인할 수 있습니다.`}</span>}
         </div>
       )}
       {decision && (
         <ReasonConfirm
           title={
             decision === 'approve'
-              ? `${a.company.name} 협력사 승인 — 거래 가능 상태가 됩니다`
+              ? t`${a.company.name} 협력사 승인 — 거래 가능 상태가 됩니다`
               : decision === 'return'
-                ? `${a.company.name}에 보완 요청 — 협력사가 수정 후 다시 제출합니다`
-                : `${a.company.name} 등록 반려`
+                ? t`${a.company.name}에 보완 요청 — 협력사가 수정 후 다시 제출합니다`
+                : t`${a.company.name} 등록 반려`
           }
           actionLabel={
-            decision === 'approve' ? '승인 확정' : decision === 'return' ? '보완 요청 보내기' : '반려 확정'
+            decision === 'approve' ? t`승인 확정` : decision === 'return' ? t`보완 요청 보내기` : t`반려 확정`
           }
           danger={decision === 'reject'}
           busy={busy}
@@ -482,33 +490,33 @@ function Detail({
         />
       )}
       {a.decisionReason && a.status !== 'submitted' && (
-        <div className="notice">최근 심사 의견: {a.decisionReason}</div>
+        <div className="notice">{t`최근 심사 의견: ${a.decisionReason}`}</div>
       )}
 
       <div className="section">
-        <h3>회사 정보</h3>
+        <h3>{t`회사 정보`}</h3>
         <div className="grid">
-          <Field label="대표자">{a.company.ceoName ?? '-'}</Field>
-          <Field label="주소">{a.company.address ?? '-'}</Field>
-          <Field label="전화">{a.company.phone ?? '-'}</Field>
-          <Field label="이메일">{a.company.email ?? '-'}</Field>
-          <Field label="웹사이트">{a.company.website ?? '-'}</Field>
-          <Field label="공급 품목군">{a.categories.map((c) => c.name).join(', ') || '-'}</Field>
+          <Field label={t`대표자`}>{a.company.ceoName ?? '-'}</Field>
+          <Field label={t`주소`}>{a.company.address ?? '-'}</Field>
+          <Field label={t`전화`}>{a.company.phone ?? '-'}</Field>
+          <Field label={t`이메일`}>{a.company.email ?? '-'}</Field>
+          <Field label={t`웹사이트`}>{a.company.website ?? '-'}</Field>
+          <Field label={t`공급 품목군`}>{a.categories.map((c) => c.name).join(', ') || '-'}</Field>
         </div>
         {a.introduction && <p style={{ whiteSpace: 'pre-wrap', marginTop: 8 }}>{a.introduction}</p>}
       </div>
 
       <div className="section">
-        <h3>대금 지급 계좌</h3>
+        <h3>{t`대금 지급 계좌`}</h3>
         <div className="grid">
-          <Field label="은행">{a.bank.bankName ?? '-'}</Field>
-          <Field label="예금주">{a.bank.accountHolder ?? '-'}</Field>
-          <Field label="계좌번호">
+          <Field label={t`은행`}>{a.bank.bankName ?? '-'}</Field>
+          <Field label={t`예금주`}>{a.bank.accountHolder ?? '-'}</Field>
+          <Field label={t`계좌번호`}>
             <span className="row" style={{ gap: 6 }}>
               <span className="mono">{account ?? a.bank.accountNoMasked ?? '-'}</span>
               {data.canApprove && a.bank.accountNoMasked && !account && (
                 <button type="button" className="btn" onClick={() => void reveal()}>
-                  전체 보기
+                  {t`전체 보기`}
                 </button>
               )}
             </span>
@@ -517,14 +525,15 @@ function Detail({
       </div>
 
       <div className="section">
-        <h3>담당자</h3>
+        <h3>{t`담당자`}</h3>
         {a.contacts.length === 0 ? (
-          <p className="muted">없음</p>
+          <p className="muted">{t`없음`}</p>
         ) : (
           <ul className="list">
             {a.contacts.map((c) => (
               <li key={`${c.name}${c.email}`}>
-                <strong>{c.name}</strong> {c.title ?? ''} {c.isPrimary && <Badge tone="info">대표</Badge>}
+                <strong>{c.name}</strong> {c.title ?? ''}{' '}
+                {c.isPrimary && <Badge tone="info">{t`대표`}</Badge>}
                 <span className="muted">
                   {' '}
                   {c.email ?? ''} {c.phone ?? ''}
@@ -535,11 +544,11 @@ function Detail({
         )}
       </div>
 
-      <h3>제출 서류</h3>
+      <h3>{t`제출 서류`}</h3>
       {rejecting && (
         <ReasonConfirm
-          title={`${rejecting.docTypeLabel} 반려 — 협력사에 사유가 메일로 안내됩니다`}
-          actionLabel="반려"
+          title={t`${rejecting.docTypeLabel} 반려 — 협력사에 사유가 메일로 안내됩니다`}
+          actionLabel={tx('action')`반려`}
           danger
           busy={busy}
           onConfirm={(note) => reviewDoc(rejecting, 'reject', note)}
@@ -556,11 +565,11 @@ function Detail({
       />
 
       <div className="section" style={{ marginTop: 12 }}>
-        <h3>이력</h3>
+        <h3>{t`이력`}</h3>
         <ul className="list">
           {a.history.map((h) => (
             <li key={`${h.at}${h.status}`}>
-              <span className="mono muted">{new Date(h.at).toLocaleString('ko-KR')}</span>{' '}
+              <span className="mono muted">{new Date(h.at).toLocaleString(intlLocale())}</span>{' '}
               <Badge tone={APP_TONE[h.status as ApplicationStatus] ?? 'neutral'}>{h.statusLabel}</Badge>{' '}
               {h.by}
               {h.reason ? <span className="muted"> — {h.reason}</span> : null}
@@ -569,7 +578,7 @@ function Detail({
         </ul>
         {a.invitation && (
           <p className="muted">
-            초대 {a.invitation.code}
+            {t`초대 ${a.invitation.code}`}
             {a.invitation.invitedBy ? ` · ${a.invitation.invitedBy}` : ''}
           </p>
         )}
@@ -595,17 +604,17 @@ function DocTable({
   onVerify: (d: Doc) => void;
   onReject: (d: Doc) => void;
 }) {
-  if (docs.length === 0) return <div className="empty">제출된 서류가 없습니다.</div>;
+  if (docs.length === 0) return <div className="empty">{t`제출된 서류가 없습니다.`}</div>;
   return (
     <div className="table-wrap">
       <table>
         <thead>
           <tr>
-            {showSupplier && <th>협력사</th>}
-            <th>서류</th>
-            <th>상태</th>
-            <th>만료일</th>
-            <th>파일</th>
+            {showSupplier && <th>{t`협력사`}</th>}
+            <th>{t`서류`}</th>
+            <th>{t`상태`}</th>
+            <th>{t`만료일`}</th>
+            <th>{t`파일`}</th>
             {canReview && <th />}
           </tr>
         </thead>
@@ -623,7 +632,7 @@ function DocTable({
                 <div className="muted">
                   {[d.title, d.certNo, d.issuer].filter(Boolean).join(' · ') || formatDate(d.uploadedAt)}
                 </div>
-                {d.reviewNote && <div className="muted">의견: {d.reviewNote}</div>}
+                {d.reviewNote && <div className="muted">{t`의견: ${d.reviewNote}`}</div>}
               </td>
               <td>
                 <Badge tone={DOC_TONE[d.status]}>{d.statusLabel}</Badge>
@@ -633,7 +642,7 @@ function DocTable({
               </td>
               <td>
                 <button type="button" className="btn" onClick={() => onOpen(d)}>
-                  열기
+                  {t`열기`}
                 </button>
                 <div className="muted">{kb(d.file.size)}</div>
               </td>
@@ -647,7 +656,7 @@ function DocTable({
                         disabled={busy}
                         onClick={() => onVerify(d)}
                       >
-                        확인
+                        {tx('action')`확인`}
                       </button>
                     )}
                     {d.status !== 'rejected' && (
@@ -657,7 +666,7 @@ function DocTable({
                         disabled={busy}
                         onClick={() => onReject(d)}
                       >
-                        반려
+                        {tx('action')`반려`}
                       </button>
                     )}
                   </div>
@@ -687,17 +696,17 @@ function InvitationCard({
             <Badge tone={INV_TONE[inv.status]}>{inv.statusLabel}</Badge>
           </div>
           <p className="subtitle">
-            {inv.contactName} &lt;{inv.email}&gt; · {inv.code} · 만료 {formatDate(inv.expiresAt)}
+            {inv.contactName} &lt;{inv.email}&gt; · {inv.code} · {t`만료 ${formatDate(inv.expiresAt)}`}
           </p>
         </div>
       </div>
       {data.link && (
         <div className="section">
-          <h3>등록 링크</h3>
+          <h3>{t`등록 링크`}</h3>
           <p className="muted">
             {data.mailEnabled
-              ? '담당자에게 초대 메일을 보냈습니다. 필요하면 아래 링크를 직접 전달할 수도 있습니다.'
-              : '메일 서버가 설정되지 않아 메일은 발송되지 않습니다. 아래 링크를 담당자에게 직접 전달하세요.'}
+              ? t`담당자에게 초대 메일을 보냈습니다. 필요하면 아래 링크를 직접 전달할 수도 있습니다.`
+              : t`메일 서버가 설정되지 않아 메일은 발송되지 않습니다. 아래 링크를 담당자에게 직접 전달하세요.`}
           </p>
           <div className="row">
             <input
@@ -719,10 +728,10 @@ function InvitationCard({
                 }
               }}
             >
-              {copied ? '복사됨' : '복사'}
+              {copied ? t`복사됨` : t`복사`}
             </button>
           </div>
-          <p className="muted">이 링크는 한 번만 사용할 수 있으며, 다시 보내면 이전 링크는 무효가 됩니다.</p>
+          <p className="muted">{t`이 링크는 한 번만 사용할 수 있으며, 다시 보내면 이전 링크는 무효가 됩니다.`}</p>
         </div>
       )}
       <button
@@ -731,7 +740,7 @@ function InvitationCard({
         disabled={busy}
         onClick={() => void run('onboarding_invitations', {})}
       >
-        초대 현황 보기
+        {t`초대 현황 보기`}
       </button>
     </>
   );
@@ -748,13 +757,13 @@ function Invitations({
     <>
       <div className="header">
         <div>
-          <h1 className="title">협력사 등록 초대</h1>
-          <p className="subtitle">{data.total}건</p>
+          <h1 className="title">{t`협력사 등록 초대`}</h1>
+          <p className="subtitle">{t`${data.total}건`}</p>
         </div>
       </div>
       {revoking && (
         <div className="confirm">
-          <strong>{revoking.companyName} 초대를 취소할까요? 링크가 더 이상 동작하지 않습니다.</strong>
+          <strong>{t`${revoking.companyName} 초대를 취소할까요? 링크가 더 이상 동작하지 않습니다.`}</strong>
           <div className="row">
             <button
               type="button"
@@ -764,30 +773,30 @@ function Invitations({
                 const r = await run('onboarding_invitation_revoke', { invitationId: revoking.id });
                 setRevoking(null);
                 if (r) {
-                  await run('onboarding_invitations', data.query, () => '초대를 취소했습니다.');
-                  await informModel(`사용자가 ${revoking.companyName} 협력사 초대를 취소했습니다.`);
+                  await run('onboarding_invitations', data.query, () => t`초대를 취소했습니다.`);
+                  await informModel(t`사용자가 ${revoking.companyName} 협력사 초대를 취소했습니다.`);
                 }
               }}
             >
-              초대 취소
+              {t`초대 취소`}
             </button>
             <button type="button" className="btn" onClick={() => setRevoking(null)}>
-              닫기
+              {t`닫기`}
             </button>
           </div>
         </div>
       )}
       {data.items.length === 0 ? (
-        <div className="empty">초대 내역이 없습니다.</div>
+        <div className="empty">{t`초대 내역이 없습니다.`}</div>
       ) : (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>회사</th>
-                <th>담당자</th>
-                <th>상태</th>
-                <th>만료</th>
+                <th>{t`회사`}</th>
+                <th>{t`담당자`}</th>
+                <th>{t`상태`}</th>
+                <th>{tx('column')`만료`}</th>
                 {data.canEdit && <th />}
               </tr>
             </thead>
@@ -819,7 +828,7 @@ function Invitations({
                             disabled={busy}
                             onClick={() => void run('onboarding_invitation_resend', { invitationId: i.id })}
                           >
-                            재발송
+                            {t`재발송`}
                           </button>
                         )}
                         {i.status === 'sent' && (
@@ -829,7 +838,7 @@ function Invitations({
                             disabled={busy}
                             onClick={() => setRevoking(i)}
                           >
-                            취소
+                            {tx('action')`취소`}
                           </button>
                         )}
                         {i.status === 'registered' && i.supplier && (
@@ -839,7 +848,7 @@ function Invitations({
                             disabled={busy}
                             onClick={() => void run('onboarding_get', { supplierId: i.supplier!.id })}
                           >
-                            신청서
+                            {t`신청서`}
                           </button>
                         )}
                       </div>
@@ -877,10 +886,10 @@ function Documents({
   const q = data.query;
   const title =
     q.expiringWithinDays !== undefined
-      ? `${q.expiringWithinDays}일 이내 만료 서류`
+      ? t`${q.expiringWithinDays}일 이내 만료 서류`
       : (q.status as string[] | undefined)?.join() === 'submitted'
-        ? '확인 대기 서류'
-        : '협력사 서류';
+        ? t`확인 대기 서류`
+        : t`협력사 서류`;
 
   async function review(doc: Doc, d: 'verify' | 'reject', note?: string) {
     setBusy(true);
@@ -888,12 +897,18 @@ function Documents({
       await call('supplier_document_review', { documentId: doc.id, decision: d, ...(note ? { note } : {}) });
       setRejecting(null);
       await run('supplier_documents', q);
-      setNotice(`${doc.supplier.name} ${doc.docTypeLabel}: ${d === 'verify' ? '확인 완료' : '반려'}`);
+      setNotice(
+        d === 'verify'
+          ? t`${doc.supplier.name} ${doc.docTypeLabel}: 확인 완료`
+          : t`${doc.supplier.name} ${doc.docTypeLabel}: 반려`,
+      );
       await informModel(
-        `사용자가 ${doc.supplier.name}의 ${doc.docTypeLabel}을(를) ${d === 'verify' ? '확인 완료' : `반려(사유: ${note})`} 처리했습니다.`,
+        d === 'verify'
+          ? t`사용자가 ${doc.supplier.name}의 ${doc.docTypeLabel}을(를) 확인 완료 처리했습니다.`
+          : t`사용자가 ${doc.supplier.name}의 ${doc.docTypeLabel}을(를) 반려(사유: ${note}) 처리했습니다.`,
       );
     } catch (err) {
-      setError(err instanceof ToolCallError ? err.message : '요청을 처리하지 못했습니다.');
+      setError(err instanceof ToolCallError ? err.message : t`요청을 처리하지 못했습니다.`);
     } finally {
       setBusy(false);
     }
@@ -904,10 +919,10 @@ function Documents({
       <div className="header">
         <div>
           <h1 className="title">{title}</h1>
-          <p className="subtitle">{data.total}건 · 이전 버전 서류는 제외</p>
+          <p className="subtitle">{t`${data.total}건 · 이전 버전 서류는 제외`}</p>
         </div>
       </div>
-      <fieldset className="chips" aria-label="보기">
+      <fieldset className="chips" aria-label={t`보기`}>
         <button
           type="button"
           className="chip"
@@ -915,7 +930,7 @@ function Documents({
           disabled={busy}
           onClick={() => void run('supplier_documents', { status: ['submitted'], page: 1 })}
         >
-          확인 대기
+          {t`확인 대기`}
         </button>
         {[30, 60].map((n) => (
           <button
@@ -926,15 +941,15 @@ function Documents({
             disabled={busy}
             onClick={() => void run('supplier_documents', { expiringWithinDays: n, page: 1 })}
           >
-            {n}일 내 만료
+            {t`${n}일 내 만료`}
           </button>
         ))}
       </fieldset>
       <div style={{ marginTop: 10 }}>
         {rejecting && (
           <ReasonConfirm
-            title={`${rejecting.supplier.name} ${rejecting.docTypeLabel} 반려 — 협력사에 사유가 메일로 안내됩니다`}
-            actionLabel="반려"
+            title={t`${rejecting.supplier.name} ${rejecting.docTypeLabel} 반려 — 협력사에 사유가 메일로 안내됩니다`}
+            actionLabel={tx('action')`반려`}
             danger
             busy={busy}
             onConfirm={(note) => review(rejecting, 'reject', note)}

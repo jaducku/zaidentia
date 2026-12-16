@@ -1,4 +1,57 @@
 import type { Catalog } from '@zaidentia/shared/i18n';
 
 /** English for the bom view. */
-export const en: Catalog = {};
+export const en: Catalog = {
+  '공급처 없음': 'No source',
+  '단일 공급처': 'Single source',
+  '복수 공급처': 'Multiple sources',
+  '작성중 BOM을 삭제했습니다.': 'Draft BOM deleted.',
+  '리비전 {0}': 'Revision {0}',
+  'BOM 화면': 'BOM views',
+  구성: 'Structure',
+  정전개: 'Explosion',
+  '소싱 커버리지': 'Sourcing coverage',
+  사용처: 'Where used',
+  '{0} 대비 변경': 'Changes vs. {0}',
+  '사용자가 {0} BOM 리비전 {1}을(를) 확정했습니다. 사유: {2}':
+    'The user released revision {1} of the {0} BOM. Reason: {2}',
+  '사용자가 {0} BOM 리비전 {1} 작성본을 삭제했습니다.':
+    'The user deleted the draft of revision {1} of the {0} BOM.',
+  '생산 수량': 'Production quantity',
+  '다시 계산': 'Recalculate',
+  리비전: 'Revision',
+  'action\u0004확정': 'Release',
+  '작성본 삭제': 'Delete draft',
+  '라인 수정은 대화로 요청하세요 (예: “20번 라인 수량을 6으로”).':
+    'Ask in the conversation to edit lines (e.g. “Set the quantity of line 20 to 6”).',
+  '리비전 {0} 확정 — 기존 확정본은 폐기됩니다':
+    'Release revision {0} — the current released revision becomes obsolete',
+  '리비전 {0} 작성본을 삭제할까요?': 'Delete the draft of revision {0}?',
+  기준수량: 'Base quantity',
+  '적용 기간': 'Effective period',
+  확정일: 'Released on',
+  소요량: 'Qty per',
+  손실률: 'Scrap rate',
+  조달: 'Procurement',
+  위치: 'Reference designator',
+  '하위 BOM 열기': 'Open sub-BOM',
+  '하위 BOM ▸': 'Sub-BOM ▸',
+  '행이 많아 일부만 표시합니다.': 'There are too many rows; only some are shown.',
+  '레벨 · 구성품': 'Level · component',
+  단위당: 'Per unit',
+  총소요량: 'Total requirement',
+  '조달 자재 총소요량 ({0}종)': 'Total requirements of purchased materials ({0} items)',
+  자재: 'Material',
+  '사용 위치 수': 'Usages',
+  리스크: 'Risk',
+  'AVL 협력사': 'AVL suppliers',
+  ' (미승인)': ' (not approved)',
+  '등록된 협력사 없음': 'No suppliers registered',
+  '{0}을(를) 사용하는 BOM이 없습니다.': 'No BOM uses {0}.',
+  레벨: 'Level',
+  모품목: 'Parent item',
+  단위: 'Unit',
+  '리비전 {0}({1}) → {2}({3}) · 동일 {4}개': 'Revision {0} ({1}) → {2} ({3}) · {4} unchanged',
+  '변경된 구성품이 없습니다.': 'No components changed.',
+  구분: 'Change',
+};

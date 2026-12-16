@@ -1,3 +1,4 @@
+import { intlLocale, localized, msg, t, tr, tx } from '@zaidentia/shared/i18n';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
@@ -72,25 +73,25 @@ const STATE_TONE: Record<PriceState, Tone> = {
   superseded: 'neutral',
   cancelled: 'neutral',
 };
-const COST_LABELS: Record<CostCategory, string> = {
+const COST_LABELS: Record<CostCategory, string> = localized({
   material: '재료비',
   process: '가공비',
   overhead: '경비·관리비',
   logistics: '물류·포장비',
   profit: '이윤',
   other: '기타',
-};
+});
 const STATE_FILTERS: Array<{ label: string; states: PriceState[] }> = [
-  { label: '유효·예정', states: ['current', 'future'] },
-  { label: '유효', states: ['current'] },
-  { label: '만료', states: ['expired'] },
-  { label: '전체 이력', states: ['current', 'future', 'expired', 'superseded', 'cancelled'] },
+  { label: msg('유효·예정'), states: ['current', 'future'] },
+  { label: msg('유효'), states: ['current'] },
+  { label: msg('만료'), states: ['expired'] },
+  { label: msg('전체 이력'), states: ['current', 'future', 'expired', 'superseded', 'cancelled'] },
 ];
 
 const money = (n: number | null | undefined) =>
-  n === null || n === undefined ? '-' : n.toLocaleString('ko-KR', { maximumFractionDigits: 4 });
+  n === null || n === undefined ? '-' : n.toLocaleString(intlLocale(), { maximumFractionDigits: 4 });
 const errText = (err: unknown) =>
-  err instanceof ToolCallError ? err.message : '요청을 처리하지 못했습니다.';
+  err instanceof ToolCallError ? err.message : t`요청을 처리하지 못했습니다.`;
 const sameStates = (a: unknown, b: PriceState[]) =>
   Array.isArray(a)
     ? a.length === b.length && b.every((s) => a.includes(s))
@@ -148,10 +149,9 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'price_list'
     <>
       <div className="header">
         <div>
-          <h1 className="title">단가 마스터</h1>
+          <h1 className="title">{t`단가 마스터`}</h1>
           <p className="subtitle">
-            {page.asOf} 기준 · RFx 낙찰 단가는 결재가 끝나면 자동 반영됩니다. “브래킷 단가 이력 보여줘”처럼
-            물어보세요.
+            {t`${page.asOf} 기준 · RFx 낙찰 단가는 결재가 끝나면 자동 반영됩니다. “브래킷 단가 이력 보여줘”처럼 물어보세요.`}
           </p>
         </div>
       </div>
@@ -164,13 +164,13 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'price_list'
       >
         <input
           className="input"
-          placeholder="품목코드·품목명·협력사명"
-          aria-label="검색어"
+          placeholder={t`품목코드·품목명·협력사명`}
+          aria-label={t`검색어`}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
         <button type="submit" className="btn" disabled={busy}>
-          검색
+          {t`검색`}
         </button>
         <div className="chips">
           {STATE_FILTERS.map((f) => (
@@ -182,7 +182,7 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'price_list'
               disabled={busy}
               onClick={() => void reload({ states: f.states, expiringWithinDays: undefined })}
             >
-              {f.label}
+              {tr(f.label)}
             </button>
           ))}
           <button
@@ -192,24 +192,24 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'price_list'
             disabled={busy}
             onClick={() => void reload({ states: undefined, expiringWithinDays: 30 })}
           >
-            30일 내 만료
+            {t`30일 내 만료`}
           </button>
         </div>
       </form>
       {page.items.length === 0 ? (
-        <div className="empty">조건에 맞는 단가가 없습니다.</div>
+        <div className="empty">{t`조건에 맞는 단가가 없습니다.`}</div>
       ) : (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>품목</th>
-                <th>협력사</th>
-                <th className="num">단가</th>
-                <th className="num">적용 수량</th>
-                <th>기간</th>
-                <th>상태</th>
-                <th>출처</th>
+                <th>{t`품목`}</th>
+                <th>{t`협력사`}</th>
+                <th className="num">{t`단가`}</th>
+                <th className="num">{t`적용 수량`}</th>
+                <th>{t`기간`}</th>
+                <th>{t`상태`}</th>
+                <th>{t`출처`}</th>
               </tr>
             </thead>
             <tbody>
@@ -265,13 +265,13 @@ function PriceRow({
         <td className="num">
           <strong>{money(p.unitPrice)}</strong> {p.currency}/{p.uom}
         </td>
-        <td className="num">{p.minQty ? `${fmtQty(p.minQty)} 이상` : '전체'}</td>
+        <td className="num">{p.minQty ? t`${fmtQty(p.minQty)} 이상` : t`전체`}</td>
         <td className="mono">{period(p)}</td>
         <td>
           <Badge tone={p.daysToExpiry !== null && p.daysToExpiry <= 30 ? 'warn' : STATE_TONE[p.state]}>
             {p.stateLabel}
             {p.daysToExpiry !== null && p.daysToExpiry <= 30
-              ? ` · ${p.daysToExpiry === 0 ? '오늘 만료' : `${p.daysToExpiry}일 남음`}`
+              ? ` · ${p.daysToExpiry === 0 ? t`오늘 만료` : t`${p.daysToExpiry}일 남음`}`
               : ''}
           </Badge>
         </td>
@@ -313,7 +313,9 @@ function PriceBody({
       await view.call<ViewData>('price_end', { priceId: p.id, validTo: to, reason: reason.trim() });
       view.setError(null);
       await view.informModel(
-        `사용자가 ${p.item.code} / ${p.supplier.name} 단가(${money(p.unitPrice)} ${p.currency})를 ${to < p.validFrom ? '취소' : `${to}까지로 종료`}했습니다. 사유: ${reason.trim()}`,
+        to < p.validFrom
+          ? t`사용자가 ${p.item.code} / ${p.supplier.name} 단가(${money(p.unitPrice)} ${p.currency})를 취소했습니다. 사유: ${reason.trim()}`
+          : t`사용자가 ${p.item.code} / ${p.supplier.name} 단가(${money(p.unitPrice)} ${p.currency})를 ${to}까지로 종료했습니다. 사유: ${reason.trim()}`,
       );
       setEnding(false);
       if (onChanged) onChanged();
@@ -331,13 +333,13 @@ function PriceBody({
   return (
     <div className="section" style={{ margin: 0 }}>
       <div className="grid">
-        <Field label="리드타임">{p.leadTimeDays !== null ? `${p.leadTimeDays}일` : null}</Field>
+        <Field label={t`리드타임`}>{p.leadTimeDays !== null ? t`${p.leadTimeDays}일` : null}</Field>
         <Field label="MOQ">{p.moq ? fmtQty(p.moq) : null}</Field>
-        <Field label="결제 조건">{p.paymentTerms}</Field>
-        <Field label="인도 조건">{p.deliveryTerms}</Field>
-        <Field label="사유">{p.reason}</Field>
-        <Field label="등록">
-          {p.createdBy ?? '-'} · {new Date(p.createdAt).toLocaleDateString('ko-KR')}
+        <Field label={t`결제 조건`}>{p.paymentTerms}</Field>
+        <Field label={t`인도 조건`}>{p.deliveryTerms}</Field>
+        <Field label={t`사유`}>{p.reason}</Field>
+        <Field label={t`등록`}>
+          {p.createdBy ?? '-'} · {new Date(p.createdAt).toLocaleDateString(intlLocale())}
         </Field>
       </div>
       <div className="row" style={{ marginTop: 8 }}>
@@ -353,7 +355,7 @@ function PriceBody({
             })
           }
         >
-          이 협력사 단가 이력
+          {t`이 협력사 단가 이력`}
         </button>
         <button
           type="button"
@@ -361,7 +363,7 @@ function PriceBody({
           disabled={busy}
           onClick={() => void go('price_list', { itemId: p.item.id })}
         >
-          이 품목 협력사별 단가
+          {t`이 품목 협력사별 단가`}
         </button>
         <button
           type="button"
@@ -369,26 +371,26 @@ function PriceBody({
           disabled={busy}
           onClick={() => void go('should_cost_get', { itemId: p.item.id })}
         >
-          적정 원가
+          {t`적정 원가`}
         </button>
         {endable && !ending && (
           <button type="button" className="btn danger" onClick={() => setEnding(true)}>
-            {p.state === 'future' ? '종료·취소' : '종료'}
+            {p.state === 'future' ? t`종료·취소` : tx('action')`종료`}
           </button>
         )}
       </div>
       {ending && (
         <div className="confirm">
-          <strong>단가 종료</strong>
+          <strong>{t`단가 종료`}</strong>
           <p className="muted">
-            마지막 적용일을 정합니다. 시작일({p.validFrom})보다 이른 날을 고르면 단가가 취소됩니다.
+            {t`마지막 적용일을 정합니다. 시작일(${p.validFrom})보다 이른 날을 고르면 단가가 취소됩니다.`}
           </p>
           <label className="field">
-            <span className="field-label">마지막 적용일</span>
+            <span className="field-label">{t`마지막 적용일`}</span>
             <input className="input" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
           </label>
           <label className="field">
-            <span className="field-label">사유 (감사 로그에 기록)</span>
+            <span className="field-label">{t`사유 (감사 로그에 기록)`}</span>
             <input className="input" value={reason} onChange={(e) => setReason(e.target.value)} />
           </label>
           <div className="row">
@@ -398,10 +400,10 @@ function PriceBody({
               disabled={busy || reason.trim().length < 2 || !to}
               onClick={() => void end()}
             >
-              {to < p.validFrom ? '취소' : '종료'}
+              {to < p.validFrom ? tx('action')`취소` : tx('action')`종료`}
             </button>
             <button type="button" className="btn" onClick={() => setEnding(false)}>
-              닫기
+              {t`닫기`}
             </button>
           </div>
         </div>
@@ -423,7 +425,7 @@ function PriceDetail({ p, canWrite, view }: { p: Price; canWrite: boolean; view:
           </div>
           <p className="subtitle mono">
             {p.item.code} · {money(p.unitPrice)} {p.currency}/{p.uom}
-            {p.minQty ? ` · ${fmtQty(p.minQty)} 이상` : ''} · {period(p)} · {p.sourceLabel}
+            {p.minQty ? t` · ${fmtQty(p.minQty)} 이상` : ''} · {period(p)} · {p.sourceLabel}
             {p.auction ? ` ${p.auction.code}` : p.rfx ? ` ${p.rfx.code}` : ''}
           </p>
         </div>
@@ -438,8 +440,7 @@ function ShouldCostView({ s, view }: { s: ShouldCost | null; view: View }) {
   if (!s) {
     return (
       <div className="empty">
-        이 품목에는 적정 원가가 등록되지 않았습니다. 대화에서 “재료비·가공비로 적정 원가 등록해줘”라고
-        요청하세요.
+        {t`이 품목에는 적정 원가가 등록되지 않았습니다. 대화에서 “재료비·가공비로 적정 원가 등록해줘”라고 요청하세요.`}
       </div>
     );
   }
@@ -448,10 +449,10 @@ function ShouldCostView({ s, view }: { s: ShouldCost | null; view: View }) {
     <>
       <div className="header">
         <div>
-          <h1 className="title">적정 원가 · {s.item.name}</h1>
+          <h1 className="title">{t`적정 원가 · ${s.item.name}`}</h1>
           <p className="subtitle mono">
-            {s.item.code} · 단위당 {money(s.total)} {s.currency} · {s.createdBy ?? '-'}{' '}
-            {new Date(s.createdAt).toLocaleDateString('ko-KR')}
+            {s.item.code} · {t`단위당 ${money(s.total)} ${s.currency}`} · {s.createdBy ?? '-'}{' '}
+            {new Date(s.createdAt).toLocaleDateString(intlLocale())}
           </p>
         </div>
         <button
@@ -460,7 +461,7 @@ function ShouldCostView({ s, view }: { s: ShouldCost | null; view: View }) {
           disabled={busy}
           onClick={() => void go('price_list', { itemId: s.item.id })}
         >
-          현재 단가
+          {t`현재 단가`}
         </button>
       </div>
       <div className="chips">
@@ -475,11 +476,11 @@ function ShouldCostView({ s, view }: { s: ShouldCost | null; view: View }) {
         <table>
           <thead>
             <tr>
-              <th>항목</th>
-              <th>내용</th>
-              <th className="num">수량</th>
-              <th className="num">단가</th>
-              <th className="num">금액</th>
+              <th>{t`항목`}</th>
+              <th>{t`내용`}</th>
+              <th className="num">{t`수량`}</th>
+              <th className="num">{t`단가`}</th>
+              <th className="num">{t`금액`}</th>
             </tr>
           </thead>
           <tbody>
@@ -503,7 +504,7 @@ function ShouldCostView({ s, view }: { s: ShouldCost | null; view: View }) {
       </div>
       {s.basis && (
         <div className="section">
-          <h3>산정 근거</h3>
+          <h3>{t`산정 근거`}</h3>
           <p style={{ whiteSpace: 'pre-wrap' }}>{s.basis}</p>
         </div>
       )}

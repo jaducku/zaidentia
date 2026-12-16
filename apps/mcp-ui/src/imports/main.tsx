@@ -1,3 +1,4 @@
+import { intlLocale, t, tx } from '@zaidentia/shared/i18n';
 import {
   IMPORT_KIND_LABELS,
   IMPORT_KINDS,
@@ -105,7 +106,7 @@ function useActions() {
       view.setError(null);
       return r;
     } catch (err) {
-      view.setError(err instanceof ToolCallError ? err.message : '요청을 처리하지 못했습니다.');
+      view.setError(err instanceof ToolCallError ? err.message : t`요청을 처리하지 못했습니다.`);
       return null;
     } finally {
       setBusy(false);
@@ -162,7 +163,7 @@ function View() {
   if (s.connectError)
     return (
       <div className="app">
-        <div className="notice error">호스트 연결 실패: {s.connectError.message}</div>
+        <div className="notice error">{t`호스트 연결 실패: ${s.connectError.message}`}</div>
       </div>
     );
   if (!s.isConnected || !data)
@@ -190,13 +191,13 @@ function Template({ data, s }: { data: ViewData & { kind: 'import_template' }; s
     <>
       <div className="header">
         <div>
-          <h1 className="title">{data.kindLabel} 엑셀 일괄 등록</h1>
+          <h1 className="title">{t`${data.kindLabel} 엑셀 일괄 등록`}</h1>
           <div className="subtitle">
-            양식을 내려받아 채운 뒤 올리면, 등록 전에 행별 검증 결과를 보여 드립니다.
+            {t`양식을 내려받아 채운 뒤 올리면, 등록 전에 행별 검증 결과를 보여 드립니다.`}
           </div>
         </div>
       </div>
-      <fieldset className="chips" aria-label="대상">
+      <fieldset className="chips" aria-label={t`대상`}>
         {IMPORT_KINDS.map((k) => (
           <button
             key={k}
@@ -218,7 +219,7 @@ function Template({ data, s }: { data: ViewData & { kind: 'import_template' }; s
             disabled={s.busy}
             onClick={() => s.openLinkFrom('import_template', { kind: data.importKind }).then(() => undefined)}
           >
-            양식 다운로드 (.xlsx)
+            {t`양식 다운로드 (.xlsx)`}
           </button>
           <button
             type="button"
@@ -226,33 +227,32 @@ function Template({ data, s }: { data: ViewData & { kind: 'import_template' }; s
             disabled={s.busy}
             onClick={() => s.open('import_batches', { kind: data.importKind })}
           >
-            최근 이력
+            {t`최근 이력`}
           </button>
         </div>
         {data.importKind === 'bom' && (
           <p className="muted">
-            BOM의 모품목·구성품은 먼저 품목으로 등록되어 있어야 합니다. 같은 모품목·리비전의 행이 하나의 BOM이
-            됩니다.
+            {t`BOM의 모품목·구성품은 먼저 품목으로 등록되어 있어야 합니다. 같은 모품목·리비전의 행이 하나의 BOM이 됩니다.`}
           </p>
         )}
       </div>
       <Upload kind={data.importKind} s={s} />
       <div className="section">
-        <h3>열 안내</h3>
+        <h3>{t`열 안내`}</h3>
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>열</th>
-                <th>필수</th>
-                <th>설명</th>
+                <th>{t`열`}</th>
+                <th>{t`필수`}</th>
+                <th>{t`설명`}</th>
               </tr>
             </thead>
             <tbody>
               {data.columns.map((c) => (
                 <tr key={c.key}>
                   <td>{c.header}</td>
-                  <td>{c.required ? <Badge tone="warn">필수</Badge> : ''}</td>
+                  <td>{c.required ? <Badge tone="warn">{t`필수`}</Badge> : ''}</td>
                   <td className="muted">{c.description}</td>
                 </tr>
               ))}
@@ -264,7 +264,7 @@ function Template({ data, s }: { data: ViewData & { kind: 'import_template' }; s
   );
 }
 
-function Upload({ kind, s, label = '파일 올려 검증' }: { kind: ImportKind; s: Shared; label?: string }) {
+function Upload({ kind, s, label = t`파일 올려 검증` }: { kind: ImportKind; s: Shared; label?: string }) {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -272,7 +272,7 @@ function Upload({ kind, s, label = '파일 올려 검증' }: { kind: ImportKind;
   function pick(f: File | undefined) {
     if (!f) return;
     if (f.size > IMPORT_MAX_FILE_BYTES) {
-      s.setError(`파일은 ${IMPORT_MAX_FILE_BYTES / 1024 / 1024}MB까지 올릴 수 있습니다.`);
+      s.setError(t`파일은 ${IMPORT_MAX_FILE_BYTES / 1024 / 1024}MB까지 올릴 수 있습니다.`);
       return;
     }
     s.setError(null);
@@ -286,8 +286,8 @@ function Upload({ kind, s, label = '파일 올려 검증' }: { kind: ImportKind;
     if (batch) {
       setFile(null);
       await s.informModel(
-        `사용자가 ${batch.kindLabel} 파일 "${file.name}"을(를) 올려 검증했습니다 (${batch.code}, batchId=${batch.id}): ` +
-          `신규 ${batch.summary.create}, 수정 ${batch.summary.update}, 건너뜀 ${batch.summary.skip}, 오류 ${batch.summary.error}.`,
+        t`사용자가 ${batch.kindLabel} 파일 "${file.name}"을(를) 올려 검증했습니다 (${batch.code}, batchId=${batch.id}): ` +
+          t`신규 ${batch.summary.create}, 수정 ${batch.summary.update}, 건너뜀 ${batch.summary.skip}, 오류 ${batch.summary.error}.`,
       );
     }
   }
@@ -307,28 +307,23 @@ function Upload({ kind, s, label = '파일 올려 검증' }: { kind: ImportKind;
         pick(e.dataTransfer.files[0]);
       }}
     >
-      <h3>{IMPORT_KIND_LABELS[kind]} 파일 올리기</h3>
+      <h3>{t`${IMPORT_KIND_LABELS[kind]} 파일 올리기`}</h3>
       <p className="muted">
-        xlsx 또는 csv(UTF-8/한글 Excel CSV), 최대 {IMPORT_MAX_FILE_BYTES / 1024 / 1024}MB · 2,000행. 여기로
-        끌어다 놓아도 됩니다.
+        {t`xlsx 또는 csv(UTF-8/한글 Excel CSV), 최대 ${IMPORT_MAX_FILE_BYTES / 1024 / 1024}MB · 2,000행. 여기로 끌어다 놓아도 됩니다.`}
       </p>
       <div className="row">
         <input
           ref={input}
           type="file"
           accept=".xlsx,.csv,.tsv,.txt"
-          aria-label="일괄 등록 파일"
+          aria-label={t`일괄 등록 파일`}
           onChange={(e) => pick(e.target.files?.[0])}
         />
         <button type="button" className="btn primary" disabled={!file || s.busy} onClick={submit}>
-          {s.busy ? '검증 중…' : label}
+          {s.busy ? t`검증 중…` : label}
         </button>
       </div>
-      {file && (
-        <p className="muted">
-          선택한 파일: {file.name} ({(file.size / 1024).toFixed(0)}KB)
-        </p>
-      )}
+      {file && <p className="muted">{t`선택한 파일: ${file.name} (${(file.size / 1024).toFixed(0)}KB)`}</p>}
     </div>
   );
 }
@@ -337,7 +332,7 @@ function toBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ''));
-    reader.onerror = () => reject(reader.error ?? new Error('파일을 읽지 못했습니다.'));
+    reader.onerror = () => reject(reader.error ?? new Error(t`파일을 읽지 못했습니다.`));
     reader.readAsDataURL(file);
   });
 }
@@ -368,21 +363,21 @@ function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
     if (!b) return;
     if (b.status === 'committed' && b.result) {
       s.setNotice(
-        `반영했습니다: 신규 ${b.result.created}, 수정 ${b.result.updated}${b.result.failed ? `, 실패 ${b.result.failed}` : ''}`,
+        t`반영했습니다: 신규 ${b.result.created}, 수정 ${b.result.updated}${b.result.failed ? t`, 실패 ${b.result.failed}` : ''}`,
       );
       await s.informModel(
-        `사용자가 ${b.code}(${b.kindLabel})를 반영했습니다: 신규 ${b.result.created}, 수정 ${b.result.updated}, ` +
-          `건너뜀 ${b.result.skipped}, 실패 ${b.result.failed}, 오류로 제외 ${b.summary.error}.`,
+        t`사용자가 ${b.code}(${b.kindLabel})를 반영했습니다: 신규 ${b.result.created}, 수정 ${b.result.updated}, ` +
+          t`건너뜀 ${b.result.skipped}, 실패 ${b.result.failed}, 오류로 제외 ${b.summary.error}.`,
       );
     } else {
-      s.setError('반영 직전 다시 검증한 결과 오류가 있어 반영하지 않았습니다. 결과를 확인하세요.');
+      s.setError(t`반영 직전 다시 검증한 결과 오류가 있어 반영하지 않았습니다. 결과를 확인하세요.`);
       setFilter('error');
     }
   }
 
   async function discard() {
     const b = await s.batchCall('import_discard', { batchId: batch.id });
-    if (b) await s.informModel(`사용자가 일괄 등록 ${b.code}를 반영하지 않고 취소했습니다.`);
+    if (b) await s.informModel(t`사용자가 일괄 등록 ${b.code}를 반영하지 않고 취소했습니다.`);
   }
 
   const chip = (f: Filter, label: string, n: number) => (
@@ -396,7 +391,7 @@ function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
         setPage(1);
       }}
     >
-      {label} {n.toLocaleString('ko-KR')}
+      {label} {n.toLocaleString(intlLocale())}
     </button>
   );
 
@@ -405,14 +400,14 @@ function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
       <div className="header">
         <div>
           <h1 className="title">
-            {batch.kindLabel} 일괄 등록 {batch.code}{' '}
+            {t`${batch.kindLabel} 일괄 등록 ${batch.code}`}{' '}
             <Badge tone={STATUS_TONE[batch.status]}>{batch.statusLabel}</Badge>
           </h1>
           <div className="subtitle">
             {batch.source === 'file'
-              ? `파일 ${batch.fileName ?? ''}`
-              : `대화에서 전달된 표${batch.fileName ? ` (${batch.fileName})` : ''}`}{' '}
-            · {batch.rowCount.toLocaleString('ko-KR')}행 · {batch.createdByName ?? '-'} ·{' '}
+              ? t`파일 ${batch.fileName ?? ''}`
+              : t`대화에서 전달된 표${batch.fileName ? ` (${batch.fileName})` : ''}`}{' '}
+            · {t`${batch.rowCount.toLocaleString(intlLocale())}행`} · {batch.createdByName ?? '-'} ·{' '}
             {formatDate(batch.createdAt)}
           </div>
         </div>
@@ -421,20 +416,21 @@ function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
       {(batch.columns.missingRequired.length > 0 || batch.columns.unknown.length > 0) && (
         <div className="notice info">
           {batch.columns.missingRequired.length > 0 && (
-            <div>필수 열이 없습니다: {batch.columns.missingRequired.join(', ')}</div>
+            <div>{t`필수 열이 없습니다: ${batch.columns.missingRequired.join(', ')}`}</div>
           )}
           {batch.columns.unknown.length > 0 && (
-            <div>인식하지 못한 열은 무시했습니다: {batch.columns.unknown.join(', ')}</div>
+            <div>{t`인식하지 못한 열은 무시했습니다: ${batch.columns.unknown.join(', ')}`}</div>
           )}
         </div>
       )}
 
       {batch.result && (
         <div className="section">
-          <h3>반영 결과</h3>
+          <h3>{t`반영 결과`}</h3>
           <p>
-            신규 <strong>{batch.result.created}</strong> · 수정 <strong>{batch.result.updated}</strong> ·
-            건너뜀 {batch.result.skipped} · 실패 {batch.result.failed} · 오류로 제외 {batch.summary.error}
+            {t`신규`} <strong>{batch.result.created}</strong> · {t`수정`}{' '}
+            <strong>{batch.result.updated}</strong> · {t`건너뜀`} {batch.result.skipped} · {t`실패`}{' '}
+            {batch.result.failed} · {t`오류로 제외`} {batch.summary.error}
             {batch.committedAt ? ` · ${formatDate(batch.committedAt)}` : ''}
           </p>
           {batch.result.details.some((d) => d.outcome === 'failed') && (
@@ -443,7 +439,7 @@ function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
                 .filter((d) => d.outcome === 'failed')
                 .map((d) => (
                   <li key={d.rows.join(',')}>
-                    <Badge tone="bad">실패</Badge> {d.rows.join(', ')}행: {d.message}
+                    <Badge tone="bad">{t`실패`}</Badge> {t`${d.rows.join(', ')}행: ${d.message}`}
                   </li>
                 ))}
             </ul>
@@ -454,16 +450,16 @@ function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
       {batch.status === 'validated' && (
         <div className="section">
           {expired ? (
-            <p className="muted">검증 후 24시간이 지나 반영할 수 없습니다. 파일을 다시 올려 주세요.</p>
+            <p className="muted">{t`검증 후 24시간이 지나 반영할 수 없습니다. 파일을 다시 올려 주세요.`}</p>
           ) : confirm ? (
             <div className="confirm">
               <strong>
                 {confirm === 'all'
-                  ? `${applicable.toLocaleString('ko-KR')}행을 반영할까요?`
-                  : `오류 ${batch.summary.error}행을 제외하고 ${applicable.toLocaleString('ko-KR')}행을 반영할까요?`}
+                  ? t`${applicable.toLocaleString(intlLocale())}행을 반영할까요?`
+                  : t`오류 ${batch.summary.error}행을 제외하고 ${applicable.toLocaleString(intlLocale())}행을 반영할까요?`}
               </strong>
               <span className="muted">
-                반영 직전에 현재 데이터로 다시 검증합니다. 반영 내역은 감사 로그에 남습니다.
+                {t`반영 직전에 현재 데이터로 다시 검증합니다. 반영 내역은 감사 로그에 남습니다.`}
               </span>
               <div className="row">
                 <button
@@ -472,10 +468,10 @@ function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
                   disabled={s.busy}
                   onClick={() => commit(confirm)}
                 >
-                  {s.busy ? '반영 중…' : '반영'}
+                  {s.busy ? t`반영 중…` : t`반영`}
                 </button>
                 <button type="button" className="btn" disabled={s.busy} onClick={() => setConfirm(null)}>
-                  돌아가기
+                  {t`돌아가기`}
                 </button>
               </div>
             </div>
@@ -488,7 +484,7 @@ function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
                   disabled={s.busy}
                   onClick={() => setConfirm('all')}
                 >
-                  반영 ({applicable.toLocaleString('ko-KR')}행)
+                  {t`반영 (${applicable.toLocaleString(intlLocale())}행)`}
                 </button>
               )}
               {applicable > 0 && batch.summary.error > 0 && (
@@ -498,13 +494,13 @@ function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
                   disabled={s.busy}
                   onClick={() => setConfirm('valid_only')}
                 >
-                  오류 행 제외하고 반영 ({applicable.toLocaleString('ko-KR')}행)
+                  {t`오류 행 제외하고 반영 (${applicable.toLocaleString(intlLocale())}행)`}
                 </button>
               )}
-              {applicable === 0 && <span className="muted">반영할 행이 없습니다.</span>}
+              {applicable === 0 && <span className="muted">{t`반영할 행이 없습니다.`}</span>}
               <span className="spacer" />
               <button type="button" className="btn danger" disabled={s.busy} onClick={discard}>
-                취소
+                {tx('action')`취소`}
               </button>
             </div>
           )}
@@ -512,13 +508,13 @@ function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
       )}
 
       <div className="row">
-        <fieldset className="chips" aria-label="결과 필터">
-          {chip('all', '전체', batch.rowCount)}
-          {chip('create', '신규', batch.summary.create)}
-          {chip('update', '수정', batch.summary.update)}
-          {chip('skip', '건너뜀', batch.summary.skip)}
-          {chip('error', '오류', batch.summary.error)}
-          {chip('warning', '경고', batch.warningCount)}
+        <fieldset className="chips" aria-label={t`결과 필터`}>
+          {chip('all', t`전체`, batch.rowCount)}
+          {chip('create', t`신규`, batch.summary.create)}
+          {chip('update', t`수정`, batch.summary.update)}
+          {chip('skip', t`건너뜀`, batch.summary.skip)}
+          {chip('error', t`오류`, batch.summary.error)}
+          {chip('warning', t`경고`, batch.warningCount)}
         </fieldset>
         <span className="spacer" />
         {batch.source === 'file' || batch.errorCount > 0 ? (
@@ -528,7 +524,7 @@ function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
             disabled={s.busy}
             onClick={() => s.openLinkFrom('import_report_link', { batchId: batch.id })}
           >
-            검증 결과 파일
+            {t`검증 결과 파일`}
           </button>
         ) : null}
       </div>
@@ -536,20 +532,20 @@ function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
       {!rows ? (
         <Loading />
       ) : filtered.length === 0 ? (
-        <div className="empty">해당하는 행이 없습니다.</div>
+        <div className="empty">{t`해당하는 행이 없습니다.`}</div>
       ) : (
         <>
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th className="num">행</th>
-                  <th>결과</th>
+                  <th className="num">{t`행`}</th>
+                  <th>{t`결과`}</th>
                   <th>
-                    {batch.kind === 'bom' ? 'BOM' : batch.kind === 'items' ? '품목코드' : '사업자등록번호'}
+                    {batch.kind === 'bom' ? 'BOM' : batch.kind === 'items' ? t`품목코드` : t`사업자등록번호`}
                   </th>
-                  <th>{batch.kind === 'bom' ? '구성품' : '이름'}</th>
-                  <th>메시지</th>
+                  <th>{batch.kind === 'bom' ? t`구성품` : t`이름`}</th>
+                  <th>{t`메시지`}</th>
                 </tr>
               </thead>
               <tbody>
@@ -589,7 +585,7 @@ function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
       )}
 
       {batch.status !== 'validated' || batch.errorCount > 0 ? (
-        <Upload kind={batch.kind} s={s} label="고친 파일 다시 올리기" />
+        <Upload kind={batch.kind} s={s} label={t`고친 파일 다시 올리기`} />
       ) : null}
     </>
   );
@@ -603,8 +599,8 @@ function BatchList({ data, s }: { data: ViewData & { kind: 'import_list' }; s: S
     <>
       <div className="header">
         <div>
-          <h1 className="title">일괄 등록 이력</h1>
-          <div className="subtitle">검증만 하고 반영하지 않은 배치는 24시간 동안 반영할 수 있습니다.</div>
+          <h1 className="title">{t`일괄 등록 이력`}</h1>
+          <div className="subtitle">{t`검증만 하고 반영하지 않은 배치는 24시간 동안 반영할 수 있습니다.`}</div>
         </div>
         <button
           type="button"
@@ -612,10 +608,10 @@ function BatchList({ data, s }: { data: ViewData & { kind: 'import_list' }; s: S
           disabled={s.busy}
           onClick={() => s.open('import_template', { kind: kind ?? 'items' })}
         >
-          새로 올리기
+          {t`새로 올리기`}
         </button>
       </div>
-      <fieldset className="chips" aria-label="대상">
+      <fieldset className="chips" aria-label={t`대상`}>
         <button
           type="button"
           className="chip"
@@ -623,7 +619,7 @@ function BatchList({ data, s }: { data: ViewData & { kind: 'import_list' }; s: S
           disabled={s.busy}
           onClick={() => s.open('import_batches', { page: 1 })}
         >
-          전체
+          {t`전체`}
         </button>
         {IMPORT_KINDS.map((k) => (
           <button
@@ -639,19 +635,19 @@ function BatchList({ data, s }: { data: ViewData & { kind: 'import_list' }; s: S
         ))}
       </fieldset>
       {data.items.length === 0 ? (
-        <div className="empty">일괄 등록 이력이 없습니다.</div>
+        <div className="empty">{t`일괄 등록 이력이 없습니다.`}</div>
       ) : (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>번호</th>
-                <th>대상</th>
-                <th>상태</th>
-                <th className="num">행</th>
-                <th>신규/수정/건너뜀/오류</th>
-                <th>등록자</th>
-                <th>일자</th>
+                <th>{t`번호`}</th>
+                <th>{t`대상`}</th>
+                <th>{t`상태`}</th>
+                <th className="num">{t`행`}</th>
+                <th>{t`신규/수정/건너뜀/오류`}</th>
+                <th>{t`등록자`}</th>
+                <th>{t`일자`}</th>
               </tr>
             </thead>
             <tbody>
@@ -670,7 +666,7 @@ function BatchList({ data, s }: { data: ViewData & { kind: 'import_list' }; s: S
                   <td>
                     <Badge tone={STATUS_TONE[b.status]}>{b.statusLabel}</Badge>
                   </td>
-                  <td className="num">{b.rowCount.toLocaleString('ko-KR')}</td>
+                  <td className="num">{b.rowCount.toLocaleString(intlLocale())}</td>
                   <td>
                     {b.summary.create}/{b.summary.update}/{b.summary.skip}/
                     <span className={b.summary.error ? 'issue error' : ''}>{b.summary.error}</span>

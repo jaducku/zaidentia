@@ -1,3 +1,4 @@
+import { intlLocale, t, tx } from '@zaidentia/shared/i18n';
 import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
@@ -81,11 +82,11 @@ const TONE: Record<Status, Tone> = {
   cancelled: 'neutral',
 };
 const money = (n: number | null | undefined) =>
-  n === null || n === undefined ? '-' : n.toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+  n === null || n === undefined ? '-' : n.toLocaleString(intlLocale(), { maximumFractionDigits: 2 });
 const when = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'medium' }) : '-';
+  iso ? new Date(iso).toLocaleString(intlLocale(), { dateStyle: 'short', timeStyle: 'medium' }) : '-';
 const errText = (err: unknown) =>
-  err instanceof ToolCallError ? err.message : '요청을 처리하지 못했습니다.';
+  err instanceof ToolCallError ? err.message : t`요청을 처리하지 못했습니다.`;
 const live = (s: Status) => s === 'scheduled' || s === 'running';
 
 function AuctionApp() {
@@ -125,25 +126,25 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'auction_lis
     <>
       <div className="header">
         <div>
-          <h1 className="title">역경매</h1>
+          <h1 className="title">{t`역경매`}</h1>
           <p className="subtitle">
-            “RFQ-2026-00005로 역경매 만들어줘”처럼 대화로 작성하고, 공지·낙찰은 이 화면에서 합니다.
+            {t`“RFQ-2026-00005로 역경매 만들어줘”처럼 대화로 작성하고, 공지·낙찰은 이 화면에서 합니다.`}
           </p>
         </div>
       </div>
       {page.items.length === 0 ? (
-        <div className="empty">역경매가 없습니다.</div>
+        <div className="empty">{t`역경매가 없습니다.`}</div>
       ) : (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>번호</th>
-                <th>제목</th>
-                <th>상태</th>
-                <th>일정</th>
-                <th className="num">입찰</th>
-                <th className="num">최저 합계</th>
+                <th>{t`번호`}</th>
+                <th>{t`제목`}</th>
+                <th>{t`상태`}</th>
+                <th>{t`일정`}</th>
+                <th className="num">{t`입찰`}</th>
+                <th className="num">{t`최저 합계`}</th>
               </tr>
             </thead>
             <tbody>
@@ -157,7 +158,7 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'auction_lis
                   <td>
                     <strong>{a.title}</strong>
                     <div className="muted" style={{ fontSize: 12 }}>
-                      {a.lineCount}개 라인 · {a.visibilityLabel}
+                      {t`${a.lineCount}개 라인`} · {a.visibilityLabel}
                     </div>
                   </td>
                   <td>
@@ -196,8 +197,8 @@ function useCountdown(target: string, serverTime: string) {
     offset.current = Date.parse(serverTime) - Date.now();
   }, [serverTime]);
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now() + offset.current), 1000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => setNow(Date.now() + offset.current), 1000);
+    return () => clearInterval(timer);
   }, []);
   return Math.max(0, Date.parse(target) - now);
 }
@@ -238,8 +239,8 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
   const isLive = live(d.status);
   useEffect(() => {
     if (!isLive) return;
-    const t = setInterval(() => void refreshRef.current(), 10_000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => void refreshRef.current(), 10_000);
+    return () => clearInterval(timer);
   }, [isLive]);
   const ended = isLive && left === 0;
   useEffect(() => {
@@ -273,24 +274,24 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
             <Badge tone={TONE[d.status]}>{d.statusLabel}</Badge>
           </div>
           <p className="subtitle mono">
-            {d.code} · {d.visibilityLabel} · 담당 {d.owner ?? '-'}
-            {d.rfx ? ` · ${d.rfx.code}에서 전환` : ''}
+            {d.code} · {d.visibilityLabel} · {t`담당 ${d.owner ?? '-'}`}
+            {d.rfx ? t` · ${d.rfx.code}에서 전환` : ''}
           </p>
         </div>
         <div className="row">
           {d.status === 'draft' && d.can.write && (
             <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('publish')}>
-              공지
+              {t`공지`}
             </button>
           )}
           {live(d.status) && d.can.write && (
             <button type="button" className="btn" disabled={busy} onClick={() => setMode('extend')}>
-              연장
+              {t`연장`}
             </button>
           )}
           {['draft', 'scheduled', 'running', 'closed'].includes(d.status) && d.can.write && (
             <button type="button" className="btn danger" disabled={busy} onClick={() => setMode('cancel')}>
-              취소
+              {tx('action')`취소`}
             </button>
           )}
         </div>
@@ -298,25 +299,24 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
 
       {live(d.status) && (
         <div className="clock" aria-live="polite">
-          <span className="muted">{d.status === 'scheduled' ? '시작까지' : '종료까지'}</span>
+          <span className="muted">{d.status === 'scheduled' ? t`시작까지` : t`종료까지`}</span>
           <strong className="mono">{fmtLeft(left)}</strong>
           <span className="muted">
             {d.status === 'running'
-              ? `종료 ${when(d.endsAt)} · 연장 ${d.extensionCount}/${d.maxExtensions}회`
-              : `시작 ${when(d.startsAt)}`}
+              ? t`종료 ${when(d.endsAt)} · 연장 ${d.extensionCount}/${d.maxExtensions}회`
+              : t`시작 ${when(d.startsAt)}`}
           </span>
           <button type="button" className="btn" onClick={() => void refresh()}>
-            새로고침
+            {t`새로고침`}
           </button>
         </div>
       )}
 
       {mode === 'publish' && (
         <div className="confirm">
-          <strong>{d.code} 공지</strong>
+          <strong>{t`${d.code} 공지`}</strong>
           <span className="muted">
-            초대 협력사 {d.supplierCount}곳에 메일과 포털로 알립니다. {when(d.startsAt)}에 시작해{' '}
-            {when(d.endsAt)}에 종료됩니다(연장 가능).
+            {t`초대 협력사 ${d.supplierCount}곳에 메일과 포털로 알립니다. ${when(d.startsAt)}에 시작해 ${when(d.endsAt)}에 종료됩니다(연장 가능).`}
           </span>
           <div className="row">
             <button
@@ -327,22 +327,22 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
                 void act(
                   'auction_publish',
                   { auctionId: d.id },
-                  '공지했습니다.',
-                  `사용자가 ${d.code} 역경매를 협력사 ${d.supplierCount}곳에 공지했습니다.`,
+                  t`공지했습니다.`,
+                  t`사용자가 ${d.code} 역경매를 협력사 ${d.supplierCount}곳에 공지했습니다.`,
                 )
               }
             >
-              공지 확정
+              {t`공지 확정`}
             </button>
             <button type="button" className="btn" onClick={() => setMode('none')}>
-              닫기
+              {t`닫기`}
             </button>
           </div>
         </div>
       )}
       {mode === 'extend' && (
         <label className="field">
-          <span className="field-label">연장할 시간(분)</span>
+          <span className="field-label">{t`연장할 시간(분)`}</span>
           <input
             className="input"
             inputMode="numeric"
@@ -353,15 +353,15 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
       )}
       {mode === 'extend' && (
         <ReasonConfirm
-          title={`${d.code} 종료 연장 (협력사에게 메일이 나갑니다)`}
-          actionLabel={`${minutes}분 연장`}
+          title={t`${d.code} 종료 연장 (협력사에게 메일이 나갑니다)`}
+          actionLabel={t`${minutes}분 연장`}
           busy={busy || !(Number(minutes) >= 1)}
           onConfirm={(r) =>
             act(
               'auction_extend',
               { auctionId: d.id, minutes: Number(minutes), reason: r },
-              '연장했습니다.',
-              `사용자가 ${d.code} 역경매 종료를 ${minutes}분 연장했습니다. 사유: ${r}`,
+              t`연장했습니다.`,
+              t`사용자가 ${d.code} 역경매 종료를 ${minutes}분 연장했습니다. 사유: ${r}`,
             )
           }
           onCancel={() => setMode('none')}
@@ -369,16 +369,16 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
       )}
       {mode === 'cancel' && (
         <ReasonConfirm
-          title={`${d.code} 취소${d.status !== 'draft' ? ' (협력사에게 메일이 나갑니다)' : ''}`}
-          actionLabel="역경매 취소"
+          title={t`${d.code} 취소${d.status !== 'draft' ? t` (협력사에게 메일이 나갑니다)` : ''}`}
+          actionLabel={t`역경매 취소`}
           danger
           busy={busy}
           onConfirm={(r) =>
             act(
               'auction_cancel',
               { auctionId: d.id, reason: r },
-              '취소했습니다.',
-              `사용자가 ${d.code} 역경매를 취소했습니다. 사유: ${r}`,
+              t`취소했습니다.`,
+              t`사용자가 ${d.code} 역경매를 취소했습니다. 사유: ${r}`,
             )
           }
           onCancel={() => setMode('none')}
@@ -386,49 +386,51 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
       )}
       {d.approval && (
         <div className="notice info">
-          낙찰 결재 {d.approval.code}: {d.approval.statusLabel}
+          {t`낙찰 결재 ${d.approval.code}: ${d.approval.statusLabel}`}
           {d.award ? ` · ${d.award.name} ${money(d.award.total)} ${d.currency}` : ''}
         </div>
       )}
 
       <div className="grid">
-        <Field label="시작가(합계 상한)">
-          {d.ceilingTotal !== null ? `${money(d.ceilingTotal)} ${d.currency}` : '없음'}
+        <Field label={t`시작가(합계 상한)`}>
+          {d.ceilingTotal !== null ? `${money(d.ceilingTotal)} ${d.currency}` : t`없음`}
         </Field>
-        <Field label="기준 금액">
+        <Field label={t`기준 금액`}>
           {d.baselineTotal !== null ? `${money(d.baselineTotal)} ${d.currency}` : null}
         </Field>
-        <Field label="현재 최저">{d.bestTotal !== null ? `${money(d.bestTotal)} ${d.currency}` : null}</Field>
-        <Field label="절감 (기준 대비)">
+        <Field label={t`현재 최저`}>
+          {d.bestTotal !== null ? `${money(d.bestTotal)} ${d.currency}` : null}
+        </Field>
+        <Field label={t`절감 (기준 대비)`}>
           {d.savings.vsBaselinePct !== null
             ? `${d.savings.vsBaselinePct}% · ${money(d.savings.amount)}`
             : null}
         </Field>
-        <Field label="최소 인하폭">
+        <Field label={t`최소 인하폭`}>
           {d.decrementType === 'percent'
             ? `${d.decrementValue}%`
             : `${money(d.decrementValue)} ${d.currency}`}
         </Field>
-        <Field label="자동 연장">
+        <Field label={t`자동 연장`}>
           {d.extensionMinutes
-            ? `마감 ${d.extensionMinutes}분 안 입찰 시 (최대 ${d.maxExtensions}회)`
-            : '없음'}
+            ? t`마감 ${d.extensionMinutes}분 안 입찰 시 (최대 ${d.maxExtensions}회)`
+            : t`없음`}
         </Field>
       </div>
 
       <div className="section">
-        <h3>순위</h3>
+        <h3>{t`순위`}</h3>
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th className="num">순위</th>
-                <th>협력사</th>
-                <th className="num">최저 합계</th>
-                <th className="num">기준 대비</th>
-                <th className="num">입찰</th>
-                <th>마지막 입찰</th>
-                {d.status === 'closed' && d.can.award && <th>낙찰</th>}
+                <th className="num">{t`순위`}</th>
+                <th>{t`협력사`}</th>
+                <th className="num">{t`최저 합계`}</th>
+                <th className="num">{t`기준 대비`}</th>
+                <th className="num">{t`입찰`}</th>
+                <th>{t`마지막 입찰`}</th>
+                {d.status === 'closed' && d.can.award && <th>{tx('action')`낙찰`}</th>}
               </tr>
             </thead>
             <tbody>
@@ -437,7 +439,9 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
                   <td className="num">{r.rank ?? '-'}</td>
                   <td>
                     <strong>{r.name}</strong>
-                    {!r.accepted && r.bestTotal === null && <span className="muted"> · 규칙 미동의</span>}
+                    {!r.accepted && r.bestTotal === null && (
+                      <span className="muted"> {t`· 규칙 미동의`}</span>
+                    )}
                   </td>
                   <td className="num">{money(r.bestTotal)}</td>
                   <td className="num">{r.savingPct !== null ? `-${r.savingPct}%` : '-'}</td>
@@ -449,7 +453,7 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
                         <input
                           type="radio"
                           name="winner"
-                          aria-label={`${r.name} 낙찰`}
+                          aria-label={t`${r.name} 낙찰`}
                           checked={winner === r.supplierId}
                           onChange={() => setWinner(r.supplierId)}
                         />
@@ -465,17 +469,17 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
 
       {d.status === 'closed' && d.can.award && bidders.length > 0 && (
         <div className="section">
-          <h3>낙찰 상신</h3>
+          <h3>{t`낙찰 상신`}</h3>
           <p className="muted">
             {picked?.name} {money(picked?.bestTotal)} {d.currency}
-            {picked && picked.rank !== 1 ? ' — 1위가 아닙니다. 사유를 구체적으로 적어 주세요.' : ''}
+            {picked && picked.rank !== 1 ? t` — 1위가 아닙니다. 사유를 구체적으로 적어 주세요.` : ''}
           </p>
           <textarea
             className="input"
             style={{ width: '100%', minHeight: 64 }}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder="상신 사유 (2자 이상)"
+            placeholder={t`상신 사유 (2자 이상)`}
           />
           <div className="row">
             <button
@@ -486,28 +490,28 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
                 void act(
                   'auction_award_propose',
                   { auctionId: d.id, supplierId: winner, reason: reason.trim() },
-                  '낙찰 결재를 올렸습니다.',
-                  `사용자가 ${d.code} 역경매 낙찰(${picked?.name}, ${money(picked?.bestTotal)} ${d.currency}) 결재를 올렸습니다.`,
+                  t`낙찰 결재를 올렸습니다.`,
+                  t`사용자가 ${d.code} 역경매 낙찰(${picked?.name}, ${money(picked?.bestTotal)} ${d.currency}) 결재를 올렸습니다.`,
                 )
               }
             >
-              결재 올리기
+              {t`결재 올리기`}
             </button>
           </div>
         </div>
       )}
 
       <div className="section">
-        <h3>라인</h3>
+        <h3>{t`라인`}</h3>
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>라인</th>
-                <th>품목</th>
-                <th className="num">수량</th>
-                <th className="num">목표 단가</th>
-                <th className="num">1위 단가</th>
+                <th>{t`라인`}</th>
+                <th>{t`품목`}</th>
+                <th className="num">{t`수량`}</th>
+                <th className="num">{t`목표 단가`}</th>
+                <th className="num">{t`1위 단가`}</th>
               </tr>
             </thead>
             <tbody>
@@ -532,14 +536,14 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
 
       {d.bids.length > 0 && (
         <div className="section">
-          <h3>입찰 내역 (최근 {d.bids.length}건)</h3>
+          <h3>{t`입찰 내역 (최근 ${d.bids.length}건)`}</h3>
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>시각</th>
-                  <th>협력사</th>
-                  <th className="num">합계</th>
+                  <th>{t`시각`}</th>
+                  <th>{t`협력사`}</th>
+                  <th className="num">{t`합계`}</th>
                 </tr>
               </thead>
               <tbody>

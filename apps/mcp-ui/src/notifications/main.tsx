@@ -1,3 +1,4 @@
+import { localized, t, tx } from '@zaidentia/shared/i18n';
 import { createContext, StrictMode, useContext, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
@@ -75,20 +76,22 @@ const STATE_TONE: Record<State, Tone> = {
   none: 'neutral',
 };
 const STATE_ICON: Record<State, string> = { overdue: '!', today: '●', soon: '◷', later: '', none: '' };
-const EMAIL_MODES: Array<[EmailMode, string]> = [
-  ['immediate', '즉시'],
-  ['digest', '하루 한 번 요약'],
-  ['off', '받지 않음'],
-];
-const EMAIL_NOTE: Record<Notification['email'], string> = {
+function emailModes(): Array<[EmailMode, string]> {
+  return [
+    ['immediate', t`즉시`],
+    ['digest', t`하루 한 번 요약`],
+    ['off', tx('email')`받지 않음`],
+  ];
+}
+const EMAIL_NOTE: Record<Notification['email'], string> = localized({
   immediate: '메일 발송',
   digest: '요약 메일',
   off: '메일 없음',
   none: '',
-};
+});
 
 // Opening a related document goes through the assistant, which shows it in its own view.
-const RELATED_ASK: Record<string, string> = {
+const RELATED_ASK: Record<string, string> = localized({
   approval: '결재 문서',
   rfx: 'RFx',
   auction: '역경매',
@@ -102,7 +105,7 @@ const RELATED_ASK: Record<string, string> = {
   supplier_document: '협력사 서류',
   esg_response: 'ESG 응답',
   supplier: '협력사 리스크',
-};
+});
 
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const kst = (iso: string) => new Date(Date.parse(iso) + KST_OFFSET_MS).toISOString();
@@ -111,7 +114,7 @@ function when(iso: string) {
   const day = d.slice(0, 10);
   const todayKst = kst(new Date().toISOString()).slice(0, 10);
   return day === todayKst
-    ? `오늘 ${d.slice(11, 16)}`
+    ? t`오늘 ${d.slice(11, 16)}`
     : `${d.slice(5, 10).replace('-', '.')} ${d.slice(11, 16)}`;
 }
 function dueText(i: AgendaItem) {
@@ -120,7 +123,7 @@ function dueText(i: AgendaItem) {
   return '';
 }
 const errText = (err: unknown) =>
-  err instanceof ToolCallError ? err.message : '요청을 처리하지 못했습니다.';
+  err instanceof ToolCallError ? err.message : t`요청을 처리하지 못했습니다.`;
 
 type View = ReturnType<typeof useSrmView<ViewData>>;
 const NoticeContext = createContext<(notice: string | null) => void>(() => {});
@@ -145,7 +148,7 @@ function useRunner(view: View) {
   }
   async function ask(text: string) {
     const ok = await view.ask(text);
-    if (!ok) setNotice(`대화창에 "${text}"라고 입력해 주세요.`);
+    if (!ok) setNotice(t`대화창에 "${text}"라고 입력해 주세요.`);
   }
   return { busy, go, ask, setNotice };
 }
@@ -190,9 +193,9 @@ function Tabs({
   unread?: number;
 }) {
   const tabs: Array<[ViewData['kind'], string, string]> = [
-    ['agenda', '할 일', 'agenda_get'],
-    ['notifications', unread ? `알림 ${unread}` : '알림', 'notification_list'],
-    ['settings', '메일 설정', 'notification_settings'],
+    ['agenda', t`할 일`, 'agenda_get'],
+    ['notifications', unread ? t`알림 ${unread}` : t`알림`, 'notification_list'],
+    ['settings', t`메일 설정`, 'notification_settings'],
   ];
   return (
     <div className="chips">
@@ -218,38 +221,38 @@ function AgendaView({ a, unread, q, view }: { a: Agenda; unread: number; q: Agen
   const { busy, go, ask } = useRunner(view);
   const waitingOn = q.waitingOn ?? 'all';
   const groups: Array<[string, AgendaItem[]]> = [
-    ['기한 지남', a.items.filter((i) => i.state === 'overdue')],
-    ['오늘', a.items.filter((i) => i.state === 'today')],
-    ['7일 이내', a.items.filter((i) => i.state === 'soon')],
-    [`이후 (~${a.horizon.slice(5).replace('-', '.')})`, a.items.filter((i) => i.state === 'later')],
-    ['기한 없음', a.items.filter((i) => i.state === 'none')],
+    [t`기한 지남`, a.items.filter((i) => i.state === 'overdue')],
+    [t`오늘`, a.items.filter((i) => i.state === 'today')],
+    [t`7일 이내`, a.items.filter((i) => i.state === 'soon')],
+    [t`이후 (~${a.horizon.slice(5).replace('-', '.')})`, a.items.filter((i) => i.state === 'later')],
+    [t`기한 없음`, a.items.filter((i) => i.state === 'none')],
   ];
   const s = a.summary;
   return (
     <>
       <div className="header">
         <div>
-          <h1 className="title">내 할 일</h1>
+          <h1 className="title">{t`내 할 일`}</h1>
           <p className="subtitle">
-            {a.today} 기준 · 앞으로 {a.days}일 · 지난 기한과 내 처리 건은 모두 표시
+            {t`${a.today} 기준 · 앞으로 ${a.days}일 · 지난 기한과 내 처리 건은 모두 표시`}
           </p>
         </div>
         <Tabs active="agenda" go={go} busy={busy} unread={unread} />
       </div>
       <div className="kpis wide">
-        <Kpi label="내 처리" value={`${s.mine}건`} />
-        <Kpi label="기한 지남" value={`${s.overdue}건`} tone={s.overdue ? 'bad' : 'ok'} />
-        <Kpi label="오늘" value={`${s.today}건`} tone={s.today ? 'warn' : 'neutral'} />
-        <Kpi label="7일 이내" value={`${s.soon}건`} />
-        <Kpi label="읽지 않은 알림" value={`${unread}건`} tone={unread ? 'info' : 'neutral'} />
+        <Kpi label={t`내 처리`} value={t`${s.mine}건`} />
+        <Kpi label={t`기한 지남`} value={t`${s.overdue}건`} tone={s.overdue ? 'bad' : 'ok'} />
+        <Kpi label={t`오늘`} value={t`${s.today}건`} tone={s.today ? 'warn' : 'neutral'} />
+        <Kpi label={t`7일 이내`} value={t`${s.soon}건`} />
+        <Kpi label={t`읽지 않은 알림`} value={t`${unread}건`} tone={unread ? 'info' : 'neutral'} />
       </div>
       <div className="toolbar">
         <div className="chips">
           {(
             [
-              ['all', '전체'],
-              ['me', '내 처리'],
-              ['others', '회신·결재 대기'],
+              ['all', t`전체`],
+              ['me', t`내 처리`],
+              ['others', t`회신·결재 대기`],
             ] as const
           ).map(([v, label]) => (
             <button
@@ -274,13 +277,13 @@ function AgendaView({ a, unread, q, view }: { a: Agenda; unread: number; q: Agen
               disabled={busy}
               onClick={() => void go('agenda_get', { ...q, days: d })}
             >
-              {d}일
+              {t`${d}일`}
             </button>
           ))}
         </div>
       </div>
       {a.items.length === 0 ? (
-        <div className="empty">처리할 일이 없습니다.</div>
+        <div className="empty">{t`처리할 일이 없습니다.`}</div>
       ) : (
         groups
           .filter(([, list]) => list.length)
@@ -312,7 +315,7 @@ function AgendaView({ a, unread, q, view }: { a: Agenda; unread: number; q: Agen
                     </span>
                     {i.ask && (
                       <button type="button" className="btn" disabled={busy} onClick={() => void ask(i.ask!)}>
-                        열기
+                        {t`열기`}
                       </button>
                     )}
                   </li>
@@ -377,8 +380,8 @@ function ListView({ list, q, view }: { list: NotificationPage; q: ListQuery; vie
     <>
       <div className="header">
         <div>
-          <h1 className="title">알림</h1>
-          <p className="subtitle">메일로 받은 내용도 모두 여기에 남습니다 · 읽은 알림은 180일 후 정리</p>
+          <h1 className="title">{t`알림`}</h1>
+          <p className="subtitle">{t`메일로 받은 내용도 모두 여기에 남습니다 · 읽은 알림은 180일 후 정리`}</p>
         </div>
         <Tabs active="notifications" go={go} busy={busy} unread={unread} />
       </div>
@@ -391,7 +394,7 @@ function ListView({ list, q, view }: { list: NotificationPage; q: ListQuery; vie
             disabled={busy}
             onClick={() => void go('notification_list', { ...q, unreadOnly: false })}
           >
-            전체
+            {t`전체`}
           </button>
           <button
             type="button"
@@ -400,7 +403,7 @@ function ListView({ list, q, view }: { list: NotificationPage; q: ListQuery; vie
             disabled={busy}
             onClick={() => void go('notification_list', { ...q, unreadOnly: true })}
           >
-            읽지 않음 {unread}
+            {t`읽지 않음 ${unread}`}
           </button>
         </div>
         <button
@@ -409,11 +412,11 @@ function ListView({ list, q, view }: { list: NotificationPage; q: ListQuery; vie
           disabled={busy || unread === 0}
           onClick={() => void go('notification_read', { all: true })}
         >
-          모두 읽음
+          {t`모두 읽음`}
         </button>
       </div>
       {items.length === 0 ? (
-        <div className="empty">{unreadOnly ? '읽지 않은 알림이 없습니다.' : '알림이 없습니다.'}</div>
+        <div className="empty">{unreadOnly ? t`읽지 않은 알림이 없습니다.` : t`알림이 없습니다.`}</div>
       ) : (
         <ul className="inbox">
           {items.map((n) => (
@@ -425,7 +428,7 @@ function ListView({ list, q, view }: { list: NotificationPage; q: ListQuery; vie
                 onClick={() => void toggle(n)}
               >
                 <span className="inbox-dot" aria-hidden="true" />
-                <span className="sr-only">{n.read ? '읽음' : '읽지 않음'}</span>
+                <span className="sr-only">{n.read ? t`읽음` : t`읽지 않음`}</span>
                 <span className="inbox-title">{n.title}</span>
                 <span className="inbox-meta">
                   {n.topicLabel} · {when(n.createdAt)}
@@ -439,9 +442,9 @@ function ListView({ list, q, view }: { list: NotificationPage; q: ListQuery; vie
                     <button
                       type="button"
                       className="btn"
-                      onClick={() => void ask(`이 알림의 ${RELATED_ASK[n.relatedType!]} 열어줘: ${n.title}`)}
+                      onClick={() => void ask(t`이 알림의 ${RELATED_ASK[n.relatedType!]} 열어줘: ${n.title}`)}
                     >
-                      {RELATED_ASK[n.relatedType]} 열기
+                      {t`${RELATED_ASK[n.relatedType]} 열기`}
                     </button>
                   )}
                 </div>
@@ -452,7 +455,7 @@ function ListView({ list, q, view }: { list: NotificationPage; q: ListQuery; vie
       )}
       {next && (
         <button type="button" className="btn" disabled={more} onClick={() => void loadMore()}>
-          {more ? '불러오는 중…' : '더 보기'}
+          {more ? t`불러오는 중…` : t`더 보기`}
         </button>
       )}
     </>
@@ -471,9 +474,9 @@ function SettingsView({ prefs, view }: { prefs: Preference[]; view: View }) {
     <>
       <div className="header">
         <div>
-          <h1 className="title">알림 메일 설정</h1>
+          <h1 className="title">{t`알림 메일 설정`}</h1>
           <p className="subtitle">
-            어떤 방식을 고르든 알림함에는 모두 남습니다. 요약 메일은 매일 오전 8시에 한 번 보냅니다.
+            {t`어떤 방식을 고르든 알림함에는 모두 남습니다. 요약 메일은 매일 오전 8시에 한 번 보냅니다.`}
           </p>
         </div>
         <Tabs active="settings" go={go} busy={busy} />
@@ -482,8 +485,8 @@ function SettingsView({ prefs, view }: { prefs: Preference[]; view: View }) {
         <table>
           <thead>
             <tr>
-              <th scope="col">주제</th>
-              <th scope="col">메일 수신</th>
+              <th scope="col">{t`주제`}</th>
+              <th scope="col">{t`메일 수신`}</th>
             </tr>
           </thead>
           <tbody>
@@ -494,7 +497,7 @@ function SettingsView({ prefs, view }: { prefs: Preference[]; view: View }) {
                 </td>
                 <td>
                   <div className="chips">
-                    {EMAIL_MODES.map(([mode, label]) => (
+                    {emailModes().map(([mode, label]) => (
                       <button
                         key={mode}
                         type="button"
@@ -520,7 +523,7 @@ function SettingsView({ prefs, view }: { prefs: Preference[]; view: View }) {
           disabled={busy || !changed.length}
           onClick={() => setDraft(Object.fromEntries(prefs.map((p) => [p.topic, p.email])))}
         >
-          되돌리기
+          {t`되돌리기`}
         </button>
         <button
           type="button"
@@ -531,16 +534,16 @@ function SettingsView({ prefs, view }: { prefs: Preference[]; view: View }) {
               preferences: changed.map((p) => ({ topic: p.topic, email: draft[p.topic] })),
             });
             if (r) {
-              setNotice('저장했습니다.');
+              setNotice(t`저장했습니다.`);
               void view.informModel(
-                `사용자가 알림 메일 설정을 바꿨습니다: ${changed
-                  .map((p) => `${p.label} → ${EMAIL_MODES.find(([m]) => m === draft[p.topic])?.[1]}`)
+                t`사용자가 알림 메일 설정을 바꿨습니다: ${changed
+                  .map((p) => `${p.label} → ${emailModes().find(([m]) => m === draft[p.topic])?.[1] ?? ''}`)
                   .join(', ')}`,
               );
             }
           }}
         >
-          저장 {changed.length ? `(${changed.length})` : ''}
+          {t`저장`} {changed.length ? `(${changed.length})` : ''}
         </button>
       </div>
     </>
