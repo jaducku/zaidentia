@@ -89,6 +89,15 @@ The project runs these services:
 - `keycloak` (built from `infra/keycloak/Dockerfile`: Keycloak 26.8.2 plus the `zaidentia` login theme; `start --http-enabled=true --proxy-headers=xforwarded`, its own database);
 - `srm` (this repo's Dockerfile, `SRM_ROLE=all`, `EMBEDDED_WORKER=true`).
 
+### Deployment branch: `main`
+
+`main` is the repository's default branch and the only branch that is deployed:
+
+- The `srm` and `keycloak` services in the Railway `production` environment take their source from `main` and deploy every commit that lands on it. `keycloak` rebuilds only when `infra/keycloak/**` changed (watch pattern); other commits are skipped for it.
+- Changes reach `main` through pull requests. Work happens on feature branches, which are never deployed; merging the PR is the deployment.
+- To roll back, redeploy an earlier successful deployment in Railway, or revert the commit on `main` (which deploys the revert).
+- Do not point a Railway service at any other branch. If the deployment branch ever changes, change it in the GitHub default branch, in every Railway service's source, and here.
+
 Railway terminates TLS, so `TRUST_PROXY=true`. Turn on **Wait for CI** in the `srm` service settings. With it on, a push is deployed only after the CI workflow passes, including the browser E2E suite (ADR-0026). In bigger environments, split `srm` into `mcp`, `console`, `portal` and `worker` services from the same image.
 
 ## Operations
