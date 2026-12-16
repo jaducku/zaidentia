@@ -1,3 +1,4 @@
+import { localized, t, tx } from '@zaidentia/shared/i18n';
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useSrmView } from '../shared/bridge.js';
@@ -49,7 +50,7 @@ type Values = Record<string, unknown>;
 type Call = <R = Record<string, unknown>>(tool: string, args: Record<string, unknown>) => Promise<R>;
 
 /** Korean labels for enum values whose schema description does not spell them out. */
-const ENUM_LABELS: Record<string, string> = {
+const ENUM_LABELS: Record<string, string> = localized({
   raw: '원자재',
   component: '부품',
   semi: '반제품',
@@ -115,11 +116,11 @@ const ENUM_LABELS: Record<string, string> = {
   optional: '선택',
   on_yes: '예일 때 필수',
   required: '필수',
-};
+});
 /** Field-specific overrides where the same value means something else. */
 const FIELD_ENUM_LABELS: Record<string, Record<string, string>> = {
-  category: { material: '재료비', process: '가공비' },
-  source: { process: '공정', customer: '고객' },
+  category: localized({ material: '재료비', process: '가공비' }),
+  source: localized({ process: '공정', customer: '고객' }),
 };
 
 function escapeRe(s: string) {
@@ -138,7 +139,7 @@ function enumLabel(field: string, value: string, description?: string) {
 
 /** The SDK validates arguments before our handler and reports in English; keep the field detail. */
 function koreanError(message: string) {
-  return message.replace(/^Input validation error: Invalid arguments for tool \S+:\s*/, '입력값 오류 - ');
+  return message.replace(/^Input validation error: Invalid arguments for tool \S+:\s*/, t`입력값 오류 - `);
 }
 
 /** Strips `null` from `anyOf` and returns the remaining schema. */
@@ -148,7 +149,7 @@ function core(s: Schema): Schema {
     const first = rest.length === 1 ? rest[0]! : (rest.find((x) => x.type === 'string') ?? rest[0] ?? {});
     return { ...first, description: first.description ?? s.description, default: s.default ?? first.default };
   }
-  if (Array.isArray(s.type)) return { ...s, type: s.type.find((t) => t !== 'null') };
+  if (Array.isArray(s.type)) return { ...s, type: s.type.find((x) => x !== 'null') };
   return s;
 }
 function isWide(s: Schema) {
@@ -261,8 +262,8 @@ function Picker({
 
   useEffect(() => {
     if (!open) return;
-    const t = setTimeout(() => void search(text), 250);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => void search(text), 250);
+    return () => clearTimeout(timer);
   }, [open, text, search]);
 
   if (failed) {
@@ -271,7 +272,7 @@ function Picker({
       <input
         className="input"
         aria-label={name}
-        placeholder={`${spec.value === 'code' ? '코드' : 'ID'}를 쉼표로 구분해 입력`}
+        placeholder={spec.value === 'code' ? t`코드를 쉼표로 구분해 입력` : t`ID를 쉼표로 구분해 입력`}
         value={selected.join(', ')}
         onChange={(e) =>
           onChange(
@@ -286,7 +287,7 @@ function Picker({
       <input
         className="input"
         aria-label={name}
-        placeholder={spec.value === 'code' ? '코드 입력' : 'ID 입력'}
+        placeholder={spec.value === 'code' ? t`코드 입력` : t`ID 입력`}
         value={String(value ?? '')}
         onChange={(e) => onChange(e.target.value)}
       />
@@ -312,7 +313,7 @@ function Picker({
               <button
                 type="button"
                 className="pick-x"
-                aria-label="선택 해제"
+                aria-label={t`선택 해제`}
                 onClick={() => onChange(multiple ? selected.filter((x) => x !== v) : undefined)}
               >
                 ×
@@ -325,7 +326,7 @@ function Picker({
         <input
           className="input"
           aria-label={name}
-          placeholder="검색해서 선택"
+          placeholder={t`검색해서 선택`}
           value={text}
           onFocus={() => setOpen(true)}
           onBlur={() => setTimeout(() => setOpen(false), 150)}
@@ -337,8 +338,8 @@ function Picker({
       )}
       {open && (
         <div className="picker-menu" role="listbox">
-          {busy && options.length === 0 && <div className="picker-empty">검색 중…</div>}
-          {!busy && options.length === 0 && <div className="picker-empty">결과가 없습니다.</div>}
+          {busy && options.length === 0 && <div className="picker-empty">{t`검색 중…`}</div>}
+          {!busy && options.length === 0 && <div className="picker-empty">{t`결과가 없습니다.`}</div>}
           {options.map((r) => (
             <button
               type="button"
@@ -399,8 +400,8 @@ function Control({
         {(!required || value === undefined) && (
           <option value="">
             {s.default !== undefined
-              ? `기본값 (${enumLabel(name, String(s.default), s.description)})`
-              : '선택'}
+              ? t`기본값 (${enumLabel(name, String(s.default), s.description)})`
+              : tx('choose')`선택`}
           </option>
         )}
         {s.enum.map((v) => (
@@ -423,16 +424,16 @@ function Control({
             value={value === undefined ? '' : String(value)}
             onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value === 'true')}
           >
-            <option value="">기본값</option>
-            <option value="true">예</option>
-            <option value="false">아니오</option>
+            <option value="">{t`기본값`}</option>
+            <option value="true">{t`예`}</option>
+            <option value="false">{t`아니오`}</option>
           </select>
         );
       const checked = (value ?? s.default ?? false) as boolean;
       return (
         <label className="check">
           <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-          <span>{checked ? '예' : '아니오'}</span>
+          <span>{checked ? t`예` : t`아니오`}</span>
         </label>
       );
     }
@@ -446,7 +447,7 @@ function Control({
           step={s.type === 'integer' ? 1 : 'any'}
           min={s.minimum}
           max={s.maximum}
-          placeholder={s.default !== undefined ? `기본값 ${s.default}` : undefined}
+          placeholder={s.default !== undefined ? t`기본값 ${s.default}` : undefined}
           value={value === undefined ? '' : String(value)}
           onChange={(e) => onChange(e.target.value === '' ? undefined : Number(e.target.value))}
         />
@@ -481,7 +482,7 @@ function Control({
           <input
             className="input"
             aria-label={label}
-            placeholder="쉼표로 구분해 입력"
+            placeholder={t`쉼표로 구분해 입력`}
             value={arr.join(', ')}
             onChange={(e) => {
               const parts = e.target.value
@@ -501,7 +502,7 @@ function Control({
           return (
             <div>
               <button type="button" className="btn" onClick={() => onChange({})}>
-                + {label} 입력
+                {t`+ ${label} 입력`}
               </button>
             </div>
           );
@@ -511,7 +512,7 @@ function Control({
               <div className="row-head">
                 <span />
                 <button type="button" className="btn ghost" onClick={() => onChange(undefined)}>
-                  사용 안 함
+                  {t`사용 안 함`}
                 </button>
               </div>
             )}
@@ -565,7 +566,7 @@ function Control({
           type={s.format === 'email' ? 'email' : s.format === 'uri' ? 'url' : 'text'}
           aria-label={label}
           maxLength={s.maxLength}
-          placeholder={typeof s.default === 'string' ? `기본값 ${s.default}` : undefined}
+          placeholder={typeof s.default === 'string' ? t`기본값 ${s.default}` : undefined}
           value={str}
           onChange={(e) => onChange(e.target.value)}
         />
@@ -594,7 +595,7 @@ function JsonInput({
         className="input textarea mono"
         aria-label={label}
         rows={3}
-        placeholder='JSON 예: {"키": "값"}'
+        placeholder={t`JSON 예: {"키": "값"}`}
         value={text}
         onChange={(e) => {
           setText(e.target.value);
@@ -611,7 +612,7 @@ function JsonInput({
           }
         }}
       />
-      {bad && <span className="warn-text">JSON 형식이 올바르지 않습니다.</span>}
+      {bad && <span className="warn-text">{t`JSON 형식이 올바르지 않습니다.`}</span>}
     </>
   );
 }
@@ -643,7 +644,7 @@ function Rows({
               className="btn ghost"
               onClick={() => onChange(rows.filter((_, j) => j !== i))}
             >
-              삭제
+              {t`삭제`}
             </button>
           </div>
           <Fields
@@ -657,7 +658,7 @@ function Rows({
         </div>
       ))}
       <button type="button" className="btn" onClick={() => onChange([...rows, {}])}>
-        + {(ctx.labels[name] ?? name).replace(/^(추가할|수정할) /, '')} 추가
+        {t`+ ${(ctx.labels[name] ?? name).replace(/^(추가할|수정할) /, '') /* i18n-ignore: prefix of Korean server labels */} 추가`}
       </button>
     </div>
   );
@@ -685,8 +686,8 @@ function FieldBox({
       <span className="form-label">
         {label}
         {required && (
-          <span className="req" title="필수">
-            *<span className="sr-only">(필수)</span>
+          <span className="req" title={t`필수`}>
+            *<span className="sr-only">{t`(필수)`}</span>
           </span>
         )}
       </span>
@@ -821,7 +822,7 @@ function FormView() {
   const change = async (next: Values) => {
     const changed = Object.keys(next).filter((k) => next[k] !== values[k]);
     setValues(next);
-    setTouched((t) => new Set([...t, ...changed]));
+    setTouched((prev) => new Set([...prev, ...changed]));
     setNotice(null);
     if (loader && schema && changed.includes(loader.field) && typeof next[loader.field] === 'string') {
       try {
@@ -833,7 +834,7 @@ function FormView() {
           ...Object.fromEntries([...touched].map((k) => [k, next[k]])),
           [loader.field]: next[loader.field],
         });
-        setNotice({ tone: 'info', text: '현재 값을 불러왔습니다. 바꿀 항목만 수정하세요.' });
+        setNotice({ tone: 'info', text: t`현재 값을 불러왔습니다. 바꿀 항목만 수정하세요.` });
       } catch (e) {
         setNotice({ tone: 'error', text: (e as Error).message });
       }
@@ -854,8 +855,8 @@ function FormView() {
     setNotice(null);
     try {
       const res = await callWithMeta(data.tool, payload);
-      setNotice({ tone: 'success', text: res.text || '저장했습니다.' });
-      void informModel(`사용자가 '${data.title}' 화면에서 저장했습니다. 결과: ${res.text}`);
+      setNotice({ tone: 'success', text: res.text || t`저장했습니다.` });
+      void informModel(t`사용자가 '${data.title}' 화면에서 저장했습니다. 결과: ${res.text}`);
     } catch (e) {
       setNotice({ tone: 'error', text: koreanError((e as Error).message) });
     } finally {
@@ -891,6 +892,7 @@ function FormView() {
       </div>
     );
 
+  // i18n-ignore: regex for a sentence end in Korean descriptions
   const subtitle = meta?.description?.split(/(?<=[.다])\s/)[0];
   return (
     <form
@@ -908,7 +910,7 @@ function FormView() {
       </div>
       {requiredKeys.length > 0 && (
         <section className="section">
-          <h3>필수 항목</h3>
+          <h3>{t`필수 항목`}</h3>
           <Fields
             schema={schema}
             values={values}
@@ -920,7 +922,7 @@ function FormView() {
       )}
       {optionalKeys.length > 0 && (
         <section className="section">
-          <h3>선택 항목</h3>
+          <h3>{t`선택 항목`}</h3>
           <Fields
             schema={schema}
             values={values}
@@ -937,10 +939,10 @@ function FormView() {
       )}
       <div className="form-actions">
         <button type="button" className="btn ghost" onClick={reset} disabled={busy}>
-          초기화
+          {t`초기화`}
         </button>
         <button type="submit" className="btn primary" disabled={busy}>
-          {busy ? '저장 중…' : '저장'}
+          {busy ? t`저장 중…` : t`저장`}
         </button>
       </div>
     </form>

@@ -1,4 +1,4 @@
-import { intlLocale, t } from '@zaidentia/shared/i18n';
+import { intlLocale, t, tx } from '@zaidentia/shared/i18n';
 import { type ReactNode, useState } from 'react';
 
 export function Badge({
@@ -110,7 +110,7 @@ export function ReasonConfirm({
           {actionLabel}
         </button>
         <button type="button" className="btn" onClick={onCancel}>
-          {t`취소`}
+          {tx('verb')`취소`}
         </button>
       </div>
     </form>

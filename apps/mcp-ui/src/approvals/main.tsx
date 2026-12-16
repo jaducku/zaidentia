@@ -1,3 +1,4 @@
+import { intlLocale, msg, t, tr, tx } from '@zaidentia/shared/i18n';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
@@ -88,12 +89,19 @@ type ViewData =
   | { kind: 'delegations'; mine: MyDelegations; draft: DelegationDraft | null };
 
 const TONE: Record<Status, Tone> = { pending: 'info', approved: 'ok', rejected: 'bad', withdrawn: 'neutral' };
-const STEP_LABEL: Record<StepStatus, string> = {
-  waiting: '대기',
-  pending: '결재중',
-  approved: '승인',
-  rejected: '반려',
-  cancelled: '취소',
+const stepLabel = (status: StepStatus): string => {
+  switch (status) {
+    case 'waiting':
+      return tx('status')`대기`;
+    case 'pending':
+      return tx('status')`결재중`;
+    case 'approved':
+      return tx('status')`승인`;
+    case 'rejected':
+      return tx('status')`반려`;
+    case 'cancelled':
+      return tx('status')`취소`;
+  }
 };
 const STEP_TONE: Record<StepStatus, Tone> = {
   waiting: 'neutral',
@@ -103,17 +111,17 @@ const STEP_TONE: Record<StepStatus, Tone> = {
   cancelled: 'neutral',
 };
 const BOXES: Array<[Box, string]> = [
-  ['inbox', '결재할 문서'],
-  ['requested', '내가 올린 문서'],
-  ['all', '전체'],
+  ['inbox', msg('결재할 문서')],
+  ['requested', msg('내가 올린 문서')],
+  ['all', msg('전체')],
 ];
 
 const money = (n: number | null | undefined) =>
-  n === null || n === undefined ? '-' : n.toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+  n === null || n === undefined ? '-' : n.toLocaleString(intlLocale(), { maximumFractionDigits: 2 });
 const when = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' }) : '-';
+  iso ? new Date(iso).toLocaleString(intlLocale(), { dateStyle: 'short', timeStyle: 'short' }) : '-';
 const errText = (err: unknown) =>
-  err instanceof ToolCallError ? err.message : '요청을 처리하지 못했습니다.';
+  err instanceof ToolCallError ? err.message : t`요청을 처리하지 못했습니다.`;
 
 function ApprovalsApp() {
   const view = useSrmView<ViewData>('approvals');
@@ -157,8 +165,8 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'approval_li
     <>
       <div className="header">
         <div>
-          <h1 className="title">결재함</h1>
-          <p className="subtitle">문서를 눌러 내용과 결재선을 확인하고 승인·반려합니다.</p>
+          <h1 className="title">{t`결재함`}</h1>
+          <p className="subtitle">{t`문서를 눌러 내용과 결재선을 확인하고 승인·반려합니다.`}</p>
         </div>
         <button
           type="button"
@@ -166,7 +174,7 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'approval_li
           disabled={busy}
           onClick={() => void go('approval_delegation_list', {})}
         >
-          결재 위임
+          {t`결재 위임`}
         </button>
       </div>
       <div className="chips">
@@ -179,24 +187,24 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'approval_li
             disabled={busy}
             onClick={() => void go('approval_list', { box })}
           >
-            {label}
+            {tr(label)}
           </button>
         ))}
       </div>
       {page.items.length === 0 ? (
         <div className="empty">
-          {query.box === 'inbox' ? '결재할 문서가 없습니다.' : '결재 문서가 없습니다.'}
+          {query.box === 'inbox' ? t`결재할 문서가 없습니다.` : t`결재 문서가 없습니다.`}
         </div>
       ) : (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>문서</th>
-                <th>제목</th>
-                <th className="num">금액</th>
-                <th>상태</th>
-                <th>요청</th>
+                <th>{t`문서`}</th>
+                <th>{t`제목`}</th>
+                <th className="num">{t`금액`}</th>
+                <th>{t`상태`}</th>
+                <th>{t`요청`}</th>
               </tr>
             </thead>
             <tbody>
@@ -220,7 +228,7 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'approval_li
                     <div className="row" style={{ gap: 4 }}>
                       <Badge tone={TONE[a.status]}>{a.statusLabel}</Badge>
                       {a.canDecide && (
-                        <Badge tone="warn">{a.actingFor ? `대결 · ${a.actingFor}` : '내 차례'}</Badge>
+                        <Badge tone="warn">{a.actingFor ? t`대결 · ${a.actingFor}` : t`내 차례`}</Badge>
                       )}
                     </div>
                   </td>
@@ -282,27 +290,28 @@ function Snapshot({ a }: { a: Approval }) {
     <>
       <div className="row">
         <span className="muted">
-          초대 {s.invitedSuppliers ?? '-'}곳 · 견적 {s.quotedSuppliers ?? '-'}곳 · {s.rounds?.join(', ')}차
-          개찰
+          {t`초대 ${s.invitedSuppliers ?? '-'}곳 · 견적 ${s.quotedSuppliers ?? '-'}곳 · ${s.rounds?.join(', ')}차 개찰`}
         </span>
-        {(s.notLowestLines ?? 0) > 0 && <Badge tone="warn">최저가 아닌 낙찰 {s.notLowestLines}건</Badge>}
+        {(s.notLowestLines ?? 0) > 0 && (
+          <Badge tone="warn">{t`최저가 아닌 낙찰 ${s.notLowestLines}건`}</Badge>
+        )}
         {(s.unawardedLines?.length ?? 0) > 0 && (
-          <Badge tone="neutral">미낙찰 라인 {s.unawardedLines!.join(', ')}</Badge>
+          <Badge tone="neutral">{t`미낙찰 라인 ${s.unawardedLines!.join(', ')}`}</Badge>
         )}
       </div>
       <div className="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>라인</th>
-              <th>품목</th>
-              <th>협력사</th>
-              <th className="num">수량</th>
-              <th className="num">단가</th>
-              <th className="num">금액</th>
-              <th className="num">순위</th>
-              <th className="num">최저 / 목표 / 현재 단가</th>
-              <th className="num">적정 원가</th>
+              <th>{t`라인`}</th>
+              <th>{t`품목`}</th>
+              <th>{t`협력사`}</th>
+              <th className="num">{t`수량`}</th>
+              <th className="num">{t`단가`}</th>
+              <th className="num">{t`금액`}</th>
+              <th className="num">{t`순위`}</th>
+              <th className="num">{t`최저 / 목표 / 현재 단가`}</th>
+              <th className="num">{t`적정 원가`}</th>
             </tr>
           </thead>
           <tbody>
@@ -319,7 +328,7 @@ function Snapshot({ a }: { a: Approval }) {
                 <td className="num">{money(l.unitPrice)}</td>
                 <td className="num">{money(l.amount)}</td>
                 <td className="num">
-                  {l.rank === 1 ? <Badge tone="ok">최저</Badge> : l.rank ? `#${l.rank}` : '-'}
+                  {l.rank === 1 ? <Badge tone="ok">{t`최저`}</Badge> : l.rank ? `#${l.rank}` : '-'}
                 </td>
                 <td className="num muted">
                   {money(l.lowestUnitPrice)} / {money(l.targetPrice)} /{' '}
@@ -359,18 +368,16 @@ function EvaluationSnapshot({ a }: { a: Approval }) {
     adjustments: number;
   };
   const score = (v: number | null) =>
-    v === null ? '-' : v.toLocaleString('ko-KR', { maximumFractionDigits: 1 });
+    v === null ? '-' : v.toLocaleString(intlLocale(), { maximumFractionDigits: 1 });
   const lines = (title: string, rows: EvaluationLine[]) =>
     rows.length > 0 && (
       <div className="section">
-        <h3>
-          {title} {rows.length}곳
-        </h3>
+        <h3>{t`${title} ${rows.length}곳`}</h3>
         <ul className="list">
           {rows.map((l) => (
             <li key={l.supplier}>
               <strong>{l.supplier}</strong>
-              <span className="muted">{score(l.total)}점</span>
+              <span className="muted">{t`${score(l.total)}점`}</span>
               <Badge tone="neutral">
                 {l.previousGrade && l.previousGrade !== l.grade ? `${l.previousGrade} → ` : ''}
                 {l.grade ?? '-'}
@@ -383,32 +390,30 @@ function EvaluationSnapshot({ a }: { a: Approval }) {
   return (
     <>
       <div className="grid">
-        <Field label="평가">
+        <Field label={t`평가`}>
           {s.cycleCode} {s.name}
         </Field>
-        <Field label="기간">{s.period}</Field>
-        <Field label="평가표">{s.template}</Field>
-        <Field label="대상">
-          협력사 {s.supplierCount}곳 · 평균 {score(s.average)}점
-        </Field>
+        <Field label={t`기간`}>{s.period}</Field>
+        <Field label={t`평가표`}>{s.template}</Field>
+        <Field label={t`대상`}>{t`협력사 ${s.supplierCount}곳 · 평균 ${score(s.average)}점`}</Field>
       </div>
       <div className="row" style={{ margin: '8px 0' }}>
         {s.gradeCounts.map((g) => (
           <Badge key={g.grade} tone={g.count ? 'info' : 'neutral'}>
-            {g.grade} {g.label} {g.count}곳
+            {t`${g.grade} ${g.label} ${g.count}곳`}
           </Badge>
         ))}
       </div>
       {s.adjustments > 0 && (
-        <div className="notice info">검토 단계에서 점수를 조정한 항목이 {s.adjustments}건 있습니다.</div>
+        <div className="notice info">{t`검토 단계에서 점수를 조정한 항목이 ${s.adjustments}건 있습니다.`}</div>
       )}
-      {lines(s.bottom.length ? '상위' : '순위', s.top)}
-      {lines('하위', s.bottom)}
-      {lines('등급 하락', s.downgraded)}
+      {lines(s.bottom.length ? t`상위` : t`순위`, s.top)}
+      {lines(t`하위`, s.bottom)}
+      {lines(t`등급 하락`, s.downgraded)}
       {s.carTargets.length > 0 ? (
-        lines('확정 시 시정조치(CAR) 초안 대상', s.carTargets)
+        lines(t`확정 시 시정조치(CAR) 초안 대상`, s.carTargets)
       ) : (
-        <div className="notice success">시정조치 대상 등급을 받은 협력사가 없습니다.</div>
+        <div className="notice success">{t`시정조치 대상 등급을 받은 협력사가 없습니다.`}</div>
       )}
     </>
   );
@@ -448,22 +453,22 @@ function ContractSnapshot({ a }: { a: Approval }) {
   return (
     <>
       <div className="grid">
-        <Field label="협력사">{s.supplier}</Field>
-        <Field label="유형">
+        <Field label={t`협력사`}>{s.supplier}</Field>
+        <Field label={t`유형`}>
           {s.kind} · {s.relation}
           {s.previousCode ? ` (${s.previousCode})` : ''}
         </Field>
-        <Field label="기간">
+        <Field label={t`기간`}>
           {s.period}
-          {s.autoRenew ? ` · ${s.renewalMonths}개월 자동 갱신 (통지 ${s.noticeDays}일 전)` : ''}
+          {s.autoRenew ? t` · ${s.renewalMonths}개월 자동 갱신 (통지 ${s.noticeDays}일 전)` : ''}
         </Field>
-        <Field label="계약 금액">{s.amount !== null ? `${money(s.amount)} ${s.currency}` : '없음'}</Field>
-        <Field label="지급 조건">{s.paymentTerms}</Field>
-        <Field label="납품 조건">{s.deliveryTerms}</Field>
-        <Field label="본문">
-          {s.contractCode} v{s.versionNo} · 조항 {s.clauseCount}개 · {s.template ?? '직접 구성'}
+        <Field label={t`계약 금액`}>{s.amount !== null ? `${money(s.amount)} ${s.currency}` : t`없음`}</Field>
+        <Field label={t`지급 조건`}>{s.paymentTerms}</Field>
+        <Field label={t`납품 조건`}>{s.deliveryTerms}</Field>
+        <Field label={t`본문`}>
+          {t`${s.contractCode} v${s.versionNo} · 조항 ${s.clauseCount}개 · ${s.template ?? t`직접 구성`}`}
         </Field>
-        <Field label="본문 해시">
+        <Field label={t`본문 해시`}>
           <span className="mono" title={s.sha256}>
             {s.sha256.slice(0, 16)}…
           </span>
@@ -471,23 +476,20 @@ function ContractSnapshot({ a }: { a: Approval }) {
       </div>
       {s.changesSinceSent && (
         <div className="notice info">
-          협력사 의견 {s.supplierComments}건을 받아 v{s.changesSinceSent.fromVersion}에서 고쳤습니다: 추가{' '}
-          {s.changesSinceSent.added} · 삭제 {s.changesSinceSent.removed} · 변경 {s.changesSinceSent.changed}
-          {s.changesSinceSent.header.length ? ` · 조건 ${s.changesSinceSent.header.join(', ')}` : ''}
+          {t`협력사 의견 ${s.supplierComments}건을 받아 v${s.changesSinceSent.fromVersion}에서 고쳤습니다: 추가 ${s.changesSinceSent.added} · 삭제 ${s.changesSinceSent.removed} · 변경 ${s.changesSinceSent.changed}`}
+          {s.changesSinceSent.header.length ? t` · 조건 ${s.changesSinceSent.header.join(', ')}` : ''}
         </div>
       )}
       {s.deviations.length === 0 ? (
-        <div className="notice success">모든 조항이 표준 조항 그대로입니다.</div>
+        <div className="notice success">{t`모든 조항이 표준 조항 그대로입니다.`}</div>
       ) : (
         <div className="section">
-          <h3>표준과 다른 조항 {s.deviations.length}개</h3>
+          <h3>{t`표준과 다른 조항 ${s.deviations.length}개`}</h3>
           <ul className="list">
             {s.deviations.map((d) => (
               <li key={d.no}>
-                <strong>
-                  제{d.no}조 {d.title}
-                </strong>
-                <Badge tone="warn">{d.custom ? '직접 작성' : '수정됨'}</Badge>
+                <strong>{t`제${d.no}조 ${d.title}`}</strong>
+                <Badge tone="warn">{d.custom ? t`직접 작성` : t`수정됨`}</Badge>
                 <div className="clause-text" style={{ flexBasis: '100%' }}>
                   {d.text}
                 </div>
@@ -530,24 +532,24 @@ function PurchaseOrderSnapshot({ a }: { a: Approval }) {
       <div className="row">
         <span className="muted">
           {s.poCode} · {s.supplier} · {s.source} · {money(s.total)} {s.currency}
-          {s.paymentTerms ? ` · 결제 ${s.paymentTerms}` : ''}
-          {s.deliveryTerms ? ` · 인도 ${s.deliveryTerms}` : ''}
+          {s.paymentTerms ? t` · 결제 ${s.paymentTerms}` : ''}
+          {s.deliveryTerms ? t` · 인도 ${s.deliveryTerms}` : ''}
         </span>
-        {s.aboveMaster > 0 && <Badge tone="warn">단가 마스터 초과 {s.aboveMaster}건</Badge>}
-        {s.withoutMaster > 0 && <Badge tone="neutral">마스터 단가 없음 {s.withoutMaster}건</Badge>}
+        {s.aboveMaster > 0 && <Badge tone="warn">{t`단가 마스터 초과 ${s.aboveMaster}건`}</Badge>}
+        {s.withoutMaster > 0 && <Badge tone="neutral">{t`마스터 단가 없음 ${s.withoutMaster}건`}</Badge>}
       </div>
       <div className="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>라인</th>
-              <th>품목</th>
-              <th className="num">수량</th>
-              <th className="num">단가</th>
-              <th className="num">금액</th>
-              <th>납기</th>
-              <th className="num">마스터 / 낙찰 단가</th>
-              <th className="num">차이</th>
+              <th>{t`라인`}</th>
+              <th>{t`품목`}</th>
+              <th className="num">{t`수량`}</th>
+              <th className="num">{t`단가`}</th>
+              <th className="num">{t`금액`}</th>
+              <th>{t`납기`}</th>
+              <th className="num">{t`마스터 / 낙찰 단가`}</th>
+              <th className="num">{t`차이`}</th>
             </tr>
           </thead>
           <tbody>
@@ -601,20 +603,18 @@ function AuctionSnapshot({ a }: { a: Approval }) {
     <>
       <div className="row">
         <span className="muted">
-          낙찰 {s.winner} {money(s.total)} {s.currency} · 시작가 {money(s.ceilingTotal)} · 기준{' '}
-          {money(s.baselineTotal)}
-          {s.savingVsBaselinePct !== null ? ` (절감 ${s.savingVsBaselinePct}%)` : ''} · 연장 {s.extensions}회
+          {t`낙찰 ${s.winner} ${money(s.total)} ${s.currency} · 시작가 ${money(s.ceilingTotal)} · 기준 ${money(s.baselineTotal)}${s.savingVsBaselinePct !== null ? t` (절감 ${s.savingVsBaselinePct}%)` : ''} · 연장 ${s.extensions}회`}
         </span>
-        {s.winnerRank !== 1 && <Badge tone="warn">1위가 아닌 낙찰</Badge>}
+        {s.winnerRank !== 1 && <Badge tone="warn">{t`1위가 아닌 낙찰`}</Badge>}
       </div>
       <div className="table-wrap">
         <table>
           <thead>
             <tr>
-              <th className="num">순위</th>
-              <th>협력사</th>
-              <th className="num">최종 합계</th>
-              <th className="num">입찰 횟수</th>
+              <th className="num">{t`순위`}</th>
+              <th>{t`협력사`}</th>
+              <th className="num">{t`최종 합계`}</th>
+              <th className="num">{t`입찰 횟수`}</th>
             </tr>
           </thead>
           <tbody>
@@ -633,12 +633,12 @@ function AuctionSnapshot({ a }: { a: Approval }) {
         <table>
           <thead>
             <tr>
-              <th>라인</th>
-              <th>품목</th>
-              <th className="num">수량</th>
-              <th className="num">단가</th>
-              <th className="num">금액</th>
-              <th className="num">목표 단가</th>
+              <th>{t`라인`}</th>
+              <th>{t`품목`}</th>
+              <th className="num">{t`수량`}</th>
+              <th className="num">{t`단가`}</th>
+              <th className="num">{t`금액`}</th>
+              <th className="num">{t`목표 단가`}</th>
             </tr>
           </thead>
           <tbody>
@@ -687,8 +687,11 @@ function DocView({ a, view }: { a: Approval; view: View }) {
     act(
       'approval_decide',
       { requestId: a.id, decision, ...(comment.trim() ? { comment: comment.trim() } : {}) },
-      decision === 'approve' ? '승인했습니다.' : '반려했습니다.',
-      `사용자가 결재 ${a.code}(${a.title})를 ${decision === 'approve' ? '승인' : '반려'}했습니다.${comment.trim() ? ` 의견: ${comment.trim()}` : ''}`,
+      decision === 'approve' ? t`승인했습니다.` : t`반려했습니다.`,
+      (decision === 'approve'
+        ? t`사용자가 결재 ${a.code}(${a.title})를 승인했습니다.`
+        : t`사용자가 결재 ${a.code}(${a.title})를 반려했습니다.`) +
+        (comment.trim() ? t` 의견: ${comment.trim()}` : ''),
     );
 
   return (
@@ -701,7 +704,7 @@ function DocView({ a, view }: { a: Approval; view: View }) {
             <Badge tone={TONE[a.status]}>{a.statusLabel}</Badge>
           </div>
           <p className="subtitle mono">
-            {a.code} · {a.subjectLabel} · 요청 {a.requestedBy ?? '-'} · {when(a.createdAt)}
+            {t`${a.code} · ${a.subjectLabel} · 요청 ${a.requestedBy ?? '-'} · ${when(a.createdAt)}`}
           </p>
         </div>
         <div className="row">
@@ -713,16 +716,16 @@ function DocView({ a, view }: { a: Approval; view: View }) {
                 disabled={busy}
                 onClick={() => setMode('approve')}
               >
-                승인
+                {tx('verb')`승인`}
               </button>
               <button type="button" className="btn danger" disabled={busy} onClick={() => setMode('reject')}>
-                반려
+                {tx('verb')`반려`}
               </button>
             </>
           )}
           {a.canWithdraw && (
             <button type="button" className="btn" disabled={busy} onClick={() => setMode('withdraw')}>
-              회수
+              {tx('verb')`회수`}
             </button>
           )}
           <button
@@ -731,13 +734,13 @@ function DocView({ a, view }: { a: Approval; view: View }) {
             disabled={busy}
             onClick={() => void act('approval_list', { box: 'inbox' }, '', '')}
           >
-            결재함
+            {t`결재함`}
           </button>
         </div>
       </div>
 
       {a.actingFor && mode === 'none' && (
-        <div className="notice info">{a.actingFor}님의 위임으로 대신 결재(대결)할 수 있는 문서입니다.</div>
+        <div className="notice info">{t`${a.actingFor}님의 위임으로 대신 결재(대결)할 수 있는 문서입니다.`}</div>
       )}
       {(mode === 'approve' || mode === 'reject') && (
         <form
@@ -748,25 +751,26 @@ function DocView({ a, view }: { a: Approval; view: View }) {
           }}
         >
           <strong>
-            {a.steps.find((s) => s.stepNo === a.currentStep)?.label} 단계{' '}
-            {mode === 'approve' ? '승인' : '반려'}
+            {mode === 'approve'
+              ? t`${a.steps.find((s) => s.stepNo === a.currentStep)?.label} 단계 승인`
+              : t`${a.steps.find((s) => s.stepNo === a.currentStep)?.label} 단계 반려`}
           </strong>
           {a.actingFor && (
             <span className="notice info">
-              {a.actingFor}님 대신 결재합니다(대결). 결재선에 함께 기록되고 {a.actingFor}님에게 알려집니다.
+              {t`${a.actingFor}님 대신 결재합니다(대결). 결재선에 함께 기록되고 ${a.actingFor}님에게 알려집니다.`}
             </span>
           )}
           <span className="muted">
             {mode === 'approve'
               ? a.currentStep < a.steps.length
-                ? '승인하면 다음 결재자에게 넘어갑니다.'
-                : '최종 승인입니다. 승인하면 낙찰이 확정되고 협력사에게 결과가 통보됩니다.'
-              : '반려하면 요청자에게 돌아가고 남은 결재 단계는 취소됩니다.'}
+                ? t`승인하면 다음 결재자에게 넘어갑니다.`
+                : t`최종 승인입니다. 승인하면 낙찰이 확정되고 협력사에게 결과가 통보됩니다.`
+              : t`반려하면 요청자에게 돌아가고 남은 결재 단계는 취소됩니다.`}
           </span>
           <textarea
             value={comment}
             onChange={(e) => setComment(e.target.value)}
-            placeholder={mode === 'reject' ? '반려 사유 (필수)' : '의견 (선택)'}
+            placeholder={mode === 'reject' ? t`반려 사유 (필수)` : t`의견 (선택)`}
             required={mode === 'reject'}
           />
           <div className="row">
@@ -775,18 +779,18 @@ function DocView({ a, view }: { a: Approval; view: View }) {
               className={`btn ${mode === 'approve' ? 'primary' : 'danger'}`}
               disabled={busy || (mode === 'reject' && !comment.trim())}
             >
-              {mode === 'approve' ? '승인 확정' : '반려 확정'}
+              {mode === 'approve' ? t`승인 확정` : t`반려 확정`}
             </button>
             <button type="button" className="btn" onClick={() => setMode('none')}>
-              닫기
+              {t`닫기`}
             </button>
           </div>
         </form>
       )}
       {mode === 'withdraw' && (
         <div className="confirm">
-          <strong>결재를 회수합니다.</strong>
-          <span className="muted">회수하면 진행중인 결재가 취소되고 RFx는 개찰 완료 상태로 돌아갑니다.</span>
+          <strong>{t`결재를 회수합니다.`}</strong>
+          <span className="muted">{t`회수하면 진행중인 결재가 취소되고 RFx는 개찰 완료 상태로 돌아갑니다.`}</span>
           <div className="row">
             <button
               type="button"
@@ -796,30 +800,30 @@ function DocView({ a, view }: { a: Approval; view: View }) {
                 act(
                   'approval_withdraw',
                   { requestId: a.id },
-                  '회수했습니다.',
-                  `사용자가 결재 ${a.code}를 회수했습니다.`,
+                  t`회수했습니다.`,
+                  t`사용자가 결재 ${a.code}를 회수했습니다.`,
                 )
               }
             >
-              회수 확정
+              {t`회수 확정`}
             </button>
             <button type="button" className="btn" onClick={() => setMode('none')}>
-              닫기
+              {t`닫기`}
             </button>
           </div>
         </div>
       )}
 
       <div className="grid">
-        <Field label="금액">
-          {a.amount !== null ? `${money(a.amount)} ${a.currency ?? ''}` : '없음 (가장 엄격한 결재선 적용)'}
+        <Field label={t`금액`}>
+          {a.amount !== null ? `${money(a.amount)} ${a.currency ?? ''}` : t`없음 (가장 엄격한 결재선 적용)`}
         </Field>
-        <Field label="상신 사유">{a.reason}</Field>
-        {a.decidedAt && <Field label="완료">{when(a.decidedAt)}</Field>}
+        <Field label={t`상신 사유`}>{a.reason}</Field>
+        {a.decidedAt && <Field label={t`완료`}>{when(a.decidedAt)}</Field>}
       </div>
 
       <div className="section">
-        <h3>결재선</h3>
+        <h3>{t`결재선`}</h3>
         <div className="steps">
           {a.steps.map((s) => (
             <div key={s.stepNo} className={`step${s.status === 'pending' ? ' current' : ''}`}>
@@ -827,12 +831,12 @@ function DocView({ a, view }: { a: Approval; view: View }) {
                 <strong>
                   {s.stepNo}. {s.label}
                 </strong>
-                <Badge tone={STEP_TONE[s.status]}>{STEP_LABEL[s.status]}</Badge>
+                <Badge tone={STEP_TONE[s.status]}>{stepLabel(s.status)}</Badge>
               </div>
               {s.decidedBy && (
                 <div className="muted" style={{ fontSize: 12 }}>
                   {s.decidedBy}
-                  {s.onBehalfOf ? ` (${s.onBehalfOf} 대결)` : ''} · {when(s.decidedAt)}
+                  {s.onBehalfOf ? t` (${s.onBehalfOf} 대결)` : ''} · {when(s.decidedAt)}
                 </div>
               )}
               {s.comment && <div style={{ fontSize: 12 }}>“{s.comment}”</div>}
@@ -842,7 +846,7 @@ function DocView({ a, view }: { a: Approval; view: View }) {
       </div>
 
       <div className="section">
-        <h3>결재 내용 (상신 시점 기준)</h3>
+        <h3>{t`결재 내용 (상신 시점 기준)`}</h3>
         <Snapshot a={a} />
       </div>
     </>
@@ -858,9 +862,9 @@ const DSTATUS_TONE: Record<DelegationStatus, Tone> = {
 const period = (d: { startsOn: string; endsOn: string }) =>
   d.startsOn === d.endsOn ? d.startsOn : `${d.startsOn} ~ ${d.endsOn}`;
 const plusDays = (day: string, n: number) => {
-  const t = new Date(`${day}T00:00:00Z`);
-  t.setUTCDate(t.getUTCDate() + n);
-  return t.toISOString().slice(0, 10);
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + n);
+  return date.toISOString().slice(0, 10);
 };
 
 /** Delegations given and received, and the form to register one (대결). */
@@ -890,19 +894,40 @@ function DelegationsView({ data, view }: { data: Extract<ViewData, { kind: 'dele
       <table>
         <thead>
           <tr>
-            <th>{side === 'given' ? '대결자' : '위임자'}</th>
-            <th>기간</th>
-            <th>범위</th>
-            <th>상태</th>
-            <th className="num">대결</th>
-            <th>사유</th>
-            <th aria-label="작업" />
+            <th>{side === 'given' ? t`대결자` : t`위임자`}</th>
+            <th>{t`기간`}</th>
+            <th>{t`범위`}</th>
+            <th>{t`상태`}</th>
+            <th className="num">{t`대결`}</th>
+            <th>{t`사유`}</th>
+            <th aria-label={t`작업`} />
           </tr>
         </thead>
         <tbody>
           {rows.map((d) => {
             const other = side === 'given' ? d.delegate : d.delegator;
-            const verb = d.status === 'scheduled' ? '취소' : side === 'given' ? '종료' : '반납';
+            const pair = `${d.delegator.name} → ${d.delegate.name}, ${period(d)}`;
+            const revoke =
+              d.status === 'scheduled'
+                ? {
+                    verb: tx('verb')`취소`,
+                    confirm: t`취소 확정`,
+                    done: t`위임을 취소했습니다.`,
+                    tell: t`사용자가 결재 위임(${pair})을 취소했습니다.`,
+                  }
+                : side === 'given'
+                  ? {
+                      verb: tx('verb')`종료`,
+                      confirm: t`종료 확정`,
+                      done: t`위임을 종료했습니다.`,
+                      tell: t`사용자가 결재 위임(${pair})을 종료했습니다.`,
+                    }
+                  : {
+                      verb: tx('verb')`반납`,
+                      confirm: t`반납 확정`,
+                      done: t`위임을 반납했습니다.`,
+                      tell: t`사용자가 결재 위임(${pair})을 반납했습니다.`,
+                    };
             return (
               <tr key={d.id}>
                 <td>
@@ -912,18 +937,18 @@ function DelegationsView({ data, view }: { data: Extract<ViewData, { kind: 'dele
                   </div>
                 </td>
                 <td className="mono">
-                  {period(d)} <span className="muted">({d.days}일)</span>
+                  {period(d)} <span className="muted">{t`(${d.days}일)`}</span>
                 </td>
                 <td>{d.scopeLabel}</td>
                 <td>
                   <Badge tone={DSTATUS_TONE[d.status]}>{d.statusLabel}</Badge>
                   {d.createdBy && d.createdBy !== d.delegator.name && (
                     <div className="muted" style={{ fontSize: 12 }}>
-                      등록 {d.createdBy}
+                      {t`등록 ${d.createdBy}`}
                     </div>
                   )}
                 </td>
-                <td className="num">{d.decided}건</td>
+                <td className="num">{t`${d.decided}건`}</td>
                 <td className="muted">{d.reason}</td>
                 <td>
                   {d.canRevoke &&
@@ -937,15 +962,15 @@ function DelegationsView({ data, view }: { data: Extract<ViewData, { kind: 'dele
                             void run(
                               'approval_delegation_revoke',
                               { delegationId: d.id },
-                              `위임을 ${verb}했습니다.`,
-                              `사용자가 결재 위임(${d.delegator.name} → ${d.delegate.name}, ${period(d)})을 ${verb}했습니다.`,
+                              revoke.done,
+                              revoke.tell,
                             )
                           }
                         >
-                          {verb} 확정
+                          {revoke.confirm}
                         </button>
                         <button type="button" className="btn sm" onClick={() => setRevoking(null)}>
-                          닫기
+                          {t`닫기`}
                         </button>
                       </div>
                     ) : (
@@ -955,7 +980,7 @@ function DelegationsView({ data, view }: { data: Extract<ViewData, { kind: 'dele
                         disabled={busy}
                         onClick={() => setRevoking(d.id)}
                       >
-                        {verb}
+                        {revoke.verb}
                       </button>
                     ))}
                 </td>
@@ -972,10 +997,9 @@ function DelegationsView({ data, view }: { data: Extract<ViewData, { kind: 'dele
       {notice && <div className="notice success">{notice}</div>}
       <div className="header">
         <div>
-          <h1 className="title">결재 위임</h1>
+          <h1 className="title">{t`결재 위임`}</h1>
           <p className="subtitle">
-            휴가·출장 등으로 자리를 비울 때 결재를 다른 사람이 대신 처리(대결)하도록 맡깁니다. 위임 중에도
-            직접 결재할 수 있습니다.
+            {t`휴가·출장 등으로 자리를 비울 때 결재를 다른 사람이 대신 처리(대결)하도록 맡깁니다. 위임 중에도 직접 결재할 수 있습니다.`}
           </p>
         </div>
         <button
@@ -984,7 +1008,7 @@ function DelegationsView({ data, view }: { data: Extract<ViewData, { kind: 'dele
           disabled={busy}
           onClick={() => void run('approval_list', { box: 'inbox' }, '', '')}
         >
-          결재함
+          {t`결재함`}
         </button>
       </div>
 
@@ -998,32 +1022,31 @@ function DelegationsView({ data, view }: { data: Extract<ViewData, { kind: 'dele
           run={run}
         />
       ) : (
-        <div className="notice info">결재 권한이 있는 사용자만 위임을 등록할 수 있습니다.</div>
+        <div className="notice info">{t`결재 권한이 있는 사용자만 위임을 등록할 수 있습니다.`}</div>
       )}
 
       {mine.canDelegate && (
         <div className="section">
-          <h3>내가 위임한 결재</h3>
+          <h3>{t`내가 위임한 결재`}</h3>
           {mine.given.length ? (
             table(mine.given, 'given')
           ) : (
-            <div className="empty">위임한 결재가 없습니다.</div>
+            <div className="empty">{t`위임한 결재가 없습니다.`}</div>
           )}
         </div>
       )}
       {(mine.received.length > 0 || !mine.canDelegate) && (
         <div className="section">
-          <h3>내가 대신 결재하는 위임</h3>
+          <h3>{t`내가 대신 결재하는 위임`}</h3>
           {mine.received.length ? (
             table(mine.received, 'received')
           ) : (
-            <div className="empty">받은 위임이 없습니다.</div>
+            <div className="empty">{t`받은 위임이 없습니다.`}</div>
           )}
         </div>
       )}
       <p className="muted" style={{ fontSize: 12 }}>
-        대결자는 위임자가 올린 결재를 대신 처리할 수 없고, 한 사람(위임자 포함)은 한 문서에서 한 단계만
-        결재합니다. 종료·취소된 위임은 {30}일 동안 표시됩니다.
+        {t`대결자는 위임자가 올린 결재를 대신 처리할 수 없고, 한 사람(위임자 포함)은 한 문서에서 한 단계만 결재합니다. 종료·취소된 위임은 ${30}일 동안 표시됩니다.`}
       </p>
     </>
   );
@@ -1067,8 +1090,8 @@ function DelegationForm({
       setSearching(false);
     }
   }
-  const toggle = (t: string) =>
-    setTypes((cur) => (cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]));
+  const toggle = (type: string) =>
+    setTypes((cur) => (cur.includes(type) ? cur.filter((x) => x !== type) : [...cur, type]));
   const maxEnd = plusDays(startsOn, mine.maxDays - 1);
   const valid =
     !!delegate &&
@@ -1081,7 +1104,7 @@ function DelegationForm({
         .filter((o) => types.includes(o.value))
         .map((o) => o.label)
         .join(', ')
-    : '모든 결재';
+    : t`모든 결재`;
 
   return (
     <form
@@ -1098,18 +1121,18 @@ function DelegationForm({
             reason: reason.trim(),
             ...(types.length ? { subjectTypes: types } : {}),
           },
-          `${delegate.name}님에게 결재를 위임했습니다.`,
-          `사용자가 ${delegate.name}님에게 결재를 위임했습니다 (${period({ startsOn, endsOn })}, ${scope}, 사유: ${reason.trim()}).`,
+          t`${delegate.name}님에게 결재를 위임했습니다.`,
+          t`사용자가 ${delegate.name}님에게 결재를 위임했습니다 (${period({ startsOn, endsOn })}, ${scope}, 사유: ${reason.trim()}).`,
         );
       }}
     >
-      <strong>새 위임</strong>
-      {draft && <span className="muted">대화 내용으로 채운 양식입니다. 확인하고 등록하세요.</span>}
+      <strong>{t`새 위임`}</strong>
+      {draft && <span className="muted">{t`대화 내용으로 채운 양식입니다. 확인하고 등록하세요.`}</span>}
       <div className="row">
         <input
           className="input"
-          aria-label="대결자 검색"
-          placeholder="대결자 이름·이메일·부서"
+          aria-label={t`대결자 검색`}
+          placeholder={t`대결자 이름·이메일·부서`}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
@@ -1120,16 +1143,16 @@ function DelegationForm({
           }}
         />
         <button type="button" className="btn" disabled={searching} onClick={() => void search()}>
-          찾기
+          {t`찾기`}
         </button>
         {delegate && (
           <span className="row" style={{ gap: 6 }}>
             <span>
-              대결자: <strong>{delegate.name}</strong>{' '}
+              {t`대결자:`} <strong>{delegate.name}</strong>{' '}
               <span className="muted">{delegate.department ?? delegate.email}</span>
             </span>
             <button type="button" className="btn sm ghost" onClick={() => setDelegate(null)}>
-              바꾸기
+              {t`바꾸기`}
             </button>
           </span>
         )}
@@ -1144,14 +1167,14 @@ function DelegationForm({
             ))
           ) : (
             <span className="muted">
-              찾는 사람이 없습니다. 결재 화면을 쓸 수 있는 사내 사용자만 대결자가 됩니다.
+              {t`찾는 사람이 없습니다. 결재 화면을 쓸 수 있는 사내 사용자만 대결자가 됩니다.`}
             </span>
           )}
         </div>
       )}
       <div className="row">
         <label className="row">
-          시작
+          {t`시작`}
           <input
             className="input"
             type="date"
@@ -1164,7 +1187,7 @@ function DelegationForm({
           />
         </label>
         <label className="row">
-          종료
+          {tx('verb')`종료`}
           <input
             className="input"
             type="date"
@@ -1174,11 +1197,11 @@ function DelegationForm({
             onChange={(e) => setEndsOn(e.target.value)}
           />
         </label>
-        <span className="muted">최대 {mine.maxDays}일 · 한국 시간 기준, 종료일 포함</span>
+        <span className="muted">{t`최대 ${mine.maxDays}일 · 한국 시간 기준, 종료일 포함`}</span>
       </div>
       <div className="chips">
         <button type="button" className="chip" aria-pressed={!types.length} onClick={() => setTypes([])}>
-          모든 결재
+          {t`모든 결재`}
         </button>
         {mine.subjectOptions.map((o) => (
           <button
@@ -1194,20 +1217,20 @@ function DelegationForm({
       </div>
       <input
         className="input"
-        aria-label="위임 사유"
-        placeholder="사유 (예: 연차 휴가, 해외 출장)"
+        aria-label={t`위임 사유`}
+        placeholder={t`사유 (예: 연차 휴가, 해외 출장)`}
         value={reason}
         onChange={(e) => setReason(e.target.value)}
         maxLength={500}
       />
       <div className="row">
         <button type="submit" className="btn primary" disabled={busy || !valid}>
-          위임 등록
+          {t`위임 등록`}
         </button>
         <span className="muted">
           {delegate
-            ? `${delegate.name}님 · ${period({ startsOn, endsOn })} · ${scope}`
-            : '대결자를 고르세요.'}
+            ? t`${delegate.name}님 · ${period({ startsOn, endsOn })} · ${scope}`
+            : t`대결자를 고르세요.`}
         </span>
       </div>
     </form>

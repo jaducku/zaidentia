@@ -11,5 +11,5 @@ export const en: Catalog = {
   '불러오는 중': 'Loading',
   '사유는 감사 로그에 기록됩니다.': 'The reason is recorded in the audit log.',
   '사유 (2자 이상)': 'Reason (at least 2 characters)',
-  취소: 'Cancel',
+  'verb\u0004취소': 'Cancel',
 };
