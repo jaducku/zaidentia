@@ -1,3 +1,4 @@
+import { t } from '@zaidentia/shared/i18n';
 import { ITEM_TYPE_LABELS, type ItemType } from '@zaidentia/shared/labels';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -47,25 +48,25 @@ function ItemDetail({ item, onBack }: { item: ItemSummary; onBack?: () => void }
         </div>
         {onBack && (
           <button type="button" className="btn ghost" onClick={onBack}>
-            ← 목록
+            {t`← 목록`}
           </button>
         )}
       </div>
       <div className="section">
-        <h3>품목 정보</h3>
+        <h3>{t`품목 정보`}</h3>
         <div className="grid">
-          <Field label="규격">{item.spec}</Field>
-          <Field label="단위">{item.uom}</Field>
-          <Field label="품목군">{item.categoryName}</Field>
-          <Field label="도면번호">{item.drawingNo}</Field>
-          <Field label="제조사">{item.makerName}</Field>
-          <Field label="제조사 품번">{item.makerPartNo}</Field>
-          <Field label="상태">{item.status}</Field>
+          <Field label={t`규격`}>{item.spec}</Field>
+          <Field label={t`단위`}>{item.uom}</Field>
+          <Field label={t`품목군`}>{item.categoryName}</Field>
+          <Field label={t`도면번호`}>{item.drawingNo}</Field>
+          <Field label={t`제조사`}>{item.makerName}</Field>
+          <Field label={t`제조사 품번`}>{item.makerPartNo}</Field>
+          <Field label={t`상태`}>{item.status}</Field>
         </div>
       </div>
       {attrs.length > 0 && (
         <div className="section">
-          <h3>속성</h3>
+          <h3>{t`속성`}</h3>
           <div className="grid">
             {attrs.map(([k, v]) => (
               <Field key={k} label={k}>
@@ -88,7 +89,7 @@ function ItemsView() {
   if (connectError)
     return (
       <div className="app">
-        <div className="notice error">호스트 연결 실패: {connectError.message}</div>
+        <div className="notice error">{t`호스트 연결 실패: ${connectError.message}`}</div>
       </div>
     );
   if (!isConnected || !data)
@@ -114,7 +115,7 @@ function ItemsView() {
       setData(await call<ListData>('item_search', { ...next, pageSize: data.pageSize }));
       setError(null);
     } catch (err) {
-      setError(err instanceof ToolCallError ? err.message : '요청을 처리하지 못했습니다.');
+      setError(err instanceof ToolCallError ? err.message : t`요청을 처리하지 못했습니다.`);
     } finally {
       setBusy(false);
     }
@@ -129,8 +130,8 @@ function ItemsView() {
       )}
       <div className="header">
         <div>
-          <h1 className="title">품목</h1>
-          <p className="subtitle">품목명·코드·규격·도면번호·제조사 품번으로 검색합니다.</p>
+          <h1 className="title">{t`품목`}</h1>
+          <p className="subtitle">{t`품목명·코드·규격·도면번호·제조사 품번으로 검색합니다.`}</p>
         </div>
       </div>
       <form
@@ -143,46 +144,46 @@ function ItemsView() {
         <input
           className="input search"
           value={q}
-          placeholder="품목 검색"
+          placeholder={t`품목 검색`}
           onChange={(e) => setQuery(e.target.value)}
         />
         <button type="submit" className="btn" disabled={busy}>
-          검색
+          {t`검색`}
         </button>
       </form>
-      <fieldset className="chips" aria-label="품목유형 필터">
-        {TYPES.map((t) => (
+      <fieldset className="chips" aria-label={t`품목유형 필터`}>
+        {TYPES.map((type) => (
           <button
-            key={t}
+            key={type}
             type="button"
             className="chip"
-            aria-pressed={types.includes(t)}
+            aria-pressed={types.includes(type)}
             onClick={() =>
               void search({
                 query: q,
-                itemType: types.includes(t) ? types.filter((x) => x !== t) : [...types, t],
+                itemType: types.includes(type) ? types.filter((x) => x !== type) : [...types, type],
                 page: 1,
               })
             }
           >
-            {ITEM_TYPE_LABELS[t]}
+            {ITEM_TYPE_LABELS[type]}
           </button>
         ))}
       </fieldset>
       {data.items.length === 0 ? (
-        <div className="empty">조건에 맞는 품목이 없습니다.</div>
+        <div className="empty">{t`조건에 맞는 품목이 없습니다.`}</div>
       ) : (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>코드</th>
-                <th>품목명</th>
-                <th>규격</th>
-                <th>유형</th>
-                <th>단위</th>
-                <th>품목군</th>
-                <th>도면</th>
+                <th>{t`코드`}</th>
+                <th>{t`품목명`}</th>
+                <th>{t`규격`}</th>
+                <th>{t`유형`}</th>
+                <th>{t`단위`}</th>
+                <th>{t`품목군`}</th>
+                <th>{t`도면`}</th>
               </tr>
             </thead>
             <tbody>

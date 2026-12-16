@@ -1,3 +1,4 @@
+import { intlLocale, msg, t, tr, tx } from '@zaidentia/shared/i18n';
 import { createContext, StrictMode, useContext, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
@@ -202,11 +203,11 @@ const CHANGE_TONE: Record<PoChange['status'], Tone> = {
   withdrawn: 'neutral',
 };
 
-const money = (n: number) => n.toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+const money = (n: number) => n.toLocaleString(intlLocale(), { maximumFractionDigits: 2 });
 const when = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' }) : '-';
+  iso ? new Date(iso).toLocaleString(intlLocale(), { dateStyle: 'short', timeStyle: 'short' }) : '-';
 const errText = (err: unknown) =>
-  err instanceof ToolCallError ? err.message : '요청을 처리하지 못했습니다.';
+  err instanceof ToolCallError ? err.message : t`요청을 처리하지 못했습니다.`;
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
 
 type View = ReturnType<typeof useSrmView<ViewData>>;
@@ -260,7 +261,7 @@ function OrdersApp() {
           <div className="section">
             <p>{data.fileName}</p>
             <button type="button" className="btn primary" onClick={() => void view.openLink(data.url)}>
-              파일 열기 (5분간 유효)
+              {t`파일 열기 (5분간 유효)`}
             </button>
           </div>
         )}
@@ -274,14 +275,14 @@ function Nav({
   busy,
   active,
 }: {
-  go: (t: string, a: Record<string, unknown>) => unknown;
+  go: (tool: string, a: Record<string, unknown>) => unknown;
   busy: boolean;
   active: string;
 }) {
   const items: Array<[string, string, Record<string, unknown>]> = [
-    ['po_list', '발주', {}],
-    ['po_delivery', '납기 일정', {}],
-    ['asn_list', '출하 통지', { statuses: ['shipped'] }],
+    ['po_list', t`발주`, {}],
+    ['po_delivery', t`납기 일정`, {}],
+    ['asn_list', t`출하 통지`, { statuses: ['shipped'] }],
   ];
   return (
     <div className="row">
@@ -305,13 +306,13 @@ function Nav({
 // ================================================================ list
 
 const PO_FILTERS: Array<{ label: string; args: Record<string, unknown> }> = [
-  { label: '전체', args: {} },
-  { label: '작성중', args: { statuses: ['draft'] } },
-  { label: '결재중', args: { statuses: ['approving'] } },
-  { label: '협력사 확인 대기', args: { awaitingAck: true } },
-  { label: '진행중', args: { statuses: ['issued', 'confirmed'] } },
-  { label: '납기 지연', args: { overdue: true } },
-  { label: '완료', args: { statuses: ['closed'] } },
+  { label: msg('전체'), args: {} },
+  { label: msg('작성중'), args: { statuses: ['draft'] } },
+  { label: msg('결재중'), args: { statuses: ['approving'] } },
+  { label: msg('협력사 확인 대기'), args: { awaitingAck: true } },
+  { label: msg('진행중'), args: { statuses: ['issued', 'confirmed'] } },
+  { label: msg('납기 지연'), args: { overdue: true } },
+  { label: msg('완료'), args: { statuses: ['closed'] } },
 ];
 
 function PoListView({ data, view }: { data: Extract<ViewData, { kind: 'po_list' }>; view: View }) {
@@ -328,9 +329,9 @@ function PoListView({ data, view }: { data: Extract<ViewData, { kind: 'po_list' 
     <>
       <div className="header">
         <div>
-          <h1 className="title">발주</h1>
+          <h1 className="title">{t`발주`}</h1>
           <p className="subtitle">
-            “RFQ-2026-0012 낙찰분으로 발주 만들어줘”처럼 대화로 초안을 만들고, 발행·입고는 이 화면에서 합니다.
+            {t`“RFQ-2026-0012 낙찰분으로 발주 만들어줘”처럼 대화로 초안을 만들고, 발행·입고는 이 화면에서 합니다.`}
           </p>
         </div>
         <Nav go={go} busy={busy} active="po_list" />
@@ -345,23 +346,23 @@ function PoListView({ data, view }: { data: Extract<ViewData, { kind: 'po_list' 
             disabled={busy}
             onClick={() => void go('po_list', f.args)}
           >
-            {f.label}
+            {tr(f.label)}
           </button>
         ))}
       </div>
       {page.items.length === 0 ? (
-        <div className="empty">조건에 맞는 발주가 없습니다.</div>
+        <div className="empty">{t`조건에 맞는 발주가 없습니다.`}</div>
       ) : (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>발주번호</th>
-                <th>협력사</th>
-                <th>상태</th>
-                <th className="num">금액</th>
-                <th>입고</th>
-                <th>다음 납기</th>
+                <th>{t`발주번호`}</th>
+                <th>{t`협력사`}</th>
+                <th>{t`상태`}</th>
+                <th className="num">{t`금액`}</th>
+                <th>{t`입고`}</th>
+                <th>{t`다음 납기`}</th>
               </tr>
             </thead>
             <tbody>
@@ -374,14 +375,14 @@ function PoListView({ data, view }: { data: Extract<ViewData, { kind: 'po_list' 
                   <td>
                     {p.supplier.name}
                     <div className="muted" style={{ fontSize: 12 }}>
-                      {p.sourceLabel} · 라인 {p.lineCount}
+                      {t`${p.sourceLabel} · 라인 ${p.lineCount}`}
                     </div>
                   </td>
                   <td>
                     <Badge tone={PO_TONE[p.status]}>{p.statusLabel}</Badge>{' '}
                     {p.openChange && (
                       <Badge tone="warn">
-                        {p.openChange.initiator === 'supplier' ? '협력사 제안' : '변경 회신 대기'}
+                        {p.openChange.initiator === 'supplier' ? t`협력사 제안` : t`변경 회신 대기`}
                       </Badge>
                     )}
                   </td>
@@ -393,7 +394,7 @@ function PoListView({ data, view }: { data: Extract<ViewData, { kind: 'po_list' 
                   </td>
                   <td className={p.overdueLines ? 'warn-text nowrap' : 'muted nowrap'}>
                     {p.nextDue ?? '-'}
-                    {p.overdueLines ? ` (지연 ${p.overdueLines})` : ''}
+                    {p.overdueLines ? t` (지연 ${p.overdueLines})` : ''}
                   </td>
                 </tr>
               ))}
@@ -435,7 +436,7 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
   async function act(tool: string, args: Record<string, unknown>, done: string | ((po: PoDetail) => string)) {
     const next = await go(tool, args);
     if (next) {
-      if (typeof done !== 'string') done = next.kind === 'po' ? done(next.po) : '처리했습니다.';
+      if (typeof done !== 'string') done = next.kind === 'po' ? done(next.po) : t`처리했습니다.`;
       setNotice(done);
       setMode('none');
       await view.informModel(`${d.code} ${d.supplier.name}: ${done}`);
@@ -452,23 +453,24 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
           <div className="row">
             <h1 className="title">{d.code}</h1>
             <Badge tone={PO_TONE[d.status]}>{d.statusLabel}</Badge>
-            {d.revision > 0 && <Badge tone="neutral">변경 {d.revision}차</Badge>}
+            {d.revision > 0 && <Badge tone="neutral">{t`변경 ${d.revision}차`}</Badge>}
           </div>
           <p className="subtitle">
             {d.supplier.code} {d.supplier.name} · {d.sourceLabel}
             {d.rfx ? ` ${d.rfx.code}` : ''}
-            {d.auction ? ` ${d.auction.code}` : ''} · 담당 {d.owner ?? '-'}
+            {d.auction ? ` ${d.auction.code}` : ''}
+            {t` · 담당 ${d.owner ?? '-'}`}
           </p>
         </div>
         <div className="row">
           {d.can.submit && (
             <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('submit')}>
-              발행
+              {tx('action')`발행`}
             </button>
           )}
           {d.can.decide && pending && (
             <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('decide')}>
-              협력사 제안 검토
+              {t`협력사 제안 검토`}
             </button>
           )}
           {d.can.receive && (
@@ -478,21 +480,21 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
               disabled={busy}
               onClick={() => startReceive(shipped[0] ?? null)}
             >
-              입고
+              {tx('action')`입고`}
             </button>
           )}
           {d.can.close && (
             <button type="button" className="btn" disabled={busy} onClick={() => setMode('close')}>
-              잔량 마감
+              {t`잔량 마감`}
             </button>
           )}
           {d.can.cancel && (
             <button type="button" className="btn danger" disabled={busy} onClick={() => setMode('cancel')}>
-              취소
+              {t`취소`}
             </button>
           )}
           <button type="button" className="btn ghost" disabled={busy} onClick={() => void go('po_list', {})}>
-            목록
+            {t`목록`}
           </button>
         </div>
       </div>
@@ -511,8 +513,8 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
           onSubmit={(reason) =>
             act('po_submit', { poId: d.id, ...(reason ? { reason } : {}) }, (po) =>
               po.status === 'approving'
-                ? '결재를 올렸습니다. 승인되면 협력사에 자동으로 발행됩니다.'
-                : '협력사에 발행했습니다. 메일과 포털로 납기 확인을 요청했습니다.',
+                ? t`결재를 올렸습니다. 승인되면 협력사에 자동으로 발행됩니다.`
+                : t`협력사에 발행했습니다. 메일과 포털로 납기 확인을 요청했습니다.`,
             )
           }
         />
@@ -521,23 +523,23 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
         <ReasonConfirm
           title={
             d.status === 'draft'
-              ? '작성중인 발주를 취소합니다.'
-              : '발주를 취소합니다. 협력사에 메일로 알립니다.'
+              ? t`작성중인 발주를 취소합니다.`
+              : t`발주를 취소합니다. 협력사에 메일로 알립니다.`
           }
-          actionLabel="발주 취소"
+          actionLabel={t`발주 취소`}
           danger
           busy={busy}
-          onConfirm={(reason) => act('po_cancel', { poId: d.id, reason }, '취소했습니다.')}
+          onConfirm={(reason) => act('po_cancel', { poId: d.id, reason }, t`취소했습니다.`)}
           onCancel={() => setMode('none')}
         />
       )}
       {mode === 'close' && (
         <ReasonConfirm
-          title="남은 수량을 더 받지 않고 발주를 완료 처리합니다. 협력사에 알립니다."
-          actionLabel="잔량 마감"
+          title={t`남은 수량을 더 받지 않고 발주를 완료 처리합니다. 협력사에 알립니다.`}
+          actionLabel={t`잔량 마감`}
           busy={busy}
           onConfirm={(reason) =>
-            act('po_close', { poId: d.id, reason }, '잔량을 마감하고 완료 처리했습니다.')
+            act('po_close', { poId: d.id, reason }, t`잔량을 마감하고 완료 처리했습니다.`)
           }
           onCancel={() => setMode('none')}
         />
@@ -552,8 +554,8 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
               'po_change_decide',
               { changeId: pending.id, decision, ...(response ? { response } : {}) },
               decision === 'accepted'
-                ? '협력사 제안을 수락해 발주에 반영했습니다.'
-                : '협력사 제안을 거절했습니다. 협력사에 알렸습니다.',
+                ? t`협력사 제안을 수락해 발주에 반영했습니다.`
+                : t`협력사 제안을 거절했습니다. 협력사에 알렸습니다.`,
             )
           }
         />
@@ -572,47 +574,47 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
       )}
 
       <div className="grid">
-        <Field label="금액">
+        <Field label={t`금액`}>
           <strong>
             {money(d.totalAmount)} {d.currency}
           </strong>
         </Field>
-        <Field label="입고 진척">
+        <Field label={t`입고 진척`}>
           <Meter percent={d.progress} /> {d.progress}%
         </Field>
-        <Field label="결제 조건">{d.paymentTerms}</Field>
-        <Field label="인도 조건">{d.deliveryTerms}</Field>
-        <Field label="납품 장소">{d.shipTo}</Field>
-        <Field label="발행">{when(d.issuedAt)}</Field>
+        <Field label={t`결제 조건`}>{d.paymentTerms}</Field>
+        <Field label={t`인도 조건`}>{d.deliveryTerms}</Field>
+        <Field label={t`납품 장소`}>{d.shipTo}</Field>
+        <Field label={tx('field')`발행`}>{when(d.issuedAt)}</Field>
         {d.status === 'issued' && (
-          <Field label="확인 기한">
+          <Field label={t`확인 기한`}>
             <span className={d.ackDueDate && d.ackDueDate < today() ? 'warn-text' : undefined}>
               {d.ackDueDate ?? '-'}
             </span>
           </Field>
         )}
-        {d.confirmedAt && <Field label="협력사 확인">{when(d.confirmedAt)}</Field>}
-        {d.closedAt && <Field label="완료">{when(d.closedAt)}</Field>}
-        {d.closeReason && <Field label="마감 사유">{d.closeReason}</Field>}
-        {d.cancelReason && <Field label="취소 사유">{d.cancelReason}</Field>}
-        {d.note && <Field label="비고">{d.note}</Field>}
+        {d.confirmedAt && <Field label={t`협력사 확인`}>{when(d.confirmedAt)}</Field>}
+        {d.closedAt && <Field label={t`완료`}>{when(d.closedAt)}</Field>}
+        {d.closeReason && <Field label={t`마감 사유`}>{d.closeReason}</Field>}
+        {d.cancelReason && <Field label={t`취소 사유`}>{d.cancelReason}</Field>}
+        {d.note && <Field label={t`비고`}>{d.note}</Field>}
       </div>
 
       <div className="section">
-        <h3>라인</h3>
+        <h3>{t`라인`}</h3>
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
                 <th>#</th>
-                <th>품목</th>
-                <th className="num">수량</th>
-                <th className="num">단가</th>
-                <th className="num">금액</th>
-                <th>요청 납기</th>
-                <th>확약일</th>
-                <th className="num">입고/운송중</th>
-                <th>상태</th>
+                <th>{t`품목`}</th>
+                <th className="num">{t`수량`}</th>
+                <th className="num">{t`단가`}</th>
+                <th className="num">{t`금액`}</th>
+                <th>{t`요청 납기`}</th>
+                <th>{t`확약일`}</th>
+                <th className="num">{t`입고/운송중`}</th>
+                <th>{t`상태`}</th>
               </tr>
             </thead>
             <tbody>
@@ -637,11 +639,13 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
                   <td className="num">
                     {fmtQty(l.receivedQty)}
                     {l.inTransitQty > 0 && <span className="muted"> / {fmtQty(l.inTransitQty)}</span>}
-                    {l.rejectedQty > 0 && <div className="warn-text">불합격 {fmtQty(l.rejectedQty)}</div>}
+                    {l.rejectedQty > 0 && (
+                      <div className="warn-text">{t`불합격 ${fmtQty(l.rejectedQty)}`}</div>
+                    )}
                   </td>
                   <td>
                     <Badge tone={LINE_TONE[l.state]}>{l.stateLabel}</Badge>
-                    {l.overdueDays ? <div className="warn-text">{l.overdueDays}일 지연</div> : null}
+                    {l.overdueDays ? <div className="warn-text">{t`${l.overdueDays}일 지연`}</div> : null}
                   </td>
                 </tr>
               ))}
@@ -652,16 +656,16 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
 
       {d.asns.length > 0 && (
         <div className="section">
-          <h3>출하 통지</h3>
+          <h3>{t`출하 통지`}</h3>
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>번호</th>
-                  <th>상태</th>
-                  <th>출하일 / 도착 예정</th>
-                  <th>운송</th>
-                  <th>라인</th>
+                  <th>{t`번호`}</th>
+                  <th>{t`상태`}</th>
+                  <th>{t`출하일 / 도착 예정`}</th>
+                  <th>{t`운송`}</th>
+                  <th>{t`라인`}</th>
                   <th />
                 </tr>
               </thead>
@@ -693,7 +697,7 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
                             disabled={busy}
                             onClick={() => startReceive(a)}
                           >
-                            입고
+                            {tx('action')`입고`}
                           </button>
                         )}
                         {a.packingFile && (
@@ -703,7 +707,7 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
                             disabled={busy}
                             onClick={() => void go('asn_packing_open', { asnId: a.id })}
                           >
-                            📎 포장 명세서
+                            {t`📎 포장 명세서`}
                           </button>
                         )}
                       </div>
@@ -718,16 +722,16 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
 
       {d.receipts.length > 0 && (
         <div className="section">
-          <h3>입고 기록</h3>
+          <h3>{t`입고 기록`}</h3>
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>번호</th>
-                  <th>입고일</th>
-                  <th>출하 통지</th>
-                  <th>라인</th>
-                  <th>처리자</th>
+                  <th>{t`번호`}</th>
+                  <th>{t`입고일`}</th>
+                  <th>{t`출하 통지`}</th>
+                  <th>{t`라인`}</th>
+                  <th>{t`처리자`}</th>
                 </tr>
               </thead>
               <tbody>
@@ -739,11 +743,11 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
                     <td>
                       {r.lines.map((l) => (
                         <div key={l.lineNo}>
-                          #{l.lineNo} 합격 {fmtQty(l.acceptedQty)}
+                          {t`#${l.lineNo} 합격 ${fmtQty(l.acceptedQty)}`}
                           {l.rejectedQty > 0 && (
                             <span className="warn-text">
                               {' '}
-                              · 불합격 {fmtQty(l.rejectedQty)} ({l.rejectReason})
+                              {t`· 불합격 ${fmtQty(l.rejectedQty)} (${l.rejectReason})`}
                             </span>
                           )}
                           {l.lotNo && <span className="muted"> LOT {l.lotNo}</span>}
@@ -759,7 +763,7 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
                                       : 'warn'
                                 }
                               >
-                                수입검사 {l.inspection.statusLabel}
+                                {t`수입검사 ${l.inspection.statusLabel}`}
                               </Badge>
                               <span className="muted">
                                 {' '}
@@ -781,7 +785,7 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
                                       : 'warn'
                                 }
                               >
-                                수입검사 {l.inspection.statusLabel}
+                                {t`수입검사 ${l.inspection.statusLabel}`}
                               </Badge>
                               <span className="muted">
                                 {' '}
@@ -806,7 +810,7 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
 
       {d.changes.length > 0 && (
         <div className="section">
-          <h3>확인·변경 이력</h3>
+          <h3>{t`확인·변경 이력`}</h3>
           {d.changes.map((c) => (
             <div key={c.id} style={{ marginBottom: 10 }}>
               <div className="row">
@@ -815,19 +819,17 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
                 </strong>
                 <Badge tone={CHANGE_TONE[c.status]}>{c.statusLabel}</Badge>
                 <span className="muted">
-                  {when(c.createdAt)} {c.createdBy ?? ''} · 기준 {c.baseRevision}차
+                  {when(c.createdAt)} {c.createdBy ?? ''} {t`· 기준 ${c.baseRevision}차`}
                 </span>
               </div>
-              {c.reason && <div className="muted">사유: {c.reason}</div>}
+              {c.reason && <div className="muted">{t`사유: ${c.reason}`}</div>}
               <ul style={{ margin: '4px 0', paddingLeft: 20 }}>
                 {c.lines.map((line) => (
                   <li key={line}>{line}</li>
                 ))}
               </ul>
               {c.response && (
-                <div className="muted">
-                  회신{c.decidedBy ? ` (${c.decidedBy})` : ''}: {c.response}
-                </div>
+                <div className="muted">{t`회신${c.decidedBy ? ` (${c.decidedBy})` : ''}: ${c.response}`}</div>
               )}
             </div>
           ))}
@@ -857,26 +859,24 @@ function SubmitForm({
         void onSubmit(reason.trim());
       }}
     >
-      <strong>
-        {d.supplier.name}에 {money(d.totalAmount)} {d.currency} 발주를 발행합니다.
-      </strong>
+      <strong>{t`${d.supplier.name}에 ${money(d.totalAmount)} ${d.currency} 발주를 발행합니다.`}</strong>
       <span className="muted">
         {d.source === 'manual'
-          ? '단가 마스터와 비교한 내용으로 결재를 올리고, 승인되면 협력사에 발행됩니다.'
-          : '낙찰 조건 그대로면 결재 없이 바로 협력사에 발행되고, 단가·수량이 낙찰과 다르면 결재를 올립니다.'}
+          ? t`단가 마스터와 비교한 내용으로 결재를 올리고, 승인되면 협력사에 발행됩니다.`
+          : t`낙찰 조건 그대로면 결재 없이 바로 협력사에 발행되고, 단가·수량이 낙찰과 다르면 결재를 올립니다.`}
       </span>
       <textarea
         value={reason}
         onChange={(e) => setReason(e.target.value)}
-        placeholder="결재 의견 (선택)"
+        placeholder={t`결재 의견 (선택)`}
         maxLength={1000}
       />
       <div className="row">
         <button type="submit" className="btn primary" disabled={busy}>
-          발행
+          {tx('action')`발행`}
         </button>
         <button type="button" className="btn" onClick={onCancel}>
-          닫기
+          {t`닫기`}
         </button>
       </div>
     </form>
@@ -906,9 +906,9 @@ function DecideForm({
       }}
     >
       <strong>
-        협력사 {change.kindLabel} ({change.createdBy ?? '협력사'}, {when(change.createdAt)})
+        {t`협력사 ${change.kindLabel} (${change.createdBy ?? t`협력사`}, ${when(change.createdAt)})`}
       </strong>
-      {change.reason && <span>사유: {change.reason}</span>}
+      {change.reason && <span>{t`사유: ${change.reason}`}</span>}
       <ul style={{ margin: 0, paddingLeft: 20 }}>
         {change.lines.map((line) => (
           <li key={line}>{line}</li>
@@ -922,7 +922,7 @@ function DecideForm({
             checked={decision === 'accepted'}
             onChange={() => setDecision('accepted')}
           />
-          수락 (발주에 반영)
+          {t`수락 (발주에 반영)`}
         </label>
         <label className="row">
           <input
@@ -931,14 +931,14 @@ function DecideForm({
             checked={decision === 'rejected'}
             onChange={() => setDecision('rejected')}
           />
-          거절
+          {tx('action')`거절`}
         </label>
       </div>
       <textarea
         value={response}
         onChange={(e) => setResponse(e.target.value)}
         placeholder={
-          decision === 'rejected' ? '거절 사유 (협력사에 전달, 필수)' : '협력사에 보낼 메모 (선택)'
+          decision === 'rejected' ? t`거절 사유 (협력사에 전달, 필수)` : t`협력사에 보낼 메모 (선택)`
         }
         maxLength={2000}
       />
@@ -948,10 +948,10 @@ function DecideForm({
           className={`btn ${decision === 'rejected' ? 'danger' : 'primary'}`}
           disabled={busy || !valid}
         >
-          {decision === 'accepted' ? '수락' : '거절'}
+          {decision === 'accepted' ? tx('action')`수락` : tx('action')`거절`}
         </button>
         <button type="button" className="btn" onClick={onCancel}>
-          닫기
+          {t`닫기`}
         </button>
       </div>
     </form>
@@ -1013,10 +1013,10 @@ function ReceiveForm({
   for (const l of lines) {
     const line = d.lines.find((x) => x.lineNo === l.lineNo);
     if (Number.isNaN(l.acceptedQty) || Number.isNaN(l.rejectedQty) || l.acceptedQty < 0 || l.rejectedQty < 0)
-      problems.push(`#${l.lineNo}: 수량을 확인하세요.`);
+      problems.push(t`#${l.lineNo}: 수량을 확인하세요.`);
     else if (line && l.acceptedQty > line.remainingQty + 1e-9)
-      problems.push(`#${l.lineNo}: 합격 수량이 잔량 ${fmtQty(line.remainingQty)}을 넘습니다.`);
-    if (l.rejectedQty > 0 && !l.rejectReason) problems.push(`#${l.lineNo}: 불합격 사유를 적어주세요.`);
+      problems.push(t`#${l.lineNo}: 합격 수량이 잔량 ${fmtQty(line.remainingQty)}을 넘습니다.`);
+    if (l.rejectedQty > 0 && !l.rejectReason) problems.push(t`#${l.lineNo}: 불합격 사유를 적어주세요.`);
   }
   const accepted = lines.reduce((s, l) => s + l.acceptedQty, 0);
   const rejected = lines.reduce((s, l) => s + l.rejectedQty, 0);
@@ -1032,14 +1032,14 @@ function ReceiveForm({
             ...(note.trim() ? { note: note.trim() } : {}),
             lines,
           },
-          `입고했습니다 (합격 ${fmtQty(accepted)}${rejected ? `, 불합격 ${fmtQty(rejected)}` : ''}).`,
+          t`입고했습니다 (합격 ${fmtQty(accepted)}${rejected ? t`, 불합격 ${fmtQty(rejected)}` : ''}).`,
         );
       }}
     >
-      <strong>입고 처리</strong>
+      <strong>{t`입고 처리`}</strong>
       <div className="row">
         <label className="row">
-          기준
+          {t`기준`}
           <select
             className="input"
             value={asn?.id ?? ''}
@@ -1047,14 +1047,14 @@ function ReceiveForm({
           >
             {shipped.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.code} (출하 {a.shipDate})
+                {t`${a.code} (출하 ${a.shipDate})`}
               </option>
             ))}
-            <option value="">출하 통지 없이 직접 입고</option>
+            <option value="">{t`출하 통지 없이 직접 입고`}</option>
           </select>
         </label>
         <label className="row">
-          입고일
+          {t`입고일`}
           <input
             className="input"
             type="date"
@@ -1069,11 +1069,11 @@ function ReceiveForm({
           <thead>
             <tr>
               <th>#</th>
-              <th>품목</th>
-              <th className="num">{asn ? '출하 수량' : '잔량'}</th>
-              <th>합격</th>
-              <th>불합격</th>
-              <th>불합격 사유</th>
+              <th>{t`품목`}</th>
+              <th className="num">{asn ? t`출하 수량` : t`잔량`}</th>
+              <th>{t`합격`}</th>
+              <th>{t`불합격`}</th>
+              <th>{t`불합격 사유`}</th>
               <th>LOT</th>
             </tr>
           </thead>
@@ -1096,7 +1096,7 @@ function ReceiveForm({
                         className="input"
                         style={{ width: 90 }}
                         inputMode="decimal"
-                        aria-label={`${line.lineNo} 합격 수량`}
+                        aria-label={t`${line.lineNo} 합격 수량`}
                         value={v.accepted}
                         onChange={(e) => set(line.lineNo, { accepted: e.target.value })}
                       />
@@ -1106,7 +1106,7 @@ function ReceiveForm({
                         className="input"
                         style={{ width: 80 }}
                         inputMode="decimal"
-                        aria-label={`${line.lineNo} 불합격 수량`}
+                        aria-label={t`${line.lineNo} 불합격 수량`}
                         value={v.rejected}
                         onChange={(e) => set(line.lineNo, { rejected: e.target.value })}
                       />
@@ -1114,7 +1114,7 @@ function ReceiveForm({
                     <td>
                       <input
                         className="input"
-                        aria-label={`${line.lineNo} 불합격 사유`}
+                        aria-label={t`${line.lineNo} 불합격 사유`}
                         value={v.reason}
                         disabled={!Number(v.rejected)}
                         onChange={(e) => set(line.lineNo, { reason: e.target.value })}
@@ -1139,7 +1139,7 @@ function ReceiveForm({
         className="input"
         value={note}
         onChange={(e) => setNote(e.target.value)}
-        placeholder="입고 메모 (선택)"
+        placeholder={t`입고 메모 (선택)`}
         maxLength={1000}
       />
       {problems.map((p) => (
@@ -1149,10 +1149,10 @@ function ReceiveForm({
       ))}
       <div className="row">
         <button type="submit" className="btn primary" disabled={busy || !lines.length || problems.length > 0}>
-          입고 확정
+          {t`입고 확정`}
         </button>
         <button type="button" className="btn" onClick={onCancel}>
-          닫기
+          {t`닫기`}
         </button>
       </div>
     </form>
@@ -1162,10 +1162,10 @@ function ReceiveForm({
 // ================================================================ delivery schedule
 
 const DELIVERY_FILTERS: Array<{ label: string; args: () => Record<string, unknown> }> = [
-  { label: '전체', args: () => ({}) },
-  { label: '지연', args: () => ({ overdueOnly: true }) },
+  { label: msg('전체'), args: () => ({}) },
+  { label: msg('지연'), args: () => ({ overdueOnly: true }) },
   {
-    label: '7일 이내',
+    label: msg('7일 이내'),
     args: () => {
       const d = new Date(`${today()}T00:00:00Z`);
       d.setUTCDate(d.getUTCDate() + 7);
@@ -1182,10 +1182,9 @@ function DeliveryView({ data, view }: { data: Extract<ViewData, { kind: 'po_deli
     <>
       <div className="header">
         <div>
-          <h1 className="title">납기 일정</h1>
+          <h1 className="title">{t`납기 일정`}</h1>
           <p className="subtitle">
-            진행 중 발주의 미입고 라인 {page.total}개 · 지연 {page.overdue}개. 확약일이 있으면 확약일, 없으면
-            요청 납기 기준입니다.
+            {t`진행 중 발주의 미입고 라인 ${page.total}개 · 지연 ${page.overdue}개. 확약일이 있으면 확약일, 없으면 요청 납기 기준입니다.`}
           </p>
         </div>
         <Nav go={go} busy={busy} active="po_delivery" />
@@ -1200,24 +1199,24 @@ function DeliveryView({ data, view }: { data: Extract<ViewData, { kind: 'po_deli
             disabled={busy}
             onClick={() => void go('po_delivery', f.args())}
           >
-            {f.label}
+            {tr(f.label)}
           </button>
         ))}
       </div>
       {page.items.length === 0 ? (
-        <div className="empty">해당하는 미입고 라인이 없습니다.</div>
+        <div className="empty">{t`해당하는 미입고 라인이 없습니다.`}</div>
       ) : (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>납기</th>
-                <th>발주</th>
-                <th>협력사</th>
-                <th>품목</th>
-                <th className="num">잔량</th>
-                <th className="num">운송중</th>
-                <th>상태</th>
+                <th>{t`납기`}</th>
+                <th>{t`발주`}</th>
+                <th>{t`협력사`}</th>
+                <th>{t`품목`}</th>
+                <th className="num">{t`잔량`}</th>
+                <th className="num">{t`운송중`}</th>
+                <th>{t`상태`}</th>
               </tr>
             </thead>
             <tbody>
@@ -1229,10 +1228,10 @@ function DeliveryView({ data, view }: { data: Extract<ViewData, { kind: 'po_deli
                 >
                   <td className={r.overdueDays ? 'warn-text nowrap' : 'nowrap'}>
                     {r.dueDate}
-                    {r.overdueDays ? ` (${r.overdueDays}일 지연)` : ''}
+                    {r.overdueDays ? t` (${r.overdueDays}일 지연)` : ''}
                     {r.promisedDate && r.promisedDate !== r.needDate && (
                       <div className="muted" style={{ fontSize: 12 }}>
-                        요청 {r.needDate}
+                        {t`요청 ${r.needDate}`}
                       </div>
                     )}
                   </td>
@@ -1248,7 +1247,11 @@ function DeliveryView({ data, view }: { data: Extract<ViewData, { kind: 'po_deli
                   </td>
                   <td className="num">{r.inTransitQty ? fmtQty(r.inTransitQty) : '-'}</td>
                   <td>
-                    {r.confirmed ? <Badge tone="info">확인됨</Badge> : <Badge tone="warn">미확인</Badge>}
+                    {r.confirmed ? (
+                      <Badge tone="info">{t`확인됨`}</Badge>
+                    ) : (
+                      <Badge tone="warn">{t`미확인`}</Badge>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -1270,9 +1273,9 @@ function DeliveryView({ data, view }: { data: Extract<ViewData, { kind: 'po_deli
 // ================================================================ ASN
 
 const ASN_FILTERS: Array<{ label: string; args: Record<string, unknown> }> = [
-  { label: '입고 대기', args: { statuses: ['shipped'] } },
-  { label: '입고 완료', args: { statuses: ['received'] } },
-  { label: '전체', args: {} },
+  { label: msg('입고 대기'), args: { statuses: ['shipped'] } },
+  { label: msg('입고 완료'), args: { statuses: ['received'] } },
+  { label: msg('전체'), args: {} },
 ];
 
 function AsnListView({ data, view }: { data: Extract<ViewData, { kind: 'asn_list' }>; view: View }) {
@@ -1285,9 +1288,9 @@ function AsnListView({ data, view }: { data: Extract<ViewData, { kind: 'asn_list
     <>
       <div className="header">
         <div>
-          <h1 className="title">출하 통지 (ASN)</h1>
+          <h1 className="title">{t`출하 통지 (ASN)`}</h1>
           <p className="subtitle">
-            협력사가 포털에서 등록한 출하 내역입니다. 입고는 발주 화면에서 처리합니다.
+            {t`협력사가 포털에서 등록한 출하 내역입니다. 입고는 발주 화면에서 처리합니다.`}
           </p>
         </div>
         <Nav go={go} busy={busy} active="asn_list" />
@@ -1302,24 +1305,24 @@ function AsnListView({ data, view }: { data: Extract<ViewData, { kind: 'asn_list
             disabled={busy}
             onClick={() => void go('asn_list', f.args)}
           >
-            {f.label}
+            {tr(f.label)}
           </button>
         ))}
       </div>
       {page.items.length === 0 ? (
-        <div className="empty">출하 통지가 없습니다.</div>
+        <div className="empty">{t`출하 통지가 없습니다.`}</div>
       ) : (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>번호</th>
-                <th>발주</th>
-                <th>협력사</th>
-                <th>상태</th>
-                <th>출하일</th>
-                <th>도착 예정</th>
-                <th className="num">라인</th>
+                <th>{t`번호`}</th>
+                <th>{t`발주`}</th>
+                <th>{t`협력사`}</th>
+                <th>{t`상태`}</th>
+                <th>{t`출하일`}</th>
+                <th>{t`도착 예정`}</th>
+                <th className="num">{t`라인`}</th>
               </tr>
             </thead>
             <tbody>
@@ -1361,9 +1364,7 @@ function AsnView({ a, view }: { a: Asn; view: View }) {
             <h1 className="title">{a.code}</h1>
             <Badge tone={ASN_TONE[a.status]}>{a.statusLabel}</Badge>
           </div>
-          <p className="subtitle">
-            {a.supplier.name} · 발주 {a.poCode}
-          </p>
+          <p className="subtitle">{t`${a.supplier.name} · 발주 ${a.poCode}`}</p>
         </div>
         <div className="row">
           <button
@@ -1372,7 +1373,7 @@ function AsnView({ a, view }: { a: Asn; view: View }) {
             disabled={busy}
             onClick={() => void go('po_get', { poId: a.poId })}
           >
-            발주 보기
+            {t`발주 보기`}
           </button>
           {a.packingFile && (
             <button
@@ -1387,21 +1388,21 @@ function AsnView({ a, view }: { a: Asn; view: View }) {
         </div>
       </div>
       <div className="grid">
-        <Field label="출하일">{a.shipDate}</Field>
-        <Field label="도착 예정">{a.eta}</Field>
-        <Field label="운송사">{a.carrier}</Field>
-        <Field label="송장 번호">{a.trackingNo}</Field>
-        <Field label="등록">{when(a.createdAt)}</Field>
-        {a.receivedAt && <Field label="입고">{when(a.receivedAt)}</Field>}
-        {a.note && <Field label="메모">{a.note}</Field>}
+        <Field label={t`출하일`}>{a.shipDate}</Field>
+        <Field label={t`도착 예정`}>{a.eta}</Field>
+        <Field label={t`운송사`}>{a.carrier}</Field>
+        <Field label={t`송장 번호`}>{a.trackingNo}</Field>
+        <Field label={t`등록`}>{when(a.createdAt)}</Field>
+        {a.receivedAt && <Field label={t`입고`}>{when(a.receivedAt)}</Field>}
+        {a.note && <Field label={t`메모`}>{a.note}</Field>}
       </div>
       <div className="table-wrap">
         <table>
           <thead>
             <tr>
               <th>#</th>
-              <th>품목</th>
-              <th className="num">수량</th>
+              <th>{t`품목`}</th>
+              <th className="num">{t`수량`}</th>
               <th>LOT</th>
             </tr>
           </thead>

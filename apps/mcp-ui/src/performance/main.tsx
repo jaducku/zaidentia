@@ -1,3 +1,4 @@
+import { intlLocale, msg, t, tr, tx } from '@zaidentia/shared/i18n';
 import { createContext, StrictMode, useContext, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
@@ -280,13 +281,21 @@ const CAR_TONE: Record<CarStatus, Tone> = {
   closed: 'ok',
   cancelled: 'neutral',
 };
-const RATINGS: Record<number, string> = { 5: '매우 우수', 4: '우수', 3: '보통', 2: '미흡', 1: '매우 미흡' };
+/** Label of a 5-point rating, in the current locale. */
+const rating = (n: number): string =>
+  [
+    tx('rating')`매우 미흡`,
+    tx('rating')`미흡`,
+    tx('rating')`보통`,
+    tx('rating')`우수`,
+    tx('rating')`매우 우수`,
+  ][n - 1] ?? '';
 const pts = (n: number | null | undefined) =>
-  n === null || n === undefined ? '-' : n.toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+  n === null || n === undefined ? '-' : n.toLocaleString(intlLocale(), { maximumFractionDigits: 2 });
 const when = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' }) : '-';
+  iso ? new Date(iso).toLocaleString(intlLocale(), { dateStyle: 'short', timeStyle: 'short' }) : '-';
 const errText = (err: unknown) =>
-  err instanceof ToolCallError ? err.message : '요청을 처리하지 못했습니다.';
+  err instanceof ToolCallError ? err.message : t`요청을 처리하지 못했습니다.`;
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
 const plusDays = (iso: string, n: number) => {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -375,7 +384,7 @@ function PerformanceApp() {
           <div className="section">
             <p>{data.fileName}</p>
             <button type="button" className="btn primary" onClick={() => void view.openLink(data.url)}>
-              파일 열기 (5분간 유효)
+              {t`파일 열기 (5분간 유효)`}
             </button>
           </div>
         )}
@@ -392,8 +401,8 @@ function TemplatesView({ templates, view }: { templates: Template[]; view: View 
     <>
       <div className="header">
         <div>
-          <h1 className="title">협력사 평가표</h1>
-          <p className="subtitle">“납기 배점을 30점으로 올린 평가표 만들어줘”처럼 대화로 등록·수정합니다.</p>
+          <h1 className="title">{t`협력사 평가표`}</h1>
+          <p className="subtitle">{t`“납기 배점을 30점으로 올린 평가표 만들어줘”처럼 대화로 등록·수정합니다.`}</p>
         </div>
         <button
           type="button"
@@ -401,38 +410,38 @@ function TemplatesView({ templates, view }: { templates: Template[]; view: View 
           disabled={busy}
           onClick={() => void go('evaluation_cycle_list', {})}
         >
-          평가 회차
+          {t`평가 회차`}
         </button>
       </div>
       {templates.length === 0 ? (
-        <div className="empty">평가표가 없습니다.</div>
+        <div className="empty">{t`평가표가 없습니다.`}</div>
       ) : (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>코드</th>
-                <th>이름</th>
-                <th>영역 배점</th>
-                <th className="num">항목</th>
-                <th>등급</th>
+                <th>{t`코드`}</th>
+                <th>{t`이름`}</th>
+                <th>{t`영역 배점`}</th>
+                <th className="num">{t`항목`}</th>
+                <th>{t`등급`}</th>
               </tr>
             </thead>
             <tbody>
-              {templates.map((t) => (
+              {templates.map((tpl) => (
                 <tr
-                  key={t.id}
+                  key={tpl.id}
                   className="clickable"
-                  onClick={() => void go('evaluation_template_get', { templateId: t.id })}
+                  onClick={() => void go('evaluation_template_get', { templateId: tpl.id })}
                 >
-                  <td className="mono">{t.code}</td>
+                  <td className="mono">{tpl.code}</td>
                   <td>
-                    <strong>{t.name}</strong> <span className="muted">r{t.revision}</span>
-                    {!t.active && <Badge tone="neutral">사용 중지</Badge>}
+                    <strong>{tpl.name}</strong> <span className="muted">r{tpl.revision}</span>
+                    {!tpl.active && <Badge tone="neutral">{t`사용 중지`}</Badge>}
                   </td>
-                  <td className="muted">{t.areas.map((a) => `${a.label} ${a.weight}`).join(' · ')}</td>
-                  <td className="num">{t.criteria.length}</td>
-                  <td className="muted">{t.grades.map((g) => g.grade).join(' ')}</td>
+                  <td className="muted">{tpl.areas.map((a) => `${a.label} ${a.weight}`).join(' · ')}</td>
+                  <td className="num">{tpl.criteria.length}</td>
+                  <td className="muted">{tpl.grades.map((g) => g.grade).join(' ')}</td>
                 </tr>
               ))}
             </tbody>
@@ -444,23 +453,23 @@ function TemplatesView({ templates, view }: { templates: Template[]; view: View 
 }
 
 function methodText(c: Criterion) {
-  if (c.method === 'rating') return '5점 척도';
+  if (c.method === 'rating') return t`5점 척도`;
   const bands = c.bands
     .map((b) => `${c.higherIsBetter ? '≥' : '≤'}${b.at}${c.unit ?? ''} → ${b.score}`)
     .join(', ');
-  return `${c.source === 'manual' ? '측정값 입력' : `자동: ${c.sourceLabel ?? ''}`} · ${bands}, 그 외 ${c.elseScore}`;
+  return t`${c.source === 'manual' ? t`측정값 입력` : t`자동: ${c.sourceLabel ?? ''}`} · ${bands}, 그 외 ${c.elseScore}`;
 }
 
-function TemplateView({ t, view }: { t: Template; view: View }) {
+function TemplateView({ t: tpl, view }: { t: Template; view: View }) {
   const { busy, go } = useRunner(view);
   return (
     <>
       <div className="header">
         <div>
           <h1 className="title">
-            {t.name} <span className="muted">r{t.revision}</span>
+            {tpl.name} <span className="muted">r{tpl.revision}</span>
           </h1>
-          <p className="subtitle mono">{t.code}</p>
+          <p className="subtitle mono">{tpl.code}</p>
         </div>
         <button
           type="button"
@@ -468,14 +477,14 @@ function TemplateView({ t, view }: { t: Template; view: View }) {
           disabled={busy}
           onClick={() => void go('evaluation_template_list', {})}
         >
-          평가표 목록
+          {t`평가표 목록`}
         </button>
       </div>
-      {t.description && <p className="muted">{t.description}</p>}
+      {tpl.description && <p className="muted">{tpl.description}</p>}
       <div className="chips">
-        {t.areas.map((a) => (
+        {tpl.areas.map((a) => (
           <span key={a.area} className="tag">
-            {a.label} {a.weight}점
+            {t`${a.label} ${a.weight}점`}
           </span>
         ))}
       </div>
@@ -483,15 +492,15 @@ function TemplateView({ t, view }: { t: Template; view: View }) {
         <table>
           <thead>
             <tr>
-              <th>키</th>
-              <th>영역</th>
-              <th>항목</th>
-              <th className="num">배점</th>
-              <th>방식</th>
+              <th>{t`키`}</th>
+              <th>{t`영역`}</th>
+              <th>{t`항목`}</th>
+              <th className="num">{t`배점`}</th>
+              <th>{t`방식`}</th>
             </tr>
           </thead>
           <tbody>
-            {t.criteria.map((c) => (
+            {tpl.criteria.map((c) => (
               <tr key={c.key}>
                 <td className="mono">{c.key}</td>
                 <td>{c.areaLabel}</td>
@@ -512,7 +521,7 @@ function TemplateView({ t, view }: { t: Template; view: View }) {
           </tbody>
         </table>
       </div>
-      <GradeTable grades={t.grades} carGrades={t.carGrades} />
+      <GradeTable grades={tpl.grades} carGrades={tpl.carGrades} />
     </>
   );
 }
@@ -520,15 +529,15 @@ function TemplateView({ t, view }: { t: Template; view: View }) {
 function GradeTable({ grades, carGrades }: { grades: Grade[]; carGrades: string[] }) {
   return (
     <div className="section">
-      <h3>등급 기준</h3>
+      <h3>{t`등급 기준`}</h3>
       <ul className="list">
         {grades.map((g) => (
           <li key={g.grade}>
             <GradeBadge grade={g.grade} grades={grades} carGrades={carGrades} />
             <strong>{g.label}</strong>
-            <span className="muted">{g.min}점 이상</span>
+            <span className="muted">{t`${g.min}점 이상`}</span>
             {g.consequence && <span className="muted">· {g.consequence}</span>}
-            {carGrades.includes(g.grade) && <Badge tone="bad">CAR 대상</Badge>}
+            {carGrades.includes(g.grade) && <Badge tone="bad">{t`CAR 대상`}</Badge>}
           </li>
         ))}
       </ul>
@@ -539,10 +548,10 @@ function GradeTable({ grades, carGrades }: { grades: Grade[]; carGrades: string[
 // ================================================================ cycles
 
 const CYCLE_FILTERS: Array<{ label: string; args: Record<string, unknown> }> = [
-  { label: '전체', args: {} },
-  { label: '진행중', args: { statuses: ['draft', 'scoring', 'review', 'approving'] } },
-  { label: '공개됨', args: { statuses: ['published'] } },
-  { label: '내 평가', args: { mine: true } },
+  { label: msg('전체'), args: {} },
+  { label: msg('진행중'), args: { statuses: ['draft', 'scoring', 'review', 'approving'] } },
+  { label: msg('공개됨'), args: { statuses: ['published'] } },
+  { label: msg('내 평가'), args: { mine: true } },
 ];
 
 function CyclesView({ data, view }: { data: Extract<ViewData, { kind: 'evaluation_cycles' }>; view: View }) {
@@ -560,9 +569,9 @@ function CyclesView({ data, view }: { data: Extract<ViewData, { kind: 'evaluatio
     <>
       <div className="header">
         <div>
-          <h1 className="title">협력사 평가</h1>
+          <h1 className="title">{t`협력사 평가`}</h1>
           <p className="subtitle">
-            “하반기 정기평가 준비해줘”처럼 대화로 회차를 만들고, 시작·마감·결재는 이 화면에서 합니다.
+            {t`“하반기 정기평가 준비해줘”처럼 대화로 회차를 만들고, 시작·마감·결재는 이 화면에서 합니다.`}
           </p>
         </div>
         <div className="row">
@@ -572,10 +581,10 @@ function CyclesView({ data, view }: { data: Extract<ViewData, { kind: 'evaluatio
             disabled={busy}
             onClick={() => void go('evaluation_template_list', {})}
           >
-            평가표
+            {t`평가표`}
           </button>
           <button type="button" className="btn" disabled={busy} onClick={() => void go('car_list', {})}>
-            시정조치(CAR)
+            {t`시정조치(CAR)`}
           </button>
         </div>
       </div>
@@ -589,24 +598,24 @@ function CyclesView({ data, view }: { data: Extract<ViewData, { kind: 'evaluatio
             disabled={busy}
             onClick={() => void go('evaluation_cycle_list', f.args)}
           >
-            {f.label}
+            {tr(f.label)}
           </button>
         ))}
       </div>
       {page.items.length === 0 ? (
-        <div className="empty">평가 회차가 없습니다.</div>
+        <div className="empty">{t`평가 회차가 없습니다.`}</div>
       ) : (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>번호</th>
-                <th>회차</th>
-                <th>상태</th>
-                <th>평가 기간</th>
-                <th className="num">협력사</th>
-                <th>입력</th>
-                <th>마감</th>
+                <th>{t`번호`}</th>
+                <th>{t`회차`}</th>
+                <th>{t`상태`}</th>
+                <th>{t`평가 기간`}</th>
+                <th className="num">{t`협력사`}</th>
+                <th>{t`입력`}</th>
+                <th>{tx('due')`마감`}</th>
               </tr>
             </thead>
             <tbody>
@@ -676,7 +685,7 @@ function CycleView({ d, view }: { d: CycleDetail; view: View }) {
             <Badge tone={CYCLE_TONE[d.status]}>{d.statusLabel}</Badge>
           </div>
           <p className="subtitle mono">
-            {d.code} · {d.template.code} r{d.template.revision} · 담당 {d.owner ?? '-'}
+            {t`${d.code} · ${d.template.code} r${d.template.revision} · 담당 ${d.owner ?? '-'}`}
           </p>
         </div>
         <div className="row">
@@ -687,27 +696,27 @@ function CycleView({ d, view }: { d: CycleDetail; view: View }) {
               disabled={busy}
               onClick={() => void go('evaluation_sheet', { cycleId: d.id })}
             >
-              내 평가표 입력
+              {t`내 평가표 입력`}
             </button>
           )}
           {d.can.start && (
             <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('start')}>
-              평가 시작
+              {t`평가 시작`}
             </button>
           )}
           {d.can.close && (
             <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('close')}>
-              입력 마감
+              {t`입력 마감`}
             </button>
           )}
           {d.can.submit && (
             <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('submit')}>
-              결재 올리기
+              {t`결재 올리기`}
             </button>
           )}
           {d.can.cancel && (
             <button type="button" className="btn danger" disabled={busy} onClick={() => setMode('cancel')}>
-              취소
+              {t`취소`}
             </button>
           )}
           <button
@@ -716,17 +725,17 @@ function CycleView({ d, view }: { d: CycleDetail; view: View }) {
             disabled={busy}
             onClick={() => void go('evaluation_cycle_list', {})}
           >
-            목록
+            {t`목록`}
           </button>
         </div>
       </div>
 
       {mode === 'start' && (
         <SimpleConfirm
-          title={`평가를 시작할까요? 자동 측정 항목을 계산하고 평가자 ${new Set(d.evaluators.flatMap((e) => e.users.map((u) => u.id))).size}명에게 입력 요청 메일을 보냅니다.`}
-          actionLabel="평가 시작"
+          title={t`평가를 시작할까요? 자동 측정 항목을 계산하고 평가자 ${new Set(d.evaluators.flatMap((e) => e.users.map((u) => u.id))).size}명에게 입력 요청 메일을 보냅니다.`}
+          actionLabel={t`평가 시작`}
           busy={busy}
-          onConfirm={() => act('evaluation_cycle_start', {}, '평가를 시작했습니다.')}
+          onConfirm={() => act('evaluation_cycle_start', {}, t`평가를 시작했습니다.`)}
           onCancel={() => setMode('none')}
         />
       )}
@@ -734,31 +743,31 @@ function CycleView({ d, view }: { d: CycleDetail; view: View }) {
         <SimpleConfirm
           title={
             d.progress.entered < d.progress.expected
-              ? `아직 ${d.progress.expected - d.progress.entered}건이 입력되지 않았습니다. 마감하면 평가자는 더 입력할 수 없고, 빠진 항목은 검토 단계에서 조정해야 합니다.`
-              : '입력을 마감하고 점수·등급을 집계합니다.'
+              ? t`아직 ${d.progress.expected - d.progress.entered}건이 입력되지 않았습니다. 마감하면 평가자는 더 입력할 수 없고, 빠진 항목은 검토 단계에서 조정해야 합니다.`
+              : t`입력을 마감하고 점수·등급을 집계합니다.`
           }
-          actionLabel="입력 마감"
+          actionLabel={t`입력 마감`}
           busy={busy}
-          onConfirm={() => act('evaluation_cycle_close', {}, '입력을 마감했습니다. 결과를 검토하세요.')}
+          onConfirm={() => act('evaluation_cycle_close', {}, t`입력을 마감했습니다. 결과를 검토하세요.`)}
           onCancel={() => setMode('none')}
         />
       )}
       {mode === 'submit' && (
         <ReasonConfirm
-          title="평가 결과를 결재에 올립니다. 승인되면 협력사에 공개되고 등급이 반영되며, CAR 대상 등급에는 시정조치 요구 초안이 만들어집니다."
-          actionLabel="결재 올리기"
+          title={t`평가 결과를 결재에 올립니다. 승인되면 협력사에 공개되고 등급이 반영되며, CAR 대상 등급에는 시정조치 요구 초안이 만들어집니다.`}
+          actionLabel={t`결재 올리기`}
           busy={busy}
-          onConfirm={(reason) => act('evaluation_cycle_submit', { reason }, '결재를 올렸습니다.')}
+          onConfirm={(reason) => act('evaluation_cycle_submit', { reason }, t`결재를 올렸습니다.`)}
           onCancel={() => setMode('none')}
         />
       )}
       {mode === 'cancel' && (
         <ReasonConfirm
-          title="평가 회차를 취소합니다. 입력된 점수는 남지만 더 진행할 수 없습니다."
-          actionLabel="회차 취소"
+          title={t`평가 회차를 취소합니다. 입력된 점수는 남지만 더 진행할 수 없습니다.`}
+          actionLabel={t`회차 취소`}
           danger
           busy={busy}
-          onConfirm={(reason) => act('evaluation_cycle_cancel', { reason }, '취소했습니다.')}
+          onConfirm={(reason) => act('evaluation_cycle_cancel', { reason }, t`취소했습니다.`)}
           onCancel={() => setMode('none')}
         />
       )}
@@ -770,33 +779,33 @@ function CycleView({ d, view }: { d: CycleDetail; view: View }) {
       ))}
 
       <div className="grid">
-        <Field label="평가 기간">
+        <Field label={t`평가 기간`}>
           {d.periodStart} ~ {d.periodEnd}
         </Field>
-        <Field label="입력 마감">
+        <Field label={t`입력 마감`}>
           <span className={d.overdue ? 'warn-text' : undefined}>
             {d.dueDate}
-            {d.overdue ? ' (지남)' : ''}
+            {d.overdue ? t` (지남)` : ''}
           </span>
         </Field>
-        <Field label="입력 진행">
+        <Field label={t`입력 진행`}>
           <Meter percent={d.progress.percent} /> {d.progress.entered}/{d.progress.expected}
         </Field>
-        <Field label="이의신청">
+        <Field label={t`이의신청`}>
           {d.objectionDays
-            ? `공개 후 ${d.objectionDays}일${d.objectionUntil ? ` (~${d.objectionUntil})` : ''}`
-            : '받지 않음'}
+            ? t`공개 후 ${d.objectionDays}일${d.objectionUntil ? ` (~${d.objectionUntil})` : ''}`
+            : t`받지 않음`}
         </Field>
         {d.approval && (
-          <Field label="결재">
+          <Field label={t`결재`}>
             {d.approval.code} · {d.approval.statusLabel}
           </Field>
         )}
-        {d.cancelReason && <Field label="취소 사유">{d.cancelReason}</Field>}
+        {d.cancelReason && <Field label={t`취소 사유`}>{d.cancelReason}</Field>}
       </div>
 
       <div className="section">
-        <h3>평가자</h3>
+        <h3>{t`평가자`}</h3>
         <ul className="list">
           {d.evaluators
             .filter((e) => e.needed || e.users.length)
@@ -810,17 +819,16 @@ function CycleView({ d, view }: { d: CycleDetail; view: View }) {
                     </span>
                   ))
                 ) : (
-                  <Badge tone="bad">미지정</Badge>
+                  <Badge tone="bad">{t`미지정`}</Badge>
                 )}
               </li>
             ))}
           {d.evaluators.some((e) => !e.needed) && (
             <li className="muted">
-              자동 측정만 있는 영역:{' '}
-              {d.evaluators
+              {t`자동 측정만 있는 영역: ${d.evaluators
                 .filter((e) => !e.needed)
                 .map((e) => e.areaLabel)
-                .join(', ')}
+                .join(', ')}`}
             </li>
           )}
         </ul>
@@ -828,10 +836,10 @@ function CycleView({ d, view }: { d: CycleDetail; view: View }) {
 
       {scored && (
         <div className="chips">
-          <span className="tag">평균 {pts(d.average)}점</span>
+          <span className="tag">{t`평균 ${pts(d.average)}점`}</span>
           {d.grades.map((g) => (
             <span key={g.grade} className="tag">
-              {g.grade} {g.label} {d.gradeCounts[g.grade] ?? 0}곳
+              {t`${g.grade} ${g.label} ${d.gradeCounts[g.grade] ?? 0}곳`}
             </span>
           ))}
         </div>
@@ -840,16 +848,16 @@ function CycleView({ d, view }: { d: CycleDetail; view: View }) {
         <table>
           <thead>
             <tr>
-              <th className="num">순위</th>
-              <th>협력사</th>
-              <th className="num">종합</th>
-              <th>등급</th>
+              <th className="num">{t`순위`}</th>
+              <th>{t`협력사`}</th>
+              <th className="num">{t`종합`}</th>
+              <th>{t`등급`}</th>
               {areas.map((a) => (
                 <th key={a} className="num">
                   {areaLabel(a)}
                 </th>
               ))}
-              <th>비고</th>
+              <th>{t`비고`}</th>
             </tr>
           </thead>
           <tbody>
@@ -877,9 +885,9 @@ function CycleView({ d, view }: { d: CycleDetail; view: View }) {
                 ))}
                 <td className="muted" style={{ fontSize: 12 }}>
                   {[
-                    !s.complete && `미입력 ${s.missing}`,
-                    s.weak && `약점 ${s.weak}`,
-                    s.openObjections && '이의신청',
+                    !s.complete && t`미입력 ${s.missing}`,
+                    s.weak && t`약점 ${s.weak}`,
+                    s.openObjections && t`이의신청`,
                     s.cars && `CAR ${s.cars}`,
                   ]
                     .filter(Boolean)
@@ -915,7 +923,7 @@ function SimpleConfirm({
           {actionLabel}
         </button>
         <button type="button" className="btn" onClick={onCancel}>
-          취소
+          {t`취소`}
         </button>
       </div>
     </div>
@@ -977,8 +985,8 @@ function SheetView({ s, view }: { s: Sheet; view: View }) {
 
   async function save() {
     if (await go('evaluation_score_save', { cycleId: s.cycle.id, entries: changed })) {
-      setNotice(`${changed.length}건을 저장했습니다.`);
-      await view.informModel(`${s.cycle.code} 평가표에서 ${changed.length}건을 저장했습니다.`);
+      setNotice(t`${changed.length}건을 저장했습니다.`);
+      await view.informModel(t`${s.cycle.code} 평가표에서 ${changed.length}건을 저장했습니다.`);
     }
   }
 
@@ -986,13 +994,13 @@ function SheetView({ s, view }: { s: Sheet; view: View }) {
     <>
       <div className="header">
         <div>
-          <h1 className="title">내 평가표 · {s.cycle.name}</h1>
+          <h1 className="title">{t`내 평가표 · ${s.cycle.name}`}</h1>
           <p className="subtitle">
             {s.criteria
               .map((c) => c.areaLabel)
               .filter((v, i, a) => a.indexOf(v) === i)
               .join(', ')}{' '}
-            · 마감 {s.cycle.dueDate} · 입력 {s.progress.entered}/{s.progress.expected}
+            {t`· 마감 ${s.cycle.dueDate} · 입력 ${s.progress.entered}/${s.progress.expected}`}
           </p>
         </div>
         <div className="row">
@@ -1003,7 +1011,7 @@ function SheetView({ s, view }: { s: Sheet; view: View }) {
               disabled={busy || !changed.length || invalid}
               onClick={() => void save()}
             >
-              저장 {changed.length ? `(${changed.length})` : ''}
+              {t`저장 ${changed.length ? `(${changed.length})` : ''}`}
             </button>
           )}
           <button
@@ -1012,20 +1020,18 @@ function SheetView({ s, view }: { s: Sheet; view: View }) {
             disabled={busy}
             onClick={() => void go('evaluation_cycle_get', { cycleId: s.cycle.id })}
           >
-            회차로
+            {t`회차로`}
           </button>
         </div>
       </div>
-      {!s.editable && <div className="notice info">입력이 마감되어 읽기 전용입니다.</div>}
+      {!s.editable && <div className="notice info">{t`입력이 마감되어 읽기 전용입니다.`}</div>}
       <div className="section">
         <ul className="list">
           {s.criteria.map((c) => (
             <li key={c.key}>
               <span className="mono">{c.key}</span>
               <strong>{c.name}</strong>
-              <span className="muted">
-                {c.weight}점 · {methodText(c)}
-              </span>
+              <span className="muted">{t`${c.weight}점 · ${methodText(c)}`}</span>
             </li>
           ))}
         </ul>
@@ -1034,7 +1040,7 @@ function SheetView({ s, view }: { s: Sheet; view: View }) {
         <table className="sheet">
           <thead>
             <tr>
-              <th>협력사</th>
+              <th>{t`협력사`}</th>
               {s.criteria.map((c) => (
                 <th key={c.key} title={c.name}>
                   {c.key} {c.name}
@@ -1073,10 +1079,10 @@ function SheetView({ s, view }: { s: Sheet; view: View }) {
                             <option value="">-</option>
                             {[5, 4, 3, 2, 1].map((n) => (
                               <option key={n} value={n}>
-                                {n} {RATINGS[n]}
+                                {n} {rating(n)}
                               </option>
                             ))}
-                            <option value="na">해당 없음</option>
+                            <option value="na">{t`해당 없음`}</option>
                           </select>
                         ) : (
                           <>
@@ -1085,7 +1091,7 @@ function SheetView({ s, view }: { s: Sheet; view: View }) {
                               inputMode="decimal"
                               aria-label={`${r.supplier.name} ${c.name}`}
                               value={v.na ? '' : v.value}
-                              placeholder={v.na ? '해당 없음' : (c.unit ?? '')}
+                              placeholder={v.na ? t`해당 없음` : (c.unit ?? '')}
                               disabled={!s.editable || busy || v.na}
                               onChange={(e) => set(k, { value: e.target.value })}
                             />
@@ -1096,15 +1102,15 @@ function SheetView({ s, view }: { s: Sheet; view: View }) {
                                 disabled={!s.editable || busy}
                                 onChange={(e) => set(k, { na: e.target.checked, value: '' })}
                               />{' '}
-                              해당 없음
+                              {t`해당 없음`}
                             </label>
                           </>
                         )}
                         <input
                           className="input comment"
-                          aria-label={`${r.supplier.name} ${c.name} 의견`}
+                          aria-label={t`${r.supplier.name} ${c.name} 의견`}
                           value={v.comment}
-                          placeholder="내부 의견"
+                          placeholder={t`내부 의견`}
                           disabled={!s.editable || busy}
                           onChange={(e) => set(k, { comment: e.target.value })}
                         />
@@ -1134,7 +1140,7 @@ function ScorecardView({ d, view }: { d: Scorecard; view: View }) {
       setNotice(done);
       setAdjusting(null);
       setResolving(null);
-      await view.informModel(`${d.supplier.name} ${d.cycle.code} 평가 결과: ${done}`);
+      await view.informModel(t`${d.supplier.name} ${d.cycle.code} 평가 결과: ${done}`);
     }
   }
   return (
@@ -1157,10 +1163,10 @@ function ScorecardView({ d, view }: { d: Scorecard; view: View }) {
               className="btn"
               disabled={busy}
               onClick={() =>
-                void act('car_create', { scorecardId: d.id }, '시정조치 요구 초안을 만들었습니다.')
+                void act('car_create', { scorecardId: d.id }, t`시정조치 요구 초안을 만들었습니다.`)
               }
             >
-              CAR 작성
+              {t`CAR 작성`}
             </button>
           )}
           <button
@@ -1169,7 +1175,7 @@ function ScorecardView({ d, view }: { d: Scorecard; view: View }) {
             disabled={busy}
             onClick={() => void go('evaluation_cycle_get', { cycleId: d.cycle.id })}
           >
-            회차로
+            {t`회차로`}
           </button>
         </div>
       </div>
@@ -1177,23 +1183,23 @@ function ScorecardView({ d, view }: { d: Scorecard; view: View }) {
       <div className="scorehead">
         <div>
           <div className="bigscore">{pts(d.total)}</div>
-          <div className="muted">종합 점수</div>
+          <div className="muted">{t`종합 점수`}</div>
         </div>
         <div>
           <div className="biggrade">
             <GradeBadge grade={d.grade} grades={d.grades} carGrades={d.carGrades} /> {d.gradeLabel}
           </div>
           <div className="muted">
-            {d.rank ? `${d.rank}/${d.of}위` : `${d.of}곳 평가`}
-            {d.previousGrade ? ` · 직전 ${pts(d.previousScore)}점 ${d.previousGrade}` : ''}
+            {d.rank ? t`${d.rank}/${d.of}위` : t`${d.of}곳 평가`}
+            {d.previousGrade ? t` · 직전 ${pts(d.previousScore)}점 ${d.previousGrade}` : ''}
           </div>
         </div>
         {d.consequence && <div className="muted">{d.consequence}</div>}
       </div>
       {!d.complete && (
         <div className="notice info">
-          점수가 빠진 항목이 있습니다.
-          {d.can.adjust ? ' [조정]으로 점수를 넣거나 해당 없음으로 처리하세요.' : ''}
+          {t`점수가 빠진 항목이 있습니다.`}
+          {d.can.adjust ? t` [조정]으로 점수를 넣거나 해당 없음으로 처리하세요.` : ''}
         </div>
       )}
 
@@ -1211,11 +1217,11 @@ function ScorecardView({ d, view }: { d: Scorecard; view: View }) {
         <table>
           <thead>
             <tr>
-              <th>항목</th>
-              <th className="num">배점</th>
-              <th>측정·평가</th>
-              <th className="num">점수</th>
-              <th className="num">득점</th>
+              <th>{t`항목`}</th>
+              <th className="num">{t`배점`}</th>
+              <th>{t`측정·평가`}</th>
+              <th className="num">{t`점수`}</th>
+              <th className="num">{t`득점`}</th>
               {d.can.adjust && <th />}
             </tr>
           </thead>
@@ -1227,7 +1233,7 @@ function ScorecardView({ d, view }: { d: Scorecard; view: View }) {
                   <div className="muted" style={{ fontSize: 12 }}>
                     {c.areaLabel}
                     {c.adjustment &&
-                      ` · 조정 ${pts(c.adjustment.from)} → ${c.adjustment.na ? '해당 없음' : pts(c.adjustment.score)} (${c.adjustment.by}: ${c.adjustment.reason})`}
+                      t` · 조정 ${pts(c.adjustment.from)} → ${c.adjustment.na ? t`해당 없음` : pts(c.adjustment.score)} (${c.adjustment.by}: ${c.adjustment.reason})`}
                   </div>
                   {c.evaluations.some((e) => e.comment) && (
                     <div className="muted" style={{ fontSize: 12 }}>
@@ -1243,14 +1249,14 @@ function ScorecardView({ d, view }: { d: Scorecard; view: View }) {
                   {c.method === 'metric'
                     ? `${c.value ?? '-'}${c.unit ?? ''}${c.valueDetail ? ` · ${c.valueDetail}` : ''}`
                     : c.rating !== null
-                      ? `평균 ${c.rating}/5 (${c.evaluations.filter((e) => !e.na).length}명)`
+                      ? t`평균 ${c.rating}/5 (${c.evaluations.filter((e) => !e.na).length}명)`
                       : '-'}
                 </td>
                 <td className="num">
                   {c.na ? (
-                    <span className="muted">해당 없음</span>
+                    <span className="muted">{t`해당 없음`}</span>
                   ) : c.origin === 'missing' ? (
-                    <Badge tone="warn">미입력</Badge>
+                    <Badge tone="warn">{t`미입력`}</Badge>
                   ) : (
                     pts(c.score)
                   )}
@@ -1264,7 +1270,7 @@ function ScorecardView({ d, view }: { d: Scorecard; view: View }) {
                       disabled={busy}
                       onClick={() => setAdjusting(c.key)}
                     >
-                      조정
+                      {t`조정`}
                     </button>
                   </td>
                 )}
@@ -1282,27 +1288,28 @@ function ScorecardView({ d, view }: { d: Scorecard; view: View }) {
             act(
               'evaluation_adjust',
               { scorecardId: d.id, criterionKey: adjusting, ...args },
-              `${adjusting} 점수를 조정했습니다.`,
+              t`${adjusting} 점수를 조정했습니다.`,
             )
           }
         />
       )}
 
       <div className="section">
-        <h3>협력사 공개 의견</h3>
+        <h3>{t`협력사 공개 의견`}</h3>
         {d.feedback ? (
           <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{d.feedback}</p>
         ) : (
           <span className="muted">
-            없음{d.can.feedback ? ' · “종합 의견 써줘”처럼 대화로 작성합니다.' : ''}
+            {t`없음`}
+            {d.can.feedback ? t` · “종합 의견 써줘”처럼 대화로 작성합니다.` : ''}
           </span>
         )}
-        {d.acknowledgedAt && <p className="muted">협력사 확인 {when(d.acknowledgedAt)}</p>}
+        {d.acknowledgedAt && <p className="muted">{t`협력사 확인 ${when(d.acknowledgedAt)}`}</p>}
       </div>
 
       {d.objections.length > 0 && (
         <div className="section">
-          <h3>이의신청</h3>
+          <h3>{t`이의신청`}</h3>
           <ul className="list">
             {d.objections.map((o) => (
               <li key={o.id} style={{ flexDirection: 'column', alignItems: 'stretch' }}>
@@ -1316,12 +1323,12 @@ function ScorecardView({ d, view }: { d: Scorecard; view: View }) {
                   </span>
                   {o.status === 'open' && d.can.resolve && (
                     <button type="button" className="btn" disabled={busy} onClick={() => setResolving(o.id)}>
-                      처리
+                      {t`처리`}
                     </button>
                   )}
                 </div>
                 <div style={{ whiteSpace: 'pre-wrap' }}>{o.body}</div>
-                {o.response && <div className="muted">답변: {o.response}</div>}
+                {o.response && <div className="muted">{t`답변: ${o.response}`}</div>}
                 {resolving === o.id && (
                   <ResolveForm
                     criteria={d.criteria}
@@ -1332,7 +1339,7 @@ function ScorecardView({ d, view }: { d: Scorecard; view: View }) {
                       act(
                         'evaluation_objection_resolve',
                         { objectionId: o.id, ...args },
-                        '이의신청을 처리했습니다.',
+                        t`이의신청을 처리했습니다.`,
                       )
                     }
                   />
@@ -1345,7 +1352,7 @@ function ScorecardView({ d, view }: { d: Scorecard; view: View }) {
 
       {d.cars.length > 0 && (
         <div className="section">
-          <h3>시정조치 요구</h3>
+          <h3>{t`시정조치 요구`}</h3>
           <ul className="list">
             {d.cars.map((c) => (
               <li key={c.id}>
@@ -1367,7 +1374,7 @@ function ScorecardView({ d, view }: { d: Scorecard; view: View }) {
 
       {d.history.length > 0 && (
         <div className="section">
-          <h3>이전 평가</h3>
+          <h3>{t`이전 평가`}</h3>
           <ul className="list">
             {d.history.map((h) => (
               <li key={h.cycleCode}>
@@ -1406,28 +1413,26 @@ function AdjustForm({
         void onSubmit({ score: na ? null : n, na, revert: false, reason: reason.trim() });
       }}
     >
-      <strong>
-        {c.key} {c.name} 점수 조정 (현재 {c.na ? '해당 없음' : pts(c.score)})
-      </strong>
-      <span className="muted">0~100 환산 점수로 넣습니다. 사유는 감사 로그와 결재 화면에 남습니다.</span>
+      <strong>{t`${c.key} ${c.name} 점수 조정 (현재 ${c.na ? t`해당 없음` : pts(c.score)})`}</strong>
+      <span className="muted">{t`0~100 환산 점수로 넣습니다. 사유는 감사 로그와 결재 화면에 남습니다.`}</span>
       <div className="row">
         <input
           className="input"
           style={{ width: 100 }}
           inputMode="decimal"
-          aria-label="조정 점수"
+          aria-label={t`조정 점수`}
           value={na ? '' : score}
           disabled={na}
           onChange={(e) => setScore(e.target.value)}
         />
         <label>
-          <input type="checkbox" checked={na} onChange={(e) => setNa(e.target.checked)} /> 해당 없음
+          <input type="checkbox" checked={na} onChange={(e) => setNa(e.target.checked)} /> {t`해당 없음`}
         </label>
       </div>
-      <textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="사유 (2자 이상)" />
+      <textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t`사유 (2자 이상)`} />
       <div className="row">
         <button type="submit" className="btn primary" disabled={busy || !valid}>
-          조정
+          {t`조정`}
         </button>
         {c.adjustment && (
           <button
@@ -1436,11 +1441,11 @@ function AdjustForm({
             disabled={busy || reason.trim().length < 2}
             onClick={() => void onSubmit({ revert: true, na: false, reason: reason.trim() })}
           >
-            조정 취소
+            {t`조정 취소`}
           </button>
         )}
         <button type="button" className="btn" onClick={onCancel}>
-          닫기
+          {t`닫기`}
         </button>
       </div>
     </form>
@@ -1489,7 +1494,7 @@ function ResolveForm({
             checked={decision === 'accepted'}
             onChange={() => setDecision('accepted')}
           />{' '}
-          수용
+          {tx('action')`수용`}
         </label>
         <label>
           <input
@@ -1498,20 +1503,20 @@ function ResolveForm({
             checked={decision === 'rejected'}
             onChange={() => setDecision('rejected')}
           />{' '}
-          기각
+          {tx('action')`기각`}
         </label>
       </div>
       {decision === 'accepted' && (
         <div className="row">
           <label>
-            <input type="checkbox" checked={adjust} onChange={(e) => setAdjust(e.target.checked)} /> 점수
-            고치기
+            <input type="checkbox" checked={adjust} onChange={(e) => setAdjust(e.target.checked)} />{' '}
+            {t`점수 고치기`}
           </label>
           {adjust && (
             <>
               <select
                 className="input"
-                aria-label="항목"
+                aria-label={t`항목`}
                 value={key}
                 onChange={(e) => setKey(e.target.value)}
               >
@@ -1525,7 +1530,7 @@ function ResolveForm({
                 className="input"
                 style={{ width: 90 }}
                 inputMode="decimal"
-                aria-label="새 점수"
+                aria-label={t`새 점수`}
                 placeholder="0~100"
                 value={score}
                 onChange={(e) => setScore(e.target.value)}
@@ -1537,14 +1542,14 @@ function ResolveForm({
       <textarea
         value={response}
         onChange={(e) => setResponse(e.target.value)}
-        placeholder="협력사에 보낼 답변"
+        placeholder={t`협력사에 보낼 답변`}
       />
       <div className="row">
         <button type="submit" className="btn primary" disabled={busy || !valid}>
-          답변 보내기
+          {t`답변 보내기`}
         </button>
         <button type="button" className="btn" onClick={onCancel}>
-          닫기
+          {t`닫기`}
         </button>
       </div>
     </form>
@@ -1554,15 +1559,15 @@ function ResolveForm({
 // ================================================================ CAR
 
 const CAR_FILTERS: Array<{ label: string; args: Record<string, unknown> }> = [
-  { label: '전체', args: {} },
-  { label: '작성중', args: { statuses: ['draft'] } },
+  { label: msg('전체'), args: {} },
+  { label: msg('작성중'), args: { statuses: ['draft'] } },
   {
-    label: '진행중',
+    label: msg('진행중'),
     args: { statuses: ['issued', 'plan_submitted', 'in_progress', 'completion_submitted'] },
   },
-  { label: '검토 대기', args: { statuses: ['plan_submitted', 'completion_submitted'] } },
-  { label: '기한 초과', args: { overdue: true } },
-  { label: '종결', args: { statuses: ['closed'] } },
+  { label: msg('검토 대기'), args: { statuses: ['plan_submitted', 'completion_submitted'] } },
+  { label: msg('기한 초과'), args: { overdue: true } },
+  { label: msg('종결'), args: { statuses: ['closed'] } },
 ];
 
 function CarListView({ data, view }: { data: Extract<ViewData, { kind: 'car_list' }>; view: View }) {
@@ -1580,9 +1585,9 @@ function CarListView({ data, view }: { data: Extract<ViewData, { kind: 'car_list
     <>
       <div className="header">
         <div>
-          <h1 className="title">시정조치 요구 (CAR)</h1>
+          <h1 className="title">{t`시정조치 요구 (CAR)`}</h1>
           <p className="subtitle">
-            협력사가 포털에서 개선 계획과 완료 보고를 제출하면 이 화면에서 검토합니다.
+            {t`협력사가 포털에서 개선 계획과 완료 보고를 제출하면 이 화면에서 검토합니다.`}
           </p>
         </div>
         <button
@@ -1591,7 +1596,7 @@ function CarListView({ data, view }: { data: Extract<ViewData, { kind: 'car_list
           disabled={busy}
           onClick={() => void go('evaluation_cycle_list', {})}
         >
-          협력사 평가
+          {t`협력사 평가`}
         </button>
       </div>
       <div className="chips">
@@ -1604,23 +1609,23 @@ function CarListView({ data, view }: { data: Extract<ViewData, { kind: 'car_list
             disabled={busy}
             onClick={() => void go('car_list', f.args)}
           >
-            {f.label}
+            {tr(f.label)}
           </button>
         ))}
       </div>
       {page.items.length === 0 ? (
-        <div className="empty">조건에 맞는 시정조치 요구가 없습니다.</div>
+        <div className="empty">{t`조건에 맞는 시정조치 요구가 없습니다.`}</div>
       ) : (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>번호</th>
-                <th>제목</th>
-                <th>협력사</th>
-                <th>상태</th>
-                <th>중요도</th>
-                <th>기한</th>
+                <th>{t`번호`}</th>
+                <th>{t`제목`}</th>
+                <th>{t`협력사`}</th>
+                <th>{t`상태`}</th>
+                <th>{t`중요도`}</th>
+                <th>{t`기한`}</th>
               </tr>
             </thead>
             <tbody>
@@ -1642,7 +1647,7 @@ function CarListView({ data, view }: { data: Extract<ViewData, { kind: 'car_list
                   </td>
                   <td className={c.overdueDays ? 'warn-text' : 'muted'}>
                     {c.dueDate ?? '-'}
-                    {c.overdueDays ? ` (${c.overdueDays}일 지연)` : ''}
+                    {c.overdueDays ? t` (${c.overdueDays}일 지연)` : ''}
                   </td>
                 </tr>
               ))}
@@ -1695,23 +1700,23 @@ function CarView({ d, view }: { d: CarDetail; view: View }) {
             <Badge tone={d.severity === 'minor' ? 'neutral' : 'bad'}>{d.severityLabel}</Badge>
           </div>
           <p className="subtitle mono">
-            {d.code} · {d.supplier.name} · {d.sourceLabel} · 담당 {d.owner ?? '-'}
+            {t`${d.code} · ${d.supplier.name} · ${d.sourceLabel} · 담당 ${d.owner ?? '-'}`}
           </p>
         </div>
         <div className="row">
           {d.can.issue && (
             <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('issue')}>
-              발행
+              {tx('action')`발행`}
             </button>
           )}
           {d.can.review && (
             <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('review')}>
-              회신 검토
+              {t`회신 검토`}
             </button>
           )}
           {d.can.cancel && (
             <button type="button" className="btn danger" disabled={busy} onClick={() => setMode('cancel')}>
-              취소
+              {t`취소`}
             </button>
           )}
           {d.evaluation && (
@@ -1721,11 +1726,11 @@ function CarView({ d, view }: { d: CarDetail; view: View }) {
               disabled={busy}
               onClick={() => void go('evaluation_scorecard_get', { scorecardId: d.evaluation!.scorecardId })}
             >
-              평가 결과
+              {t`평가 결과`}
             </button>
           )}
           <button type="button" className="btn ghost" disabled={busy} onClick={() => void go('car_list', {})}>
-            목록
+            {t`목록`}
           </button>
         </div>
       </div>
@@ -1738,13 +1743,13 @@ function CarView({ d, view }: { d: CarDetail; view: View }) {
             void act(
               'car_issue',
               { responseDueDate: due },
-              '발행했습니다. 협력사에 메일과 포털로 알렸습니다.',
+              t`발행했습니다. 협력사에 메일과 포털로 알렸습니다.`,
             );
           }}
         >
-          <strong>{d.supplier.name}에 시정조치 요구를 보냅니다.</strong>
+          <strong>{t`${d.supplier.name}에 시정조치 요구를 보냅니다.`}</strong>
           <label className="row">
-            개선 계획 회신 기한
+            {t`개선 계획 회신 기한`}
             <input
               className="input"
               type="date"
@@ -1755,21 +1760,21 @@ function CarView({ d, view }: { d: CarDetail; view: View }) {
           </label>
           <div className="row">
             <button type="submit" className="btn primary" disabled={busy || !due}>
-              발행
+              {tx('action')`발행`}
             </button>
             <button type="button" className="btn" onClick={() => setMode('none')}>
-              닫기
+              {t`닫기`}
             </button>
           </div>
         </form>
       )}
       {mode === 'cancel' && (
         <ReasonConfirm
-          title="시정조치 요구를 취소합니다. 발행한 경우 협력사에 알립니다."
-          actionLabel="요구 취소"
+          title={t`시정조치 요구를 취소합니다. 발행한 경우 협력사에 알립니다.`}
+          actionLabel={t`요구 취소`}
           danger
           busy={busy}
-          onConfirm={(reason) => act('car_cancel', { reason }, '취소했습니다.')}
+          onConfirm={(reason) => act('car_cancel', { reason }, t`취소했습니다.`)}
           onCancel={() => setMode('none')}
         />
       )}
@@ -1789,15 +1794,13 @@ function CarView({ d, view }: { d: CarDetail; view: View }) {
               },
               decision === 'accepted'
                 ? d.pending!.kind === 'plan'
-                  ? '계획을 승인했습니다.'
-                  : '종결했습니다.'
-                : '반려했습니다.',
+                  ? t`계획을 승인했습니다.`
+                  : t`종결했습니다.`
+                : t`반려했습니다.`,
             );
           }}
         >
-          <strong>
-            {d.pending.kindLabel} {d.pending.round}차 검토
-          </strong>
+          <strong>{t`${d.pending.kindLabel} ${d.pending.round}차 검토`}</strong>
           <div className="row">
             <label>
               <input
@@ -1806,7 +1809,7 @@ function CarView({ d, view }: { d: CarDetail; view: View }) {
                 checked={decision === 'accepted'}
                 onChange={() => setDecision('accepted')}
               />{' '}
-              {d.pending.kind === 'plan' ? '승인 (개선 진행)' : '승인 (종결)'}
+              {d.pending.kind === 'plan' ? t`승인 (개선 진행)` : t`승인 (종결)`}
             </label>
             <label>
               <input
@@ -1815,12 +1818,12 @@ function CarView({ d, view }: { d: CarDetail; view: View }) {
                 checked={decision === 'rejected'}
                 onChange={() => setDecision('rejected')}
               />{' '}
-              반려 (재제출 요청)
+              {t`반려 (재제출 요청)`}
             </label>
           </div>
           {decision === 'accepted' && d.pending.kind === 'plan' && (
             <label className="row">
-              완료 기한
+              {t`완료 기한`}
               <input
                 className="input"
                 type="date"
@@ -1833,33 +1836,33 @@ function CarView({ d, view }: { d: CarDetail; view: View }) {
           <textarea
             value={comment}
             onChange={(e) => setComment(e.target.value)}
-            placeholder="협력사에 보낼 검토 의견 (2자 이상)"
+            placeholder={t`협력사에 보낼 검토 의견 (2자 이상)`}
           />
           <div className="row">
             <button type="submit" className="btn primary" disabled={busy || comment.trim().length < 2}>
-              {decision === 'accepted' ? '승인' : '반려'}
+              {decision === 'accepted' ? tx('action')`승인` : tx('action')`반려`}
             </button>
             <button type="button" className="btn" onClick={() => setMode('none')}>
-              닫기
+              {t`닫기`}
             </button>
           </div>
         </form>
       )}
 
       <div className="grid">
-        <Field label="계획 회신 기한">{d.responseDueDate ?? '-'}</Field>
-        <Field label="완료 기한">{d.completionDueDate ?? '-'}</Field>
-        <Field label="발행">{when(d.issuedAt)}</Field>
+        <Field label={t`계획 회신 기한`}>{d.responseDueDate ?? '-'}</Field>
+        <Field label={t`완료 기한`}>{d.completionDueDate ?? '-'}</Field>
+        <Field label={tx('field')`발행`}>{when(d.issuedAt)}</Field>
         {d.overdueDays && (
-          <Field label="지연">
-            <span className="warn-text">{d.overdueDays}일</span>
+          <Field label={t`지연`}>
+            <span className="warn-text">{t`${d.overdueDays}일`}</span>
           </Field>
         )}
-        {d.closedAt && <Field label="종결">{when(d.closedAt)}</Field>}
-        {d.cancelReason && <Field label="취소 사유">{d.cancelReason}</Field>}
+        {d.closedAt && <Field label={t`종결`}>{when(d.closedAt)}</Field>}
+        {d.cancelReason && <Field label={t`취소 사유`}>{d.cancelReason}</Field>}
       </div>
       <div className="section">
-        <h3>요구 내용</h3>
+        <h3>{t`요구 내용`}</h3>
         <p style={{ whiteSpace: 'pre-wrap', margin: '0 0 8px' }}>{d.description}</p>
         {d.findings.length > 0 && (
           <ol style={{ margin: 0, paddingLeft: 20 }}>
@@ -1874,29 +1877,29 @@ function CarView({ d, view }: { d: CarDetail; view: View }) {
       </div>
       {d.responses.length === 0 ? (
         <div className="empty">
-          {d.status === 'draft' ? '발행 전입니다.' : '협력사 회신을 기다리고 있습니다.'}
+          {d.status === 'draft' ? t`발행 전입니다.` : t`협력사 회신을 기다리고 있습니다.`}
         </div>
       ) : (
         d.responses.map((r) => (
           <div key={r.id} className="section">
             <h3>
-              {r.kindLabel} {r.round}차 · {when(r.submittedAt)} {r.submittedBy ?? ''}{' '}
+              {t`${r.kindLabel} ${r.round}차 · ${when(r.submittedAt)} ${r.submittedBy ?? ''}`}{' '}
               {r.decision ? (
                 <Badge tone={r.decision === 'accepted' ? 'ok' : 'bad'}>
-                  {r.decision === 'accepted' ? '승인' : '반려'}
+                  {r.decision === 'accepted' ? t`승인` : t`반려`}
                 </Badge>
               ) : (
-                <Badge tone="info">검토 대기</Badge>
+                <Badge tone="info">{t`검토 대기`}</Badge>
               )}
             </h3>
             {r.kind === 'plan' ? (
               <div className="grid">
-                <Field label="긴급 조치">{r.content.containment}</Field>
-                <Field label="근본 원인">{r.content.rootCause}</Field>
-                <Field label="시정 조치">{r.content.correctiveAction}</Field>
-                <Field label="재발 방지">{r.content.preventiveAction}</Field>
-                <Field label="책임자">{r.content.owner}</Field>
-                <Field label="완료 목표일">{r.content.targetDate}</Field>
+                <Field label={t`긴급 조치`}>{r.content.containment}</Field>
+                <Field label={t`근본 원인`}>{r.content.rootCause}</Field>
+                <Field label={t`시정 조치`}>{r.content.correctiveAction}</Field>
+                <Field label={t`재발 방지`}>{r.content.preventiveAction}</Field>
+                <Field label={t`책임자`}>{r.content.owner}</Field>
+                <Field label={t`완료 목표일`}>{r.content.targetDate}</Field>
               </div>
             ) : (
               <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{r.content.result}</p>
@@ -1912,7 +1915,7 @@ function CarView({ d, view }: { d: CarDetail; view: View }) {
             )}
             {r.reviewComment && (
               <p className="muted" style={{ marginBottom: 0 }}>
-                검토 의견{r.reviewedBy ? ` (${r.reviewedBy})` : ''}: {r.reviewComment}
+                {t`검토 의견${r.reviewedBy ? ` (${r.reviewedBy})` : ''}: ${r.reviewComment}`}
               </p>
             )}
           </div>
