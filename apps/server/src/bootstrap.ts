@@ -147,7 +147,11 @@ export async function bootstrap(
   }
 }
 
-/** Optional demo dataset for evaluation environments (`cli seed --demo`). */
+/**
+ * Optional demo starter for evaluation environments (`cli seed --demo`): a handful of suppliers
+ * and items with a BOM, skipped when suppliers already exist. The full demo dataset builds on it
+ * (`demo/index.ts`).
+ */
 export async function seedDemo(db: Db, logger: Logger) {
   const [already] = await db.select({ n: sql<number>`count(*)::int` }).from(suppliers);
   if ((already?.n ?? 0) > 0) {

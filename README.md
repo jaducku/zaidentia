@@ -31,11 +31,19 @@ Prerequisites: Node 24, pnpm 10, PostgreSQL 16+, Redis/Valkey, and Keycloak 26 (
 pnpm install
 cp .env.example .env          # adjust URLs and secrets
 pnpm db:migrate
-pnpm db:seed -- --demo        # reference data, roles, admin user, demo suppliers and items
+pnpm db:seed -- --demo        # reference data, roles, admin user and the demo dataset (below)
 pnpm --filter @zaidentia/server exec tsx --env-file=../../.env src/cli.ts idp:keycloak-setup
 pnpm build                    # MCP views + console + portal + server bundle
 pnpm --filter @zaidentia/server dev
 ```
+
+**Demo dataset.** `--demo` (or `SEED_DEMO_ON_START=true` on a server) loads a fictional IT-hardware OEM: about
+30 suppliers (ODM/EMS, chips, memory, panels, power, mechanics, packaging), notebook and server BOMs, and two
+years of history up to the day it runs — orders, receipts, inspections and NCRs, RFx and auctions, contracts,
+evaluations, corrective actions, PPAP, ESG and risk — plus work in flight (pending approvals, open requests).
+It is written once, in one transaction (`apps/server/src/demo/`); on a server it goes in after start-up. All
+company names are made up. Demo staff have no IdP account, and supplier contacts get a password with
+`cli portal:reset-password <email>`.
 
 - MCP endpoint: `http://localhost:3000/mcp`. Claude and ChatGPT require a public HTTPS URL; use a tunnel for testing.
 - Console: `http://localhost:3000/console/`. Portal: `http://localhost:3000/portal/`.

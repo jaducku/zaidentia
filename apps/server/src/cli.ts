@@ -3,10 +3,12 @@ import { sql } from 'drizzle-orm';
 import { PortalAuthService } from './auth/portal-auth.js';
 import { bootstrap, seedDemo } from './bootstrap.js';
 import { loadConfig } from './config.js';
+import { seedItHardwareDemo } from './demo/index.js';
 import { keycloakSetupFromConfig, setupKeycloak } from './idp/keycloak-setup.js';
 import { createLogger } from './logger.js';
 import { migrateWithLock } from './migrate.js';
 import { createContext } from './platform/context.js';
+import { serviceOptionsFrom } from './services.js';
 
 async function run() {
   const [command, ...args] = process.argv.slice(2);
@@ -20,7 +22,10 @@ async function run() {
       const ctx = createContext(config, logger);
       try {
         await bootstrap(ctx.db, config, logger);
-        if (args.includes('--demo')) await seedDemo(ctx.db, logger);
+        if (args.includes('--demo')) {
+          await seedDemo(ctx.db, logger);
+          await seedItHardwareDemo(ctx.db, logger, serviceOptionsFrom(ctx));
+        }
       } finally {
         await ctx.close();
       }

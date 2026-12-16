@@ -1,10 +1,12 @@
 import { bootstrap, seedDemo } from './bootstrap.js';
 import { loadConfig } from './config.js';
+import { seedItHardwareDemo } from './demo/index.js';
 import { buildApp } from './http/app.js';
 import { keycloakSetupFromConfig, setupKeycloak } from './idp/keycloak-setup.js';
 import { createLogger } from './logger.js';
 import { migrateWithLock } from './migrate.js';
 import { createContext } from './platform/context.js';
+import { serviceOptionsFrom } from './services.js';
 import { startWorkers } from './worker/index.js';
 
 const VERSION =
@@ -42,6 +44,14 @@ async function main() {
     health.get('/healthz', async () => ({ status: 'ok' }));
     await health.listen({ host: config.HOST, port: config.PORT });
     closers.unshift(() => health.close());
+  }
+
+  // The demo dataset takes a while to write; it goes in after the service is up. A failure rolls
+  // back whole and is retried on the next start.
+  if (config.SEED_DEMO_ON_START && config.SRM_ROLE !== 'worker') {
+    void seedItHardwareDemo(ctx.db, logger, serviceOptionsFrom(ctx)).catch((err) =>
+      logger.error({ err }, 'demo dataset was not seeded; it will be retried on the next start'),
+    );
   }
 
   // The IdP may start after (or much slower than) this service. Configure it in the background so

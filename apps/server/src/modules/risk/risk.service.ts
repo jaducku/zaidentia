@@ -4,6 +4,7 @@ import {
   type DbOrTx,
   esgCampaigns,
   esgResponses,
+  exchangeRates,
   items,
   type MineralDeclaration,
   ncrs,
@@ -20,6 +21,7 @@ import {
 } from '@zaidentia/db';
 import {
   AVL_STATUS_LABELS,
+  BASE_CURRENCY,
   ESG_RESPONSE_STATUS_LABELS,
   type Page,
   RISK_DIMENSION_LABELS,
@@ -40,7 +42,7 @@ import {
   SUPPLIER_DOC_TYPE_LABELS,
   type SupplierDocType,
 } from '@zaidentia/shared';
-import { and, asc, count, desc, eq, gte, ilike, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, ilike, inArray, isNull, lte, or, type SQL, sql } from 'drizzle-orm';
 import { appendAudit } from '../../platform/audit.js';
 import { DomainError, invalidState, notFound } from '../../platform/errors.js';
 import { queueMail } from '../../platform/mail.js';
@@ -443,7 +445,7 @@ export class RiskService {
       .where(inArray(supplierFinancials.supplierId, ids))
       .orderBy(desc(supplierFinancials.fiscalYear));
 
-    // supply: single-source items and the 12-month order share (per currency, highest share)
+    // supply: single-source items and the share of the 12-month order value
     const single = await this.singleSourceRows(db, ids);
     const start = addDays(day, -365);
     const spend = await db
@@ -460,8 +462,20 @@ export class RiskService {
         ),
       )
       .groupBy(purchaseOrders.supplierId, purchaseOrders.currency);
+    // Amounts are compared in the base currency at the latest rate; a currency without a rate
+    // keeps its own pool, so its suppliers are still ranked against each other.
+    const rateRows = await db
+      .select({ currency: exchangeRates.currency, rate: exchangeRates.rate })
+      .from(exchangeRates)
+      .where(lte(exchangeRates.validFrom, day))
+      .orderBy(asc(exchangeRates.currency), desc(exchangeRates.validFrom));
+    const rates = new Map<string, number>([[BASE_CURRENCY, 1]]);
+    for (const r of rateRows) if (!rates.has(r.currency)) rates.set(r.currency, Number(r.rate));
+    const pool = (currency: string) => (rates.has(currency) ? BASE_CURRENCY : currency);
+    const inPool = (r: { currency: string; amount: string }) =>
+      Number(r.amount) * (rates.get(r.currency) ?? 1);
     const totals = new Map<string, number>();
-    for (const r of spend) totals.set(r.currency, (totals.get(r.currency) ?? 0) + Number(r.amount));
+    for (const r of spend) totals.set(pool(r.currency), (totals.get(pool(r.currency)) ?? 0) + inPool(r));
 
     // performance
     const metrics = await measureMetrics(db, new Set(['po_otd', 'receipt_ppm', 'inspection_lar']), ids, {
@@ -519,9 +533,12 @@ export class RiskService {
       const financial = combine(financialFactors(finInput(mineFin[0]), finInput(mineFin[1])));
 
       let share: number | null = null;
-      for (const r of spend.filter((x) => x.supplierId === s.id)) {
-        const t = totals.get(r.currency) ?? 0;
-        if (t > 0) share = Math.max(share ?? 0, (Number(r.amount) / t) * 100);
+      const mine = new Map<string, number>();
+      for (const r of spend.filter((x) => x.supplierId === s.id))
+        mine.set(pool(r.currency), (mine.get(pool(r.currency)) ?? 0) + inPool(r));
+      for (const [p, amount] of mine) {
+        const t = totals.get(p) ?? 0;
+        if (t > 0) share = Math.max(share ?? 0, (amount / t) * 100);
       }
       const supply = supplyDimension(single.filter((x) => x.supplier.id === s.id).length, share);
 
