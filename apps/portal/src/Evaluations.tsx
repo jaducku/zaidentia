@@ -1,3 +1,4 @@
+import { intlLocale, t, tx } from '@zaidentia/shared/i18n';
 import { ApiError, Badge, createApi, fmtDateTime, PageHead, useLoad } from '@zaidentia/ui';
 import { type FormEvent, useEffect, useState } from 'react';
 
@@ -81,8 +82,8 @@ const OBJECTION_TONE: Record<Objection['status'], 'info' | 'ok' | 'neutral'> = {
   rejected: 'neutral',
 };
 const fmtScore = (v: number | string | null) =>
-  v === null ? '-' : Number(v).toLocaleString('ko-KR', { maximumFractionDigits: 1 });
-const errorText = (err: unknown) => (err instanceof ApiError ? err.message : '요청을 처리하지 못했습니다.');
+  v === null ? '-' : Number(v).toLocaleString(intlLocale(), { maximumFractionDigits: 1 });
+const errorText = (err: unknown) => (err instanceof ApiError ? err.message : t`요청을 처리하지 못했습니다.`);
 
 function gradeTone(
   grade: string | null,
@@ -120,21 +121,21 @@ function EvaluationList({ onOpen }: { onOpen: (id: string) => void }) {
   return (
     <>
       <PageHead
-        title="평가 결과"
-        description="발주사가 확정한 정기 협력사 평가 결과입니다. 항목별 점수와 개선 의견을 확인하고, 이견이 있으면 기간 안에 이의를 신청할 수 있습니다."
+        title={t`평가 결과`}
+        description={t`발주사가 확정한 정기 협력사 평가 결과입니다. 항목별 점수와 개선 의견을 확인하고, 이견이 있으면 기간 안에 이의를 신청할 수 있습니다.`}
       />
       {list.error && <div className="notice error">{list.error}</div>}
-      {unread > 0 && <div className="notice">아직 확인하지 않은 평가 결과가 {unread}건 있습니다.</div>}
+      {unread > 0 && <div className="notice">{t`아직 확인하지 않은 평가 결과가 ${unread}건 있습니다.`}</div>}
       <div className="card" style={{ overflow: 'auto' }}>
         <table>
           <thead>
             <tr>
-              <th>평가</th>
-              <th>평가 기간</th>
-              <th className="num">종합 점수</th>
-              <th>등급</th>
-              <th>상태</th>
-              <th>확정일</th>
+              <th>{t`평가`}</th>
+              <th>{t`평가 기간`}</th>
+              <th className="num">{t`종합 점수`}</th>
+              <th>{t`등급`}</th>
+              <th>{t`상태`}</th>
+              <th>{t`확정일`}</th>
             </tr>
           </thead>
           <tbody>
@@ -153,16 +154,16 @@ function EvaluationList({ onOpen }: { onOpen: (id: string) => void }) {
                     {r.gradeLabel ? ` ${r.gradeLabel}` : ''}
                   </Badge>
                   {r.previousGrade && r.previousGrade !== r.grade && (
-                    <span className="small muted"> (이전 {r.previousGrade})</span>
+                    <span className="small muted"> {t`(이전 ${r.previousGrade})`}</span>
                   )}
                 </td>
                 <td>
                   {r.objectionOpen ? (
-                    <Badge tone="info">이의 검토 중</Badge>
+                    <Badge tone="info">{t`이의 검토 중`}</Badge>
                   ) : r.acknowledged ? (
-                    <Badge tone="ok">확인함</Badge>
+                    <Badge tone="ok">{t`확인함`}</Badge>
                   ) : (
-                    <Badge tone="warn">미확인</Badge>
+                    <Badge tone="warn">{t`미확인`}</Badge>
                   )}
                 </td>
                 <td className="small">{fmtDateTime(r.publishedAt)}</td>
@@ -171,7 +172,7 @@ function EvaluationList({ onOpen }: { onOpen: (id: string) => void }) {
             {!list.loading && rows.length === 0 && (
               <tr>
                 <td colSpan={6} className="muted">
-                  확정된 평가 결과가 없습니다.
+                  {t`확정된 평가 결과가 없습니다.`}
                 </td>
               </tr>
             )}
@@ -201,7 +202,7 @@ function EvaluationView({
     if (first.data) setS(first.data);
   }, [first.data]);
   if (first.error) return <div className="notice error">{first.error}</div>;
-  if (!s) return <div className="muted">불러오는 중…</div>;
+  if (!s) return <div className="muted">{t`불러오는 중…`}</div>;
 
   async function run(fn: () => Promise<Scorecard>, done: string) {
     setBusy(true);
@@ -222,12 +223,12 @@ function EvaluationView({
     <>
       <div className="row" style={{ marginBottom: 12 }}>
         <button type="button" className="btn sm" onClick={onBack}>
-          ← 평가 목록
+          {t`← 평가 목록`}
         </button>
       </div>
       <PageHead
         title={s.cycleName}
-        description={`평가 기간 ${s.period} · 확정 ${fmtDateTime(s.publishedAt)}`}
+        description={t`평가 기간 ${s.period} · 확정 ${fmtDateTime(s.publishedAt)}`}
         actions={
           !s.acknowledgedAt && (
             <button
@@ -237,11 +238,11 @@ function EvaluationView({
               onClick={() =>
                 run(
                   () => api.post<Scorecard>(`/evaluations/${s.id}/acknowledge`),
-                  '평가 결과를 확인했습니다.',
+                  t`평가 결과를 확인했습니다.`,
                 )
               }
             >
-              결과 확인
+              {t`결과 확인`}
             </button>
           )
         }
@@ -251,26 +252,25 @@ function EvaluationView({
 
       <div className="stats">
         <div className="card stat">
-          <div className="label">종합 점수</div>
+          <div className="label">{t`종합 점수`}</div>
           <div className="value">{fmtScore(s.total)}</div>
           {prev !== null && (
             <div className="small muted">
-              직전 평가 {fmtScore(s.previousScore)} ({prev >= 0 ? '+' : ''}
-              {fmtScore(prev)})
+              {t`직전 평가 ${fmtScore(s.previousScore)} (${prev >= 0 ? '+' : ''}${fmtScore(prev)})`}
             </div>
           )}
         </div>
         <div className="card stat">
-          <div className="label">등급</div>
+          <div className="label">{t`등급`}</div>
           <div className="value">
             {s.grade ?? '-'} <span className="small muted">{s.gradeLabel}</span>
           </div>
-          {s.previousGrade && <div className="small muted">직전 등급 {s.previousGrade}</div>}
+          {s.previousGrade && <div className="small muted">{t`직전 등급 ${s.previousGrade}`}</div>}
         </div>
         {s.areas.map((a) => (
           <div key={a.area} className="card stat">
             <div className="label">
-              {a.label} <span className="muted">· 비중 {a.weight}%</span>
+              {a.label} <span className="muted">{t`· 비중 ${a.weight}%`}</span>
             </div>
             <div className="value">{fmtScore(a.score)}</div>
             <div className="meter" aria-hidden="true">
@@ -280,14 +280,10 @@ function EvaluationView({
         ))}
       </div>
 
-      {s.consequence && (
-        <div className="notice">
-          {s.grade} 등급 적용 사항: {s.consequence}
-        </div>
-      )}
+      {s.consequence && <div className="notice">{t`${s.grade} 등급 적용 사항: ${s.consequence}`}</div>}
       {s.feedback && (
         <div className="card card-pad" style={{ marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>발주사 의견</h2>
+          <h2 style={{ marginTop: 0 }}>{t`발주사 의견`}</h2>
           <div style={{ whiteSpace: 'pre-wrap' }}>{s.feedback}</div>
         </div>
       )}
@@ -296,12 +292,12 @@ function EvaluationView({
         <table>
           <thead>
             <tr>
-              <th>영역</th>
-              <th>항목</th>
-              <th className="num">비중</th>
-              <th className="num">실적·평점</th>
-              <th className="num">점수</th>
-              <th className="num">환산</th>
+              <th>{t`영역`}</th>
+              <th>{t`항목`}</th>
+              <th className="num">{t`비중`}</th>
+              <th className="num">{t`실적·평점`}</th>
+              <th className="num">{t`점수`}</th>
+              <th className="num">{t`환산`}</th>
             </tr>
           </thead>
           <tbody>
@@ -313,15 +309,15 @@ function EvaluationView({
                   {c.weak && (
                     <>
                       {' '}
-                      <Badge tone="warn">개선 필요</Badge>
+                      <Badge tone="warn">{t`개선 필요`}</Badge>
                     </>
                   )}
-                  {c.adjusted && <span className="small muted"> · 조정됨</span>}
+                  {c.adjusted && <span className="small muted"> {t`· 조정됨`}</span>}
                 </td>
                 <td className="num">{c.weight}%</td>
                 <td className="num small">
                   {c.na
-                    ? '해당 없음'
+                    ? t`해당 없음`
                     : c.method === 'rating'
                       ? c.rating !== null
                         ? `${fmtScore(c.rating)} / 5`
@@ -340,7 +336,7 @@ function EvaluationView({
 
       <div className="grid-2" style={{ marginBottom: 16 }}>
         <div className="card card-pad">
-          <h2 style={{ marginTop: 0 }}>등급 기준</h2>
+          <h2 style={{ marginTop: 0 }}>{t`등급 기준`}</h2>
           <dl className="kv">
             {s.grades.map((g) => (
               <div key={g.grade} style={{ display: 'contents' }}>
@@ -348,7 +344,7 @@ function EvaluationView({
                   <Badge tone={gradeTone(g.grade, s.grades)}>{g.grade}</Badge>
                 </dt>
                 <dd>
-                  {g.min}점 이상 · {g.label}
+                  {t`${g.min}점 이상 · ${g.label}`}
                   {g.consequence ? <span className="small muted"> — {g.consequence}</span> : null}
                 </dd>
               </div>
@@ -356,9 +352,9 @@ function EvaluationView({
           </dl>
         </div>
         <div className="card card-pad">
-          <h2 style={{ marginTop: 0 }}>시정조치 요청</h2>
+          <h2 style={{ marginTop: 0 }}>{t`시정조치 요청`}</h2>
           {s.cars.length === 0 ? (
-            <div className="muted small">이 평가로 받은 시정조치 요청이 없습니다.</div>
+            <div className="muted small">{t`이 평가로 받은 시정조치 요청이 없습니다.`}</div>
           ) : (
             s.cars.map((c) => (
               <div key={c.id} className="qa">
@@ -367,7 +363,7 @@ function EvaluationView({
                 </button>
                 <div className="small muted">
                   {c.statusLabel}
-                  {c.dueDate ? ` · 기한 ${c.dueDate}` : ''}
+                  {c.dueDate ? t` · 기한 ${c.dueDate}` : ''}
                 </div>
               </div>
             ))
@@ -377,20 +373,20 @@ function EvaluationView({
 
       <div className="card card-pad">
         <div className="row">
-          <h2 style={{ margin: 0 }}>이의신청</h2>
+          <h2 style={{ margin: 0 }}>{t`이의신청`}</h2>
           <span className="spacer" />
           {s.canObject && !objecting && (
             <button type="button" className="btn" onClick={() => setObjecting(true)}>
-              이의신청
+              {t`이의신청`}
             </button>
           )}
         </div>
         <p className="small muted">
           {s.canObject
-            ? `${s.objectionUntil}까지 신청할 수 있습니다. 근거 자료가 있으면 내용에 함께 적어 주세요.`
+            ? t`${s.objectionUntil}까지 신청할 수 있습니다. 근거 자료가 있으면 내용에 함께 적어 주세요.`
             : s.objections.some((o) => o.status === 'open')
-              ? '발주사가 이의신청을 검토하고 있습니다. 답변이 등록되면 메일로 알려 드립니다.'
-              : `이의신청 기간(${s.objectionUntil}까지)이 지났거나 신청할 수 없는 평가입니다.`}
+              ? t`발주사가 이의신청을 검토하고 있습니다. 답변이 등록되면 메일로 알려 드립니다.`
+              : t`이의신청 기간(${s.objectionUntil}까지)이 지났거나 신청할 수 없는 평가입니다.`}
         </p>
         {objecting && (
           <ObjectionForm
@@ -404,7 +400,7 @@ function EvaluationView({
                     criterionKey: criterionKey || null,
                     body,
                   }),
-                '이의신청을 보냈습니다.',
+                t`이의신청을 보냈습니다.`,
               )
             }
           />
@@ -413,12 +409,12 @@ function EvaluationView({
           <div key={o.id} className="qa">
             <div className="small muted">
               <Badge tone={OBJECTION_TONE[o.status]}>{o.statusLabel}</Badge> {fmtDateTime(o.createdAt)}
-              {o.criterionKey ? ` · ${o.criterionKey} ${o.criterionName ?? ''}` : ' · 평가 전체'}
+              {o.criterionKey ? ` · ${o.criterionKey} ${o.criterionName ?? ''}` : t` · 평가 전체`}
             </div>
             <div style={{ whiteSpace: 'pre-wrap' }}>{o.body}</div>
             {o.response && (
               <div className="qa-reply">
-                <div className="small muted">발주사 답변 · {fmtDateTime(o.respondedAt)}</div>
+                <div className="small muted">{t`발주사 답변 · ${fmtDateTime(o.respondedAt)}`}</div>
                 <div style={{ whiteSpace: 'pre-wrap' }}>{o.response}</div>
               </div>
             )}
@@ -450,9 +446,9 @@ function ObjectionForm({
     <form onSubmit={submit} style={{ marginBottom: 12 }}>
       <div className="form" style={{ gridTemplateColumns: '1fr' }}>
         <label>
-          대상 항목
+          {t`대상 항목`}
           <select className="input" value={key} onChange={(e) => setKey(e.target.value)}>
-            <option value="">평가 전체</option>
+            <option value="">{t`평가 전체`}</option>
             {criteria.map((c) => (
               <option key={c.key} value={c.key}>
                 {c.key} {c.name}
@@ -461,7 +457,7 @@ function ObjectionForm({
           </select>
         </label>
         <label>
-          내용 (5자 이상)
+          {t`내용 (5자 이상)`}
           <textarea
             className="input"
             rows={5}
@@ -470,17 +466,17 @@ function ObjectionForm({
             maxLength={4000}
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            placeholder="이의 사유와 근거(실적 자료, 기간 등)를 적어 주세요."
+            placeholder={t`이의 사유와 근거(실적 자료, 기간 등)를 적어 주세요.`}
           />
         </label>
       </div>
       <div className="row" style={{ marginTop: 10 }}>
         <span className="spacer" />
         <button type="button" className="btn" onClick={onCancel}>
-          취소
+          {tx('action')`취소`}
         </button>
         <button type="submit" className="btn primary" disabled={busy || body.trim().length < 5}>
-          {busy ? '보내는 중…' : '이의신청 보내기'}
+          {busy ? t`보내는 중…` : t`이의신청 보내기`}
         </button>
       </div>
     </form>

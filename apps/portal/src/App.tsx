@@ -1,4 +1,4 @@
-import { currentLocale, type Locale } from '@zaidentia/shared/i18n';
+import { currentLocale, type Locale, msg, t, tr, tx } from '@zaidentia/shared/i18n';
 import { SUPPLIER_STATUS_LABELS, type SupplierStatus } from '@zaidentia/shared/labels';
 import {
   ApiError,
@@ -209,7 +209,7 @@ function Portal({ me }: { me: Me }) {
         <div className="brand">
           <div className="brand-mark">Z</div>
           <div>
-            협력사 포털
+            {t`협력사 포털`}
             <small>{c?.name ?? ''}</small>
           </div>
         </div>
@@ -219,7 +219,7 @@ function Portal({ me }: { me: Me }) {
           aria-current={page === 'home' ? 'page' : undefined}
           onClick={() => setPage('home')}
         >
-          홈 (할 일)
+          {t`홈 (할 일)`}
         </button>
         <button
           type="button"
@@ -227,15 +227,15 @@ function Portal({ me }: { me: Me }) {
           aria-current={page === 'notifications' ? 'page' : undefined}
           onClick={() => setPage('notifications')}
         >
-          알림
+          {t`알림`}
           {unread ? (
             <span className="nav-count">
               <span aria-hidden="true">{unread > 99 ? '99+' : unread}</span>
-              <span className="sr-only">읽지 않은 알림 {unread}건</span>
+              <span className="sr-only">{t`읽지 않은 알림 ${unread}건`}</span>
             </span>
           ) : null}
         </button>
-        <div className="nav-label">거래</div>
+        <div className="nav-label">{t`거래`}</div>
         <button
           type="button"
           className="nav-item"
@@ -245,7 +245,7 @@ function Portal({ me }: { me: Me }) {
             setPage('rfx');
           }}
         >
-          견적 요청
+          {t`견적 요청`}
         </button>
         <button
           type="button"
@@ -256,7 +256,7 @@ function Portal({ me }: { me: Me }) {
             setPage('auctions');
           }}
         >
-          역경매
+          {t`역경매`}
         </button>
         <button
           type="button"
@@ -267,7 +267,7 @@ function Portal({ me }: { me: Me }) {
             setPage('contracts');
           }}
         >
-          계약
+          {tx('nav')`계약`}
         </button>
         <button
           type="button"
@@ -275,9 +275,9 @@ function Portal({ me }: { me: Me }) {
           aria-current={page === 'prices' ? 'page' : undefined}
           onClick={() => setPage('prices')}
         >
-          단가
+          {t`단가`}
         </button>
-        <div className="nav-label">납품</div>
+        <div className="nav-label">{t`납품`}</div>
         <button
           type="button"
           className="nav-item"
@@ -287,7 +287,7 @@ function Portal({ me }: { me: Me }) {
             setPage('orders');
           }}
         >
-          발주
+          {tx('nav')`발주`}
         </button>
         <button
           type="button"
@@ -295,16 +295,16 @@ function Portal({ me }: { me: Me }) {
           aria-current={page === 'shipments' ? 'page' : undefined}
           onClick={() => setPage('shipments')}
         >
-          출하
+          {tx('nav')`출하`}
         </button>
-        <div className="nav-label">성과 관리</div>
+        <div className="nav-label">{t`성과 관리`}</div>
         <button
           type="button"
           className="nav-item"
           aria-current={page === 'kpi' ? 'page' : undefined}
           onClick={() => setPage('kpi')}
         >
-          성과 지표
+          {t`성과 지표`}
         </button>
         <button
           type="button"
@@ -315,7 +315,7 @@ function Portal({ me }: { me: Me }) {
             setPage('evaluations');
           }}
         >
-          평가 결과
+          {t`평가 결과`}
         </button>
         <button
           type="button"
@@ -326,9 +326,9 @@ function Portal({ me }: { me: Me }) {
             setPage('car');
           }}
         >
-          시정조치
+          {t`시정조치`}
         </button>
-        <div className="nav-label">품질</div>
+        <div className="nav-label">{t`품질`}</div>
         <button
           type="button"
           className="nav-item"
@@ -338,7 +338,7 @@ function Portal({ me }: { me: Me }) {
             setPage('ncr');
           }}
         >
-          부적합(NCR)
+          {t`부적합(NCR)`}
         </button>
         <button
           type="button"
@@ -349,7 +349,7 @@ function Portal({ me }: { me: Me }) {
             setPage('ppap');
           }}
         >
-          초도품 승인(PPAP)
+          {t`초도품 승인(PPAP)`}
         </button>
         <button
           type="button"
@@ -360,16 +360,16 @@ function Portal({ me }: { me: Me }) {
             setPage('esg');
           }}
         >
-          ESG 자가진단
+          {t`ESG 자가진단`}
         </button>
-        <div className="nav-label">우리 회사</div>
+        <div className="nav-label">{t`우리 회사`}</div>
         <button
           type="button"
           className="nav-item"
           aria-current={page === 'application' ? 'page' : undefined}
           onClick={() => setPage('application')}
         >
-          등록 신청
+          {t`등록 신청`}
         </button>
         <button
           type="button"
@@ -377,7 +377,7 @@ function Portal({ me }: { me: Me }) {
           aria-current={page === 'documents' ? 'page' : undefined}
           onClick={() => setPage('documents')}
         >
-          서류
+          {t`서류`}
         </button>
         <button
           type="button"
@@ -385,23 +385,23 @@ function Portal({ me }: { me: Me }) {
           aria-current={page === 'company' ? 'page' : undefined}
           onClick={() => setPage('company')}
         >
-          회사 정보
+          {t`회사 정보`}
         </button>
-        <div className="nav-label">내 계정</div>
+        <div className="nav-label">{t`내 계정`}</div>
         <button
           type="button"
           className="nav-item"
           aria-current={page === 'account' ? 'page' : undefined}
           onClick={() => setPage('account')}
         >
-          계정 보안
+          {t`계정 보안`}
         </button>
         <div className="side-foot">
           <strong>{me.name}</strong>
           {me.loginId ?? me.email}
           <div style={{ marginTop: 8 }}>
             <button type="button" className="btn sm" onClick={() => void api.logout()}>
-              로그아웃
+              {t`로그아웃`}
             </button>
           </div>
           <ThemePicker />
@@ -529,13 +529,13 @@ function Portal({ me }: { me: Me }) {
         ) : (
           <>
             <PageHead
-              title="회사 정보"
-              description="발주사에 등록된 우리 회사 정보입니다. 연락처와 담당자는 직접 최신으로 유지해 주세요."
+              title={t`회사 정보`}
+              description={t`발주사에 등록된 우리 회사 정보입니다. 연락처와 담당자는 직접 최신으로 유지해 주세요.`}
               actions={
                 c &&
                 !editing && (
                   <button type="button" className="btn primary" onClick={() => setEditing(true)}>
-                    연락처·담당자 수정
+                    {t`연락처·담당자 수정`}
                   </button>
                 )
               }
@@ -550,7 +550,7 @@ function Portal({ me }: { me: Me }) {
                 onSaved={(next) => {
                   company.setData(next);
                   setEditing(false);
-                  setNotice('저장했습니다. 변경 내용은 발주사 담당자에게 바로 보입니다.');
+                  setNotice(t`저장했습니다. 변경 내용은 발주사 담당자에게 바로 보입니다.`);
                 }}
               />
             )}
@@ -587,14 +587,13 @@ function DocumentsPage() {
   return (
     <>
       <PageHead
-        title="서류"
-        description="사업자등록증, 통장 사본, 인증서 등 제출 서류입니다. 인증서는 만료 전에 갱신본을 올려 주세요."
+        title={t`서류`}
+        description={t`사업자등록증, 통장 사본, 인증서 등 제출 서류입니다. 인증서는 만료 전에 갱신본을 올려 주세요.`}
       />
       {docs.error && <div className="notice error">{docs.error}</div>}
       {expiring.length > 0 && (
         <div className="notice error">
-          만료되었거나 60일 안에 만료되는 서류가 {expiring.length}건 있습니다:{' '}
-          {expiring.map((d) => d.docTypeLabel).join(', ')}
+          {t`만료되었거나 60일 안에 만료되는 서류가 ${expiring.length}건 있습니다: ${expiring.map((d) => d.docTypeLabel).join(', ')}`}
         </div>
       )}
       {docs.data && <DocumentPanel docs={docs.data.items} onChanged={() => void docs.reload()} />}
@@ -606,56 +605,56 @@ function CompanyView({ c }: { c: Company }) {
   return (
     <div className="grid-2">
       <div className="card card-pad">
-        <h2>기본 정보</h2>
+        <h2>{t`기본 정보`}</h2>
         <table>
           <tbody>
-            <Row label="상호">{c.name}</Row>
-            <Row label="협력사 코드">
+            <Row label={t`상호`}>{c.name}</Row>
+            <Row label={t`협력사 코드`}>
               <span className="mono">{c.code}</span>
             </Row>
-            <Row label="사업자등록번호">
+            <Row label={t`사업자등록번호`}>
               <span className="mono">{c.bizRegNo.replace(/^(\d{3})(\d{2})(\d{5})$/, '$1-$2-$3')}</span>
             </Row>
-            <Row label="대표자">{c.ceoName ?? '-'}</Row>
-            <Row label="거래 상태">
+            <Row label={t`대표자`}>{c.ceoName ?? '-'}</Row>
+            <Row label={t`거래 상태`}>
               <Badge tone={STATUS_TONE[c.status]}>{SUPPLIER_STATUS_LABELS[c.status]}</Badge>
             </Row>
-            <Row label="거래 통화">{c.currency}</Row>
-            <Row label="등록일">{fmtDateTime(c.createdAt)}</Row>
+            <Row label={t`거래 통화`}>{c.currency}</Row>
+            <Row label={t`등록일`}>{fmtDateTime(c.createdAt)}</Row>
           </tbody>
         </table>
-        <p className="small muted">상호·사업자번호·거래 상태 변경은 발주사 구매 담당자에게 요청하세요.</p>
+        <p className="small muted">{t`상호·사업자번호·거래 상태 변경은 발주사 구매 담당자에게 요청하세요.`}</p>
       </div>
       <div className="card card-pad">
-        <h2>연락처</h2>
+        <h2>{t`연락처`}</h2>
         <table>
           <tbody>
-            <Row label="주소">{c.address ?? '-'}</Row>
-            <Row label="대표 전화">{c.phone ?? '-'}</Row>
-            <Row label="대표 이메일">{c.email ?? '-'}</Row>
-            <Row label="웹사이트">{c.website ?? '-'}</Row>
+            <Row label={t`주소`}>{c.address ?? '-'}</Row>
+            <Row label={t`대표 전화`}>{c.phone ?? '-'}</Row>
+            <Row label={t`대표 이메일`}>{c.email ?? '-'}</Row>
+            <Row label={t`웹사이트`}>{c.website ?? '-'}</Row>
           </tbody>
         </table>
-        <h2 style={{ marginTop: 18 }}>공급 품목군</h2>
+        <h2 style={{ marginTop: 18 }}>{t`공급 품목군`}</h2>
         <div className="row">
           {c.categories.length ? (
             c.categories.map((cat) => <Badge key={cat.id}>{cat.name}</Badge>)
           ) : (
-            <span className="small muted">등록된 품목군이 없습니다.</span>
+            <span className="small muted">{t`등록된 품목군이 없습니다.`}</span>
           )}
         </div>
       </div>
       <div className="card" style={{ gridColumn: '1 / -1', overflow: 'auto' }}>
         <div className="card-pad" style={{ paddingBottom: 8 }}>
-          <h2 style={{ margin: 0 }}>담당자</h2>
+          <h2 style={{ margin: 0 }}>{t`담당자`}</h2>
         </div>
         <table>
           <thead>
             <tr>
-              <th>이름</th>
-              <th>직책</th>
-              <th>이메일</th>
-              <th>전화</th>
+              <th>{t`이름`}</th>
+              <th>{t`직책`}</th>
+              <th>{t`이메일`}</th>
+              <th>{t`전화`}</th>
               <th />
             </tr>
           </thead>
@@ -666,12 +665,12 @@ function CompanyView({ c }: { c: Company }) {
                 <td className="small">{p.title ?? '-'}</td>
                 <td className="small">{p.email ?? '-'}</td>
                 <td className="small">{p.phone ?? '-'}</td>
-                <td>{p.isPrimary && <Badge tone="info">대표</Badge>}</td>
+                <td>{p.isPrimary && <Badge tone="info">{t`대표`}</Badge>}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        {!c.contacts.length && <div className="empty">등록된 담당자가 없습니다.</div>}
+        {!c.contacts.length && <div className="empty">{t`등록된 담당자가 없습니다.`}</div>}
       </div>
     </div>
   );
@@ -749,19 +748,19 @@ function CompanyEdit({
       {error && <div className="notice error">{error}</div>}
       <div className="form" style={{ gridTemplateColumns: '1fr 1fr' }}>
         <label style={{ gridColumn: '1 / -1' }}>
-          주소
+          {t`주소`}
           <input className="input" value={address} onChange={(e) => setAddress(e.target.value)} />
         </label>
         <label>
-          대표 전화
+          {t`대표 전화`}
           <input className="input" value={phone} onChange={(e) => setPhone(e.target.value)} />
         </label>
         <label>
-          대표 이메일
+          {t`대표 이메일`}
           <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
         <label style={{ gridColumn: '1 / -1' }}>
-          웹사이트
+          {t`웹사이트`}
           <input
             className="input"
             placeholder="https://"
@@ -770,16 +769,16 @@ function CompanyEdit({
           />
         </label>
       </div>
-      <h2 style={{ marginTop: 20 }}>담당자</h2>
+      <h2 style={{ marginTop: 20 }}>{t`담당자`}</h2>
       <div style={{ overflow: 'auto' }}>
         <table>
           <thead>
             <tr>
-              <th>이름</th>
-              <th>직책</th>
-              <th>이메일</th>
-              <th>전화</th>
-              <th>대표</th>
+              <th>{t`이름`}</th>
+              <th>{t`직책`}</th>
+              <th>{t`이메일`}</th>
+              <th>{t`전화`}</th>
+              <th>{t`대표`}</th>
               <th />
             </tr>
           </thead>
@@ -821,7 +820,7 @@ function CompanyEdit({
                     name="primary"
                     checked={x.isPrimary}
                     onChange={() => patch(i, 'isPrimary', true)}
-                    aria-label="대표 담당자"
+                    aria-label={t`대표 담당자`}
                   />
                 </td>
                 <td>
@@ -830,7 +829,7 @@ function CompanyEdit({
                     className="btn sm danger"
                     onClick={() => setContacts((cs) => cs.filter((_, j) => j !== i))}
                   >
-                    삭제
+                    {t`삭제`}
                   </button>
                 </td>
               </tr>
@@ -844,14 +843,14 @@ function CompanyEdit({
           className="btn sm"
           onClick={() => setContacts((cs) => [...cs, { name: '', isPrimary: cs.length === 0 }])}
         >
-          담당자 추가
+          {t`담당자 추가`}
         </button>
         <span className="spacer" />
         <button type="button" className="btn" onClick={onCancel}>
-          취소
+          {tx('action')`취소`}
         </button>
         <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>
-          저장
+          {t`저장`}
         </button>
       </div>
     </div>
@@ -859,9 +858,9 @@ function CompanyEdit({
 }
 
 const THEMES: { value: ThemeMode; label: string }[] = [
-  { value: 'system', label: '시스템' },
-  { value: 'light', label: '라이트' },
-  { value: 'dark', label: '다크' },
+  { value: 'system', label: msg('시스템') },
+  { value: 'light', label: msg('라이트') },
+  { value: 'dark', label: msg('다크') },
 ];
 
 /** Saves the account's language and reloads, so every screen and server text follows it. */
@@ -875,10 +874,15 @@ function ThemePicker() {
   const [mode, setMode] = useThemeMode();
   return (
     <fieldset className="theme-pick" style={{ marginTop: 10 }}>
-      <legend className="sr-only">화면 테마</legend>
-      {THEMES.map((t) => (
-        <button key={t.value} type="button" aria-pressed={mode === t.value} onClick={() => setMode(t.value)}>
-          {t.label}
+      <legend className="sr-only">{t`화면 테마`}</legend>
+      {THEMES.map((theme) => (
+        <button
+          key={theme.value}
+          type="button"
+          aria-pressed={mode === theme.value}
+          onClick={() => setMode(theme.value)}
+        >
+          {tr(theme.label)}
         </button>
       ))}
     </fieldset>

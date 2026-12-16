@@ -1,3 +1,4 @@
+import { t, tx } from '@zaidentia/shared/i18n';
 import { Badge, createApi, PageHead, useLoad } from '@zaidentia/ui';
 import { useState } from 'react';
 
@@ -64,10 +65,10 @@ const STATE_TONE: Record<State, 'ok' | 'warn' | 'bad' | 'info' | 'neutral'> = {
   none: 'neutral',
 };
 const STATE_ICON: Record<State, string> = { overdue: '! ', today: '● ', soon: '', later: '', none: '' };
-const EMAIL_MODES: Array<[EmailMode, string]> = [
-  ['immediate', '즉시'],
-  ['digest', '하루 한 번 요약'],
-  ['off', '받지 않음'],
+const emailModes = (): Array<[EmailMode, string]> => [
+  ['immediate', t`즉시`],
+  ['digest', t`하루 한 번 요약`],
+  ['off', tx('email')`받지 않음`],
 ];
 
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
@@ -76,7 +77,7 @@ function when(iso: string) {
   const d = kst(iso);
   const todayKst = kst(new Date().toISOString()).slice(0, 10);
   return d.slice(0, 10) === todayKst
-    ? `오늘 ${d.slice(11, 16)}`
+    ? t`오늘 ${d.slice(11, 16)}`
     : `${d.slice(5, 10).replace('-', '.')} ${d.slice(11, 16)}`;
 }
 function dueText(i: AgendaItem) {
@@ -101,47 +102,47 @@ export function HomePage({
   const a = agenda.data;
   const groups: Array<[string, AgendaItem[]]> = a
     ? [
-        ['기한 지남', a.items.filter((i) => i.state === 'overdue')],
-        ['오늘', a.items.filter((i) => i.state === 'today')],
-        ['7일 이내', a.items.filter((i) => i.state === 'soon')],
-        ['이후', a.items.filter((i) => i.state === 'later')],
-        ['기한 없음', a.items.filter((i) => i.state === 'none')],
+        [t`기한 지남`, a.items.filter((i) => i.state === 'overdue')],
+        [t`오늘`, a.items.filter((i) => i.state === 'today')],
+        [t`7일 이내`, a.items.filter((i) => i.state === 'soon')],
+        [t`이후`, a.items.filter((i) => i.state === 'later')],
+        [t`기한 없음`, a.items.filter((i) => i.state === 'none')],
       ]
     : [];
   return (
     <>
       <PageHead
-        title="홈"
-        description={`${companyName} 담당자가 처리할 일과 새 알림입니다. 기한이 지난 일부터 보여줍니다.`}
+        title={t`홈`}
+        description={t`${companyName} 담당자가 처리할 일과 새 알림입니다. 기한이 지난 일부터 보여줍니다.`}
       />
       {agenda.error && <div className="notice error">{agenda.error}</div>}
       {a && (
         <div className="stats">
           <div className="card stat">
-            <div className="label">처리할 일</div>
+            <div className="label">{t`처리할 일`}</div>
             <div className="value">{a.summary.mine}</div>
           </div>
           <div className={`card stat ${a.summary.overdue ? 'warn' : 'ok'}`}>
-            <div className="label">기한 지남</div>
+            <div className="label">{t`기한 지남`}</div>
             <div className="value">{a.summary.overdue}</div>
-            <div className="sub">{a.summary.overdue ? '! 지금 처리해 주세요' : '✓ 없음'}</div>
+            <div className="sub">{a.summary.overdue ? t`! 지금 처리해 주세요` : t`✓ 없음`}</div>
           </div>
           <div className="card stat">
-            <div className="label">오늘 · 7일 이내</div>
+            <div className="label">{t`오늘 · 7일 이내`}</div>
             <div className="value">
               {a.summary.today} · {a.summary.soon}
             </div>
           </div>
           <div className="card stat">
-            <div className="label">읽지 않은 알림</div>
+            <div className="label">{t`읽지 않은 알림`}</div>
             <div className="value">{recent.data?.unread ?? '-'}</div>
           </div>
         </div>
       )}
       <div className="home-grid">
         <div className="card card-pad">
-          <h2>할 일</h2>
-          {a && a.items.length === 0 && <div className="empty">처리할 일이 없습니다.</div>}
+          <h2>{t`할 일`}</h2>
+          {a && a.items.length === 0 && <div className="empty">{t`처리할 일이 없습니다.`}</div>}
           {groups
             .filter(([, list]) => list.length)
             .map(([label, list]) => (
@@ -173,7 +174,7 @@ export function HomePage({
                         className="btn sm"
                         onClick={() => onOpen(i.relatedType, i.relatedId)}
                       >
-                        열기
+                        {t`열기`}
                       </button>
                     </li>
                   ))}
@@ -183,12 +184,14 @@ export function HomePage({
         </div>
         <div className="card card-pad">
           <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
-            <h2 style={{ margin: 0 }}>새 알림</h2>
+            <h2 style={{ margin: 0 }}>{t`새 알림`}</h2>
             <button type="button" className="btn sm" onClick={onShowNotifications}>
-              알림함
+              {t`알림함`}
             </button>
           </div>
-          {recent.data && recent.data.items.length === 0 && <div className="empty">새 알림이 없습니다.</div>}
+          {recent.data && recent.data.items.length === 0 && (
+            <div className="empty">{t`새 알림이 없습니다.`}</div>
+          )}
           <ul className="inbox compact">
             {recent.data?.items.map((n) => (
               <li key={n.id} className="unread">
@@ -219,8 +222,8 @@ export function NotificationsPage({
   return (
     <>
       <PageHead
-        title="알림"
-        description="발주사가 보낸 요청·리마인더가 모두 여기에 남습니다. 메일 수신 방식은 주제별로 정할 수 있습니다."
+        title={t`알림`}
+        description={t`발주사가 보낸 요청·리마인더가 모두 여기에 남습니다. 메일 수신 방식은 주제별로 정할 수 있습니다.`}
         actions={
           <>
             <button
@@ -229,7 +232,7 @@ export function NotificationsPage({
               aria-pressed={tab === 'inbox'}
               onClick={() => setTab('inbox')}
             >
-              알림함
+              {t`알림함`}
             </button>
             <button
               type="button"
@@ -237,7 +240,7 @@ export function NotificationsPage({
               aria-pressed={tab === 'settings'}
               onClick={() => setTab('settings')}
             >
-              메일 설정
+              {t`메일 설정`}
             </button>
           </>
         }
@@ -310,7 +313,7 @@ function Inbox({ onOpen, onUnreadChange }: { onOpen: OpenRelated; onUnreadChange
             setUnreadOnly(false);
           }}
         >
-          전체
+          {t`전체`}
         </button>
         <button
           type="button"
@@ -323,7 +326,7 @@ function Inbox({ onOpen, onUnreadChange }: { onOpen: OpenRelated; onUnreadChange
             setUnreadOnly(true);
           }}
         >
-          읽지 않음 {page.data ? unreadCount : ''}
+          {t`읽지 않음 ${page.data ? unreadCount : ''}`}
         </button>
         <span className="spacer" />
         <button
@@ -332,12 +335,12 @@ function Inbox({ onOpen, onUnreadChange }: { onOpen: OpenRelated; onUnreadChange
           disabled={!items.some((n) => !n.read)}
           onClick={() => void markRead('all')}
         >
-          모두 읽음
+          {t`모두 읽음`}
         </button>
       </div>
       {(page.error || error) && <div className="notice error">{page.error ?? error}</div>}
       {page.data && items.length === 0 && (
-        <div className="empty">{unreadOnly ? '읽지 않은 알림이 없습니다.' : '알림이 없습니다.'}</div>
+        <div className="empty">{unreadOnly ? t`읽지 않은 알림이 없습니다.` : t`알림이 없습니다.`}</div>
       )}
       <ul className="inbox">
         {items.map((n) => (
@@ -352,7 +355,7 @@ function Inbox({ onOpen, onUnreadChange }: { onOpen: OpenRelated; onUnreadChange
               }}
             >
               <span className="inbox-dot" aria-hidden="true" />
-              <span className="sr-only">{n.read ? '읽음' : '읽지 않음'}</span>
+              <span className="sr-only">{n.read ? t`읽음` : t`읽지 않음`}</span>
               <span className="inbox-title">{n.title}</span>
               <span className="inbox-meta">
                 {n.topicLabel} · {when(n.createdAt)}
@@ -367,10 +370,10 @@ function Inbox({ onOpen, onUnreadChange }: { onOpen: OpenRelated; onUnreadChange
                     className="btn sm primary"
                     onClick={() => {
                       if (!onOpen(n.relatedType!, n.relatedId))
-                        setError('이 알림에는 열 수 있는 화면이 없습니다.');
+                        setError(t`이 알림에는 열 수 있는 화면이 없습니다.`);
                     }}
                   >
-                    관련 화면 열기
+                    {t`관련 화면 열기`}
                   </button>
                 )}
               </div>
@@ -381,7 +384,7 @@ function Inbox({ onOpen, onUnreadChange }: { onOpen: OpenRelated; onUnreadChange
       {cursor && (
         <div className="row" style={{ marginTop: 12 }}>
           <button type="button" className="btn sm" onClick={() => void loadMore()}>
-            더 보기
+            {t`더 보기`}
           </button>
         </div>
       )}
@@ -401,7 +404,7 @@ function Settings() {
   return (
     <div className="card card-pad">
       <p className="muted" style={{ marginTop: 0 }}>
-        어떤 방식을 고르든 알림함에는 모두 남습니다. 요약 메일은 매일 오전 8시에 한 번 보냅니다.
+        {t`어떤 방식을 고르든 알림함에는 모두 남습니다. 요약 메일은 매일 오전 8시에 한 번 보냅니다.`}
       </p>
       {prefs.error && <div className="notice error">{prefs.error}</div>}
       {error && <div className="notice error">{error}</div>}
@@ -409,8 +412,8 @@ function Settings() {
       <table>
         <thead>
           <tr>
-            <th>주제</th>
-            <th>메일 수신</th>
+            <th>{t`주제`}</th>
+            <th>{t`메일 수신`}</th>
           </tr>
         </thead>
         <tbody>
@@ -419,7 +422,7 @@ function Settings() {
               <td>{p.label}</td>
               <td>
                 <div className="row">
-                  {EMAIL_MODES.map(([mode, label]) => (
+                  {emailModes().map(([mode, label]) => (
                     <button
                       key={mode}
                       type="button"
@@ -447,7 +450,7 @@ function Settings() {
           disabled={saving || !changed.length}
           onClick={() => setDraft(null)}
         >
-          되돌리기
+          {t`되돌리기`}
         </button>
         <button
           type="button"
@@ -462,7 +465,7 @@ function Settings() {
               });
               prefs.setData(r);
               setDraft(null);
-              setNotice('저장했습니다.');
+              setNotice(t`저장했습니다.`);
             } catch (err) {
               setError((err as Error).message);
             } finally {
@@ -470,7 +473,7 @@ function Settings() {
             }
           }}
         >
-          저장{changed.length ? ` (${changed.length})` : ''}
+          {t`저장${changed.length ? ` (${changed.length})` : ''}`}
         </button>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { t } from '@zaidentia/shared/i18n';
 import { APPLICATION_STATUS_LABELS, type ApplicationStatus } from '@zaidentia/shared/labels';
 import { ApiError, Badge, createApi, PageHead, useLoad } from '@zaidentia/ui';
 import { useEffect, useState } from 'react';
@@ -71,8 +72,8 @@ export function ApplicationPage({ onStatusChange }: { onStatusChange: () => void
   if (!a)
     return (
       <>
-        <PageHead title="등록 신청" />
-        <div className="empty">등록 신청서가 없습니다. 발주사 구매 담당자에게 문의하세요.</div>
+        <PageHead title={t`등록 신청`} />
+        <div className="empty">{t`등록 신청서가 없습니다. 발주사 구매 담당자에게 문의하세요.`}</div>
       </>
     );
 
@@ -105,7 +106,7 @@ export function ApplicationPage({ onStatusChange }: { onStatusChange: () => void
         introduction: intro.trim() || null,
       });
       app.setData({ application: next });
-      setNotice('저장했습니다.');
+      setNotice(t`저장했습니다.`);
       return true;
     } catch (err) {
       setError(errorText(err));
@@ -121,7 +122,7 @@ export function ApplicationPage({ onStatusChange }: { onStatusChange: () => void
     try {
       const next = await api.post<Application>('/application/submit');
       app.setData({ application: next });
-      setNotice('제출했습니다. 발주사 담당자가 심사한 뒤 결과를 메일로 알려 드립니다.');
+      setNotice(t`제출했습니다. 발주사 담당자가 심사한 뒤 결과를 메일로 알려 드립니다.`);
       onStatusChange();
     } catch (err) {
       setError(errorText(err));
@@ -135,18 +136,18 @@ export function ApplicationPage({ onStatusChange }: { onStatusChange: () => void
   const setC = (k: keyof Application['company']) => (e: { target: { value: string } }) =>
     setCompany((c) => (c ? { ...c, [k]: e.target.value } : c));
   const banner: Record<ApplicationStatus, string> = {
-    draft: '아래 항목을 모두 채우고 서류를 올린 뒤 제출하세요.',
-    submitted: '제출한 신청서를 발주사가 심사하고 있습니다. 심사 중에는 수정할 수 없습니다.',
-    returned: '보완 요청을 받았습니다. 아래 의견을 확인해 수정한 뒤 다시 제출하세요.',
-    approved: '협력사 등록이 승인되었습니다.',
-    rejected: '등록 신청이 반려되었습니다.',
+    draft: t`아래 항목을 모두 채우고 서류를 올린 뒤 제출하세요.`,
+    submitted: t`제출한 신청서를 발주사가 심사하고 있습니다. 심사 중에는 수정할 수 없습니다.`,
+    returned: t`보완 요청을 받았습니다. 아래 의견을 확인해 수정한 뒤 다시 제출하세요.`,
+    approved: t`협력사 등록이 승인되었습니다.`,
+    rejected: t`등록 신청이 반려되었습니다.`,
   };
 
   return (
     <>
       <PageHead
-        title="협력사 등록 신청"
-        description={`${a.code} · ${a.submitCount ? `${a.submitCount}회 제출` : '미제출'}`}
+        title={t`협력사 등록 신청`}
+        description={`${a.code} · ${a.submitCount ? t`${a.submitCount}회 제출` : t`미제출`}`}
         actions={<Badge tone={TONE[a.status]}>{APPLICATION_STATUS_LABELS[a.status]}</Badge>}
       />
       <div className={`notice ${a.status === 'returned' || a.status === 'rejected' ? 'error' : ''}`}>
@@ -154,7 +155,7 @@ export function ApplicationPage({ onStatusChange }: { onStatusChange: () => void
         {a.decisionReason &&
           (a.status === 'returned' || a.status === 'rejected' || a.status === 'approved') && (
             <div style={{ marginTop: 4 }}>
-              <strong>심사 의견:</strong> {a.decisionReason}
+              <strong>{t`심사 의견:`}</strong> {a.decisionReason}
             </div>
           )}
       </div>
@@ -162,7 +163,7 @@ export function ApplicationPage({ onStatusChange }: { onStatusChange: () => void
       {notice && <div className="notice success">{notice}</div>}
 
       <div className="card card-pad" style={{ marginBottom: 14 }}>
-        <h2>제출 전 확인</h2>
+        <h2>{t`제출 전 확인`}</h2>
         <ul style={{ margin: 0, paddingLeft: 18 }}>
           {a.checklist
             .filter((c) => c.key !== 'docs_verified')
@@ -177,31 +178,31 @@ export function ApplicationPage({ onStatusChange }: { onStatusChange: () => void
       {company && (
         <div className="grid-2">
           <div className="card card-pad">
-            <h2>회사 정보</h2>
+            <h2>{t`회사 정보`}</h2>
             <fieldset disabled={!editable} style={{ border: 0, padding: 0, margin: 0 }}>
               <div className="form">
                 <label>
-                  상호
+                  {t`상호`}
                   <input className="input" value={company.name} onChange={setC('name')} />
                 </label>
                 <label>
-                  사업자등록번호
+                  {t`사업자등록번호`}
                   <input className="input mono" value={company.bizRegNo} readOnly />
                 </label>
                 <label>
-                  대표자
+                  {t`대표자`}
                   <input className="input" value={company.ceoName ?? ''} onChange={setC('ceoName')} />
                 </label>
                 <label>
-                  주소
+                  {t`주소`}
                   <input className="input" value={company.address ?? ''} onChange={setC('address')} />
                 </label>
                 <label>
-                  대표 전화
+                  {t`대표 전화`}
                   <input className="input" value={company.phone ?? ''} onChange={setC('phone')} />
                 </label>
                 <label>
-                  대표 이메일
+                  {t`대표 이메일`}
                   <input
                     className="input"
                     type="email"
@@ -210,7 +211,7 @@ export function ApplicationPage({ onStatusChange }: { onStatusChange: () => void
                   />
                 </label>
                 <label>
-                  웹사이트
+                  {t`웹사이트`}
                   <input
                     className="input"
                     placeholder="https://"
@@ -222,11 +223,11 @@ export function ApplicationPage({ onStatusChange }: { onStatusChange: () => void
             </fieldset>
           </div>
           <div className="card card-pad">
-            <h2>대금 지급 계좌</h2>
+            <h2>{t`대금 지급 계좌`}</h2>
             <fieldset disabled={!editable} style={{ border: 0, padding: 0, margin: 0 }}>
               <div className="form">
                 <label>
-                  은행
+                  {t`은행`}
                   <input
                     className="input"
                     value={bank.bankName}
@@ -234,7 +235,7 @@ export function ApplicationPage({ onStatusChange }: { onStatusChange: () => void
                   />
                 </label>
                 <label>
-                  예금주
+                  {t`예금주`}
                   <input
                     className="input"
                     value={bank.accountHolder}
@@ -242,32 +243,32 @@ export function ApplicationPage({ onStatusChange }: { onStatusChange: () => void
                   />
                 </label>
                 <label>
-                  계좌번호
-                  {a.bank.accountNoMasked ? ` (등록됨: ${a.bank.accountNoMasked} — 바꿀 때만 입력)` : ''}
+                  {t`계좌번호`}
+                  {a.bank.accountNoMasked ? t` (등록됨: ${a.bank.accountNoMasked} — 바꿀 때만 입력)` : ''}
                   <input
                     className="input mono"
                     inputMode="numeric"
                     autoComplete="off"
-                    placeholder="숫자와 하이픈"
+                    placeholder={t`숫자와 하이픈`}
                     value={bank.accountNo}
                     onChange={(e) => setBank((b) => ({ ...b, accountNo: e.target.value }))}
                   />
                 </label>
               </div>
             </fieldset>
-            <p className="small muted">계좌번호는 암호화해 보관하며, 통장 사본과 대조해 확인합니다.</p>
-            <h2 style={{ marginTop: 18 }}>회사 소개</h2>
+            <p className="small muted">{t`계좌번호는 암호화해 보관하며, 통장 사본과 대조해 확인합니다.`}</p>
+            <h2 style={{ marginTop: 18 }}>{t`회사 소개`}</h2>
             <textarea
               className="input"
               rows={4}
               disabled={!editable}
-              placeholder="주요 생산품, 설비, 생산능력, 주요 거래처 등"
+              placeholder={t`주요 생산품, 설비, 생산능력, 주요 거래처 등`}
               value={intro}
               onChange={(e) => setIntro(e.target.value)}
             />
           </div>
           <div className="card card-pad" style={{ gridColumn: '1 / -1' }}>
-            <h2>공급 가능 품목군</h2>
+            <h2>{t`공급 가능 품목군`}</h2>
             <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
               {(cats.data ?? []).map((c) => (
                 <label
@@ -302,10 +303,10 @@ export function ApplicationPage({ onStatusChange }: { onStatusChange: () => void
         <div className="row" style={{ marginTop: 14 }}>
           <span className="spacer" />
           <button type="button" className="btn" disabled={busy} onClick={() => void save()}>
-            임시 저장
+            {t`임시 저장`}
           </button>
           <button type="button" className="btn primary" disabled={busy} onClick={() => void submit()}>
-            {a.status === 'returned' ? '보완 후 다시 제출' : '심사 요청 제출'}
+            {a.status === 'returned' ? t`보완 후 다시 제출` : t`심사 요청 제출`}
           </button>
         </div>
       )}

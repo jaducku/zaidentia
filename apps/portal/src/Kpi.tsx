@@ -1,3 +1,4 @@
+import { intlLocale, t } from '@zaidentia/shared/i18n';
 import { createApi, PageHead, useLoad } from '@zaidentia/ui';
 import { useEffect, useRef, useState } from 'react';
 
@@ -56,7 +57,7 @@ interface Kpi {
 }
 
 const num = (n: number | null | undefined, digits = 0) =>
-  n === null || n === undefined ? '-' : n.toLocaleString('ko-KR', { maximumFractionDigits: digits });
+  n === null || n === undefined ? '-' : n.toLocaleString(intlLocale(), { maximumFractionDigits: digits });
 const pct = (n: number | null) => (n === null ? '-' : `${n}%`);
 const met = (v: number | null, target: number, lowerIsBetter = false) =>
   v === null ? null : lowerIsBetter ? v <= target : v >= target;
@@ -69,94 +70,98 @@ export function KpiPage() {
   return (
     <>
       <PageHead
-        title="성과 지표"
-        description="발주사가 측정하는 납기 준수율과 입고 품질입니다. 매일 갱신됩니다."
+        title={t`성과 지표`}
+        description={t`발주사가 측정하는 납기 준수율과 입고 품질입니다. 매일 갱신됩니다.`}
         actions={
           <select className="input" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
-            <option value={6}>최근 6개월</option>
-            <option value={12}>최근 12개월</option>
-            <option value={24}>최근 24개월</option>
+            <option value={6}>{t`최근 6개월`}</option>
+            <option value={12}>{t`최근 12개월`}</option>
+            <option value={24}>{t`최근 24개월`}</option>
           </select>
         }
       />
       {kpi.error && <div className="notice error">{kpi.error}</div>}
       {!k ? (
-        kpi.loading && <div className="empty">불러오는 중…</div>
+        kpi.loading && <div className="empty">{t`불러오는 중…`}</div>
       ) : (
         <>
           <div className="stats">
             <Stat
-              label="납기 준수율"
+              label={t`납기 준수율`}
               value={pct(k.delivery.totals.otd)}
               ok={met(k.delivery.totals.otd, k.targets.otd)}
-              sub={`목표 ${k.targets.otd}% · 정시 ${k.delivery.totals.onTime}/${k.delivery.totals.measured}라인`}
+              sub={t`목표 ${k.targets.otd}% · 정시 ${k.delivery.totals.onTime}/${k.delivery.totals.measured}라인`}
             />
             <Stat
-              label="입고 불량 PPM"
+              label={t`입고 불량 PPM`}
               value={num(k.quality.totals.ppm)}
               ok={met(k.quality.totals.ppm, k.targets.ppm, true)}
-              sub={`목표 ${k.targets.ppm} 이하 · 불합격 ${num(k.quality.totals.rejected)}`}
+              sub={t`목표 ${k.targets.ppm} 이하 · 불합격 ${num(k.quality.totals.rejected)}`}
             />
             <Stat
-              label="수입검사 로트 합격률"
+              label={t`수입검사 로트 합격률`}
               value={pct(k.quality.totals.lar)}
               ok={met(k.quality.totals.lar, k.targets.lar)}
-              sub={`목표 ${k.targets.lar}% · ${k.quality.totals.lotsAccepted}/${k.quality.totals.lots}로트`}
+              sub={t`목표 ${k.targets.lar}% · ${k.quality.totals.lotsAccepted}/${k.quality.totals.lots}로트`}
             />
-            <Stat label="부적합(NCR)" value={`${k.quality.totals.ncrs}건`} sub={`${k.period.from} 이후`} />
             <Stat
-              label="납기 지난 미납 라인"
-              value={`${k.delivery.overdue.length}개`}
+              label={t`부적합(NCR)`}
+              value={t`${k.quality.totals.ncrs}건`}
+              sub={t`${k.period.from} 이후`}
+            />
+            <Stat
+              label={t`납기 지난 미납 라인`}
+              value={t`${k.delivery.overdue.length}개`}
               ok={k.delivery.overdue.length === 0}
-              sub="지금 기준"
+              sub={t`지금 기준`}
             />
           </div>
           <div className="grid-2">
             <div className="card card-pad">
-              <h2>월별 납기 준수율</h2>
+              <h2>{t`월별 납기 준수율`}</h2>
               <Trend
-                label="월별 납기 준수율"
+                label={t`월별 납기 준수율`}
                 values={k.delivery.months.map((m) => ({
                   month: m.month,
                   value: m.otd,
-                  note: m.measured ? `${m.onTime}/${m.measured}라인` : '',
+                  note: m.measured ? t`${m.onTime}/${m.measured}라인` : '',
                 }))}
                 domain={[0, 100]}
                 target={k.targets.otd}
                 format={(v) => `${num(v, 1)}%`}
               />
               <p className="muted small">
-                확정 납기(없으면 요청 납기) + {k.graceDays}일 안에 전량 입고된 라인의 비율입니다.
+                {t`확정 납기(없으면 요청 납기) + ${k.graceDays}일 안에 전량 입고된 라인의 비율입니다.`}
               </p>
             </div>
             <div className="card card-pad">
-              <h2>월별 입고 불량 PPM</h2>
+              <h2>{t`월별 입고 불량 PPM`}</h2>
               <Trend
-                label="월별 입고 불량 PPM"
+                label={t`월별 입고 불량 PPM`}
                 values={k.quality.months.map((m) => ({
                   month: m.month,
                   value: m.ppm,
-                  note: m.received ? `입고 ${num(m.received)} · 불합격 ${num(m.rejected)}` : '',
+                  note: m.received ? t`입고 ${num(m.received)} · 불합격 ${num(m.rejected)}` : '',
                 }))}
                 target={k.targets.ppm}
                 format={(v) => num(v)}
               />
-              <p className="muted small">불합격 수량 ÷ 입고 수량 × 1,000,000</p>
+              <p className="muted small">{t`불합격 수량 ÷ 입고 수량 × 1,000,000`}</p>
             </div>
           </div>
           <div className="card card-pad" style={{ marginTop: 16 }}>
-            <h2>납기가 지난 미납 라인</h2>
+            <h2>{t`납기가 지난 미납 라인`}</h2>
             {k.delivery.overdue.length === 0 ? (
-              <div className="empty">납기가 지난 미납 라인이 없습니다.</div>
+              <div className="empty">{t`납기가 지난 미납 라인이 없습니다.`}</div>
             ) : (
               <table>
                 <thead>
                   <tr>
-                    <th>발주</th>
-                    <th>품목</th>
-                    <th className="num">미납</th>
-                    <th>납기</th>
-                    <th className="num">지연</th>
+                    <th>{t`발주`}</th>
+                    <th>{t`품목`}</th>
+                    <th className="num">{t`미납`}</th>
+                    <th>{t`납기`}</th>
+                    <th className="num">{t`지연`}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -172,7 +177,7 @@ export function KpiPage() {
                         {num(l.open, 2)} {l.item.uom}
                       </td>
                       <td>{l.due}</td>
-                      <td className="num">{l.daysLate}일</td>
+                      <td className="num">{t`${l.daysLate}일`}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -181,18 +186,18 @@ export function KpiPage() {
           </div>
           <div style={{ marginTop: 16 }}>
             <div className="card card-pad">
-              <h2>최근 불합격 입고</h2>
+              <h2>{t`최근 불합격 입고`}</h2>
               {k.rejections.length === 0 ? (
-                <div className="empty">불합격 입고가 없습니다.</div>
+                <div className="empty">{t`불합격 입고가 없습니다.`}</div>
               ) : (
                 <table>
                   <thead>
                     <tr>
-                      <th>입고일</th>
-                      <th>품목</th>
-                      <th>발주</th>
-                      <th className="num">불합격</th>
-                      <th>사유</th>
+                      <th>{t`입고일`}</th>
+                      <th>{t`품목`}</th>
+                      <th>{t`발주`}</th>
+                      <th className="num">{t`불합격`}</th>
+                      <th>{t`사유`}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -216,13 +221,13 @@ export function KpiPage() {
           </div>
           {k.quality.defectTypes.length > 0 && (
             <div className="card card-pad" style={{ marginTop: 16 }}>
-              <h2>부적합 유형</h2>
+              <h2>{t`부적합 유형`}</h2>
               <table>
                 <tbody>
                   {k.quality.defectTypes.map((d) => (
                     <tr key={d.type}>
                       <td>{d.label}</td>
-                      <td className="num">{d.count}건</td>
+                      <td className="num">{t`${d.count}건`}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -319,7 +324,7 @@ function Trend({
             <g key={v.month}>
               <rect className="hit" x={x} y={padT} width={band} height={plotH}>
                 <title>
-                  {`${v.month} ${v.value === null ? '데이터 없음' : format(v.value)}${v.note ? ` (${v.note})` : ''}`}
+                  {`${v.month} ${v.value === null ? t`데이터 없음` : format(v.value)}${v.note ? ` (${v.note})` : ''}`}
                 </title>
               </rect>
               {top !== null && base - top > 0.5 && (
@@ -331,7 +336,13 @@ function Trend({
               )}
               {i % Math.max(1, Math.ceil(30 / band)) === 0 && (
                 <text x={x + band / 2} y={H - 6} textAnchor="middle">
-                  {Number(v.month.slice(5))}월
+                  {new Date(Date.UTC(2000, Number(v.month.slice(5)) - 1, 1)).toLocaleDateString(
+                    intlLocale(),
+                    {
+                      month: 'short',
+                      timeZone: 'UTC',
+                    },
+                  )}
                 </text>
               )}
             </g>
@@ -340,7 +351,7 @@ function Trend({
         <line className="base-line" x1={padL} x2={W - padR} y1={y(lo)} y2={y(lo)} />
         <line className="target-line" x1={padL} x2={W - padR} y1={y(target)} y2={y(target)} />
         <text className="target-label" x={W - padR + 6} y={y(target) + 4}>
-          목표 {format(target)}
+          {t`목표 ${format(target)}`}
         </text>
       </svg>
     </div>

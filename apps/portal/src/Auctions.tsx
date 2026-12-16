@@ -1,3 +1,4 @@
+import { intlLocale, t } from '@zaidentia/shared/i18n';
 import { ApiError, Badge, createApi, fmtDateTime, PageHead, useLoad } from '@zaidentia/ui';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 
@@ -69,9 +70,9 @@ const TONE: Record<Status, 'ok' | 'warn' | 'bad' | 'info' | 'neutral'> = {
   cancelled: 'neutral',
 };
 const num = (n: number | null | undefined) =>
-  n === null || n === undefined ? '-' : n.toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+  n === null || n === undefined ? '-' : n.toLocaleString(intlLocale(), { maximumFractionDigits: 2 });
 const live = (s: Status) => s === 'scheduled' || s === 'running';
-const errorText = (err: unknown) => (err instanceof ApiError ? err.message : '요청을 처리하지 못했습니다.');
+const errorText = (err: unknown) => (err instanceof ApiError ? err.message : t`요청을 처리하지 못했습니다.`);
 
 /** Reverse auctions the supplier is invited to: rules, live rank and bidding. */
 export function AuctionsPage({
@@ -90,18 +91,18 @@ function AuctionList({ onOpen }: { onOpen: (id: string) => void }) {
   return (
     <>
       <PageHead
-        title="역경매"
-        description="초대받은 역경매입니다. 진행 시간 동안 단가를 낮춰 여러 번 입찰할 수 있습니다."
+        title={t`역경매`}
+        description={t`초대받은 역경매입니다. 진행 시간 동안 단가를 낮춰 여러 번 입찰할 수 있습니다.`}
       />
       {list.error && <div className="notice error">{list.error}</div>}
       <div className="card" style={{ overflow: 'auto' }}>
         <table>
           <thead>
             <tr>
-              <th>번호</th>
-              <th>제목</th>
-              <th>상태</th>
-              <th>일정</th>
+              <th>{t`번호`}</th>
+              <th>{t`제목`}</th>
+              <th>{t`상태`}</th>
+              <th>{t`일정`}</th>
             </tr>
           </thead>
           <tbody>
@@ -115,9 +116,9 @@ function AuctionList({ onOpen }: { onOpen: (id: string) => void }) {
                 </td>
                 <td>
                   {r.result === 'awarded' ? (
-                    <Badge tone="ok">낙찰</Badge>
+                    <Badge tone="ok">{t`낙찰`}</Badge>
                   ) : r.result === 'not_awarded' ? (
-                    <Badge tone="neutral">미선정</Badge>
+                    <Badge tone="neutral">{t`미선정`}</Badge>
                   ) : (
                     <Badge tone={TONE[r.status]}>{r.statusLabel}</Badge>
                   )}
@@ -130,7 +131,7 @@ function AuctionList({ onOpen }: { onOpen: (id: string) => void }) {
             {!list.loading && rows.length === 0 && (
               <tr>
                 <td colSpan={4} className="muted">
-                  초대받은 역경매가 없습니다.
+                  {t`초대받은 역경매가 없습니다.`}
                 </td>
               </tr>
             )}
@@ -185,7 +186,7 @@ function AuctionView({ id, onBack }: { id: string; onBack: () => void }) {
   }, [id, status]);
 
   if (first.error) return <div className="notice error">{first.error}</div>;
-  if (!a) return <div className="muted">불러오는 중…</div>;
+  if (!a) return <div className="muted">{t`불러오는 중…`}</div>;
   return <AuctionBody a={a} onChange={setA} onBack={onBack} />;
 }
 
@@ -242,7 +243,7 @@ function AuctionBody({
       });
       onChange(next);
       setNotice(
-        `입찰했습니다: 합계 ${num(next.myBest)} ${a.currency} (${fmtDateTime(next.serverTime)}). 순위는 위에서 실시간으로 바뀝니다.`,
+        t`입찰했습니다: 합계 ${num(next.myBest)} ${a.currency} (${fmtDateTime(next.serverTime)}). 순위는 위에서 실시간으로 바뀝니다.`,
       );
     } catch (err) {
       setError(errorText(err));
@@ -254,39 +255,41 @@ function AuctionBody({
   return (
     <>
       <button type="button" className="btn sm" onClick={onBack} style={{ marginBottom: 12 }}>
-        ← 역경매 목록
+        {t`← 역경매 목록`}
       </button>
       <PageHead title={a.title} description={`${a.code} · ${a.statusLabel}`} />
       {a.result && (
         <div className={`notice ${a.result.awarded ? 'success' : ''}`}>
           {a.result.awarded
-            ? '낙찰되었습니다. 합의 단가는 단가 메뉴에서 확인하세요.'
-            : '이번 역경매에서는 선정되지 않았습니다.'}
+            ? t`낙찰되었습니다. 합의 단가는 단가 메뉴에서 확인하세요.`
+            : t`이번 역경매에서는 선정되지 않았습니다.`}
         </div>
       )}
       {live(a.status) && (
         <div className="auction-clock card card-pad">
           <div>
-            <div className="small muted">{a.status === 'scheduled' ? '시작까지' : '종료까지'}</div>
+            <div className="small muted">{a.status === 'scheduled' ? t`시작까지` : t`종료까지`}</div>
             <div className="auction-left">{fmtLeft(left)}</div>
             <div className="small muted">
-              {a.status === 'scheduled' ? `시작 ${fmtDateTime(a.startsAt)}` : `종료 ${fmtDateTime(a.endsAt)}`}
-              {a.rules.extensionCount > 0 && ` · ${a.rules.extensionCount}회 연장됨`}
+              {a.status === 'scheduled'
+                ? t`시작 ${fmtDateTime(a.startsAt)}`
+                : t`종료 ${fmtDateTime(a.endsAt)}`}
+              {a.rules.extensionCount > 0 && t` · ${a.rules.extensionCount}회 연장됨`}
             </div>
           </div>
           <div>
-            <div className="small muted">내 순위</div>
-            <div className="auction-big">{a.myRank ? `${a.myRank}위` : '-'}</div>
-            <div className="small muted">입찰 {a.bidderCount}개사</div>
+            <div className="small muted">{t`내 순위`}</div>
+            <div className="auction-big">{a.myRank ? t`${a.myRank}위` : '-'}</div>
+            <div className="small muted">{t`입찰 ${a.bidderCount}개사`}</div>
           </div>
           <div>
-            <div className="small muted">내 최저 합계</div>
+            <div className="small muted">{t`내 최저 합계`}</div>
             <div className="auction-big">{num(a.myBest)}</div>
             <div className="small muted">{a.currency}</div>
           </div>
           {a.rules.visibility === 'price' && (
             <div>
-              <div className="small muted">현재 최저 합계</div>
+              <div className="small muted">{t`현재 최저 합계`}</div>
               <div className="auction-big">{num(a.bestTotal)}</div>
               <div className="small muted">{a.currency}</div>
             </div>
@@ -296,29 +299,29 @@ function AuctionBody({
 
       <div className="grid-2" style={{ marginBottom: 16 }}>
         <div className="card card-pad">
-          <h2 style={{ marginTop: 0 }}>입찰 규칙</h2>
+          <h2 style={{ marginTop: 0 }}>{t`입찰 규칙`}</h2>
           <dl className="kv">
-            <dt>진행</dt>
+            <dt>{t`진행`}</dt>
             <dd>
               {fmtDateTime(a.startsAt)} ~ {fmtDateTime(a.plannedEndsAt)}
             </dd>
-            <dt>시작가(합계 상한)</dt>
-            <dd>{a.rules.ceilingTotal !== null ? `${num(a.rules.ceilingTotal)} ${a.currency}` : '없음'}</dd>
-            <dt>최소 인하폭</dt>
-            <dd>내 직전 입찰보다 {a.rules.decrementText} 이상</dd>
-            <dt>자동 연장</dt>
+            <dt>{t`시작가(합계 상한)`}</dt>
+            <dd>{a.rules.ceilingTotal !== null ? `${num(a.rules.ceilingTotal)} ${a.currency}` : t`없음`}</dd>
+            <dt>{t`최소 인하폭`}</dt>
+            <dd>{t`내 직전 입찰보다 ${a.rules.decrementText} 이상`}</dd>
+            <dt>{t`자동 연장`}</dt>
             <dd>
               {a.rules.extensionMinutes
-                ? `마감 ${a.rules.extensionMinutes}분 안에 입찰이 들어오면 ${a.rules.extensionMinutes}분 연장 (최대 ${a.rules.maxExtensions}회)`
-                : '없음'}
+                ? t`마감 ${a.rules.extensionMinutes}분 안에 입찰이 들어오면 ${a.rules.extensionMinutes}분 연장 (최대 ${a.rules.maxExtensions}회)`
+                : t`없음`}
             </dd>
-            <dt>공개 범위</dt>
+            <dt>{t`공개 범위`}</dt>
             <dd>
               {a.rules.visibility === 'price'
-                ? '현재 최저 합계와 내 순위'
-                : '내 순위만 (다른 회사 가격 비공개)'}
+                ? t`현재 최저 합계와 내 순위`
+                : t`내 순위만 (다른 회사 가격 비공개)`}
             </dd>
-            <dt>결제·인도</dt>
+            <dt>{t`결제·인도`}</dt>
             <dd>
               {a.paymentTerms ?? '-'} / {a.deliveryTerms ?? '-'}
             </dd>
@@ -326,9 +329,9 @@ function AuctionBody({
           {a.description && <p className="small">{a.description}</p>}
         </div>
         <div className="card card-pad">
-          <h2 style={{ marginTop: 0 }}>내 입찰 내역</h2>
+          <h2 style={{ marginTop: 0 }}>{t`내 입찰 내역`}</h2>
           {a.myBids.length === 0 ? (
-            <p className="muted small">아직 입찰하지 않았습니다.</p>
+            <p className="muted small">{t`아직 입찰하지 않았습니다.`}</p>
           ) : (
             <table>
               <tbody>
@@ -348,10 +351,10 @@ function AuctionBody({
 
       {live(a.status) && !a.accepted && (
         <div className="card card-pad" style={{ marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>규칙 동의</h2>
+          <h2 style={{ marginTop: 0 }}>{t`규칙 동의`}</h2>
           <label className="row small">
-            <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />위 입찰
-            규칙을 확인했으며, 제출한 입찰은 취소할 수 없고 낙찰 시 이 가격으로 공급하는 데 동의합니다.
+            <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+            {t`위 입찰 규칙을 확인했으며, 제출한 입찰은 취소할 수 없고 낙찰 시 이 가격으로 공급하는 데 동의합니다.`}
           </label>
           <div className="row" style={{ marginTop: 8 }}>
             <button
@@ -360,7 +363,7 @@ function AuctionBody({
               disabled={!agree || busy}
               onClick={() => void accept()}
             >
-              동의하고 참여
+              {t`동의하고 참여`}
             </button>
           </div>
         </div>
@@ -373,10 +376,10 @@ function AuctionBody({
         <table>
           <thead>
             <tr>
-              <th style={{ minWidth: 200 }}>품목</th>
-              <th className="num">수량</th>
-              <th>단가 ({a.currency})</th>
-              <th className="num">금액</th>
+              <th style={{ minWidth: 200 }}>{t`품목`}</th>
+              <th className="num">{t`수량`}</th>
+              <th>{t`단가 (${a.currency})`}</th>
+              <th className="num">{t`금액`}</th>
             </tr>
           </thead>
           <tbody>
@@ -400,7 +403,7 @@ function AuctionBody({
                       className="input num"
                       style={{ width: 130 }}
                       inputMode="decimal"
-                      aria-label={`${l.item.name} 입찰 단가`}
+                      aria-label={t`${l.item.name} 입찰 단가`}
                       disabled={!a.canBid}
                       value={prices[l.id] ?? ''}
                       onChange={(e) => setPrices((cur) => ({ ...cur, [l.id]: e.target.value }))}
@@ -416,24 +419,24 @@ function AuctionBody({
         </table>
         <div className="card-pad row">
           <span>
-            입찰 합계 <strong>{num(total)}</strong> {a.currency}
+            {t`입찰 합계`} <strong>{num(total)}</strong> {a.currency}
           </span>
           {a.maxNextTotal !== null && (
             <span className={tooHigh ? 'cost-mismatch' : 'small muted'}>
-              입찰 가능한 최고 합계 {num(a.maxNextTotal)}
-              {tooHigh ? ` · ${num(Math.round((total - a.maxNextTotal) * 100) / 100)} 더 낮춰야 합니다` : ''}
+              {t`입찰 가능한 최고 합계 ${num(a.maxNextTotal)}`}
+              {tooHigh ? t` · ${num(Math.round((total - a.maxNextTotal) * 100) / 100)} 더 낮춰야 합니다` : ''}
             </span>
           )}
           <span className="spacer" />
           <button type="submit" className="btn primary" disabled={!a.canBid || busy || !complete || tooHigh}>
-            {busy ? '입찰 중…' : '입찰'}
+            {busy ? t`입찰 중…` : t`입찰`}
           </button>
         </div>
         {!a.canBid && live(a.status) && (
           <div className="card-pad small muted" style={{ paddingTop: 0 }}>
             {a.status === 'scheduled'
-              ? '시작 시각이 되면 입찰할 수 있습니다.'
-              : '규칙에 동의하면 입찰할 수 있습니다.'}
+              ? t`시작 시각이 되면 입찰할 수 있습니다.`
+              : t`규칙에 동의하면 입찰할 수 있습니다.`}
           </div>
         )}
       </form>

@@ -1,3 +1,4 @@
+import { t } from '@zaidentia/shared/i18n';
 import { ApiError, Badge, createApi, fmtDateTime, PageHead, useLoad } from '@zaidentia/ui';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 
@@ -89,7 +90,7 @@ const SEVERITY_TONE: Record<Row['severity'], 'bad' | 'warn' | 'neutral'> = {
   major: 'warn',
   minor: 'neutral',
 };
-const errorText = (err: unknown) => (err instanceof ApiError ? err.message : '요청을 처리하지 못했습니다.');
+const errorText = (err: unknown) => (err instanceof ApiError ? err.message : t`요청을 처리하지 못했습니다.`);
 const kb = (n: number) =>
   n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : `${Math.ceil(n / 1024)}KB`;
 const fileUrl = (carId: string, fileId: string) => `/portal/api/car/${carId}/files/${fileId}`;
@@ -98,7 +99,7 @@ async function send<T>(method: 'POST' | 'DELETE', path: string, body?: FormData)
   const res = await fetch(`/portal/api${path}`, { method, credentials: 'same-origin', body });
   const data = await res.json().catch(() => ({}));
   if (!res.ok)
-    throw new ApiError(res.status, data.error ?? 'error', data.message ?? `요청 실패 (${res.status})`);
+    throw new ApiError(res.status, data.error ?? 'error', data.message ?? t`요청 실패 (${res.status})`);
   return data as T;
 }
 
@@ -114,21 +115,21 @@ function CarList({ onOpen }: { onOpen: (id: string) => void }) {
   return (
     <>
       <PageHead
-        title="시정조치"
-        description="발주사가 요청한 시정조치(CAR)입니다. 원인과 개선 계획을 회신하고, 조치를 마치면 증빙과 함께 완료를 보고하세요."
+        title={t`시정조치`}
+        description={t`발주사가 요청한 시정조치(CAR)입니다. 원인과 개선 계획을 회신하고, 조치를 마치면 증빙과 함께 완료를 보고하세요.`}
       />
       {list.error && <div className="notice error">{list.error}</div>}
-      {waiting > 0 && <div className="notice">회신이 필요한 시정조치가 {waiting}건 있습니다.</div>}
+      {waiting > 0 && <div className="notice">{t`회신이 필요한 시정조치가 ${waiting}건 있습니다.`}</div>}
       <div className="card" style={{ overflow: 'auto' }}>
         <table>
           <thead>
             <tr>
-              <th>번호</th>
-              <th>제목</th>
-              <th>중요도</th>
-              <th>상태</th>
-              <th>기한</th>
-              <th>요청일</th>
+              <th>{t`번호`}</th>
+              <th>{t`제목`}</th>
+              <th>{t`중요도`}</th>
+              <th>{t`상태`}</th>
+              <th>{t`기한`}</th>
+              <th>{t`요청일`}</th>
             </tr>
           </thead>
           <tbody>
@@ -150,7 +151,7 @@ function CarList({ onOpen }: { onOpen: (id: string) => void }) {
                 <td className="small">
                   {r.dueDate ?? '-'}
                   {r.overdueDays ? (
-                    <span style={{ color: 'var(--bad-fg)' }}> · {r.overdueDays}일 지남</span>
+                    <span style={{ color: 'var(--bad-fg)' }}> {t`· ${r.overdueDays}일 지남`}</span>
                   ) : (
                     ''
                   )}
@@ -161,7 +162,7 @@ function CarList({ onOpen }: { onOpen: (id: string) => void }) {
             {!list.loading && rows.length === 0 && (
               <tr>
                 <td colSpan={6} className="muted">
-                  받은 시정조치 요청이 없습니다.
+                  {t`받은 시정조치 요청이 없습니다.`}
                 </td>
               </tr>
             )}
@@ -180,7 +181,7 @@ function CarView({ id, onBack }: { id: string; onBack: () => void }) {
     if (first.data) setCar(first.data);
   }, [first.data]);
   if (first.error) return <div className="notice error">{first.error}</div>;
-  if (!car) return <div className="muted">불러오는 중…</div>;
+  if (!car) return <div className="muted">{t`불러오는 중…`}</div>;
   const reload = async () => setCar(await api.get<Car>(`/car/${car.id}`));
   const lastPlan = [...car.responses].reverse().find((r) => r.kind === 'plan');
 
@@ -188,12 +189,12 @@ function CarView({ id, onBack }: { id: string; onBack: () => void }) {
     <>
       <div className="row" style={{ marginBottom: 12 }}>
         <button type="button" className="btn sm" onClick={onBack}>
-          ← 시정조치 목록
+          {t`← 시정조치 목록`}
         </button>
       </div>
       <PageHead
         title={car.title}
-        description={`${car.code} · ${car.sourceLabel}${car.evaluation ? ` (${car.evaluation.cycleName}, ${car.evaluation.grade ?? '-'} 등급)` : ''}`}
+        description={`${car.code} · ${car.sourceLabel}${car.evaluation ? ` ${t`(${car.evaluation.cycleName}, ${car.evaluation.grade ?? '-'} 등급)`}` : ''}`}
         actions={
           <>
             <Badge tone={SEVERITY_TONE[car.severity]}>{car.severityLabel}</Badge>{' '}
@@ -204,37 +205,36 @@ function CarView({ id, onBack }: { id: string; onBack: () => void }) {
       {notice && <div className="notice success">{notice}</div>}
       {car.overdueDays && (
         <div className="notice error">
-          기한({car.dueDate})이 {car.overdueDays}일 지났습니다. 가능한 빨리 회신해 주세요.
+          {t`기한(${car.dueDate})이 ${car.overdueDays}일 지났습니다. 가능한 빨리 회신해 주세요.`}
         </div>
       )}
       {car.status === 'plan_submitted' && (
         <div className="notice">
-          개선 계획을 제출했습니다. 발주사가 검토한 뒤 메일로 결과를 알려 드립니다.
+          {t`개선 계획을 제출했습니다. 발주사가 검토한 뒤 메일로 결과를 알려 드립니다.`}
         </div>
       )}
       {car.status === 'completion_submitted' && (
         <div className="notice">
-          완료 보고를 제출했습니다. 발주사가 검토한 뒤 메일로 결과를 알려 드립니다.
+          {t`완료 보고를 제출했습니다. 발주사가 검토한 뒤 메일로 결과를 알려 드립니다.`}
         </div>
       )}
       {car.status === 'closed' && (
         <div className="notice success">
-          시정조치가 완료 처리되었습니다{car.closedAt ? ` (${fmtDateTime(car.closedAt)})` : ''}.
-          {car.closeComment ? ` ${car.closeComment}` : ''}
+          {t`시정조치가 완료 처리되었습니다${car.closedAt ? ` (${fmtDateTime(car.closedAt)})` : ''}.${car.closeComment ? ` ${car.closeComment}` : ''}`}
         </div>
       )}
       {car.status === 'cancelled' && (
-        <div className="notice">발주사가 요청을 취소했습니다. {car.cancelReason ?? ''}</div>
+        <div className="notice">{t`발주사가 요청을 취소했습니다. ${car.cancelReason ?? ''}`}</div>
       )}
 
       <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <h2 style={{ marginTop: 0 }}>요청 내용</h2>
+        <h2 style={{ marginTop: 0 }}>{t`요청 내용`}</h2>
         <dl className="kv">
-          <dt>회신 기한</dt>
+          <dt>{t`회신 기한`}</dt>
           <dd>{car.responseDueDate ?? '-'}</dd>
           {car.completionDueDate && (
             <>
-              <dt>완료 기한</dt>
+              <dt>{t`완료 기한`}</dt>
               <dd>{car.completionDueDate}</dd>
             </>
           )}
@@ -242,7 +242,7 @@ function CarView({ id, onBack }: { id: string; onBack: () => void }) {
         <div style={{ whiteSpace: 'pre-wrap', marginTop: 12 }}>{car.description}</div>
         {car.findings.length > 0 && (
           <>
-            <h3>지적 사항</h3>
+            <h3>{t`지적 사항`}</h3>
             <ol style={{ paddingLeft: 20, margin: 0 }}>
               {car.findings.map((f) => (
                 <li key={`${f.criterionKey ?? ''}-${f.title}`} style={{ marginBottom: 6 }}>
@@ -270,20 +270,19 @@ function CarView({ id, onBack }: { id: string; onBack: () => void }) {
 
       {car.responses.length > 0 && (
         <div className="card card-pad">
-          <h2 style={{ marginTop: 0 }}>회신 이력</h2>
+          <h2 style={{ marginTop: 0 }}>{t`회신 이력`}</h2>
           {[...car.responses].reverse().map((r) => (
             <div key={r.id} className="qa">
               <div className="small muted">
-                {r.kindLabel} {r.round}차 · {fmtDateTime(r.submittedAt)}
-                {r.submittedBy ? ` · ${r.submittedBy}` : ''}{' '}
-                {r.decision === 'accepted' && <Badge tone="ok">승인</Badge>}
-                {r.decision === 'rejected' && <Badge tone="bad">반려</Badge>}
-                {!r.decision && <Badge tone="info">검토 중</Badge>}
+                {t`${r.kindLabel} ${r.round}차 · ${fmtDateTime(r.submittedAt)}${r.submittedBy ? ` · ${r.submittedBy}` : ''}`}{' '}
+                {r.decision === 'accepted' && <Badge tone="ok">{t`승인`}</Badge>}
+                {r.decision === 'rejected' && <Badge tone="bad">{t`반려`}</Badge>}
+                {!r.decision && <Badge tone="info">{t`검토 중`}</Badge>}
               </div>
               <ResponseContent r={r} />
               {r.attachments.length > 0 && (
                 <div className="small" style={{ marginTop: 6 }}>
-                  첨부:{' '}
+                  {t`첨부:`}{' '}
                   {r.attachments.map((a, i) => (
                     <span key={a.id}>
                       {i > 0 && ', '}
@@ -296,7 +295,7 @@ function CarView({ id, onBack }: { id: string; onBack: () => void }) {
               )}
               {r.reviewComment && (
                 <div className="qa-reply">
-                  <div className="small muted">발주사 검토 의견 · {fmtDateTime(r.reviewedAt)}</div>
+                  <div className="small muted">{t`발주사 검토 의견 · ${fmtDateTime(r.reviewedAt)}`}</div>
                   <div style={{ whiteSpace: 'pre-wrap' }}>{r.reviewComment}</div>
                 </div>
               )}
@@ -313,21 +312,21 @@ function ResponseContent({ r }: { r: Response }) {
   if (r.kind === 'completion') return <div style={{ whiteSpace: 'pre-wrap' }}>{c.result}</div>;
   return (
     <dl className="kv">
-      <dt>긴급 조치</dt>
+      <dt>{t`긴급 조치`}</dt>
       <dd style={{ whiteSpace: 'pre-wrap' }}>{c.containment}</dd>
-      <dt>근본 원인</dt>
+      <dt>{t`근본 원인`}</dt>
       <dd style={{ whiteSpace: 'pre-wrap' }}>{c.rootCause}</dd>
-      <dt>시정 조치</dt>
+      <dt>{t`시정 조치`}</dt>
       <dd style={{ whiteSpace: 'pre-wrap' }}>{c.correctiveAction}</dd>
       {c.preventiveAction && (
         <>
-          <dt>재발 방지</dt>
+          <dt>{t`재발 방지`}</dt>
           <dd style={{ whiteSpace: 'pre-wrap' }}>{c.preventiveAction}</dd>
         </>
       )}
-      <dt>담당자</dt>
+      <dt>{t`담당자`}</dt>
       <dd>{c.owner}</dd>
-      <dt>완료 목표일</dt>
+      <dt>{t`완료 목표일`}</dt>
       <dd>{c.targetDate}</dd>
     </dl>
   );
@@ -403,7 +402,7 @@ function ResponseForm({
               attachmentIds,
             })
           : await api.post<Car>(`/car/${car.id}/completion`, { result: v('result'), attachmentIds });
-      onSubmitted(next, kind === 'plan' ? '개선 계획을 제출했습니다.' : '완료 보고를 제출했습니다.');
+      onSubmitted(next, kind === 'plan' ? t`개선 계획을 제출했습니다.` : t`완료 보고를 제출했습니다.`);
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -413,24 +412,22 @@ function ResponseForm({
 
   return (
     <form className="card card-pad" style={{ marginBottom: 16 }} onSubmit={submit}>
-      <h2 style={{ marginTop: 0 }}>{kind === 'plan' ? '개선 계획 회신' : '완료 보고'}</h2>
+      <h2 style={{ marginTop: 0 }}>{kind === 'plan' ? t`개선 계획 회신` : t`완료 보고`}</h2>
       {kind === 'plan' && lastPlan?.decision === 'rejected' && (
         <div className="notice">
-          이전 계획이 반려되었습니다. 검토 의견을 반영해 고친 뒤 다시 제출해 주세요.
-          {lastPlan.reviewComment ? ` (${lastPlan.reviewComment})` : ''}
+          {t`이전 계획이 반려되었습니다. 검토 의견을 반영해 고친 뒤 다시 제출해 주세요.${lastPlan.reviewComment ? ` (${lastPlan.reviewComment})` : ''}`}
         </div>
       )}
       {kind === 'completion' && (
         <p className="small muted">
-          승인된 계획에 따른 조치 결과와 효과 확인 내용을 적고, 개선 전후 사진·검사 성적서 등 증빙을
-          첨부하세요.
+          {t`승인된 계획에 따른 조치 결과와 효과 확인 내용을 적고, 개선 전후 사진·검사 성적서 등 증빙을 첨부하세요.`}
         </p>
       )}
       {error && <div className="notice error">{error}</div>}
       {kind === 'plan' ? (
         <div className="form" style={{ gridTemplateColumns: '1fr 1fr' }}>
           <label style={{ gridColumn: '1 / -1' }}>
-            긴급 조치 (봉쇄)
+            {t`긴급 조치 (봉쇄)`}
             <textarea
               className="input"
               name="containment"
@@ -438,11 +435,11 @@ function ResponseForm({
               required
               maxLength={4000}
               defaultValue={prior.containment ?? ''}
-              placeholder="재고 선별, 출하 보류 등 당장 취한 조치"
+              placeholder={t`재고 선별, 출하 보류 등 당장 취한 조치`}
             />
           </label>
           <label style={{ gridColumn: '1 / -1' }}>
-            근본 원인
+            {t`근본 원인`}
             <textarea
               className="input"
               name="rootCause"
@@ -450,11 +447,11 @@ function ResponseForm({
               required
               maxLength={4000}
               defaultValue={prior.rootCause ?? ''}
-              placeholder="발생 원인과 유출 원인 (5-Why 등)"
+              placeholder={t`발생 원인과 유출 원인 (5-Why 등)`}
             />
           </label>
           <label style={{ gridColumn: '1 / -1' }}>
-            시정 조치
+            {t`시정 조치`}
             <textarea
               className="input"
               name="correctiveAction"
@@ -465,7 +462,7 @@ function ResponseForm({
             />
           </label>
           <label style={{ gridColumn: '1 / -1' }}>
-            재발 방지 (선택)
+            {t`재발 방지 (선택)`}
             <textarea
               className="input"
               name="preventiveAction"
@@ -475,11 +472,11 @@ function ResponseForm({
             />
           </label>
           <label>
-            담당자
+            {t`담당자`}
             <input className="input" name="owner" required maxLength={100} defaultValue={prior.owner ?? ''} />
           </label>
           <label>
-            완료 목표일
+            {t`완료 목표일`}
             <input
               className="input"
               type="date"
@@ -492,14 +489,14 @@ function ResponseForm({
       ) : (
         <div className="form" style={{ gridTemplateColumns: '1fr' }}>
           <label>
-            조치 결과
+            {t`조치 결과`}
             <textarea className="input" name="result" rows={6} required minLength={5} maxLength={8000} />
           </label>
         </div>
       )}
 
       <div style={{ marginTop: 12 }}>
-        <div className="small muted">첨부 (PDF, PNG, JPG · 제출할 때 함께 전송됩니다)</div>
+        <div className="small muted">{t`첨부 (PDF, PNG, JPG · 제출할 때 함께 전송됩니다)`}</div>
         {car.drafts.map((a) => (
           <div key={a.id} className="row small" style={{ marginTop: 4 }}>
             <a href={fileUrl(car.id, a.fileId)} target="_blank" rel="noreferrer">
@@ -507,14 +504,14 @@ function ResponseForm({
             </a>
             <span className="muted">{kb(a.size)}</span>
             <button type="button" className="btn sm" disabled={busy} onClick={() => void remove(a)}>
-              삭제
+              {t`삭제`}
             </button>
           </div>
         ))}
         <div className="row" style={{ marginTop: 6 }}>
           <input ref={fileRef} className="input" type="file" accept=".pdf,.png,.jpg,.jpeg" />
           <button type="button" className="btn sm" disabled={busy} onClick={() => void upload()}>
-            파일 올리기
+            {t`파일 올리기`}
           </button>
         </div>
       </div>
@@ -522,7 +519,7 @@ function ResponseForm({
       <div className="row" style={{ marginTop: 14 }}>
         <span className="spacer" />
         <button type="submit" className="btn primary" disabled={busy}>
-          {busy ? '처리 중…' : kind === 'plan' ? '개선 계획 제출' : '완료 보고 제출'}
+          {busy ? t`처리 중…` : kind === 'plan' ? t`개선 계획 제출` : t`완료 보고 제출`}
         </button>
       </div>
     </form>

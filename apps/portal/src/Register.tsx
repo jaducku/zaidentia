@@ -1,4 +1,5 @@
-import { ApiError, createApi } from '@zaidentia/ui';
+import { currentLocale, intlLocale, t } from '@zaidentia/shared/i18n';
+import { ApiError, applyLocale, createApi, LanguagePicker } from '@zaidentia/ui';
 import { type FormEvent, useEffect, useState } from 'react';
 
 const api = createApi('portal');
@@ -48,7 +49,7 @@ export function Register({ onDone }: { onDone: () => void }) {
 
   useEffect(() => {
     if (!token) {
-      setLoadError('초대 링크가 올바르지 않습니다. 받은 메일의 링크를 다시 확인하세요.');
+      setLoadError(t`초대 링크가 올바르지 않습니다. 받은 메일의 링크를 다시 확인하세요.`);
       return;
     }
     api
@@ -71,7 +72,7 @@ export function Register({ onDone }: { onDone: () => void }) {
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (f.password !== f.password2) {
-      setError('비밀번호 확인이 일치하지 않습니다.');
+      setError(t`비밀번호 확인이 일치하지 않습니다.`);
       return;
     }
     setBusy(true);
@@ -109,36 +110,54 @@ export function Register({ onDone }: { onDone: () => void }) {
     <div className="login">
       <div className="card" style={{ maxWidth: 560 }}>
         <div className="brand-mark">Z</div>
-        <h1>협력사 등록</h1>
+        <LanguagePicker
+          className="lang-pick"
+          value={currentLocale()}
+          onChange={(locale) => {
+            // Before sign-in the choice lives in this browser (cookie); the server reads it too.
+            if (applyLocale(locale)) window.location.reload();
+          }}
+        />
+        <h1>{t`협력사 등록`}</h1>
         {loadError && <div className="notice error">{loadError}</div>}
         {done && (
           <>
             <div className="notice success">
-              가입이 완료되었습니다. 아이디 <strong>{done}</strong>로 로그인한 뒤 등록 신청서와 서류를 제출해
-              주세요.
+              {(() => {
+                // One sentence around the highlighted login id: split at the value's marker.
+                const [before, after] =
+                  t`가입이 완료되었습니다. 아이디 ${'\u0001'}로 로그인한 뒤 등록 신청서와 서류를 제출해 주세요.`.split(
+                    '\u0001',
+                  );
+                return (
+                  <>
+                    {before}
+                    <strong>{done}</strong>
+                    {after}
+                  </>
+                );
+              })()}
             </div>
             <button type="button" className="btn primary" onClick={onDone}>
-              로그인하러 가기
+              {t`로그인하러 가기`}
             </button>
           </>
         )}
         {info && !done && (
           <form onSubmit={submit}>
             <p className="muted" style={{ marginTop: 0 }}>
-              {info.contactName}님, {info.companyName}의 협력사 등록 초대를 받으셨습니다. 회사 기본 정보와
-              포털 계정을 만든 뒤, 로그인해서 등록 신청서를 완성해 주세요. (링크 유효기간{' '}
-              {new Date(info.expiresAt).toLocaleDateString('ko-KR')}까지)
+              {t`${info.contactName}님, ${info.companyName}의 협력사 등록 초대를 받으셨습니다. 회사 기본 정보와 포털 계정을 만든 뒤, 로그인해서 등록 신청서를 완성해 주세요. (링크 유효기간 ${new Date(info.expiresAt).toLocaleDateString(intlLocale())}까지)`}
             </p>
             {info.message && <div className="notice">{info.message}</div>}
             {error && <div className="notice error">{error}</div>}
-            <h2>회사 정보</h2>
+            <h2>{t`회사 정보`}</h2>
             <div className="form" style={{ gridTemplateColumns: '1fr 1fr' }}>
               <label style={{ gridColumn: '1 / -1' }}>
-                상호 (법인명)
+                {t`상호 (법인명)`}
                 <input className="input" required value={f.companyName} onChange={set('companyName')} />
               </label>
               <label>
-                사업자등록번호
+                {t`사업자등록번호`}
                 <input
                   className="input mono"
                   required
@@ -149,42 +168,42 @@ export function Register({ onDone }: { onDone: () => void }) {
                 />
               </label>
               <label>
-                대표자
+                {t`대표자`}
                 <input className="input" required value={f.ceoName} onChange={set('ceoName')} />
               </label>
               <label style={{ gridColumn: '1 / -1' }}>
-                주소
+                {t`주소`}
                 <input className="input" value={f.address} onChange={set('address')} />
               </label>
               <label>
-                대표 전화
+                {t`대표 전화`}
                 <input className="input" value={f.phone} onChange={set('phone')} />
               </label>
               <label>
-                웹사이트
+                {t`웹사이트`}
                 <input className="input" placeholder="https://" value={f.website} onChange={set('website')} />
               </label>
             </div>
-            <h2 style={{ marginTop: 18 }}>담당자 계정</h2>
+            <h2 style={{ marginTop: 18 }}>{t`담당자 계정`}</h2>
             <div className="form" style={{ gridTemplateColumns: '1fr 1fr' }}>
               <label>
-                이름
+                {t`이름`}
                 <input className="input" required value={f.name} onChange={set('name')} />
               </label>
               <label>
-                직책
+                {t`직책`}
                 <input className="input" value={f.title} onChange={set('title')} />
               </label>
               <label>
-                이메일 (초대받은 주소)
+                {t`이메일 (초대받은 주소)`}
                 <input className="input" value={info.email} readOnly />
               </label>
               <label>
-                휴대전화
+                {t`휴대전화`}
                 <input className="input" value={f.userPhone} onChange={set('userPhone')} />
               </label>
               <label style={{ gridColumn: '1 / -1' }}>
-                로그인 아이디
+                {t`로그인 아이디`}
                 <input
                   className="input"
                   required
@@ -195,7 +214,7 @@ export function Register({ onDone }: { onDone: () => void }) {
                 />
               </label>
               <label>
-                비밀번호
+                {t`비밀번호`}
                 <input
                   className="input"
                   type="password"
@@ -207,7 +226,7 @@ export function Register({ onDone }: { onDone: () => void }) {
                 />
               </label>
               <label>
-                비밀번호 확인
+                {t`비밀번호 확인`}
                 <input
                   className="input"
                   type="password"
@@ -219,11 +238,10 @@ export function Register({ onDone }: { onDone: () => void }) {
               </label>
             </div>
             <p className="small muted">
-              비밀번호는 12자 이상으로, 영문 대·소문자·숫자·특수문자 중 3종류 이상을 섞어 주세요. 첫 로그인 때
-              인증 앱(OTP) 등록을 안내합니다.
+              {t`비밀번호는 12자 이상으로, 영문 대·소문자·숫자·특수문자 중 3종류 이상을 섞어 주세요. 첫 로그인 때 인증 앱(OTP) 등록을 안내합니다.`}
             </p>
             <button type="submit" className="btn primary" disabled={busy} style={{ width: '100%' }}>
-              가입하기
+              {t`가입하기`}
             </button>
           </form>
         )}
