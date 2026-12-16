@@ -13,6 +13,7 @@ import {
   poSubmitInput,
   poUpdateInput,
 } from '@zaidentia/shared';
+import { intlLocale, t } from '@zaidentia/shared/i18n';
 import type { AsnView, PoDetail } from '../../modules/procurement/po.service.js';
 import { signFileLink } from '../../platform/signed-link.js';
 import { defineTool } from '../types.js';
@@ -33,57 +34,57 @@ const OUTWARD = {
 } as const;
 const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, openWorldHint: true } as const;
 
-const n = (v: number) => v.toLocaleString('ko-KR', { maximumFractionDigits: 4 });
+const n = (v: number) => v.toLocaleString(intlLocale(), { maximumFractionDigits: 4 });
 
 function poText(prefix: string, d: PoDetail) {
   const lines = d.lines
     .filter((l) => l.status === 'open')
     .map(
       (l) =>
-        `  ${l.lineNo}. ${l.item.code} ${l.item.name} ${n(l.qty)} ${l.uom} × ${n(l.unitPrice)} = ${n(l.amount)} · 납기 ${l.needDate}${
-          l.promisedDate && l.promisedDate !== l.needDate ? ` (확약 ${l.promisedDate})` : ''
-        } · ${l.stateLabel}${l.receivedQty ? ` ${n(l.receivedQty)}` : ''}${l.inTransitQty ? ` · 운송중 ${n(l.inTransitQty)}` : ''}${
-          l.overdueDays ? ` · ${l.overdueDays}일 지연` : ''
+        t`  ${l.lineNo}. ${l.item.code} ${l.item.name} ${n(l.qty)} ${l.uom} × ${n(l.unitPrice)} = ${n(l.amount)} · 납기 ${l.needDate}${
+          l.promisedDate && l.promisedDate !== l.needDate ? t` (확약 ${l.promisedDate})` : ''
+        } · ${l.stateLabel}${l.receivedQty ? ` ${n(l.receivedQty)}` : ''}${l.inTransitQty ? t` · 운송중 ${n(l.inTransitQty)}` : ''}${
+          l.overdueDays ? t` · ${l.overdueDays}일 지연` : ''
         }`,
     );
   const open = d.changes.find((c) => c.status === 'open');
   const parts = [
-    `${prefix}${d.code} ${d.supplier.name} — ${d.statusLabel}${d.revision ? ` · ${d.revision}차 변경` : ''} · ${n(d.totalAmount)} ${d.currency} · ${d.sourceLabel} · poId=${d.id}`,
+    `${prefix}${d.code} ${d.supplier.name} — ${d.statusLabel}${d.revision ? t` · ${d.revision}차 변경` : ''} · ${n(d.totalAmount)} ${d.currency} · ${d.sourceLabel} · poId=${d.id}`,
     ...lines,
   ];
   if (d.lines.some((l) => l.status === 'cancelled'))
-    parts.push(`  (취소된 라인 ${d.lines.filter((l) => l.status === 'cancelled').length}개)`);
+    parts.push(t`  (취소된 라인 ${d.lines.filter((l) => l.status === 'cancelled').length}개)`);
   if (open)
     parts.push(
-      `열린 ${open.initiatorLabel} ${open.kindLabel}: ${open.lines.join('; ')}${open.reason ? ` (사유: ${open.reason})` : ''} · changeId=${open.id}`,
+      t`열린 ${open.initiatorLabel} ${open.kindLabel}: ${open.lines.join('; ')}${open.reason ? t` (사유: ${open.reason})` : ''} · changeId=${open.id}`,
     );
   if (d.asns.length)
     parts.push(
-      `출하 통지: ${d.asns.map((a) => `${a.code} ${a.statusLabel} ${a.shipDate}${a.eta ? `→${a.eta}` : ''}`).join(', ')}`,
+      t`출하 통지: ${d.asns.map((a) => `${a.code} ${a.statusLabel} ${a.shipDate}${a.eta ? `→${a.eta}` : ''}`).join(', ')}`,
     );
   if (d.receipts.length)
     parts.push(
-      `입고: ${d.receipts
+      t`입고: ${d.receipts
         .map(
           (r) =>
-            `${r.code} ${r.receivedOn} (${r.lines.map((l) => `${l.lineNo}: 합격 ${n(l.acceptedQty)}${l.rejectedQty ? `/불합격 ${n(l.rejectedQty)}` : ''}`).join(', ')})`,
+            `${r.code} ${r.receivedOn} (${r.lines.map((l) => t`${l.lineNo}: 합격 ${n(l.acceptedQty)}${l.rejectedQty ? t`/불합격 ${n(l.rejectedQty)}` : ''}`).join(', ')})`,
         )
         .join('; ')}`,
     );
-  for (const w of d.warnings) parts.push(`주의: ${w}`);
+  for (const w of d.warnings) parts.push(t`주의: ${w}`);
   const buttons = [
-    d.can.submit && '[발행]',
-    d.can.decide && '[제안 수락/거절]',
-    d.can.receive && '[입고]',
-    d.can.close && '[잔량 마감]',
-    d.can.cancel && '[취소]',
+    d.can.submit && t`[발행]`,
+    d.can.decide && t`[제안 수락/거절]`,
+    d.can.receive && t`[입고]`,
+    d.can.close && t`[잔량 마감]`,
+    d.can.cancel && t`[취소]`,
   ].filter(Boolean);
-  if (buttons.length) parts.push(`${buttons.join(' ')}은(는) 사용자가 화면에서 누릅니다.`);
+  if (buttons.length) parts.push(t`${buttons.join(' ')}은(는) 사용자가 화면에서 누릅니다.`);
   return parts.join('\n');
 }
 
 function asnText(a: AsnView) {
-  return `${a.code} (${a.poCode}) ${a.supplier.name} — ${a.statusLabel} · 출하 ${a.shipDate}${a.eta ? ` · 도착 예정 ${a.eta}` : ''}${
+  return t`${a.code} (${a.poCode}) ${a.supplier.name} — ${a.statusLabel} · 출하 ${a.shipDate}${a.eta ? t` · 도착 예정 ${a.eta}` : ''}${
     a.carrier ? ` · ${a.carrier}` : ''
   }${a.trackingNo ? ` ${a.trackingNo}` : ''} · ${a.lines.map((l) => `${l.lineNo}: ${l.item} ${n(l.qty)} ${l.uom}${l.lotNo ? ` LOT ${l.lotNo}` : ''}`).join(', ')} · asnId=${a.id}`;
 }
@@ -104,19 +105,19 @@ export const orderTools = [
       const page = await services.orders.list(input, actor);
       return {
         text: page.items.length
-          ? `발주 ${page.total}건:\n${page.items
+          ? t`발주 ${page.total}건:\n${page.items
               .map(
                 (p) =>
-                  `  ${p.code} ${p.supplier.name} — ${p.statusLabel} · ${n(p.totalAmount)} ${p.currency} · 라인 ${p.lineCount} · 입고 ${p.progress}%${
-                    p.nextDue ? ` · 다음 납기 ${p.nextDue}` : ''
-                  }${p.overdueLines ? ` · 지연 ${p.overdueLines}라인` : ''}${
+                  t`  ${p.code} ${p.supplier.name} — ${p.statusLabel} · ${n(p.totalAmount)} ${p.currency} · 라인 ${p.lineCount} · 입고 ${p.progress}%${
+                    p.nextDue ? t` · 다음 납기 ${p.nextDue}` : ''
+                  }${p.overdueLines ? t` · 지연 ${p.overdueLines}라인` : ''}${
                     p.openChange
-                      ? ` · ${p.openChange.initiator === 'supplier' ? '협력사 제안 대기' : '변경 요청 응답 대기'}`
+                      ? ` · ${p.openChange.initiator === 'supplier' ? t`협력사 제안 대기` : t`변경 요청 응답 대기`}`
                       : ''
                   } · poId=${p.id}`,
               )
               .join('\n')}`
-          : '조건에 맞는 발주가 없습니다.',
+          : t`조건에 맞는 발주가 없습니다.`,
         data: { kind: 'po_list', page, query: input },
       };
     },
@@ -149,15 +150,15 @@ export const orderTools = [
       const page = await services.orders.delivery(input, actor);
       return {
         text: page.items.length
-          ? `미입고 라인 ${page.total}개 (지연 ${page.overdue}개):\n${page.items
+          ? t`미입고 라인 ${page.total}개 (지연 ${page.overdue}개):\n${page.items
               .map(
                 (r) =>
-                  `  ${r.dueDate} ${r.poCode}-${r.lineNo} ${r.supplier.name} · ${r.item.code} ${r.item.name} 잔량 ${n(r.remainingQty)} ${r.uom}${
-                    r.inTransitQty ? ` (운송중 ${n(r.inTransitQty)})` : ''
-                  }${r.overdueDays ? ` · ${r.overdueDays}일 지연` : ''}${r.confirmed ? '' : ' · 미확인'}`,
+                  t`  ${r.dueDate} ${r.poCode}-${r.lineNo} ${r.supplier.name} · ${r.item.code} ${r.item.name} 잔량 ${n(r.remainingQty)} ${r.uom}${
+                    r.inTransitQty ? t` (운송중 ${n(r.inTransitQty)})` : ''
+                  }${r.overdueDays ? t` · ${r.overdueDays}일 지연` : ''}${r.confirmed ? '' : t` · 미확인`}`,
               )
               .join('\n')}`
-          : '해당하는 미입고 라인이 없습니다.',
+          : t`해당하는 미입고 라인이 없습니다.`,
         data: { kind: 'po_delivery', page, query: input },
       };
     },
@@ -174,7 +175,7 @@ export const orderTools = [
     ui: { view: VIEW },
     handler: async (input, { services, actor }) => {
       const po = await services.orders.create(input, actor);
-      return { text: poText('발주 초안을 만들었습니다: ', po), data: poData(po) };
+      return { text: poText(t`발주 초안을 만들었습니다: `, po), data: poData(po) };
     },
   }),
 
@@ -189,7 +190,7 @@ export const orderTools = [
     ui: { view: VIEW },
     handler: async (input, { services, actor }) => {
       const po = await services.orders.update(input, actor);
-      return { text: poText('수정했습니다: ', po), data: poData(po) };
+      return { text: poText(t`수정했습니다: `, po), data: poData(po) };
     },
   }),
 
@@ -205,7 +206,7 @@ export const orderTools = [
     handler: async (input, { services, actor }) => {
       const po = await services.orders.submit(input, actor);
       return {
-        text: poText(po.status === 'approving' ? '결재를 올렸습니다: ' : '협력사에 발행했습니다: ', po),
+        text: poText(po.status === 'approving' ? t`결재를 올렸습니다: ` : t`협력사에 발행했습니다: `, po),
         data: poData(po),
       };
     },
@@ -221,7 +222,7 @@ export const orderTools = [
     ui: { view: VIEW, visibility: ['app'] },
     handler: async (input, { services, actor }) => {
       const po = await services.orders.cancel(input, actor);
-      return { text: poText('취소했습니다: ', po), data: poData(po) };
+      return { text: poText(t`취소했습니다: `, po), data: poData(po) };
     },
   }),
 
@@ -235,7 +236,7 @@ export const orderTools = [
     ui: { view: VIEW, visibility: ['app'] },
     handler: async (input, { services, actor }) => {
       const po = await services.orders.close(input, actor);
-      return { text: poText('완료 처리했습니다: ', po), data: poData(po) };
+      return { text: poText(t`완료 처리했습니다: `, po), data: poData(po) };
     },
   }),
 
@@ -253,8 +254,8 @@ export const orderTools = [
       return {
         text: poText(
           po.status === 'issued'
-            ? '변경을 반영하고 협력사에 다시 확인을 요청했습니다: '
-            : '협력사에 변경을 요청했습니다: ',
+            ? t`변경을 반영하고 협력사에 다시 확인을 요청했습니다: `
+            : t`협력사에 변경을 요청했습니다: `,
           po,
         ),
         data: poData(po),
@@ -273,7 +274,7 @@ export const orderTools = [
     handler: async (input, { services, actor }) => {
       const po = await services.orders.decideChange(input, actor);
       return {
-        text: poText(input.decision === 'accepted' ? '수락했습니다: ' : '거절했습니다: ', po),
+        text: poText(input.decision === 'accepted' ? t`수락했습니다: ` : t`거절했습니다: `, po),
         data: poData(po),
       };
     },
@@ -290,7 +291,7 @@ export const orderTools = [
     ui: { view: VIEW, visibility: ['app'] },
     handler: async (input, { services, actor }) => {
       const po = await services.orders.receive(input, actor);
-      return { text: poText('입고했습니다: ', po), data: poData(po) };
+      return { text: poText(t`입고했습니다: `, po), data: poData(po) };
     },
   }),
 
@@ -306,8 +307,8 @@ export const orderTools = [
       const page = await services.orders.listAsns(input, actor);
       return {
         text: page.items.length
-          ? `출하 통지 ${page.total}건:\n${page.items.map((a) => `  ${asnText(a)}`).join('\n')}`
-          : '출하 통지가 없습니다.',
+          ? t`출하 통지 ${page.total}건:\n${page.items.map((a) => `  ${asnText(a)}`).join('\n')}`
+          : t`출하 통지가 없습니다.`,
         data: { kind: 'asn_list', page, query: input },
       };
     },
@@ -339,7 +340,7 @@ export const orderTools = [
       const file = await services.orders.packingFile(asnId, actor);
       const url = signFileLink(services.options.fileLinkKey, services.options.publicUrl, file.id);
       return {
-        text: `${file.originalName} 링크 (5분간 유효): ${url}`,
+        text: t`${file.originalName} 링크 (5분간 유효): ${url}`,
         data: { kind: 'asn_packing_link', asnId, url, fileName: file.originalName },
       };
     },

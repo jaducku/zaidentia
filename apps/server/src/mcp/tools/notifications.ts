@@ -4,6 +4,7 @@ import {
   notificationMarkReadInput,
   notificationPreferencesSetInput,
 } from '@zaidentia/shared';
+import { t } from '@zaidentia/shared/i18n';
 import { z } from 'zod';
 import type { AgendaItem } from '../../modules/notifications/agenda.service.js';
 import { defineTool } from '../types.js';
@@ -47,9 +48,9 @@ export const notificationTools = [
       const lines = agenda.items.slice(0, 20).map(agendaLine);
       return {
         text:
-          `할 일 ${s.total}건 (내 처리 ${s.mine}) · 기한 지남 ${s.overdue}, 오늘 ${s.today}, 7일 이내 ${s.soon} · 읽지 않은 알림 ${unread}건` +
-          (lines.length ? `\n${lines.join('\n')}` : '\n처리할 일이 없습니다.') +
-          (agenda.items.length > lines.length ? `\n…외 ${agenda.items.length - lines.length}건` : ''),
+          t`할 일 ${s.total}건 (내 처리 ${s.mine}) · 기한 지남 ${s.overdue}, 오늘 ${s.today}, 7일 이내 ${s.soon} · 읽지 않은 알림 ${unread}건` +
+          (lines.length ? `\n${lines.join('\n')}` : `\n${t`처리할 일이 없습니다.`}`) +
+          (agenda.items.length > lines.length ? `\n${t`…외 ${agenda.items.length - lines.length}건`}` : ''),
         data: { kind: 'agenda', agenda, unread, query: input },
       };
     },
@@ -70,7 +71,7 @@ export const notificationTools = [
         .slice(0, 15)
         .map((n) => `- ${n.read ? '' : '● '}${shortTime(n.createdAt)} ${n.title}`);
       return {
-        text: `읽지 않은 알림 ${list.unread}건${lines.length ? `\n${lines.join('\n')}` : '\n알림이 없습니다.'}`,
+        text: `${t`읽지 않은 알림 ${list.unread}건`}${lines.length ? `\n${lines.join('\n')}` : `\n${t`알림이 없습니다.`}`}`,
         data: { kind: 'notifications', list, query: input },
       };
     },
@@ -88,7 +89,7 @@ export const notificationTools = [
       const r = await services.notifications.markRead(input, actor);
       const list = await services.notifications.list({ unreadOnly: false, limit: 30 }, actor);
       return {
-        text: `${r.marked}건 읽음 처리 · 남은 알림 ${r.unread}건`,
+        text: t`${r.marked}건 읽음 처리 · 남은 알림 ${r.unread}건`,
         data: { kind: 'notifications', list, query: {} },
       };
     },
@@ -123,7 +124,7 @@ export const notificationTools = [
     handler: async (input, { services, actor }) => {
       const preferences = await services.notifications.setPreferences(input, actor);
       return {
-        text: `알림 메일 설정을 저장했습니다.\n${preferences.map((p) => `- ${p.label}: ${p.emailLabel}`).join('\n')}`,
+        text: t`알림 메일 설정을 저장했습니다.\n${preferences.map((p) => `- ${p.label}: ${p.emailLabel}`).join('\n')}`,
         data: { kind: 'settings', preferences, saved: true },
       };
     },

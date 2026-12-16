@@ -8,6 +8,7 @@ import {
   importStageRowsInput,
   importTemplateInput,
 } from '@zaidentia/shared';
+import { t } from '@zaidentia/shared/i18n';
 import { IMPORT_COLUMNS } from '../../modules/imports/columns.js';
 import type { ImportBatchView, ImportReport } from '../../modules/imports/import.service.js';
 import { signPathLink } from '../../platform/signed-link.js';
@@ -28,7 +29,7 @@ const MAX_ISSUES_FOR_MODEL = 15;
 
 function summaryText(b: ImportBatchView) {
   const s = b.summary;
-  return `신규 ${s.create} · 수정 ${s.update} · 건너뜀 ${s.skip} · 오류 ${s.error}`;
+  return t`신규 ${s.create} · 수정 ${s.update} · 건너뜀 ${s.skip} · 오류 ${s.error}`;
 }
 
 /** Rows with errors or warnings, condensed for the model (the view shows them all). */
@@ -46,23 +47,23 @@ function issuesForModel(report: ImportReport) {
 
 function batchOutput(prefix: string, b: ImportBatchView, report: ImportReport) {
   const issues = issuesForModel(report);
-  const lines = issues.map((i) => `  ${i.rowNo}행 [${i.key}] ${i.messages.join(' / ')}`);
+  const lines = issues.map((i) => t`  ${i.rowNo}행 [${i.key}] ${i.messages.join(' / ')}`);
   const more = report.rows.filter((r) => r.issues.some((i) => i.level !== 'info')).length - issues.length;
   const next =
     b.status === 'validated'
       ? b.committable
-        ? '\n사용자가 화면에서 결과를 확인하고 [반영]을 눌러야 등록됩니다. 대신 반영할 수 없습니다.'
-        : '\n반영할 수 있는 행이 없습니다. 오류를 고쳐 다시 올리도록 안내하세요.'
+        ? `\n${t`사용자가 화면에서 결과를 확인하고 [반영]을 눌러야 등록됩니다. 대신 반영할 수 없습니다.`}`
+        : `\n${t`반영할 수 있는 행이 없습니다. 오류를 고쳐 다시 올리도록 안내하세요.`}`
       : '';
   return {
     text: [
-      `${prefix}${b.code} ${b.kindLabel} ${b.rowCount}행 (${b.statusLabel}): ${summaryText(b)} · batchId=${b.id}`,
-      b.columns.missingRequired.length ? `필수 열 없음: ${b.columns.missingRequired.join(', ')}` : '',
-      b.columns.unknown.length ? `인식하지 못한 열(무시): ${b.columns.unknown.join(', ')}` : '',
+      t`${prefix}${b.code} ${b.kindLabel} ${b.rowCount}행 (${b.statusLabel}): ${summaryText(b)} · batchId=${b.id}`,
+      b.columns.missingRequired.length ? t`필수 열 없음: ${b.columns.missingRequired.join(', ')}` : '',
+      b.columns.unknown.length ? t`인식하지 못한 열(무시): ${b.columns.unknown.join(', ')}` : '',
       ...lines,
-      more > 0 ? `  … 외 ${more}행` : '',
+      more > 0 ? t`  … 외 ${more}행` : '',
       b.result
-        ? `반영 결과: 신규 ${b.result.created}, 수정 ${b.result.updated}, 실패 ${b.result.failed}, 건너뜀 ${b.result.skipped}`
+        ? t`반영 결과: 신규 ${b.result.created}, 수정 ${b.result.updated}, 실패 ${b.result.failed}, 건너뜀 ${b.result.skipped}`
         : '',
     ]
       .filter(Boolean)
@@ -81,8 +82,7 @@ export const importTools = [
     name: 'import_template',
     title: '일괄 등록 양식',
     description:
-      '협력사·품목·BOM 엑셀 일괄 등록 양식의 열 정의와 양식 파일 다운로드 링크(10분 유효)를 제공합니다. ' +
-      '사용자가 표를 대화에 붙여넣었다면 이 열 정의에 맞춰 import_stage로 넘기세요.',
+      '협력사·품목·BOM 엑셀 일괄 등록 양식의 열 정의와 양식 파일 다운로드 링크(10분 유효)를 제공합니다. 사용자가 표를 대화에 붙여넣었다면 이 열 정의에 맞춰 import_stage로 넘기세요.',
     permission: 'masterdata:read',
     input: importTemplateInput,
     annotations: READ,
@@ -98,9 +98,8 @@ export const importTools = [
       const url = templateUrl(services, kind);
       return {
         text:
-          `${IMPORT_KIND_LABELS[kind]} 일괄 등록 양식 (최대 ${IMPORT_MAX_ROWS}행). 열: ` +
-          columns.map((c) => `${c.header}${c.required ? '*' : ''}(${c.key})`).join(', ') +
-          `\n양식 다운로드(10분 유효): ${url}`,
+          t`${IMPORT_KIND_LABELS[kind]} 일괄 등록 양식 (최대 ${IMPORT_MAX_ROWS}행). 열: ${columns.map((c) => `${c.header}${c.required ? '*' : ''}(${c.key})`).join(', ')}` +
+          `\n${t`양식 다운로드(10분 유효): ${url}`}`,
         data: {
           kind: 'import_template',
           importKind: kind,
@@ -116,16 +115,14 @@ export const importTools = [
     name: 'import_stage',
     title: '일괄 등록 검증 (행 데이터)',
     description:
-      '대화에 붙여넣은 표 등 행 데이터를 일괄 등록 배치로 만들고 검증합니다(드라이런, 아직 등록되지 않음). ' +
-      '키는 import_template의 열 이름이나 key를 쓰세요. 검증 결과 화면에서 사용자가 확인 후 반영합니다. ' +
-      '엑셀 파일은 이 도구 대신 화면의 파일 올리기를 안내하세요. 품목을 먼저, BOM은 그다음에 올립니다.',
+      '대화에 붙여넣은 표 등 행 데이터를 일괄 등록 배치로 만들고 검증합니다(드라이런, 아직 등록되지 않음). 키는 import_template의 열 이름이나 key를 쓰세요. 검증 결과 화면에서 사용자가 확인 후 반영합니다. 엑셀 파일은 이 도구 대신 화면의 파일 올리기를 안내하세요. 품목을 먼저, BOM은 그다음에 올립니다.',
     permission: 'masterdata:read',
     input: importStageRowsInput,
     annotations: STAGE,
     ui: { view: 'imports' },
     handler: async (args, { services, actor }) => {
       const { batch, report } = await services.imports.stageRows(args, actor);
-      return batchOutput('검증 완료 ', batch, report);
+      return batchOutput(t`검증 완료 `, batch, report);
     },
   }),
 
@@ -139,7 +136,7 @@ export const importTools = [
     ui: { view: 'imports', visibility: ['app'] },
     handler: async (args, { services, actor }) => {
       const { batch, report } = await services.imports.stageFile(args, actor);
-      return batchOutput('검증 완료 ', batch, report);
+      return batchOutput(t`검증 완료 `, batch, report);
     },
   }),
 
@@ -171,10 +168,10 @@ export const importTools = [
         .slice(0, 15)
         .map(
           (b) =>
-            `- ${b.code} ${b.kindLabel} ${b.rowCount}행 ${b.statusLabel} (${summaryText(b)}) ${b.createdAt.slice(0, 16)} batchId=${b.id}`,
+            t`- ${b.code} ${b.kindLabel} ${b.rowCount}행 ${b.statusLabel} (${summaryText(b)}) ${b.createdAt.slice(0, 16)} batchId=${b.id}`,
         );
       return {
-        text: `일괄 등록 ${page.total}건\n${lines.join('\n')}`,
+        text: t`일괄 등록 ${page.total}건\n${lines.join('\n')}`,
         data: { kind: 'import_list', query: args, ...page },
       };
     },
@@ -190,7 +187,7 @@ export const importTools = [
     ui: { view: 'imports', visibility: ['app'] },
     handler: async (args, { services, actor }) => {
       const res = await services.imports.commit(args, actor);
-      const out = batchOutput(res.committed ? '반영 완료 ' : '반영하지 않음 ', res.batch, res.report);
+      const out = batchOutput(res.committed ? t`반영 완료 ` : t`반영하지 않음 `, res.batch, res.report);
       return res.committed ? out : { ...out, text: `${res.reason}\n${out.text}` };
     },
   }),
@@ -205,7 +202,7 @@ export const importTools = [
     ui: { view: 'imports', visibility: ['app'] },
     handler: async ({ batchId }, { services, actor }) => {
       const { batch, report } = await services.imports.discard(batchId, actor);
-      return batchOutput('취소함 ', batch, report);
+      return batchOutput(t`취소함 `, batch, report);
     },
   }),
 
@@ -226,7 +223,7 @@ export const importTools = [
         `/imports/${batchId}/report`,
       );
       return {
-        text: `${batch.code} 검증 결과 파일 링크 (10분 유효): ${url}`,
+        text: t`${batch.code} 검증 결과 파일 링크 (10분 유효): ${url}`,
         data: { kind: 'import_report_link', url },
       };
     },

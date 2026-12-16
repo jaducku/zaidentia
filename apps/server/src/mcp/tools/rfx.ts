@@ -10,6 +10,7 @@ import {
   rfxRefInput,
   rfxUpdateInput,
 } from '@zaidentia/shared';
+import { intlLocale, t } from '@zaidentia/shared/i18n';
 import { z } from 'zod';
 import type { Comparison, RfxDetail } from '../../modules/sourcing/rfx.service.js';
 import { defineTool } from '../types.js';
@@ -31,10 +32,10 @@ const OUTWARD = {
 const DECISION = { readOnlyHint: false, destructiveHint: true, openWorldHint: true } as const;
 
 const won = (n: number | null | undefined) =>
-  n === null || n === undefined ? '-' : n.toLocaleString('ko-KR');
+  n === null || n === undefined ? '-' : n.toLocaleString(intlLocale());
 const kst = (iso: string | null) =>
   iso
-    ? new Date(iso).toLocaleString('ko-KR', {
+    ? new Date(iso).toLocaleString(intlLocale(), {
         timeZone: 'Asia/Seoul',
         dateStyle: 'short',
         timeStyle: 'short',
@@ -42,19 +43,19 @@ const kst = (iso: string | null) =>
     : '-';
 
 function detailText(prefix: string, d: RfxDetail) {
-  const head = `${prefix}${d.code} [${d.typeLabel}] ${d.title} — ${d.statusLabel}${d.currentRound > 1 ? ` (${d.currentRound}차)` : ''}, 마감 ${kst(d.dueAt)} · rfxId=${d.id}`;
+  const head = t`${prefix}${d.code} [${d.typeLabel}] ${d.title} — ${d.statusLabel}${d.currentRound > 1 ? t` (${d.currentRound}차)` : ''}, 마감 ${kst(d.dueAt)} · rfxId=${d.id}`;
   const lines = d.lines.map(
     (l) =>
-      `  ${l.lineNo} ${l.item.code} ${l.item.name} ${won(l.qty)} ${l.uom}${l.targetPrice ? ` (목표 ${won(l.targetPrice)})` : ''}`,
+      `  ${l.lineNo} ${l.item.code} ${l.item.name} ${won(l.qty)} ${l.uom}${l.targetPrice ? t` (목표 ${won(l.targetPrice)})` : ''}`,
   );
-  const sup = `협력사 ${d.suppliers.length}곳: ${d.suppliers.map((s) => `${s.supplier.name}(${s.statusLabel})`).join(', ') || '없음'}`;
+  const sup = t`협력사 ${d.suppliers.length}곳: ${d.suppliers.map((s) => `${s.supplier.name}(${s.statusLabel})`).join(', ') || t`없음`}`;
   const next: string[] = [];
-  if (d.status === 'draft') next.push('발송은 사용자가 화면에서 [발송]을 눌러야 합니다.');
-  if (d.sealedNow && d.status !== 'draft') next.push('밀봉 견적: 개찰 전에는 가격을 볼 수 없습니다.');
-  if (d.canOpen) next.push('지금 개찰할 수 있습니다 (화면의 [개찰], rfx:open 권한).');
-  if (d.unansweredQuestions) next.push(`답변하지 않은 협력사 질문 ${d.unansweredQuestions}건이 있습니다.`);
-  if (d.costBreakdown !== 'none') next.push(`원가 내역: ${d.costBreakdownLabel}`);
-  if (d.approval) next.push(`낙찰 결재 ${d.approval.code}: ${d.approval.statusLabel}`);
+  if (d.status === 'draft') next.push(t`발송은 사용자가 화면에서 [발송]을 눌러야 합니다.`);
+  if (d.sealedNow && d.status !== 'draft') next.push(t`밀봉 견적: 개찰 전에는 가격을 볼 수 없습니다.`);
+  if (d.canOpen) next.push(t`지금 개찰할 수 있습니다 (화면의 [개찰], rfx:open 권한).`);
+  if (d.unansweredQuestions) next.push(t`답변하지 않은 협력사 질문 ${d.unansweredQuestions}건이 있습니다.`);
+  if (d.costBreakdown !== 'none') next.push(t`원가 내역: ${d.costBreakdownLabel}`);
+  if (d.approval) next.push(t`낙찰 결재 ${d.approval.code}: ${d.approval.statusLabel}`);
   return [head, ...lines, sup, ...next].join('\n');
 }
 
@@ -70,21 +71,21 @@ function compareText(c: Comparison) {
       .sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99))
       .map(
         (x) =>
-          `${sup.get(x.supplierId)} ${won(x.unitPrice)}${x.leadTimeDays !== null ? `/${x.leadTimeDays}일` : ''}${x.moq ? `/MOQ ${won(x.moq)}` : ''}${x.toolingCost ? `/일회성 ${won(x.toolingCost)}` : ''}${x.vsTargetPct !== null ? ` (목표대비 ${x.vsTargetPct > 0 ? '+' : ''}${x.vsTargetPct}%)` : ''}${x.vsShouldCostPct !== null ? ` (적정원가대비 ${x.vsShouldCostPct > 0 ? '+' : ''}${x.vsShouldCostPct}%)` : ''}${x.hasCostBreakdown ? ' [원가내역]' : ''}`,
+          `${sup.get(x.supplierId)} ${won(x.unitPrice)}${x.leadTimeDays !== null ? t`/${x.leadTimeDays}일` : ''}${x.moq ? `/MOQ ${won(x.moq)}` : ''}${x.toolingCost ? t`/일회성 ${won(x.toolingCost)}` : ''}${x.vsTargetPct !== null ? t` (목표대비 ${x.vsTargetPct > 0 ? '+' : ''}${x.vsTargetPct}%)` : ''}${x.vsShouldCostPct !== null ? t` (적정원가대비 ${x.vsShouldCostPct > 0 ? '+' : ''}${x.vsShouldCostPct}%)` : ''}${x.hasCostBreakdown ? t` [원가내역]` : ''}`,
       );
     const ref = [
-      l.currentPrice ? `현재 단가 ${won(l.currentPrice.unitPrice)}(${l.currentPrice.supplierName})` : '',
-      l.shouldCost !== null ? `적정 원가 ${won(l.shouldCost)}` : '',
+      l.currentPrice ? t`현재 단가 ${won(l.currentPrice.unitPrice)}(${l.currentPrice.supplierName})` : '',
+      l.shouldCost !== null ? t`적정 원가 ${won(l.shouldCost)}` : '',
     ].filter(Boolean);
-    return `  ${l.lineNo} ${l.item.code} ${won(l.qty)}${l.uom} [lineId=${l.lineId}]${ref.length ? ` (${ref.join(', ')})` : ''}: ${cells.join(' | ') || '응찰 없음'}`;
+    return `  ${l.lineNo} ${l.item.code} ${won(l.qty)}${l.uom} [lineId=${l.lineId}]${ref.length ? ` (${ref.join(', ')})` : ''}: ${cells.join(' | ') || t`응찰 없음`}`;
   });
   const r = c.recommendation;
   return [
-    `${c.rfx.code} 견적 비교 (${c.openedRounds.join(',')}차 개찰분, ${c.rfx.currency}). 총소유비용(TCO)=단가×max(수량,MOQ)+일회성 비용 기준 순위:`,
+    t`${c.rfx.code} 견적 비교 (${c.openedRounds.join(',')}차 개찰분, ${c.rfx.currency}). 총소유비용(TCO)=단가×max(수량,MOQ)+일회성 비용 기준 순위:`,
     ...rows,
-    `협력사별 합계: ${c.suppliers.map((s) => `${s.name}[supplierId=${s.supplierId}] ${won(s.tco)} (${s.linesBid}/${c.lines.length}라인)`).join(', ')}`,
-    `라인별 최저 조합: ${won(r.perLineTotal)}${r.singleSupplier ? ` · 단일 협력사 최저: ${r.singleSupplier.name} ${won(r.singleSupplier.tco)}` : ''}`,
-    '낙찰은 사용자가 비교 화면에서 선택해 결재를 올려야 합니다.',
+    t`협력사별 합계: ${c.suppliers.map((s) => t`${s.name}[supplierId=${s.supplierId}] ${won(s.tco)} (${s.linesBid}/${c.lines.length}라인)`).join(', ')}`,
+    t`라인별 최저 조합: ${won(r.perLineTotal)}${r.singleSupplier ? t` · 단일 협력사 최저: ${r.singleSupplier.name} ${won(r.singleSupplier.tco)}` : ''}`,
+    t`낙찰은 사용자가 비교 화면에서 선택해 결재를 올려야 합니다.`,
   ].join('\n');
 }
 
@@ -110,11 +111,11 @@ export const rfxTools = [
       const page = await services.rfx.list(input, actor);
       return {
         text:
-          `RFx ${page.total}건${page.total > page.items.length ? ` 중 ${page.items.length}건` : ''}:\n` +
+          t`RFx ${page.total}건${page.total > page.items.length ? t` 중 ${page.items.length}건` : ''}:\n` +
           page.items
             .map(
               (r) =>
-                `  ${r.code} [${r.typeLabel}] ${r.title} — ${r.statusLabel}, 마감 ${kst(r.dueAt)}, 응답 ${r.respondedCount}/${r.supplierCount} · rfxId=${r.id}`,
+                t`  ${r.code} [${r.typeLabel}] ${r.title} — ${r.statusLabel}, 마감 ${kst(r.dueAt)}, 응답 ${r.respondedCount}/${r.supplierCount} · rfxId=${r.id}`,
             )
             .join('\n'),
         data: { kind: 'rfx_list', page, query: input },
@@ -126,8 +127,7 @@ export const rfxTools = [
     name: 'rfx_get',
     title: 'RFx 상세',
     description:
-      'RFx의 라인, 초대 협력사와 응답 현황, 질의응답, 차수, 낙찰·결재 상태를 보여줍니다. ' +
-      '밀봉 견적은 개찰 전에는 금액이 보이지 않습니다.',
+      'RFx의 라인, 초대 협력사와 응답 현황, 질의응답, 차수, 낙찰·결재 상태를 보여줍니다. 밀봉 견적은 개찰 전에는 금액이 보이지 않습니다.',
     permission: 'rfx:read',
     input: rfxRefInput,
     annotations: READ,
@@ -139,8 +139,7 @@ export const rfxTools = [
     name: 'rfx_suggest_suppliers',
     title: 'RFx 협력사 추천',
     description:
-      '품목의 AVL(승인 협력사 목록)을 바탕으로 초대할 협력사를 추천합니다. usable=사용 가능한 AVL 등록, ' +
-      'eligible=이 유형의 RFx에 초대할 수 있는 거래 상태(RFQ/RFP는 승인된 협력사만).',
+      '품목의 AVL(승인 협력사 목록)을 바탕으로 초대할 협력사를 추천합니다. usable=사용 가능한 AVL 등록, eligible=이 유형의 RFx에 초대할 수 있는 거래 상태(RFQ/RFP는 승인된 협력사만).',
     permission: 'rfx:read',
     input: suggestInput,
     annotations: READ,
@@ -148,13 +147,13 @@ export const rfxTools = [
       const { itemCount, suppliers: list } = await services.rfx.suggestSuppliers(input, actor);
       return {
         text: list.length
-          ? `추천 협력사 ${list.length}곳:\n${list
+          ? t`추천 협력사 ${list.length}곳:\n${list
               .map(
                 (s) =>
-                  `  ${s.code} ${s.name} — 품목 ${s.items}/${itemCount}${s.usable ? '' : ' (AVL 사용불가)'}${s.eligible ? '' : ' (초대 불가 상태)'} · supplierId=${s.id}`,
+                  t`  ${s.code} ${s.name} — 품목 ${s.items}/${itemCount}${s.usable ? '' : t` (AVL 사용불가)`}${s.eligible ? '' : t` (초대 불가 상태)`} · supplierId=${s.id}`,
               )
               .join('\n')}`
-          : '이 품목들의 AVL에 등록된 협력사가 없습니다. 협력사를 직접 지정하세요.',
+          : t`이 품목들의 AVL에 등록된 협력사가 없습니다. 협력사를 직접 지정하세요.`,
         data: { kind: 'rfx_suppliers', suppliers: list },
       };
     },
@@ -164,16 +163,13 @@ export const rfxTools = [
     name: 'rfx_create',
     title: 'RFx 작성',
     description:
-      'RFI/RFQ/RFP를 작성중 상태로 만듭니다(아직 협력사에게 보내지 않음). 라인은 품목·수량으로 주거나 ' +
-      'fromBom으로 BOM의 구매 자재 소요량에서 만들 수 있습니다. inviteAvl=true면 AVL 협력사를 자동 초대합니다. ' +
-      '마감 일시는 사용자의 시간대를 포함한 ISO 8601로 주세요. costBreakdown(none/optional/required)으로 협력사에게 ' +
-      '원가 내역(재료비·가공비·경비·물류·이윤) 제출을 요청할 수 있습니다. 발송은 사용자가 화면에서 확인 후 합니다.',
+      'RFI/RFQ/RFP를 작성중 상태로 만듭니다(아직 협력사에게 보내지 않음). 라인은 품목·수량으로 주거나 fromBom으로 BOM의 구매 자재 소요량에서 만들 수 있습니다. inviteAvl=true면 AVL 협력사를 자동 초대합니다. 마감 일시는 사용자의 시간대를 포함한 ISO 8601로 주세요. costBreakdown(none/optional/required)으로 협력사에게 원가 내역(재료비·가공비·경비·물류·이윤) 제출을 요청할 수 있습니다. 발송은 사용자가 화면에서 확인 후 합니다.',
     permission: 'rfx:write',
     input: rfxCreateInput,
     annotations: DRAFT,
     ui: { view: 'rfx' },
     handler: async (input, { services, actor }) =>
-      detailOut('작성했습니다: ', await services.rfx.create(input, actor)),
+      detailOut(t`작성했습니다: `, await services.rfx.create(input, actor)),
   }),
 
   defineTool({
@@ -185,7 +181,7 @@ export const rfxTools = [
     annotations: DRAFT,
     ui: { view: 'rfx' },
     handler: async (input, { services, actor }) =>
-      detailOut('수정했습니다: ', await services.rfx.update(input, actor)),
+      detailOut(t`수정했습니다: `, await services.rfx.update(input, actor)),
   }),
 
   defineTool({
@@ -198,21 +194,20 @@ export const rfxTools = [
     annotations: OUTWARD,
     ui: { view: 'rfx', visibility: ['app'] },
     handler: async ({ rfxId }, { services, actor }) =>
-      detailOut('발송했습니다: ', await services.rfx.publish(rfxId, actor)),
+      detailOut(t`발송했습니다: `, await services.rfx.publish(rfxId, actor)),
   }),
 
   defineTool({
     name: 'rfx_answer',
     title: 'RFx 질문 답변·공지',
     description:
-      '협력사 질문에 답하거나(questionId) 초대 협력사 전체에 공지합니다. public=true면 모든 초대 협력사에게 공개되며 ' +
-      '질문한 회사는 밝혀지지 않습니다. 협력사에게 메일이 나가므로 보내기 전에 사용자에게 문구를 확인받으세요.',
+      '협력사 질문에 답하거나(questionId) 초대 협력사 전체에 공지합니다. public=true면 모든 초대 협력사에게 공개되며 질문한 회사는 밝혀지지 않습니다. 협력사에게 메일이 나가므로 보내기 전에 사용자에게 문구를 확인받으세요.',
     permission: 'rfx:write',
     input: rfxAnswerInput,
     annotations: OUTWARD,
     ui: { view: 'rfx' },
     handler: async (input, { services, actor }) =>
-      detailOut('등록했습니다: ', await services.rfx.answer(input, actor)),
+      detailOut(t`등록했습니다: `, await services.rfx.answer(input, actor)),
   }),
 
   defineTool({
@@ -224,7 +219,7 @@ export const rfxTools = [
     annotations: OUTWARD,
     ui: { view: 'rfx' },
     handler: async (input, { services, actor }) =>
-      detailOut('마감을 변경했습니다: ', await services.rfx.extend(input, actor)),
+      detailOut(t`마감을 변경했습니다: `, await services.rfx.extend(input, actor)),
   }),
 
   defineTool({
@@ -237,16 +232,14 @@ export const rfxTools = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     ui: { view: 'rfx', visibility: ['app'] },
     handler: async ({ rfxId }, { services, actor }) =>
-      detailOut('개찰했습니다: ', await services.rfx.open(rfxId, actor)),
+      detailOut(t`개찰했습니다: `, await services.rfx.open(rfxId, actor)),
   }),
 
   defineTool({
     name: 'rfx_compare',
     title: 'RFx 견적 비교',
     description:
-      '개찰된 견적을 라인×협력사로 비교합니다: 단가, 금액, 리드타임, MOQ, 일회성 비용, 총소유비용(TCO) 순위, ' +
-      '목표가 대비, 직전 차수 대비, 현재 유효 단가, 적정 원가 대비, 라인별 최저 조합과 단일 협력사 최저안. ' +
-      '원가 내역이 있는 라인은 rfx_cost로 항목별 분석을 볼 수 있습니다.',
+      '개찰된 견적을 라인×협력사로 비교합니다: 단가, 금액, 리드타임, MOQ, 일회성 비용, 총소유비용(TCO) 순위, 목표가 대비, 직전 차수 대비, 현재 유효 단가, 적정 원가 대비, 라인별 최저 조합과 단일 협력사 최저안. 원가 내역이 있는 라인은 rfx_cost로 항목별 분석을 볼 수 있습니다.',
     permission: 'rfx:read',
     input: rfxRefInput,
     annotations: READ,
@@ -266,7 +259,7 @@ export const rfxTools = [
     annotations: OUTWARD,
     ui: { view: 'rfx', visibility: ['app'] },
     handler: async (input, { services, actor }) =>
-      detailOut('재견적을 요청했습니다: ', await services.rfx.newRound(input, actor)),
+      detailOut(t`재견적을 요청했습니다: `, await services.rfx.newRound(input, actor)),
   }),
 
   defineTool({
@@ -279,7 +272,7 @@ export const rfxTools = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     ui: { view: 'rfx', visibility: ['app'] },
     handler: async (input, { services, actor }) =>
-      detailOut('낙찰 결재를 올렸습니다: ', await services.rfx.proposeAward(input, actor)),
+      detailOut(t`낙찰 결재를 올렸습니다: `, await services.rfx.proposeAward(input, actor)),
   }),
 
   defineTool({
@@ -291,6 +284,6 @@ export const rfxTools = [
     annotations: DECISION,
     ui: { view: 'rfx', visibility: ['app'] },
     handler: async (input, { services, actor }) =>
-      detailOut('취소했습니다: ', await services.rfx.cancel(input, actor)),
+      detailOut(t`취소했습니다: `, await services.rfx.cancel(input, actor)),
   }),
 ];

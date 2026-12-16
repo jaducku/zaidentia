@@ -9,6 +9,7 @@ import {
   SUPPLIER_DOC_TYPE_LABELS,
   type SupplierDocType,
 } from '@zaidentia/shared';
+import { t } from '@zaidentia/shared/i18n';
 import { and, asc, count, eq, inArray, isNotNull, lte, ne, type SQL, sql } from 'drizzle-orm';
 import { appendAudit } from '../../platform/audit.js';
 import { DomainError, forbidden, invalidState, notFound } from '../../platform/errors.js';
@@ -108,7 +109,7 @@ export class DocumentService {
 
   async get(id: string, db: DbOrTx = this.db): Promise<DocumentView> {
     const [r] = await this.baseQuery(db).where(eq(supplierDocuments.id, id));
-    if (!r) throw notFound('서류', id);
+    if (!r) throw notFound(t`서류`, id);
     return this.view(r.d, r.f, r.s);
   }
 
@@ -178,23 +179,23 @@ export class DocumentService {
     actor: Actor,
   ): Promise<DocumentView> {
     if (actor.supplierId) {
-      if (actor.supplierId !== supplierId) throw forbidden('자기 회사의 서류만 올릴 수 있습니다');
+      if (actor.supplierId !== supplierId) throw forbidden(t`자기 회사의 서류만 올릴 수 있습니다`);
     } else {
       requirePermission(actor, 'supplier:write');
     }
     if (EXPIRING_DOC_TYPES.includes(meta.docType) && !meta.expiresOn) {
       throw new DomainError(
         'VALIDATION',
-        `${SUPPLIER_DOC_TYPE_LABELS[meta.docType]}는 유효기간 만료일이 필요합니다`,
+        t`${SUPPLIER_DOC_TYPE_LABELS[meta.docType]}는 유효기간 만료일이 필요합니다`,
       );
     }
     if (meta.expiresOn && meta.expiresOn < todayIso()) {
-      throw new DomainError('VALIDATION', '이미 만료된 서류입니다. 갱신된 서류를 올려 주세요');
+      throw new DomainError('VALIDATION', t`이미 만료된 서류입니다. 갱신된 서류를 올려 주세요`);
     }
     return this.db.transaction(async (tx) => {
       const [s] = await tx.select().from(suppliers).where(eq(suppliers.id, supplierId));
-      if (!s) throw notFound('협력사', supplierId);
-      if (s.status === 'blocked') throw invalidState('거래불가 협력사는 서류를 올릴 수 없습니다');
+      if (!s) throw notFound(t`협력사`, supplierId);
+      if (s.status === 'blocked') throw invalidState(t`거래불가 협력사는 서류를 올릴 수 없습니다`);
 
       let replaced: DocRow[] = [];
       if (meta.replacesId) {
@@ -203,9 +204,9 @@ export class DocumentService {
           .from(supplierDocuments)
           .where(and(eq(supplierDocuments.id, meta.replacesId), eq(supplierDocuments.supplierId, supplierId)))
           .for('update');
-        if (!prev) throw notFound('갱신할 서류', meta.replacesId);
+        if (!prev) throw notFound(t`갱신할 서류`, meta.replacesId);
         if (prev.docType !== meta.docType)
-          throw new DomainError('VALIDATION', '같은 종류의 서류만 갱신할 수 있습니다');
+          throw new DomainError('VALIDATION', t`같은 종류의 서류만 갱신할 수 있습니다`);
         replaced = [prev];
       } else if (!MULTI_TYPES.includes(meta.docType)) {
         replaced = await tx
@@ -252,7 +253,7 @@ export class DocumentService {
         action: 'supplier.document.upload',
         entityType: 'supplier_document',
         entityId: row!.id,
-        summary: `서류 등록: ${s.name} ${SUPPLIER_DOC_TYPE_LABELS[meta.docType]}${replaced.length ? ' (갱신)' : ''}`,
+        summary: t`서류 등록: ${s.name} ${SUPPLIER_DOC_TYPE_LABELS[meta.docType]}${replaced.length ? t` (갱신)` : ''}`,
         data: {
           supplierId,
           docType: meta.docType,
@@ -268,7 +269,7 @@ export class DocumentService {
   async review(input: { documentId: string; decision: 'verify' | 'reject'; note?: string }, actor: Actor) {
     requirePermission(actor, 'supplier:write');
     if (input.decision === 'reject' && !input.note?.trim()) {
-      throw new DomainError('VALIDATION', '반려 사유를 입력하세요');
+      throw new DomainError('VALIDATION', t`반려 사유를 입력하세요`);
     }
     return this.db.transaction(async (tx) => {
       const [doc] = await tx
@@ -276,21 +277,23 @@ export class DocumentService {
         .from(supplierDocuments)
         .where(eq(supplierDocuments.id, input.documentId))
         .for('update');
-      if (!doc) throw notFound('서류', input.documentId);
-      if (doc.status === 'superseded') throw invalidState('이전 버전 서류는 심사할 수 없습니다');
+      if (!doc) throw notFound(t`서류`, input.documentId);
+      if (doc.status === 'superseded') throw invalidState(t`이전 버전 서류는 심사할 수 없습니다`);
       const status: DocStatus = input.decision === 'verify' ? 'verified' : 'rejected';
       await tx
         .update(supplierDocuments)
         .set({ status, reviewNote: input.note ?? null, reviewedBy: actor.userId, reviewedAt: new Date() })
         .where(eq(supplierDocuments.id, doc.id));
       const [s] = await tx.select().from(suppliers).where(eq(suppliers.id, doc.supplierId));
-      const label = SUPPLIER_DOC_TYPE_LABELS[doc.docType as SupplierDocType] ?? doc.docType;
+      const docLabel = () => SUPPLIER_DOC_TYPE_LABELS[doc.docType as SupplierDocType] ?? doc.docType;
+      const label = docLabel();
       if (status === 'rejected') {
         for (const r of await this.supplierRecipients(tx, doc.supplierId)) {
           await queueMail(tx, {
             to: r,
-            subject: `[서류 반려] ${label}`,
-            body: `${s?.name ?? ''}에서 제출한 ${label}이(가) 반려되었습니다.\n\n사유: ${input.note}\n\n협력사 포털에서 서류를 다시 올려 주세요.`,
+            subject: () => t`[서류 반려] ${docLabel()}`,
+            body: () =>
+              t`${s?.name ?? ''}에서 제출한 ${docLabel()}이(가) 반려되었습니다.\n\n사유: ${input.note}\n\n협력사 포털에서 서류를 다시 올려 주세요.`,
             relatedType: 'supplier_document',
             relatedId: doc.id,
           });
@@ -301,7 +304,7 @@ export class DocumentService {
         action: `supplier.document.${input.decision}`,
         entityType: 'supplier_document',
         entityId: doc.id,
-        summary: `서류 ${DOC_STATUS_LABELS[status]}: ${s?.name ?? ''} ${label}`,
+        summary: t`서류 ${DOC_STATUS_LABELS[status]}: ${s?.name ?? ''} ${label}`,
         data: { note: input.note ?? null, supplierId: doc.supplierId },
       });
       return this.get(doc.id, tx);
@@ -311,9 +314,9 @@ export class DocumentService {
   /** File of a document, for a supplier user (own company only) or an internal reader. */
   async openFile(documentId: string, actor: Actor) {
     const [doc] = await this.db.select().from(supplierDocuments).where(eq(supplierDocuments.id, documentId));
-    if (!doc) throw notFound('서류', documentId);
+    if (!doc) throw notFound(t`서류`, documentId);
     if (actor.supplierId) {
-      if (actor.supplierId !== doc.supplierId) throw notFound('서류', documentId);
+      if (actor.supplierId !== doc.supplierId) throw notFound(t`서류`, documentId);
     } else {
       requirePermission(actor, 'supplier:read');
     }
@@ -358,14 +361,16 @@ export class DocumentService {
       const stage = reminderStageFor(days);
       if (stage === null || (d.reminderStage !== null && d.reminderStage <= stage)) continue;
       await this.db.transaction(async (tx) => {
-        const label = SUPPLIER_DOC_TYPE_LABELS[d.docType as SupplierDocType] ?? d.docType;
-        const what =
-          stage === 0 ? `${d.expiresOn}에 만료되었습니다` : `${d.expiresOn}에 만료됩니다 (${days}일 남음)`;
+        // Rendered in each recipient's language (this runs in a background job).
+        const label = () => SUPPLIER_DOC_TYPE_LABELS[d.docType as SupplierDocType] ?? d.docType;
+        const what = () =>
+          stage === 0 ? t`${d.expiresOn}에 만료되었습니다` : t`${d.expiresOn}에 만료됩니다 (${days}일 남음)`;
         for (const to of await this.supplierRecipients(tx, s.id)) {
           await queueMail(tx, {
             to,
-            subject: `[서류 ${stage === 0 ? '만료' : '만료 예정'}] ${label}`,
-            body: `${s.name}의 ${label}${d.certNo ? ` (${d.certNo})` : ''}이(가) ${what}.\n협력사 포털의 '서류' 메뉴에서 갱신된 서류를 올려 주세요.`,
+            subject: () => (stage === 0 ? t`[서류 만료] ${label()}` : t`[서류 만료 예정] ${label()}`),
+            body: () =>
+              t`${s.name}의 ${label()}${d.certNo ? ` (${d.certNo})` : ''}이(가) ${what()}.\n협력사 포털의 '서류' 메뉴에서 갱신된 서류를 올려 주세요.`,
             relatedType: 'supplier_document',
             relatedId: d.id,
           });

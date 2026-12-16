@@ -25,6 +25,7 @@ import {
   ppapReviewInput,
   ppapUpdateInput,
 } from '@zaidentia/shared';
+import { intlLocale, t } from '@zaidentia/shared/i18n';
 import type {
   InspectionPlanView,
   LotDetail,
@@ -55,24 +56,24 @@ const OUTWARD = {
 } as const;
 const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, openWorldHint: true } as const;
 
-const n = (v: number) => v.toLocaleString('ko-KR', { maximumFractionDigits: 4 });
+const n = (v: number) => v.toLocaleString(intlLocale(), { maximumFractionDigits: 4 });
 
 function planText(p: InspectionPlanView) {
   const how =
     p.mode === 'aql'
       ? `AQL ${aqlText(p.aql)}`
       : p.mode === 'fixed'
-        ? `샘플 ${p.sampleSize}개 Ac ${p.acceptNo}`
+        ? t`샘플 ${p.sampleSize}개 Ac ${p.acceptNo}`
         : p.modeLabel;
-  return `${p.item.code} ${p.item.name}${p.supplier ? ` (${p.supplier.name} 전용)` : ' (공통)'} — ${how}${
-    p.active ? '' : ' · 사용 안 함'
+  return t`${p.item.code} ${p.item.name}${p.supplier ? t` (${p.supplier.name} 전용)` : t` (공통)`} — ${how}${
+    p.active ? '' : t` · 사용 안 함`
   } · 항목 ${p.characteristics.length}개 · 개정 ${p.revision}${
     p.characteristics.length
       ? `\n${p.characteristics
           .map(
             (c) =>
               `    ${c.key} ${c.name}${c.kind === 'measure' ? ` [${c.lsl ?? ''}~${c.usl ?? ''}${c.unit ? ` ${c.unit}` : ''}]` : ''}${
-                c.critical ? ' · 치명' : ''
+                c.critical ? t` · 치명` : ''
               }`,
           )
           .join('\n')}`
@@ -81,11 +82,11 @@ function planText(p: InspectionPlanView) {
 }
 
 function lotLine(l: LotSummary) {
-  return `${l.code} ${l.statusLabel} · ${l.supplier.name} ${l.item.code} ${l.item.name} ${n(l.lotQty)} ${l.item.uom}${
+  return t`${l.code} ${l.statusLabel} · ${l.supplier.name} ${l.item.code} ${l.item.name} ${n(l.lotQty)} ${l.item.uom}${
     l.lotNo ? ` LOT ${l.lotNo}` : ''
-  } · ${l.po.code}-${l.po.lineNo} 입고 ${l.receivedOn}${l.waitingDays ? ` (${l.waitingDays}일 대기)` : ''} · 샘플 ${l.sampling.sampleSize} Ac ${
+  } · ${l.po.code}-${l.po.lineNo} 입고 ${l.receivedOn}${l.waitingDays ? t` (${l.waitingDays}일 대기)` : ''} · 샘플 ${l.sampling.sampleSize} Ac ${
     l.sampling.accept
-  }${l.defects !== null ? ` · 불량 ${l.defects}` : ''}${l.ncr ? ` · ${l.ncr.code}` : ''} · lotId=${l.id}`;
+  }${l.defects !== null ? t` · 불량 ${l.defects}` : ''}${l.ncr ? ` · ${l.ncr.code}` : ''} · lotId=${l.id}`;
 }
 
 function lotText(prefix: string, l: LotDetail) {
@@ -93,17 +94,17 @@ function lotText(prefix: string, l: LotDetail) {
   for (const c of l.characteristics) {
     const r = l.results.find((x) => x.key === c.key);
     parts.push(
-      `  ${c.key} ${c.name}${c.critical ? ' (치명)' : ''}${r ? `: ${r.inspected}개 중 불량 ${r.defects}` : ''}`,
+      `  ${c.key} ${c.name}${c.critical ? t` (치명)` : ''}${r ? t`: ${r.inspected}개 중 불량 ${r.defects}` : ''}`,
     );
   }
-  if (l.can.record) parts.push('[검사 결과 입력]은 사용자가 화면에서 합니다.');
+  if (l.can.record) parts.push(t`[검사 결과 입력]은 사용자가 화면에서 합니다.`);
   return parts.join('\n');
 }
 
 function ncrLine(r: NcrSummary) {
   return `${r.code} ${r.statusLabel} · ${r.sourceLabel} · ${r.supplier.name}${r.item ? ` ${r.item.code}` : ''} · ${r.title} · ${
     r.severityLabel
-  }${r.dispositionLabel ? ` · 처분 ${r.dispositionLabel}` : ' · 처분 전'}${r.ack ? (r.ack.disputed ? ' · 협력사 이의' : ' · 협력사 확인') : ''}${
+  }${r.dispositionLabel ? t` · 처분 ${r.dispositionLabel}` : t` · 처분 전`}${r.ack ? (r.ack.disputed ? t` · 협력사 이의` : t` · 협력사 확인`) : ''}${
     r.car ? ` · 8D ${r.car.code} ${r.car.statusLabel}` : ''
   } · ncrId=${r.id}`;
 }
@@ -112,47 +113,47 @@ function ncrText(prefix: string, d: NcrDetail) {
   const parts = [`${prefix}${ncrLine(d)}`, d.description];
   if (d.affectedQty != null || d.defectQty != null)
     parts.push(
-      `대상 ${d.affectedQty != null ? n(d.affectedQty) : '-'} / 불량 ${d.defectQty != null ? n(d.defectQty) : '-'}`,
+      t`대상 ${d.affectedQty != null ? n(d.affectedQty) : '-'} / 불량 ${d.defectQty != null ? n(d.defectQty) : '-'}`,
     );
   if (d.disposition)
     parts.push(
-      `처분: ${d.dispositionLabel}${d.rejectedQty ? ` (불합격 처리 ${n(d.rejectedQty)})` : ''} — ${d.dispositionNote ?? ''}`,
+      t`처분: ${d.dispositionLabel}${d.rejectedQty ? t` (불합격 처리 ${n(d.rejectedQty)})` : ''} — ${d.dispositionNote ?? ''}`,
     );
-  if (d.claimAmount != null) parts.push(`비용 청구: ${n(d.claimAmount)} ${d.claimCurrency}`);
-  if (d.ack?.comment) parts.push(`협력사 의견: ${d.ack.comment}`);
-  if (d.attachments.length) parts.push(`첨부: ${d.attachments.map((a) => a.name).join(', ')}`);
+  if (d.claimAmount != null) parts.push(t`비용 청구: ${n(d.claimAmount)} ${d.claimCurrency}`);
+  if (d.ack?.comment) parts.push(t`협력사 의견: ${d.ack.comment}`);
+  if (d.attachments.length) parts.push(t`첨부: ${d.attachments.map((a) => a.name).join(', ')}`);
   const buttons = [
-    d.can.dispose && '[처분]',
-    d.can.issue && '[협력사 통보]',
-    d.can.close && '[종결]',
-    d.can.cancel && '[취소]',
+    d.can.dispose && t`[처분]`,
+    d.can.issue && t`[협력사 통보]`,
+    d.can.close && t`[종결]`,
+    d.can.cancel && t`[취소]`,
   ].filter(Boolean);
-  if (buttons.length) parts.push(`${buttons.join(' ')}은(는) 사용자가 화면에서 누릅니다.`);
+  if (buttons.length) parts.push(t`${buttons.join(' ')}은(는) 사용자가 화면에서 누릅니다.`);
   return parts.join('\n');
 }
 
 function ppapLine(p: PpapSummary) {
-  return `${p.code} ${p.statusLabel}${p.round > 1 ? ` (${p.round}차)` : ''} · ${p.supplier.name} ${p.item.code} ${p.item.name} · ${
+  return t`${p.code} ${p.statusLabel}${p.round > 1 ? t` (${p.round}차)` : ''} · ${p.supplier.name} ${p.item.code} ${p.item.name} · ${
     p.levelLabel
-  } · ${p.reasonLabel} · 요소 ${p.progress.accepted}/${p.progress.total} 승인${p.dueDate && p.status === 'requested' ? ` · 기한 ${p.dueDate}` : ''}${
-    p.overdueDays ? ` (${p.overdueDays}일 초과)` : ''
-  }${p.interimUntil && p.status === 'interim' ? ` · 임시 승인 ~${p.interimUntil}` : ''} · ppapId=${p.id}`;
+  } · ${p.reasonLabel} · 요소 ${p.progress.accepted}/${p.progress.total} 승인${p.dueDate && p.status === 'requested' ? t` · 기한 ${p.dueDate}` : ''}${
+    p.overdueDays ? t` (${p.overdueDays}일 초과)` : ''
+  }${p.interimUntil && p.status === 'interim' ? t` · 임시 승인 ~${p.interimUntil}` : ''} · ppapId=${p.id}`;
 }
 
 function ppapText(prefix: string, d: PpapDetail) {
   const parts = [`${prefix}${ppapLine(d)}`];
   for (const e of d.elements) {
     parts.push(
-      `  ${e.element}. ${e.name} — ${e.statusLabel}${e.files.length ? ` · 파일 ${e.files.length}` : ''}${e.comment ? ` · ${e.comment}` : ''}`,
+      `  ${e.element}. ${e.name} — ${e.statusLabel}${e.files.length ? t` · 파일 ${e.files.length}` : ''}${e.comment ? ` · ${e.comment}` : ''}`,
     );
   }
   if (d.avl) parts.push(`AVL: ${d.avl.statusLabel}${d.avl.validTo ? ` (~${d.avl.validTo})` : ''}`);
   const buttons = [
-    d.can.request && '[협력사에 요청]',
-    d.can.review && '[판정]',
-    d.can.cancel && '[취소]',
+    d.can.request && t`[협력사에 요청]`,
+    d.can.review && t`[판정]`,
+    d.can.cancel && t`[취소]`,
   ].filter(Boolean);
-  if (buttons.length) parts.push(`${buttons.join(' ')}은(는) 사용자가 화면에서 누릅니다.`);
+  if (buttons.length) parts.push(t`${buttons.join(' ')}은(는) 사용자가 화면에서 누릅니다.`);
   return parts.join('\n');
 }
 
@@ -174,8 +175,8 @@ export const qualityTools = [
       const page = await services.quality.listPlans(input, actor);
       return {
         text: page.items.length
-          ? `수입검사 기준 ${page.total}개:\n${page.items.map((p) => `  ${planText(p)} · planId=${p.id}`).join('\n')}`
-          : '등록된 수입검사 기준이 없습니다. 기준이 없는 품목은 입고 즉시 합격으로 처리됩니다.',
+          ? t`수입검사 기준 ${page.total}개:\n${page.items.map((p) => `  ${planText(p)} · planId=${p.id}`).join('\n')}`
+          : t`등록된 수입검사 기준이 없습니다. 기준이 없는 품목은 입고 즉시 합격으로 처리됩니다.`,
         data: { kind: 'inspection_plan_list', page, query: input },
       };
     },
@@ -194,8 +195,10 @@ export const qualityTools = [
       const r = await services.quality.getPlan(input, actor);
       return {
         text: r.plan
-          ? `${r.supplier ? `${r.supplier.name}에 ` : ''}적용 기준: ${planText(r.plan)}`
-          : `${r.item.code} ${r.item.name}에는 수입검사 기준이 없습니다 (입고 즉시 합격).`,
+          ? r.supplier
+            ? t`${r.supplier.name}에 적용 기준: ${planText(r.plan)}`
+            : t`적용 기준: ${planText(r.plan)}`
+          : t`${r.item.code} ${r.item.name}에는 수입검사 기준이 없습니다 (입고 즉시 합격).`,
         data: { kind: 'inspection_plan', ...r },
       };
     },
@@ -212,7 +215,7 @@ export const qualityTools = [
     ui: { view: VIEW },
     handler: async (input, { services, actor }) => {
       const plan = await services.quality.savePlan(input, actor);
-      return { text: `저장했습니다: ${planText(plan)}`, data: { kind: 'inspection_plan_saved', plan } };
+      return { text: t`저장했습니다: ${planText(plan)}`, data: { kind: 'inspection_plan_saved', plan } };
     },
   }),
 
@@ -227,7 +230,7 @@ export const qualityTools = [
     handler: async ({ lotSize, aql }) => {
       const plan = aqlPlan(lotSize, aql);
       return {
-        text: `로트 ${n(lotSize)}, ${samplingText(plan)}`,
+        text: t`로트 ${n(lotSize)}, ${samplingText(plan)}`,
         data: { kind: 'inspection_sampling', lotSize, plan },
       };
     },
@@ -246,8 +249,8 @@ export const qualityTools = [
       const page = await services.quality.listLots(input, actor);
       return {
         text: page.items.length
-          ? `검사 로트 ${page.total}개:\n${page.items.map((l) => `  ${lotLine(l)}`).join('\n')}`
-          : '해당하는 검사 로트가 없습니다.',
+          ? t`검사 로트 ${page.total}개:\n${page.items.map((l) => `  ${lotLine(l)}`).join('\n')}`
+          : t`해당하는 검사 로트가 없습니다.`,
         data: { kind: 'inspection_list', page, query: input },
       };
     },
@@ -279,7 +282,7 @@ export const qualityTools = [
     handler: async (input, { services, actor }) => {
       const lot = await services.quality.recordInspection(input, actor);
       return {
-        text: lotText(lot.status === 'accepted' ? '합격 판정했습니다: ' : '불합격 판정했습니다: ', lot),
+        text: lotText(lot.status === 'accepted' ? t`합격 판정했습니다: ` : t`불합격 판정했습니다: `, lot),
         data: lotData(lot),
       };
     },
@@ -299,8 +302,8 @@ export const qualityTools = [
       const page = await services.quality.listNcrs(input, actor);
       return {
         text: page.items.length
-          ? `부적합 보고서 ${page.total}건:\n${page.items.map((r) => `  ${ncrLine(r)}`).join('\n')}`
-          : '해당하는 부적합 보고서가 없습니다.',
+          ? t`부적합 보고서 ${page.total}건:\n${page.items.map((r) => `  ${ncrLine(r)}`).join('\n')}`
+          : t`해당하는 부적합 보고서가 없습니다.`,
         data: { kind: 'ncr_list', page, query: input },
       };
     },
@@ -331,7 +334,7 @@ export const qualityTools = [
     ui: { view: VIEW },
     handler: async (input, { services, actor }) => {
       const ncr = await services.quality.createNcr(input, actor);
-      return { text: ncrText('부적합 보고서를 만들었습니다: ', ncr), data: ncrData(ncr) };
+      return { text: ncrText(t`부적합 보고서를 만들었습니다: `, ncr), data: ncrData(ncr) };
     },
   }),
 
@@ -345,7 +348,7 @@ export const qualityTools = [
     ui: { view: VIEW },
     handler: async (input, { services, actor }) => {
       const ncr = await services.quality.updateNcr(input, actor);
-      return { text: ncrText('수정했습니다: ', ncr), data: ncrData(ncr) };
+      return { text: ncrText(t`수정했습니다: `, ncr), data: ncrData(ncr) };
     },
   }),
 
@@ -360,7 +363,7 @@ export const qualityTools = [
     ui: { view: VIEW, visibility: ['app'] },
     handler: async (input, { services, actor }) => {
       const ncr = await services.quality.disposeNcr(input, actor);
-      return { text: ncrText('처분했습니다: ', ncr), data: ncrData(ncr) };
+      return { text: ncrText(t`처분했습니다: `, ncr), data: ncrData(ncr) };
     },
   }),
 
@@ -375,7 +378,7 @@ export const qualityTools = [
     ui: { view: VIEW, visibility: ['app'] },
     handler: async (input, { services, actor }) => {
       const ncr = await services.quality.issueNcr(input, actor);
-      return { text: ncrText('협력사에 통보했습니다: ', ncr), data: ncrData(ncr) };
+      return { text: ncrText(t`협력사에 통보했습니다: `, ncr), data: ncrData(ncr) };
     },
   }),
 
@@ -389,7 +392,7 @@ export const qualityTools = [
     ui: { view: VIEW, visibility: ['app'] },
     handler: async (input, { services, actor }) => {
       const ncr = await services.quality.closeNcr(input, actor);
-      return { text: ncrText('종결했습니다: ', ncr), data: ncrData(ncr) };
+      return { text: ncrText(t`종결했습니다: `, ncr), data: ncrData(ncr) };
     },
   }),
 
@@ -404,7 +407,7 @@ export const qualityTools = [
     ui: { view: VIEW, visibility: ['app'] },
     handler: async (input, { services, actor }) => {
       const ncr = await services.quality.cancelNcr(input, actor);
-      return { text: ncrText('취소했습니다: ', ncr), data: ncrData(ncr) };
+      return { text: ncrText(t`취소했습니다: `, ncr), data: ncrData(ncr) };
     },
   }),
 
@@ -418,7 +421,7 @@ export const qualityTools = [
     ui: { view: VIEW, visibility: ['app'] },
     handler: async (input, { services, actor }) => {
       const ncr = await services.quality.addNcrAttachment(input, actor);
-      return { text: ncrText(`${input.fileName}을(를) 첨부했습니다: `, ncr), data: ncrData(ncr) };
+      return { text: ncrText(t`${input.fileName}을(를) 첨부했습니다: `, ncr), data: ncrData(ncr) };
     },
   }),
 
@@ -434,7 +437,7 @@ export const qualityTools = [
       const file = await services.quality.ncrFile(ncrId, fileId, actor);
       const url = signFileLink(services.options.fileLinkKey, services.options.publicUrl, file.id);
       return {
-        text: `${file.originalName} 링크 (5분간 유효): ${url}`,
+        text: t`${file.originalName} 링크 (5분간 유효): ${url}`,
         data: { kind: 'quality_file_link', ncrId, fileId, url, fileName: file.originalName },
       };
     },
@@ -454,8 +457,8 @@ export const qualityTools = [
       const page = await services.quality.listPpap(input, actor);
       return {
         text: page.items.length
-          ? `PPAP ${page.total}건:\n${page.items.map((p) => `  ${ppapLine(p)}`).join('\n')}`
-          : '해당하는 PPAP가 없습니다.',
+          ? t`PPAP ${page.total}건:\n${page.items.map((p) => `  ${ppapLine(p)}`).join('\n')}`
+          : t`해당하는 PPAP가 없습니다.`,
         data: { kind: 'ppap_list', page, query: input },
       };
     },
@@ -486,7 +489,7 @@ export const qualityTools = [
     ui: { view: VIEW },
     handler: async (input, { services, actor }) => {
       const ppap = await services.quality.createPpap(input, actor);
-      return { text: ppapText('PPAP 초안을 만들었습니다: ', ppap), data: ppapData(ppap) };
+      return { text: ppapText(t`PPAP 초안을 만들었습니다: `, ppap), data: ppapData(ppap) };
     },
   }),
 
@@ -500,7 +503,7 @@ export const qualityTools = [
     ui: { view: VIEW },
     handler: async (input, { services, actor }) => {
       const ppap = await services.quality.updatePpap(input, actor);
-      return { text: ppapText('수정했습니다: ', ppap), data: ppapData(ppap) };
+      return { text: ppapText(t`수정했습니다: `, ppap), data: ppapData(ppap) };
     },
   }),
 
@@ -514,7 +517,7 @@ export const qualityTools = [
     ui: { view: VIEW, visibility: ['app'] },
     handler: async (input, { services, actor }) => {
       const ppap = await services.quality.requestPpap(input, actor);
-      return { text: ppapText('협력사에 요청했습니다: ', ppap), data: ppapData(ppap) };
+      return { text: ppapText(t`협력사에 요청했습니다: `, ppap), data: ppapData(ppap) };
     },
   }),
 
@@ -530,9 +533,9 @@ export const qualityTools = [
     handler: async (input, { services, actor }) => {
       const ppap = await services.quality.reviewPpap(input, actor);
       const label = {
-        approved: '승인했습니다',
-        interim: '임시 승인했습니다',
-        rejected: '보완을 요청했습니다',
+        approved: t`승인했습니다`,
+        interim: t`임시 승인했습니다`,
+        rejected: t`보완을 요청했습니다`,
       }[input.decision];
       return { text: ppapText(`${label}: `, ppap), data: ppapData(ppap) };
     },
@@ -548,7 +551,7 @@ export const qualityTools = [
     ui: { view: VIEW, visibility: ['app'] },
     handler: async (input, { services, actor }) => {
       const ppap = await services.quality.cancelPpap(input, actor);
-      return { text: ppapText('취소했습니다: ', ppap), data: ppapData(ppap) };
+      return { text: ppapText(t`취소했습니다: `, ppap), data: ppapData(ppap) };
     },
   }),
 
@@ -564,7 +567,7 @@ export const qualityTools = [
       const file = await services.quality.ppapFile(ppapId, fileId, actor);
       const url = signFileLink(services.options.fileLinkKey, services.options.publicUrl, file.id);
       return {
-        text: `${file.originalName} 링크 (5분간 유효): ${url}`,
+        text: t`${file.originalName} 링크 (5분간 유효): ${url}`,
         data: { kind: 'quality_file_link', ppapId, fileId, url, fileName: file.originalName },
       };
     },

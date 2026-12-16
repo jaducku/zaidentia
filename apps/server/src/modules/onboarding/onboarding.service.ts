@@ -26,6 +26,7 @@ import {
   SUPPLIER_STATUS_LABELS,
   type SupplierInviteInput,
 } from '@zaidentia/shared';
+import { currentLocale, type Locale, t } from '@zaidentia/shared/i18n';
 import { and, count, desc, eq, ilike, inArray, or, type SQL, sql } from 'drizzle-orm';
 import { hashPassword, passwordPolicyViolation } from '../../auth/password.js';
 import { appendAudit } from '../../platform/audit.js';
@@ -141,21 +142,21 @@ export class OnboardingService {
       let supplierRef: { id: string; code: string; name: string } | null = null;
       if (input.supplierId) {
         const [s] = await tx.select().from(suppliers).where(eq(suppliers.id, input.supplierId));
-        if (!s) throw notFound('협력사', input.supplierId);
+        if (!s) throw notFound(t`협력사`, input.supplierId);
         if (s.status !== 'prospect') {
           throw invalidState(
-            `잠재 협력사만 등록 초대할 수 있습니다 (현재 ${SUPPLIER_STATUS_LABELS[s.status]})`,
+            t`잠재 협력사만 등록 초대할 수 있습니다 (현재 ${SUPPLIER_STATUS_LABELS[s.status]})`,
           );
         }
         if (bizRegNo && bizRegNo !== s.bizRegNo) {
-          throw new DomainError('VALIDATION', '사업자등록번호가 지정한 협력사와 다릅니다');
+          throw new DomainError('VALIDATION', t`사업자등록번호가 지정한 협력사와 다릅니다`);
         }
         supplierRef = { id: s.id, code: s.code, name: s.name };
       } else if (bizRegNo) {
         const [s] = await tx.select().from(suppliers).where(eq(suppliers.bizRegNo, bizRegNo));
         if (s) {
           throw conflict(
-            `이미 등록된 사업자등록번호입니다: ${s.name} (${s.code}, ${SUPPLIER_STATUS_LABELS[s.status]}). 잠재 협력사라면 supplierId를 지정해 초대하세요.`,
+            t`이미 등록된 사업자등록번호입니다: ${s.name} (${s.code}, ${SUPPLIER_STATUS_LABELS[s.status]}). 잠재 협력사라면 supplierId를 지정해 초대하세요.`,
             { supplierId: s.id },
           );
         }
@@ -164,7 +165,7 @@ export class OnboardingService {
         .select({ id: users.id })
         .from(users)
         .where(sql`lower(${users.email}) = ${email}`);
-      if (existingUser) throw conflict(`이미 시스템에 등록된 이메일입니다: ${email}`);
+      if (existingUser) throw conflict(t`이미 시스템에 등록된 이메일입니다: ${email}`);
 
       // A newer invitation replaces an unused one to the same address.
       await tx
@@ -196,17 +197,18 @@ export class OnboardingService {
       const link = this.inviteLink(token);
       await queueMail(tx, {
         to: email,
-        subject: `[협력사 등록 초대] ${input.companyName}`,
-        body: [
-          `${input.contactName}님, 안녕하세요.`,
-          '',
-          `${actor.name}님이 ${input.companyName}을(를) 협력사 등록에 초대했습니다.`,
-          input.message ? `\n${input.message}\n` : '',
-          '아래 링크에서 회사 정보와 계정을 등록한 뒤, 협력사 포털에서 등록 신청서와 서류를 제출해 주세요.',
-          link,
-          '',
-          `링크 유효기간: ${expiresAt.toISOString().slice(0, 10)}까지`,
-        ].join('\n'),
+        subject: () => t`[협력사 등록 초대] ${input.companyName}`,
+        body: () =>
+          [
+            t`${input.contactName}님, 안녕하세요.`,
+            '',
+            t`${actor.name}님이 ${input.companyName}을(를) 협력사 등록에 초대했습니다.`,
+            input.message ? `\n${input.message}\n` : '',
+            t`아래 링크에서 회사 정보와 계정을 등록한 뒤, 협력사 포털에서 등록 신청서와 서류를 제출해 주세요.`,
+            link,
+            '',
+            t`링크 유효기간: ${expiresAt.toISOString().slice(0, 10)}까지`,
+          ].join('\n'),
         relatedType: 'supplier_invitation',
         relatedId: row!.id,
       });
@@ -215,7 +217,7 @@ export class OnboardingService {
         action: 'onboarding.invite',
         entityType: 'supplier_invitation',
         entityId: row!.id,
-        summary: `협력사 등록 초대: ${input.companyName} <${email}>`,
+        summary: t`협력사 등록 초대: ${input.companyName} <${email}>`,
         data: { code, companyName: input.companyName, email, supplierId: input.supplierId ?? null },
       });
       return { invitation: this.invitationView(row!, supplierRef), link };
@@ -230,9 +232,9 @@ export class OnboardingService {
         .from(supplierInvitations)
         .where(eq(supplierInvitations.id, id))
         .for('update');
-      if (!row) throw notFound('초대', id);
+      if (!row) throw notFound(t`초대`, id);
       if (row.status !== 'sent')
-        throw invalidState(`${INVITATION_STATUS_LABELS[row.status]} 상태의 초대는 다시 보낼 수 없습니다`);
+        throw invalidState(t`${INVITATION_STATUS_LABELS[row.status]} 상태의 초대는 다시 보낼 수 없습니다`);
       const token = randomToken(32);
       const expiresAt = new Date(Date.now() + validDays * 86_400_000);
       const [updated] = await tx
@@ -243,8 +245,9 @@ export class OnboardingService {
       const link = this.inviteLink(token);
       await queueMail(tx, {
         to: row.email,
-        subject: `[협력사 등록 초대] ${row.companyName} (재발송)`,
-        body: `${row.contactName}님, 협력사 등록 링크를 다시 보내 드립니다.\n\n${link}\n\n링크 유효기간: ${expiresAt.toISOString().slice(0, 10)}까지\n이전에 받은 링크는 더 이상 사용할 수 없습니다.`,
+        subject: () => t`[협력사 등록 초대] ${row.companyName} (재발송)`,
+        body: () =>
+          t`${row.contactName}님, 협력사 등록 링크를 다시 보내 드립니다.\n\n${link}\n\n링크 유효기간: ${expiresAt.toISOString().slice(0, 10)}까지\n이전에 받은 링크는 더 이상 사용할 수 없습니다.`,
         relatedType: 'supplier_invitation',
         relatedId: id,
       });
@@ -253,7 +256,7 @@ export class OnboardingService {
         action: 'onboarding.invite.resend',
         entityType: 'supplier_invitation',
         entityId: id,
-        summary: `협력사 등록 초대 재발송: ${row.companyName}`,
+        summary: t`협력사 등록 초대 재발송: ${row.companyName}`,
       });
       return { invitation: this.invitationView(updated!, await this.supplierRef(tx, row.supplierId)), link };
     });
@@ -266,9 +269,9 @@ export class OnboardingService {
         .from(supplierInvitations)
         .where(eq(supplierInvitations.id, id))
         .for('update');
-      if (!row) throw notFound('초대', id);
+      if (!row) throw notFound(t`초대`, id);
       if (row.status !== 'sent')
-        throw invalidState(`${INVITATION_STATUS_LABELS[row.status]} 상태의 초대는 취소할 수 없습니다`);
+        throw invalidState(t`${INVITATION_STATUS_LABELS[row.status]} 상태의 초대는 취소할 수 없습니다`);
       const [updated] = await tx
         .update(supplierInvitations)
         .set({ status: 'revoked' })
@@ -279,7 +282,7 @@ export class OnboardingService {
         action: 'onboarding.invite.revoke',
         entityType: 'supplier_invitation',
         entityId: id,
-        summary: `협력사 등록 초대 취소: ${row.companyName}`,
+        summary: t`협력사 등록 초대 취소: ${row.companyName}`,
       });
       return this.invitationView(updated!, await this.supplierRef(tx, row.supplierId));
     });
@@ -351,7 +354,7 @@ export class OnboardingService {
     if (!row || invitationStatus(row) !== 'sent') {
       throw new DomainError(
         'NOT_FOUND',
-        '유효하지 않거나 만료된 초대 링크입니다. 구매 담당자에게 재발송을 요청하세요.',
+        t`유효하지 않거나 만료된 초대 링크입니다. 구매 담당자에게 재발송을 요청하세요.`,
       );
     }
     return row;
@@ -380,7 +383,10 @@ export class OnboardingService {
    * The invitee creates (or completes) the supplier record and its own portal account, and
    * gets a draft application. The account then signs in normally (TOTP enrolment included).
    */
-  async register(input: PortalRegisterInput, meta: { ip?: string | null; requestId?: string | null }) {
+  async register(
+    input: PortalRegisterInput,
+    meta: { ip?: string | null; requestId?: string | null; locale?: Locale },
+  ) {
     const loginId = input.user.loginId.trim().toLowerCase();
     const violation = passwordPolicyViolation(input.user.password, loginId);
     if (violation) throw new DomainError('VALIDATION', violation);
@@ -393,15 +399,16 @@ export class OnboardingService {
         if (inv.supplierId) {
           const [s] = await tx.select().from(suppliers).where(eq(suppliers.id, inv.supplierId)).for('update');
           if (s?.status !== 'prospect')
-            throw invalidState('이 초대로는 더 이상 등록할 수 없습니다. 구매 담당자에게 문의하세요.');
+            throw invalidState(t`이 초대로는 더 이상 등록할 수 없습니다. 구매 담당자에게 문의하세요.`);
           if (s.bizRegNo !== bizRegNo)
-            throw new DomainError('VALIDATION', '사업자등록번호가 초대 정보와 다릅니다');
+            throw new DomainError('VALIDATION', t`사업자등록번호가 초대 정보와 다릅니다`);
           const [hasUser] = await tx
             .select({ id: users.id })
             .from(users)
             .where(eq(users.supplierId, s.id))
             .limit(1);
-          if (hasUser) throw conflict('이미 포털 계정이 있는 협력사입니다. 기존 계정 관리자에게 문의하세요.');
+          if (hasUser)
+            throw conflict(t`이미 포털 계정이 있는 협력사입니다. 기존 계정 관리자에게 문의하세요.`);
           await tx
             .update(suppliers)
             .set({
@@ -415,13 +422,13 @@ export class OnboardingService {
           supplierId = s.id;
         } else {
           if (inv.bizRegNo && inv.bizRegNo !== bizRegNo) {
-            throw new DomainError('VALIDATION', '사업자등록번호가 초대 정보와 다릅니다');
+            throw new DomainError('VALIDATION', t`사업자등록번호가 초대 정보와 다릅니다`);
           }
           const [dup] = await tx
             .select({ id: suppliers.id })
             .from(suppliers)
             .where(eq(suppliers.bizRegNo, bizRegNo));
-          if (dup) throw conflict('이미 등록된 사업자등록번호입니다. 구매 담당자에게 문의하세요.');
+          if (dup) throw conflict(t`이미 등록된 사업자등록번호입니다. 구매 담당자에게 문의하세요.`);
           const code = await nextNumber(tx, 'supplier', { prefix: 'SUP' });
           const [s] = await tx
             .insert(suppliers)
@@ -460,7 +467,14 @@ export class OnboardingService {
         });
         const [user] = await tx
           .insert(users)
-          .values({ email: inv.email, name: input.user.name, userType: 'supplier', supplierId })
+          .values({
+            email: inv.email,
+            name: input.user.name,
+            userType: 'supplier',
+            supplierId,
+            // The language the applicant registered in (the registration page's), else the default.
+            locale: meta.locale ?? currentLocale(),
+          })
           .returning({ id: users.id });
         const [role] = await tx.select({ id: roles.id }).from(roles).where(eq(roles.code, 'supplier_user'));
         if (role) await tx.insert(userRoles).values({ userId: user!.id, roleId: role.id });
@@ -489,8 +503,9 @@ export class OnboardingService {
           if (inviter) {
             await queueMail(tx, {
               to: inviter.email,
-              subject: `[협력사 가입] ${input.company.name}`,
-              body: `${input.company.name}(${input.user.name})이(가) 협력사 포털에 가입했습니다. 등록 신청서가 제출되면 심사할 수 있습니다.`,
+              subject: () => t`[협력사 가입] ${input.company.name}`,
+              body: () =>
+                t`${input.company.name}(${input.user.name})이(가) 협력사 포털에 가입했습니다. 등록 신청서가 제출되면 심사할 수 있습니다.`,
               relatedType: 'supplier_application',
               relatedId: app!.id,
             });
@@ -505,17 +520,17 @@ export class OnboardingService {
           action: 'onboarding.register',
           entityType: 'supplier',
           entityId: supplierId,
-          summary: `협력사 자가 등록: ${input.company.name} (${input.user.name})`,
+          summary: t`협력사 자가 등록: ${input.company.name} (${input.user.name})`,
           data: { invitation: inv.code, application: appCode, loginId },
         });
         return { supplierId, userId: user!.id, loginId, applicationId: app!.id };
       });
     } catch (err) {
       if (isUniqueViolation(err, 'portal_credentials_login_id_uq'))
-        throw conflict(`이미 사용 중인 로그인 ID입니다: ${loginId}`);
-      if (isUniqueViolation(err, 'users_email_uq')) throw conflict('이미 가입된 이메일입니다');
+        throw conflict(t`이미 사용 중인 로그인 ID입니다: ${loginId}`);
+      if (isUniqueViolation(err, 'users_email_uq')) throw conflict(t`이미 가입된 이메일입니다`);
       if (isUniqueViolation(err, 'suppliers_biz_reg_no_uq'))
-        throw conflict('이미 등록된 사업자등록번호입니다');
+        throw conflict(t`이미 등록된 사업자등록번호입니다`);
       throw err;
     }
   }
@@ -534,7 +549,7 @@ export class OnboardingService {
   }
 
   private ownSupplier(actor: Actor) {
-    if (!actor.supplierId) throw forbidden('협력사 사용자만 사용할 수 있습니다');
+    if (!actor.supplierId) throw forbidden(t`협력사 사용자만 사용할 수 있습니다`);
     return actor.supplierId;
   }
 
@@ -547,9 +562,11 @@ export class OnboardingService {
     const supplierId = this.ownSupplier(actor);
     return this.db.transaction(async (tx) => {
       const app = await this.latestApplication(tx, supplierId, true);
-      if (!app) throw notFound('등록 신청서', supplierId);
+      if (!app) throw notFound(t`등록 신청서`, supplierId);
       if (!EDITABLE.includes(app.status)) {
-        throw invalidState(`${APPLICATION_STATUS_LABELS[app.status]} 상태에서는 신청서를 수정할 수 없습니다`);
+        throw invalidState(
+          t`${APPLICATION_STATUS_LABELS[app.status]} 상태에서는 신청서를 수정할 수 없습니다`,
+        );
       }
       if (input.company && Object.keys(input.company).length) {
         await tx.update(suppliers).set(input.company).where(eq(suppliers.id, supplierId));
@@ -580,7 +597,7 @@ export class OnboardingService {
         action: 'onboarding.application.update',
         entityType: 'supplier_application',
         entityId: app.id,
-        summary: `등록 신청서 수정 (${app.code})`,
+        summary: t`등록 신청서 수정 (${app.code})`,
         data: {
           company: input.company ? Object.keys(input.company) : null,
           bank: input.bank
@@ -598,16 +615,16 @@ export class OnboardingService {
     const supplierId = this.ownSupplier(actor);
     return this.db.transaction(async (tx) => {
       const app = await this.latestApplication(tx, supplierId, true);
-      if (!app) throw notFound('등록 신청서', supplierId);
+      if (!app) throw notFound(t`등록 신청서`, supplierId);
       if (!EDITABLE.includes(app.status)) {
-        throw invalidState(`${APPLICATION_STATUS_LABELS[app.status]} 상태에서는 제출할 수 없습니다`);
+        throw invalidState(t`${APPLICATION_STATUS_LABELS[app.status]} 상태에서는 제출할 수 없습니다`);
       }
       const current = await this.detail(tx, app);
       const missing = current.checklist.filter((c) => !c.ok && c.key !== 'docs_verified');
       if (missing.length) {
         throw new DomainError(
           'VALIDATION',
-          `제출 전에 완료해야 합니다: ${missing.map((m) => m.label).join(', ')}`,
+          t`제출 전에 완료해야 합니다: ${missing.map((m) => m.label).join(', ')}`,
           {
             missing: missing.map((m) => m.key),
           },
@@ -629,8 +646,10 @@ export class OnboardingService {
       if (inviter) {
         await queueMail(tx, {
           to: inviter,
-          subject: `[등록 신청 ${app.submitCount ? '재제출' : '제출'}] ${s?.name ?? ''}`,
-          body: `${s?.name ?? ''}이(가) 협력사 등록 신청서(${app.code})를 제출했습니다. Claude/ChatGPT에서 "협력사 등록 심사 목록 보여줘"로 확인하세요.`,
+          subject: () =>
+            app.submitCount ? t`[등록 신청 재제출] ${s?.name ?? ''}` : t`[등록 신청 제출] ${s?.name ?? ''}`,
+          body: () =>
+            t`${s?.name ?? ''}이(가) 협력사 등록 신청서(${app.code})를 제출했습니다. Claude/ChatGPT에서 "협력사 등록 심사 목록 보여줘"로 확인하세요.`,
           relatedType: 'supplier_application',
           relatedId: app.id,
         });
@@ -640,7 +659,7 @@ export class OnboardingService {
         action: 'onboarding.application.submit',
         entityType: 'supplier_application',
         entityId: app.id,
-        summary: `등록 신청서 제출 (${app.code})`,
+        summary: t`등록 신청서 제출 (${app.code})`,
       });
       const [fresh] = await tx.select().from(supplierApplications).where(eq(supplierApplications.id, app.id));
       return this.detail(tx, fresh!);
@@ -706,7 +725,7 @@ export class OnboardingService {
     } else if (ref.supplierId) {
       row = await this.latestApplication(this.db, ref.supplierId);
     }
-    if (!row) throw notFound('등록 신청서', ref.applicationId ?? ref.supplierId ?? '');
+    if (!row) throw notFound(t`등록 신청서`, ref.applicationId ?? ref.supplierId ?? '');
     return this.detail(this.db, row);
   }
 
@@ -725,24 +744,24 @@ export class OnboardingService {
         .from(supplierApplications)
         .where(eq(supplierApplications.id, input.applicationId))
         .for('update');
-      if (!app) throw notFound('등록 신청서', input.applicationId);
+      if (!app) throw notFound(t`등록 신청서`, input.applicationId);
       if (app.status !== 'submitted') {
-        throw invalidState(`${APPLICATION_STATUS_LABELS[app.status]} 상태의 신청서는 심사할 수 없습니다`);
+        throw invalidState(t`${APPLICATION_STATUS_LABELS[app.status]} 상태의 신청서는 심사할 수 없습니다`);
       }
       const [s] = await tx.select().from(suppliers).where(eq(suppliers.id, app.supplierId)).for('update');
-      if (!s) throw notFound('협력사', app.supplierId);
+      if (!s) throw notFound(t`협력사`, app.supplierId);
       const status: ApplicationStatus =
         input.decision === 'approve' ? 'approved' : input.decision === 'return' ? 'returned' : 'rejected';
       if (input.decision === 'approve') {
         const detail = await this.detail(tx, app);
         const open = detail.checklist.filter((c) => !c.ok);
         if (open.length) {
-          throw invalidState(`승인 전에 완료해야 합니다: ${open.map((c) => c.label).join(', ')}`, {
+          throw invalidState(t`승인 전에 완료해야 합니다: ${open.map((c) => c.label).join(', ')}`, {
             missing: open.map((c) => c.key),
           });
         }
         if (s.status !== 'pending') {
-          throw invalidState(`협력사가 심사중 상태가 아닙니다 (현재 ${SUPPLIER_STATUS_LABELS[s.status]})`);
+          throw invalidState(t`협력사가 심사중 상태가 아닙니다 (현재 ${SUPPLIER_STATUS_LABELS[s.status]})`);
         }
         await tx.update(suppliers).set({ status: 'approved' }).where(eq(suppliers.id, s.id));
       } else if (input.decision === 'reject' && s.status === 'pending') {
@@ -765,17 +784,17 @@ export class OnboardingService {
         .select({ email: users.email })
         .from(users)
         .where(and(eq(users.supplierId, s.id), eq(users.status, 'active')));
-      const outcome =
+      const outcome = () =>
         input.decision === 'approve'
-          ? '승인되었습니다. 이제 견적 요청 등 거래에 참여할 수 있습니다.'
+          ? t`승인되었습니다. 이제 견적 요청 등 거래에 참여할 수 있습니다.`
           : input.decision === 'return'
-            ? '보완 요청되었습니다. 포털에서 내용을 보완한 뒤 다시 제출해 주세요.'
-            : '반려되었습니다.';
+            ? t`보완 요청되었습니다. 포털에서 내용을 보완한 뒤 다시 제출해 주세요.`
+            : t`반려되었습니다.`;
       for (const r of recipients) {
         await queueMail(tx, {
           to: r.email,
-          subject: `[협력사 등록 ${APPLICATION_STATUS_LABELS[status]}] ${s.name}`,
-          body: `${s.name}의 협력사 등록 신청(${app.code})이 ${outcome}\n\n사유: ${input.reason}`,
+          subject: () => t`[협력사 등록 ${APPLICATION_STATUS_LABELS[status]}] ${s.name}`,
+          body: () => t`${s.name}의 협력사 등록 신청(${app.code})이 ${outcome()}\n\n사유: ${input.reason}`,
           relatedType: 'supplier_application',
           relatedId: app.id,
         });
@@ -785,7 +804,7 @@ export class OnboardingService {
         action: `onboarding.application.${input.decision}`,
         entityType: 'supplier_application',
         entityId: app.id,
-        summary: `등록 신청 ${APPLICATION_STATUS_LABELS[status]}: ${s.name} (${app.code})`,
+        summary: t`등록 신청 ${APPLICATION_STATUS_LABELS[status]}: ${s.name} (${app.code})`,
         data: { reason: input.reason, supplierId: s.id },
       });
       if (input.decision === 'approve') {
@@ -794,7 +813,7 @@ export class OnboardingService {
           action: 'supplier.status.change',
           entityType: 'supplier',
           entityId: s.id,
-          summary: `협력사 상태 변경: ${s.name} ${SUPPLIER_STATUS_LABELS[s.status]} → ${SUPPLIER_STATUS_LABELS.approved}`,
+          summary: t`협력사 상태 변경: ${s.name} ${SUPPLIER_STATUS_LABELS[s.status]} → ${SUPPLIER_STATUS_LABELS.approved}`,
           data: { from: s.status, to: 'approved', reason: input.reason, application: app.code },
         });
       }
@@ -811,13 +830,13 @@ export class OnboardingService {
         .select()
         .from(supplierApplications)
         .where(eq(supplierApplications.id, applicationId));
-      if (!app) throw notFound('등록 신청서', applicationId);
+      if (!app) throw notFound(t`등록 신청서`, applicationId);
       await appendAudit(tx, {
         ...actor.audit,
         action: 'onboarding.bank_account.reveal',
         entityType: 'supplier_application',
         entityId: app.id,
-        summary: `계좌번호 조회 (${app.code})`,
+        summary: t`계좌번호 조회 (${app.code})`,
       });
       return app.bankAccountEnc ? decryptField(this.options.fieldKey, app.bankAccountEnc) : null;
     });
@@ -887,7 +906,7 @@ export class OnboardingService {
 
   private async detail(db: DbOrTx, app: ApplicationRow): Promise<ApplicationDetail> {
     const [s] = await db.select().from(suppliers).where(eq(suppliers.id, app.supplierId));
-    if (!s) throw notFound('협력사', app.supplierId);
+    if (!s) throw notFound(t`협력사`, app.supplierId);
     const [contacts, categories, documents, invitation] = await Promise.all([
       db.select().from(supplierContacts).where(eq(supplierContacts.supplierId, s.id)),
       db
@@ -905,26 +924,26 @@ export class OnboardingService {
             .then((r) => r[0] ?? null)
         : Promise.resolve(null),
     ]);
-    const has = (t: string, statuses: string[]) =>
-      documents.some((d) => d.docType === t && statuses.includes(d.status));
+    const has = (type: string, statuses: string[]) =>
+      documents.some((d) => d.docType === type && statuses.includes(d.status));
     const checklist = [
-      { key: 'company', label: '회사 기본정보 (대표자, 주소)', ok: Boolean(s.ceoName && s.address) },
-      { key: 'contact', label: '담당자 1명 이상', ok: contacts.length > 0 },
-      { key: 'categories', label: '공급 품목군 선택', ok: categories.length > 0 },
+      { key: 'company', label: t`회사 기본정보 (대표자, 주소)`, ok: Boolean(s.ceoName && s.address) },
+      { key: 'contact', label: t`담당자 1명 이상`, ok: contacts.length > 0 },
+      { key: 'categories', label: t`공급 품목군 선택`, ok: categories.length > 0 },
       {
         key: 'bank',
-        label: '대금 지급 계좌',
+        label: t`대금 지급 계좌`,
         ok: Boolean(app.bankAccountEnc && app.bankName && app.bankAccountHolder),
       },
-      ...REQUIRED_ONBOARDING_DOCS.map((t) => ({
-        key: `doc_${t}`,
-        label: `${SUPPLIER_DOC_TYPE_LABELS[t]} 제출`,
-        ok: has(t, ['submitted', 'verified']),
+      ...REQUIRED_ONBOARDING_DOCS.map((type) => ({
+        key: `doc_${type}`,
+        label: t`${SUPPLIER_DOC_TYPE_LABELS[type]} 제출`,
+        ok: has(type, ['submitted', 'verified']),
       })),
       {
         key: 'docs_verified',
-        label: '필수 서류 확인 완료',
-        ok: REQUIRED_ONBOARDING_DOCS.every((t) => has(t, ['verified'])),
+        label: t`필수 서류 확인 완료`,
+        ok: REQUIRED_ONBOARDING_DOCS.every((type) => has(type, ['verified'])),
       },
     ];
     return {

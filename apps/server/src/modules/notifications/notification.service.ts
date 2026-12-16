@@ -13,9 +13,11 @@ import {
   type OutboxListInput,
   SUPPLIER_NOTIFICATION_TOPICS,
 } from '@zaidentia/shared';
+import { t } from '@zaidentia/shared/i18n';
 import { and, count, desc, eq, ilike, inArray, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
 import { appendAudit } from '../../platform/audit.js';
 import { DomainError, forbidden, notFound } from '../../platform/errors.js';
+import { localeOr, runWithLocale } from '../../platform/i18n.js';
 import { type Actor, requirePermission } from '../actor.js';
 
 export interface NotificationView {
@@ -65,7 +67,7 @@ export class NotificationService {
   constructor(private readonly db: Db) {}
 
   private me(actor: Actor): string {
-    if (!actor.userId) throw forbidden('로그인한 사용자만 알림을 볼 수 있습니다.');
+    if (!actor.userId) throw forbidden(t`로그인한 사용자만 알림을 볼 수 있습니다.`);
     return actor.userId;
   }
 
@@ -147,7 +149,7 @@ export class NotificationService {
       if (!allowed.has(p.topic)) {
         throw new DomainError(
           'VALIDATION',
-          `'${NOTIFICATION_TOPIC_LABELS[p.topic]}' 알림은 설정할 수 없습니다.`,
+          t`'${NOTIFICATION_TOPIC_LABELS[p.topic]}' 알림은 설정할 수 없습니다.`,
         );
       }
     }
@@ -166,7 +168,7 @@ export class NotificationService {
         action: 'notification.preferences.set',
         entityType: 'user',
         entityId: userId,
-        summary: `알림 메일 설정: ${input.preferences
+        summary: t`알림 메일 설정: ${input.preferences
           .map((p) => `${NOTIFICATION_TOPIC_LABELS[p.topic]} ${EMAIL_MODE_LABELS[p.email]}`)
           .join(', ')}`,
       });
@@ -212,6 +214,7 @@ export class NotificationService {
           name: users.name,
           type: users.userType,
           status: users.status,
+          locale: users.locale,
         })
         .from(users)
         .where(inArray(users.id, [...byUser.keys()]));
@@ -221,23 +224,27 @@ export class NotificationService {
         const list = byUser.get(u.id) ?? [];
         if (u.status !== 'active' || !list.length) continue;
         const sections = groupBy(list, (r) => r.topic);
-        const body =
-          `${u.name}님, 지난 하루 동안의 SRM 알림 ${list.length}건입니다.\n\n` +
-          [...sections.entries()]
-            .map(
-              ([topic, items]) =>
-                `■ ${NOTIFICATION_TOPIC_LABELS[topic as NotificationTopic] ?? topic} (${items.length})\n` +
-                items.map((i) => `- ${i.title}`).join('\n'),
-            )
-            .join('\n\n') +
-          '\n\n' +
-          (u.type === 'supplier'
-            ? '자세한 내용은 협력사 포털의 알림함에서 확인하세요.'
-            : 'Claude 또는 ChatGPT에서 "내 알림 보여줘"라고 요청해 확인하세요.') +
-          '\n수신 방식은 알림 설정에서 바꿀 수 있습니다.';
+        // The digest is sent by a background job: render it in the recipient's language.
+        const { subject, body } = runWithLocale(localeOr(u.locale), () => ({
+          subject: t`[SRM 알림 요약] ${day} · ${list.length}건`,
+          body:
+            `${t`${u.name}님, 지난 하루 동안의 SRM 알림 ${list.length}건입니다.`}\n\n` +
+            [...sections.entries()]
+              .map(
+                ([topic, items]) =>
+                  `■ ${NOTIFICATION_TOPIC_LABELS[topic as NotificationTopic] ?? topic} (${items.length})\n` +
+                  items.map((i) => `- ${i.title}`).join('\n'),
+              )
+              .join('\n\n') +
+            '\n\n' +
+            (u.type === 'supplier'
+              ? t`자세한 내용은 협력사 포털의 알림함에서 확인하세요.`
+              : t`Claude 또는 ChatGPT에서 "내 알림 보여줘"라고 요청해 확인하세요.`) +
+            `\n${t`수신 방식은 알림 설정에서 바꿀 수 있습니다.`}`,
+        }));
         await tx.insert(outboundMessages).values({
           toAddress: u.email,
-          subject: `[SRM 알림 요약] ${day} · ${list.length}건`,
+          subject,
           body,
           relatedType: 'notification_digest',
           relatedId: u.id,
@@ -320,9 +327,9 @@ export class NotificationService {
     requirePermission(actor, 'admin:system');
     return this.db.transaction(async (tx) => {
       const [m] = await tx.select().from(outboundMessages).where(eq(outboundMessages.id, id)).for('update');
-      if (!m) throw notFound('메일', id);
+      if (!m) throw notFound(t`메일`, id);
       if (m.status !== 'failed' && m.status !== 'not_configured') {
-        throw new DomainError('INVALID_STATE', '실패했거나 발송되지 않은 메일만 다시 보낼 수 있습니다.');
+        throw new DomainError('INVALID_STATE', t`실패했거나 발송되지 않은 메일만 다시 보낼 수 있습니다.`);
       }
       await tx
         .update(outboundMessages)
@@ -333,7 +340,7 @@ export class NotificationService {
         action: 'mail.retry',
         entityType: 'outbound_message',
         entityId: id,
-        summary: `메일 재발송: ${m.toAddress} · ${m.subject}`,
+        summary: t`메일 재발송: ${m.toAddress} · ${m.subject}`,
       });
       return { id, status: 'queued' as const };
     });

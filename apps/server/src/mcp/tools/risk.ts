@@ -30,6 +30,7 @@ import {
   SMELTER_STATUS_LABELS,
   type SmelterStatus,
 } from '@zaidentia/shared';
+import { intlLocale, t } from '@zaidentia/shared/i18n';
 import type { CampaignSummary } from '../../modules/risk/esg.service.js';
 import type { FinancialView, RiskEventView, RiskSummary } from '../../modules/risk/risk.service.js';
 import { signFileLink } from '../../platform/signed-link.js';
@@ -51,13 +52,14 @@ const OUTWARD = {
 } as const;
 const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, openWorldHint: true } as const;
 
-const n = (v: number | null) => (v === null ? '-' : v.toLocaleString('ko-KR', { maximumFractionDigits: 1 }));
+const n = (v: number | null) =>
+  v === null ? '-' : v.toLocaleString(intlLocale(), { maximumFractionDigits: 1 });
 
 function riskLine(r: RiskSummary) {
   const moved =
-    r.previousLevel && r.previousLevel !== r.level ? ` (이전 ${RISK_LEVEL_LABELS[r.previousLevel]})` : '';
-  return `${r.supplier.code} ${r.supplier.name} — ${r.levelLabel} ${r.score}점${moved}${
-    r.openEvents ? ` · 이벤트 ${r.openEvents}건` : ''
+    r.previousLevel && r.previousLevel !== r.level ? t` (이전 ${RISK_LEVEL_LABELS[r.previousLevel]})` : '';
+  return t`${r.supplier.code} ${r.supplier.name} — ${r.levelLabel} ${r.score}점${moved}${
+    r.openEvents ? t` · 이벤트 ${r.openEvents}건` : ''
   }${r.topDrivers.length ? ` · ${r.topDrivers[0]}` : ''}`;
 }
 
@@ -66,12 +68,12 @@ function riskText(r: RiskSummary) {
   for (const d of RISK_DIMENSIONS) {
     const dim = r.dimensions[d];
     lines.push(
-      `  ${dim.label}: ${dim.score === null ? '데이터 없음' : `${dim.score}점`}${
+      `  ${dim.label}: ${dim.score === null ? t`데이터 없음` : t`${dim.score}점`}${
         dim.drivers.length ? ` — ${dim.drivers.slice(0, 3).join('; ')}` : ''
       }`,
     );
   }
-  lines.push(`  계산 ${r.computedAt.slice(0, 16).replace('T', ' ')}`);
+  lines.push(t`  계산 ${r.computedAt.slice(0, 16).replace('T', ' ')}`);
   return lines.join('\n');
 }
 
@@ -81,30 +83,30 @@ function eventLine(e: RiskEventView) {
 
 function eventText(prefix: string, e: RiskEventView) {
   const parts = [`${prefix}${eventLine(e)}`, e.description];
-  if (e.impact) parts.push(`영향: ${e.impact}`);
-  if (e.mitigation) parts.push(`대응: ${e.mitigation}`);
-  if (e.source) parts.push(`출처: ${e.source}`);
+  if (e.impact) parts.push(t`영향: ${e.impact}`);
+  if (e.mitigation) parts.push(t`대응: ${e.mitigation}`);
+  if (e.source) parts.push(t`출처: ${e.source}`);
   if (e.notes.length)
-    parts.push(`경과:\n${e.notes.map((x) => `  ${x.at.slice(0, 10)} ${x.by ?? ''}: ${x.text}`).join('\n')}`);
-  if (e.status !== 'closed') parts.push('[종결]은 사용자가 화면에서 누릅니다.');
+    parts.push(t`경과:\n${e.notes.map((x) => `  ${x.at.slice(0, 10)} ${x.by ?? ''}: ${x.text}`).join('\n')}`);
+  if (e.status !== 'closed') parts.push(t`[종결]은 사용자가 화면에서 누릅니다.`);
   return parts.join('\n');
 }
 
 function finLine(f: FinancialView) {
-  return `${f.fiscalYear}년 매출 ${n(f.revenue)} · 영업이익 ${n(f.operatingProfit)} (백만원) · 부채비율 ${
+  return t`${f.fiscalYear}년 매출 ${n(f.revenue)} · 영업이익 ${n(f.operatingProfit)} (백만원) · 부채비율 ${
     f.ratios.debtRatio === null ? '-' : `${f.ratios.debtRatio}%`
   } · 유동비율 ${f.ratios.currentRatio === null ? '-' : `${f.ratios.currentRatio}%`} · 영업이익률 ${
     f.ratios.operatingMargin === null ? '-' : `${f.ratios.operatingMargin}%`
-  }${f.creditRating ? ` · 신용등급 ${f.creditRating}${f.ratedBy ? `(${f.ratedBy})` : ''}` : ''}`;
+  }${f.creditRating ? t` · 신용등급 ${f.creditRating}${f.ratedBy ? `(${f.ratedBy})` : ''}` : ''}`;
 }
 
 function campaignLine(c: CampaignSummary) {
   const p = c.progress;
-  return `${c.code} ${c.statusLabel} · ${c.name} · ${c.questionnaire.code} v${c.questionnaire.version} · 대상 ${p.total} / 제출 ${
+  return t`${c.code} ${c.statusLabel} · ${c.name} · ${c.questionnaire.code} v${c.questionnaire.version} · 대상 ${p.total} / 제출 ${
     p.submitted + p.accepted
-  } / 확정 ${p.accepted}${p.returned ? ` / 보완 ${p.returned}` : ''}${p.expired ? ` / 미응답 마감 ${p.expired}` : ''}${
-    c.dueDate ? ` · 기한 ${c.dueDate}` : ''
-  }${c.averageScore !== null ? ` · 평균 ${c.averageScore}점` : ''} · campaignId=${c.id}`;
+  } / 확정 ${p.accepted}${p.returned ? t` / 보완 ${p.returned}` : ''}${p.expired ? t` / 미응답 마감 ${p.expired}` : ''}${
+    c.dueDate ? t` · 기한 ${c.dueDate}` : ''
+  }${c.averageScore !== null ? t` · 평균 ${c.averageScore}점` : ''} · campaignId=${c.id}`;
 }
 
 const riskData = (risk: unknown) => ({ kind: 'risk_supplier' as const, risk });
@@ -127,28 +129,28 @@ export const riskTools = [
         .join(', ');
       return {
         text: [
-          `평가 협력사 ${d.scored}곳 — 심각 ${d.byLevel.critical} · 높음 ${d.byLevel.high} · 보통 ${d.byLevel.medium} · 낮음 ${d.byLevel.low}`,
+          t`평가 협력사 ${d.scored}곳 — 심각 ${d.byLevel.critical} · 높음 ${d.byLevel.high} · 보통 ${d.byLevel.medium} · 낮음 ${d.byLevel.low}`,
           d.top.length
-            ? `리스크 상위:\n${d.top
+            ? t`리스크 상위:\n${d.top
                 .slice(0, 5)
                 .map((r) => `  ${riskLine(r)}`)
                 .join('\n')}`
             : '',
           d.rising.length
-            ? `최근 30일 등급 상승:\n${d.rising.map((r) => `  ${riskLine(r)}`).join('\n')}`
+            ? t`최근 30일 등급 상승:\n${d.rising.map((r) => `  ${riskLine(r)}`).join('\n')}`
             : '',
-          `진행중 리스크 이벤트: ${ev || '없음'}`,
-          `단일 공급원 품목 ${d.singleSource.items}개 (공급원 리스크 높음 이상 ${d.singleSource.risky}개)`,
+          t`진행중 리스크 이벤트: ${ev || t`없음`}`,
+          t`단일 공급원 품목 ${d.singleSource.items}개 (공급원 리스크 높음 이상 ${d.singleSource.risky}개)`,
           d.esg.openCampaigns.length
-            ? `진행중 ESG 자가진단: ${d.esg.openCampaigns
+            ? t`진행중 ESG 자가진단: ${d.esg.openCampaigns
                 .map(
                   (c) =>
-                    `${c.code} 제출 ${c.submitted}/${c.total}${c.toReview ? ` (검토 대기 ${c.toReview})` : ''}`,
+                    t`${c.code} 제출 ${c.submitted}/${c.total}${c.toReview ? t` (검토 대기 ${c.toReview})` : ''}`,
                 )
                 .join(', ')}`
-            : '진행중 ESG 자가진단 없음',
+            : t`진행중 ESG 자가진단 없음`,
           d.esg.averageScore !== null
-            ? `ESG 확정 협력사 ${d.esg.acceptedSuppliers}곳 평균 ${d.esg.averageScore}점`
+            ? t`ESG 확정 협력사 ${d.esg.acceptedSuppliers}곳 평균 ${d.esg.averageScore}점`
             : '',
         ]
           .filter(Boolean)
@@ -171,8 +173,8 @@ export const riskTools = [
       const page = await services.risk.list(input, actor);
       return {
         text: page.items.length
-          ? `협력사 ${page.total}곳:\n${page.items.map((r) => `  ${riskLine(r)}`).join('\n')}`
-          : '해당하는 협력사가 없습니다. 리스크 점수는 승인·거래정지 협력사에 대해 6시간마다 계산됩니다.',
+          ? t`협력사 ${page.total}곳:\n${page.items.map((r) => `  ${riskLine(r)}`).join('\n')}`
+          : t`해당하는 협력사가 없습니다. 리스크 점수는 승인·거래정지 협력사에 대해 6시간마다 계산됩니다.`,
         data: { kind: 'risk_list', page, query: input },
       };
     },
@@ -191,18 +193,18 @@ export const riskTools = [
       const r = await services.risk.get(supplier, actor);
       const parts = [riskText(r)];
       const open = r.events.filter((e) => e.status !== 'closed');
-      if (open.length) parts.push(`진행중 이벤트:\n${open.map((e) => `  ${eventLine(e)}`).join('\n')}`);
-      if (r.financials.length) parts.push(`재무:\n${r.financials.map((f) => `  ${finLine(f)}`).join('\n')}`);
+      if (open.length) parts.push(t`진행중 이벤트:\n${open.map((e) => `  ${eventLine(e)}`).join('\n')}`);
+      if (r.financials.length) parts.push(t`재무:\n${r.financials.map((f) => `  ${finLine(f)}`).join('\n')}`);
       if (r.singleSourceItems.length)
         parts.push(
-          `단일 공급원 품목: ${r.singleSourceItems.map((s) => `${s.item.code} ${s.item.name}`).join(', ')}`,
+          t`단일 공급원 품목: ${r.singleSourceItems.map((s) => `${s.item.code} ${s.item.name}`).join(', ')}`,
         );
       if (r.esg.length)
         parts.push(
           `ESG: ${r.esg
             .map(
               (e) =>
-                `${e.campaignCode} ${e.statusLabel}${e.score !== null ? ` ${e.score}점 ${e.rating}` : ''}`,
+                `${e.campaignCode} ${e.statusLabel}${e.score !== null ? t` ${e.score}점 ${e.rating}` : ''}`,
             )
             .join(', ')}`,
         );
@@ -222,9 +224,9 @@ export const riskTools = [
     handler: async (input, { services, actor }) => {
       const r = await services.risk.recompute(input, actor);
       if ('detail' in r && r.detail)
-        return { text: `다시 계산했습니다:\n${riskText(r.detail)}`, data: riskData(r.detail) };
+        return { text: t`다시 계산했습니다:\n${riskText(r.detail)}`, data: riskData(r.detail) };
       return {
-        text: `협력사 ${r.recomputed}곳을 다시 계산했습니다 (등급 변동 ${'changed' in r ? r.changed : 0}곳).`,
+        text: t`협력사 ${r.recomputed}곳을 다시 계산했습니다 (등급 변동 ${'changed' in r ? r.changed : 0}곳).`,
         data: { kind: 'risk_recomputed', ...r },
       };
     },
@@ -243,15 +245,15 @@ export const riskTools = [
       const page = await services.risk.singleSource(input, actor);
       return {
         text: page.items.length
-          ? `단일 공급원 품목 ${page.total}개:\n${page.items
+          ? t`단일 공급원 품목 ${page.total}개:\n${page.items
               .map(
                 (s) =>
                   `  ${s.item.code} ${s.item.name} ← ${s.supplier.name} (${s.avlStatusLabel})${
-                    s.risk ? ` · 리스크 ${s.risk.levelLabel} ${s.risk.score}` : ''
-                  }${s.openEvents ? ` · 이벤트 ${s.openEvents}건` : ''}`,
+                    s.risk ? t` · 리스크 ${s.risk.levelLabel} ${s.risk.score}` : ''
+                  }${s.openEvents ? t` · 이벤트 ${s.openEvents}건` : ''}`,
               )
               .join('\n')}\n대체 공급원 발굴은 RFx(rfx_create)나 AVL 등록(avl_upsert)으로 진행하세요.`
-          : '단일 공급원 품목이 없습니다.',
+          : t`단일 공급원 품목이 없습니다.`,
         data: { kind: 'risk_single_source', page, query: input },
       };
     },
@@ -271,8 +273,8 @@ export const riskTools = [
       const page = await services.risk.listEvents(input, actor);
       return {
         text: page.items.length
-          ? `리스크 이벤트 ${page.total}건:\n${page.items.map((e) => `  ${eventLine(e)}`).join('\n')}`
-          : '해당하는 리스크 이벤트가 없습니다.',
+          ? t`리스크 이벤트 ${page.total}건:\n${page.items.map((e) => `  ${eventLine(e)}`).join('\n')}`
+          : t`해당하는 리스크 이벤트가 없습니다.`,
         data: { kind: 'risk_event_list', page, query: input },
       };
     },
@@ -290,7 +292,7 @@ export const riskTools = [
     handler: async (input, { services, actor }) => {
       const r = await services.risk.createEvent(input, actor);
       return {
-        text: `등록했습니다: ${eventLine(r.event)}${r.risk ? `\n${r.risk.supplier.name} 리스크: ${r.risk.levelLabel} ${r.risk.score}점` : ''}`,
+        text: t`등록했습니다: ${eventLine(r.event)}${r.risk ? t`\n${r.risk.supplier.name} 리스크: ${r.risk.levelLabel} ${r.risk.score}점` : ''}`,
         data: { kind: 'risk_event', ...r },
       };
     },
@@ -307,7 +309,7 @@ export const riskTools = [
     ui: { view: VIEW },
     handler: async (input, { services, actor }) => {
       const r = await services.risk.updateEvent(input, actor);
-      return { text: eventText('갱신했습니다: ', r.event), data: { kind: 'risk_event', ...r } };
+      return { text: eventText(t`갱신했습니다: `, r.event), data: { kind: 'risk_event', ...r } };
     },
   }),
 
@@ -321,7 +323,7 @@ export const riskTools = [
     ui: { view: VIEW, visibility: ['app'] },
     handler: async (input, { services, actor }) => {
       const r = await services.risk.closeEvent(input, actor);
-      return { text: eventText('종결했습니다: ', r.event), data: { kind: 'risk_event', ...r } };
+      return { text: eventText(t`종결했습니다: `, r.event), data: { kind: 'risk_event', ...r } };
     },
   }),
 
@@ -338,8 +340,8 @@ export const riskTools = [
       const r = await services.risk.listFinancials(supplier, actor);
       return {
         text: r.financials.length
-          ? `${r.supplier.name} 재무:\n${r.financials.map((f) => `  ${finLine(f)}`).join('\n')}`
-          : `${r.supplier.name}의 재무 정보가 없습니다. 감사보고서·DART 수치를 알려주시면 등록합니다 (risk_financial_set).`,
+          ? t`${r.supplier.name} 재무:\n${r.financials.map((f) => `  ${finLine(f)}`).join('\n')}`
+          : t`${r.supplier.name}의 재무 정보가 없습니다. 감사보고서·DART 수치를 알려주시면 등록합니다 (risk_financial_set).`,
         data: { kind: 'risk_financials', ...r },
       };
     },
@@ -358,9 +360,9 @@ export const riskTools = [
       const r = await services.risk.setFinancial(input, actor);
       const f = r.financials.find((x) => x.fiscalYear === input.fiscalYear)!;
       return {
-        text: `저장했습니다: ${r.supplier.name} ${finLine(f)}${
+        text: t`저장했습니다: ${r.supplier.name} ${finLine(f)}${
           r.risk
-            ? `\n재무 리스크 ${r.risk.dimensions.financial.score ?? '-'}점 · 종합 ${r.risk.levelLabel} ${r.risk.score}점`
+            ? t`\n재무 리스크 ${r.risk.dimensions.financial.score ?? '-'}점 · 종합 ${r.risk.levelLabel} ${r.risk.score}점`
             : ''
         }`,
         data: { kind: 'risk_financials', ...r },
@@ -383,15 +385,15 @@ export const esgTools = [
       const list = await services.esg.listQuestionnaires(actor);
       return {
         text: list.length
-          ? `ESG 설문지:\n${list
+          ? t`ESG 설문지:\n${list
               .map(
                 (q) =>
-                  `  ${q.code} v${q.version} ${q.name} — ${q.questionCount}문항 ${q.totalPoints}점${
-                    q.includeMinerals ? ' · 분쟁광물 포함' : ''
-                  }${q.active ? '' : ' · 사용 안 함'} · 발송 ${q.campaigns}회`,
+                  t`  ${q.code} v${q.version} ${q.name} — ${q.questionCount}문항 ${q.totalPoints}점${
+                    q.includeMinerals ? t` · 분쟁광물 포함` : ''
+                  }${q.active ? '' : t` · 사용 안 함`} · 발송 ${q.campaigns}회`,
               )
               .join('\n')}`
-          : '등록된 ESG 설문지가 없습니다.',
+          : t`등록된 ESG 설문지가 없습니다.`,
         data: { kind: 'esg_questionnaire_list', questionnaires: list },
       };
     },
@@ -408,11 +410,11 @@ export const esgTools = [
     handler: async (input, { services, actor }) => {
       const q = await services.esg.getQuestionnaire(input, actor);
       return {
-        text: `${q.code} v${q.version} ${q.name} (${q.questionCount}문항, ${q.totalPoints}점${q.includeMinerals ? ', 분쟁광물 신고 포함' : ''})\n${q.questions
+        text: t`${q.code} v${q.version} ${q.name} (${q.questionCount}문항, ${q.totalPoints}점${q.includeMinerals ? t`, 분쟁광물 신고 포함` : ''})\n${q.questions
           .map(
             (x) =>
-              `  ${x.key} [${x.section}] ${x.text} — ${x.type}${x.points ? ` ${x.points}점` : ''}${
-                x.evidence !== 'none' ? ` · 증빙 ${x.evidence}` : ''
+              `  ${x.key} [${x.section}] ${x.text} — ${x.type}${x.points ? t` ${x.points}점` : ''}${
+                x.evidence !== 'none' ? t` · 증빙 ${x.evidence}` : ''
               }`,
           )
           .join('\n')}`,
@@ -433,7 +435,7 @@ export const esgTools = [
     handler: async (input, { services, actor }) => {
       const q = await services.esg.saveQuestionnaire(input, actor);
       return {
-        text: `ESG 설문지 ${q.code} ${q.saved}: ${q.name} (${q.questionCount}문항, ${q.totalPoints}점)`,
+        text: t`ESG 설문지 ${q.code} ${q.saved}: ${q.name} (${q.questionCount}문항, ${q.totalPoints}점)`,
         data: { kind: 'esg_questionnaire', questionnaire: q },
       };
     },
@@ -452,8 +454,8 @@ export const esgTools = [
       const page = await services.esg.listCampaigns(input, actor);
       return {
         text: page.items.length
-          ? `ESG 캠페인 ${page.total}개:\n${page.items.map((c) => `  ${campaignLine(c)}`).join('\n')}`
-          : 'ESG 자가진단 캠페인이 없습니다. esg_campaign_create로 만드세요.',
+          ? t`ESG 캠페인 ${page.total}개:\n${page.items.map((c) => `  ${campaignLine(c)}`).join('\n')}`
+          : t`ESG 자가진단 캠페인이 없습니다. esg_campaign_create로 만드세요.`,
         data: { kind: 'esg_campaign_list', page, query: input },
       };
     },
@@ -470,20 +472,20 @@ export const esgTools = [
     handler: async (input, { services, actor }) => {
       const c = await services.esg.getCampaign(input, actor);
       const buttons = [
-        c.can.launch && '[발송]',
-        c.can.close && '[마감]',
-        c.can.cancel && '[취소]',
-        c.responses.some((r) => r.status === 'submitted') && c.can.review && '[응답 검토]',
+        c.can.launch && t`[발송]`,
+        c.can.close && t`[마감]`,
+        c.can.cancel && t`[취소]`,
+        c.responses.some((r) => r.status === 'submitted') && c.can.review && t`[응답 검토]`,
       ].filter(Boolean);
       return {
         text: `${campaignLine(c)}\n${c.responses
           .map(
             (r) =>
-              `  ${r.supplier.name} — ${r.statusLabel}${r.score !== null ? ` ${r.score}점 ${r.rating}` : ''}${
-                r.noPortalAccount ? ' · 포털 계정 없음' : ''
+              `  ${r.supplier.name} — ${r.statusLabel}${r.score !== null ? t` ${r.score}점 ${r.rating}` : ''}${
+                r.noPortalAccount ? t` · 포털 계정 없음` : ''
               } · responseId=${r.id}`,
           )
-          .join('\n')}${buttons.length ? `\n${buttons.join(' ')}은(는) 사용자가 화면에서 누릅니다.` : ''}`,
+          .join('\n')}${buttons.length ? t`\n${buttons.join(' ')}은(는) 사용자가 화면에서 누릅니다.` : ''}`,
         data: { kind: 'esg_campaign', campaign: c },
       };
     },
@@ -502,8 +504,8 @@ export const esgTools = [
       const c = await services.esg.createCampaign(input, actor);
       const noPortal = c.responses.filter((r) => r.noPortalAccount).map((r) => r.supplier.name);
       return {
-        text: `작성했습니다: ${campaignLine(c)}${
-          noPortal.length ? `\n포털 계정이 없는 협력사(응답 불가): ${noPortal.join(', ')}` : ''
+        text: t`작성했습니다: ${campaignLine(c)}${
+          noPortal.length ? t`\n포털 계정이 없는 협력사(응답 불가): ${noPortal.join(', ')}` : ''
         }\n[발송]은 사용자가 화면에서 누릅니다.`,
         data: { kind: 'esg_campaign', campaign: c },
       };
@@ -521,7 +523,7 @@ export const esgTools = [
     ui: { view: VIEW },
     handler: async (input, { services, actor }) => {
       const c = await services.esg.updateCampaign(input, actor);
-      return { text: `수정했습니다: ${campaignLine(c)}`, data: { kind: 'esg_campaign', campaign: c } };
+      return { text: t`수정했습니다: ${campaignLine(c)}`, data: { kind: 'esg_campaign', campaign: c } };
     },
   }),
 
@@ -535,7 +537,7 @@ export const esgTools = [
     ui: { view: VIEW, visibility: ['app'] },
     handler: async (input, { services, actor }) => {
       const c = await services.esg.launchCampaign(input, actor);
-      return { text: `발송했습니다: ${campaignLine(c)}`, data: { kind: 'esg_campaign', campaign: c } };
+      return { text: t`발송했습니다: ${campaignLine(c)}`, data: { kind: 'esg_campaign', campaign: c } };
     },
   }),
 
@@ -550,7 +552,7 @@ export const esgTools = [
     ui: { view: VIEW, visibility: ['app'] },
     handler: async (input, { services, actor }) => {
       const c = await services.esg.closeCampaign(input, actor);
-      return { text: `마감했습니다: ${campaignLine(c)}`, data: { kind: 'esg_campaign', campaign: c } };
+      return { text: t`마감했습니다: ${campaignLine(c)}`, data: { kind: 'esg_campaign', campaign: c } };
     },
   }),
 
@@ -564,7 +566,7 @@ export const esgTools = [
     ui: { view: VIEW, visibility: ['app'] },
     handler: async (input, { services, actor }) => {
       const c = await services.esg.cancelCampaign(input, actor);
-      return { text: `취소했습니다: ${campaignLine(c)}`, data: { kind: 'esg_campaign', campaign: c } };
+      return { text: t`취소했습니다: ${campaignLine(c)}`, data: { kind: 'esg_campaign', campaign: c } };
     },
   }),
 
@@ -580,23 +582,23 @@ export const esgTools = [
     handler: async ({ responseId }, { services, actor }) => {
       const r = await services.esg.getResponse(responseId, actor);
       const parts = [
-        `${r.campaign.code} ${r.supplier.name} — ${r.statusLabel}${r.round > 1 ? ` (${r.round}차)` : ''}${
+        `${r.campaign.code} ${r.supplier.name} — ${r.statusLabel}${r.round > 1 ? t` (${r.round}차)` : ''}${
           r.score !== null
-            ? ` · ${r.score}점 ${r.rating}등급`
+            ? t` · ${r.score}점 ${r.rating}등급`
             : r.draftScore !== null
-              ? ` · 작성중 ${r.draftScore}점`
+              ? t` · 작성중 ${r.draftScore}점`
               : ''
         }`,
         ...r.questions.map(
           (q) =>
-            `  ${q.key} ${q.text} → ${q.answer === null ? '(미응답)' : q.answer === true ? '예' : q.answer === false ? '아니오' : (q.options?.find((o) => o.value === q.answer)?.label ?? String(q.answer))}${
+            `  ${q.key} ${q.text} → ${q.answer === null ? t`(미응답)` : q.answer === true ? t`예` : q.answer === false ? t`아니오` : (q.options?.find((o) => o.value === q.answer)?.label ?? String(q.answer))}${
               q.earned !== null ? ` [${q.earned}/${q.points}]` : ''
-            }${q.files.length ? ` · 증빙 ${q.files.length}` : ''}${q.comment ? ` · ${q.comment}` : ''}`,
+            }${q.files.length ? t` · 증빙 ${q.files.length}` : ''}${q.comment ? ` · ${q.comment}` : ''}`,
         ),
       ];
       if (r.minerals)
         parts.push(
-          `분쟁광물: ${r.minerals.metalLabels.join(', ') || '사용 안 함'} · 제련소 ${r.minerals.smelters.length}곳 (${Object.entries(
+          t`분쟁광물: ${r.minerals.metalLabels.join(', ') || t`사용 안 함`} · 제련소 ${r.minerals.smelters.length}곳 (${Object.entries(
             r.minerals.smelters.reduce<Record<string, number>>((a, s) => {
               a[s.status] = (a[s.status] ?? 0) + 1;
               return a;
@@ -605,7 +607,7 @@ export const esgTools = [
             .map(([k, v]) => `${SMELTER_STATUS_LABELS[k as SmelterStatus]} ${v}`)
             .join(', ')})`,
         );
-      if (r.can.review) parts.push('[확정]/[보완 요청]은 사용자가 화면에서 누릅니다.');
+      if (r.can.review) parts.push(t`[확정]/[보완 요청]은 사용자가 화면에서 누릅니다.`);
       return { text: parts.join('\n'), data: { kind: 'esg_response', response: r } };
     },
   }),
@@ -622,7 +624,7 @@ export const esgTools = [
     handler: async (input, { services, actor }) => {
       const r = await services.esg.reviewResponse(input, actor);
       return {
-        text: `${r.supplier.name} ${r.campaign.code}: ${r.statusLabel}${r.score !== null ? ` (${r.score}점 ${r.rating})` : ''}`,
+        text: `${r.supplier.name} ${r.campaign.code}: ${r.statusLabel}${r.score !== null ? t` (${r.score}점 ${r.rating})` : ''}`,
         data: { kind: 'esg_response', response: r },
       };
     },
@@ -640,7 +642,7 @@ export const esgTools = [
       const file = await services.esg.responseFile(responseId, fileId, actor);
       const url = signFileLink(services.options.fileLinkKey, services.options.publicUrl, file.id);
       return {
-        text: `${file.originalName} 링크 (5분간 유효): ${url}`,
+        text: t`${file.originalName} 링크 (5분간 유효): ${url}`,
         data: { kind: 'risk_file_link', responseId, fileId, url, fileName: file.originalName },
       };
     },
@@ -657,11 +659,11 @@ export const esgTools = [
     ui: { view: VIEW },
     handler: async (input, { services, actor }) => {
       const r = await services.esg.mineralsReport(input, actor);
-      const t = r.totals;
+      const totals = r.totals;
       return {
         text: [
-          `분쟁광물 신고 대상 협력사 ${t.suppliers}곳 · 신고 ${t.declared}곳 · 문제 ${t.withIssues}곳 · 제련소 ${t.smelters}곳 (${Object.entries(
-            t.byStatus,
+          t`분쟁광물 신고 대상 협력사 ${totals.suppliers}곳 · 신고 ${totals.declared}곳 · 문제 ${totals.withIssues}곳 · 제련소 ${totals.smelters}곳 (${Object.entries(
+            totals.byStatus,
           )
             .map(([k, v]) => `${SMELTER_STATUS_LABELS[k as SmelterStatus]} ${v}`)
             .join(', ')})`,
@@ -674,7 +676,7 @@ export const esgTools = [
             .slice(0, 20)
             .map(
               (s) =>
-                `  제련소 ${s.name}${s.smelterId ? ` (${s.smelterId})` : ''} ${s.metalLabel} — ${s.statusLabel} · ${s.suppliers.join(', ')}`,
+                t`  제련소 ${s.name}${s.smelterId ? ` (${s.smelterId})` : ''} ${s.metalLabel} — ${s.statusLabel} · ${s.suppliers.join(', ')}`,
             ),
         ].join('\n'),
         data: { kind: 'esg_minerals', report: r },

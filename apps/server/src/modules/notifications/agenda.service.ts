@@ -42,6 +42,7 @@ import {
   SUPPLIER_DOC_TYPE_LABELS,
   type SupplierDocType,
 } from '@zaidentia/shared';
+import { t, tx } from '@zaidentia/shared/i18n';
 import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { forbidden } from '../../platform/errors.js';
 import type { Actor } from '../actor.js';
@@ -104,7 +105,7 @@ export class AgendaService {
   constructor(private readonly db: Db) {}
 
   async forActor(input: AgendaInput, actor: Actor) {
-    if (!actor.userId) throw forbidden('로그인한 사용자만 할 일을 볼 수 있습니다.');
+    if (!actor.userId) throw forbidden(t`로그인한 사용자만 할 일을 볼 수 있습니다.`);
     const now = today();
     const horizon = addDays(now, input.days);
     const drafts = actor.supplierId
@@ -243,17 +244,18 @@ export class AgendaService {
         due: null,
         relatedType: 'approval',
         relatedId: r.id,
-        ask: `결재 문서 ${r.code} 보여줘`,
+        ask: t`결재 문서 ${r.code} 보여줘`,
       };
       if (own.has(r.roleCode)) {
-        out.push({ ...base, title: '결재', subject: `${r.code} ${r.title}` });
+        out.push({ ...base, title: t`결재`, subject: `${r.code} ${r.title}` });
         continue;
       }
       const d = delegations.find(
         (x) =>
           covers(x, r.subjectType, r.roleCode) && x.principalId !== r.requestedBy && !u.has(x.principalId),
       );
-      if (d) out.push({ ...base, title: '대결', subject: `${r.code} ${r.title} (${d.principalName} 대신)` });
+      if (d)
+        out.push({ ...base, title: t`대결`, subject: t`${r.code} ${r.title} (${d.principalName} 대신)` });
     }
     return out;
   }
@@ -272,13 +274,13 @@ export class AgendaService {
       key: `approval-mine:${r.id}`,
       topic: 'approval',
       waitingOn: 'approver',
-      title: '결재 진행중',
+      title: t`결재 진행중`,
       subject: `${r.code} ${r.title}`,
       // Shown once it has waited three days.
       due: addDays(kstDay(r.createdAt), 3),
       relatedType: 'approval',
       relatedId: r.id,
-      ask: `결재 문서 ${r.code} 보여줘`,
+      ask: t`결재 문서 ${r.code} 보여줘`,
     }));
   }
 
@@ -309,7 +311,7 @@ export class AgendaService {
         subject: `${r.code} ${r.title}`,
         relatedType: 'rfx',
         relatedId: r.id,
-        ask: `${r.code} RFx 보여줘`,
+        ask: t`${r.code} RFx 보여줘`,
       };
       switch (r.status) {
         case 'published':
@@ -317,20 +319,20 @@ export class AgendaService {
             ...base,
             key: `rfx-due:${r.id}`,
             waitingOn: 'supplier',
-            title: r.round > 1 ? `견적 마감 (${r.round}차)` : '견적 마감',
+            title: r.round > 1 ? t`견적 마감 (${r.round}차)` : t`견적 마감`,
             due: null,
             dueAt: r.dueAt,
           };
         case 'closed':
-          return { ...base, key: `rfx-open:${r.id}`, waitingOn: 'me', title: '개찰', due: null };
+          return { ...base, key: `rfx-open:${r.id}`, waitingOn: 'me', title: t`개찰`, due: null };
         case 'opened':
-          return { ...base, key: `rfx-award:${r.id}`, waitingOn: 'me', title: '평가·낙찰 결정', due: null };
+          return { ...base, key: `rfx-award:${r.id}`, waitingOn: 'me', title: t`평가·낙찰 결정`, due: null };
         default:
           return {
             ...base,
             key: `rfx-awarding:${r.id}`,
             waitingOn: 'approver',
-            title: '낙찰 결재 대기',
+            title: t`낙찰 결재 대기`,
             due: null,
           };
       }
@@ -360,7 +362,7 @@ export class AgendaService {
         subject: `${r.code} ${r.title}`,
         relatedType: 'auction',
         relatedId: r.id,
-        ask: `${r.code} 역경매 보여줘`,
+        ask: t`${r.code} 역경매 보여줘`,
         due: null,
       };
       switch (r.status) {
@@ -369,7 +371,7 @@ export class AgendaService {
             ...base,
             key: `auction-start:${r.id}`,
             waitingOn: 'supplier',
-            title: '역경매 시작',
+            title: t`역경매 시작`,
             dueAt: r.startsAt,
           };
         case 'running':
@@ -377,13 +379,18 @@ export class AgendaService {
             ...base,
             key: `auction-end:${r.id}`,
             waitingOn: 'supplier',
-            title: '역경매 진행중',
+            title: t`역경매 진행중`,
             dueAt: r.endsAt,
           };
         case 'closed':
-          return { ...base, key: `auction-award:${r.id}`, waitingOn: 'me', title: '낙찰 처리' };
+          return { ...base, key: `auction-award:${r.id}`, waitingOn: 'me', title: t`낙찰 처리` };
         default:
-          return { ...base, key: `auction-awarding:${r.id}`, waitingOn: 'approver', title: '낙찰 결재 대기' };
+          return {
+            ...base,
+            key: `auction-awarding:${r.id}`,
+            waitingOn: 'approver',
+            title: t`낙찰 결재 대기`,
+          };
       }
     });
   }
@@ -416,14 +423,14 @@ export class AgendaService {
         subject: `${r.code} ${r.title} · ${r.supplier}`,
         relatedType: 'contract',
         relatedId: r.id,
-        ask: `계약 ${r.code} 보여줘`,
+        ask: t`계약 ${r.code} 보여줘`,
       };
       if (r.status === 'changes_requested') {
         return {
           ...base,
           key: `contract-changes:${r.id}`,
           waitingOn: 'me',
-          title: '협력사 수정 요청 검토',
+          title: t`협력사 수정 요청 검토`,
           due: null,
         };
       }
@@ -432,7 +439,7 @@ export class AgendaService {
           ...base,
           key: `contract-sign:${r.id}`,
           waitingOn: 'supplier',
-          title: '협력사 서명 대기',
+          title: t`협력사 서명 대기`,
           // A week after sending it is worth chasing.
           due: r.sentAt ? addDays(kstDay(r.sentAt), 7) : null,
         };
@@ -441,7 +448,7 @@ export class AgendaService {
         ...base,
         key: `contract-end:${r.id}`,
         waitingOn: 'me',
-        title: '계약 만료 (갱신 검토)',
+        title: t`계약 만료 (갱신 검토)`,
         due: r.endDate,
       };
     });
@@ -473,17 +480,17 @@ export class AgendaService {
       subject: `${o.code} · ${o.supplier}`,
       relatedType: 'purchase_order',
       relatedId: o.id,
-      ask: `발주 ${o.code} 보여줘`,
+      ask: t`발주 ${o.code} 보여줘`,
     });
     for (const o of orders) {
       if (o.status === 'draft') {
-        out.push({ ...base(o), key: `po-draft:${o.id}`, waitingOn: 'me', title: '발주 발행', due: null });
+        out.push({ ...base(o), key: `po-draft:${o.id}`, waitingOn: 'me', title: t`발주 발행`, due: null });
       } else if (o.status === 'approving') {
         out.push({
           ...base(o),
           key: `po-approving:${o.id}`,
           waitingOn: 'approver',
-          title: '발주 결재 대기',
+          title: t`발주 결재 대기`,
           due: null,
         });
       } else if (o.status === 'issued') {
@@ -491,7 +498,7 @@ export class AgendaService {
           ...base(o),
           key: `po-ack:${o.id}`,
           waitingOn: 'supplier',
-          title: '협력사 발주 확인 대기',
+          title: t`협력사 발주 확인 대기`,
           due: o.ackDueDate,
         });
       }
@@ -512,7 +519,7 @@ export class AgendaService {
         ...base(o),
         key: `po-proposal:${o.id}`,
         waitingOn: 'me',
-        title: '협력사 제안 검토',
+        title: t`협력사 제안 검토`,
         due: null,
       });
     }
@@ -563,7 +570,7 @@ export class AgendaService {
           ...base(r.poId),
           key: `po-late:${r.poId}`,
           waitingOn,
-          title: `납기 지연 ${r.late}라인`,
+          title: t`납기 지연 ${r.late}라인`,
           due: r.firstLate,
           count: r.late,
         });
@@ -573,7 +580,7 @@ export class AgendaService {
           ...base(r.poId),
           key: `po-due:${r.poId}`,
           waitingOn,
-          title: `납품 예정 ${r.soon}라인`,
+          title: t`납품 예정 ${r.soon}라인`,
           due: r.firstSoon,
           count: r.soon,
         });
@@ -596,13 +603,13 @@ export class AgendaService {
         key: 'lots-pending',
         topic: 'quality',
         waitingOn: 'me',
-        title: `수입검사 대기 ${row.n}로트`,
-        subject: row.oldest ? `가장 오래된 입고 ${kstDay(row.oldest)}` : '수입검사',
+        title: t`수입검사 대기 ${row.n}로트`,
+        subject: row.oldest ? t`가장 오래된 입고 ${kstDay(row.oldest)}` : t`수입검사`,
         due: null,
         count: row.n,
         relatedType: 'inspection_lot',
         relatedId: null,
-        ask: '수입검사 대기 로트 보여줘',
+        ask: t`수입검사 대기 로트 보여줘`,
       },
     ];
   }
@@ -629,17 +636,17 @@ export class AgendaService {
         subject: `${r.code} ${r.title} · ${r.supplier}`,
         relatedType: 'ncr',
         relatedId: r.id,
-        ask: `부적합 ${r.code} 보여줘`,
+        ask: t`부적합 ${r.code} 보여줘`,
       };
       if (!r.disposition) {
-        out.push({ ...base, key: `ncr-dispose:${r.id}`, waitingOn: 'me', title: '부적합 처분', due: null });
+        out.push({ ...base, key: `ncr-dispose:${r.id}`, waitingOn: 'me', title: t`부적합 처분`, due: null });
       }
       if (r.status === 'issued' && !r.ackAt) {
         out.push({
           ...base,
           key: `ncr-ack:${r.id}`,
           waitingOn: 'supplier',
-          title: '협력사 확인 대기',
+          title: t`협력사 확인 대기`,
           due: r.issuedAt ? addDays(kstDay(r.issuedAt), 3) : null,
         });
       }
@@ -676,16 +683,16 @@ export class AgendaService {
         subject: `${r.code} ${r.item} · ${r.supplier}`,
         relatedType: 'ppap',
         relatedId: r.id,
-        ask: `PPAP ${r.code} 보여줘`,
+        ask: t`PPAP ${r.code} 보여줘`,
       };
       if (r.status === 'submitted')
-        return { ...base, key: `ppap-review:${r.id}`, waitingOn: 'me', title: 'PPAP 판정', due: null };
+        return { ...base, key: `ppap-review:${r.id}`, waitingOn: 'me', title: t`PPAP 판정`, due: null };
       if (r.status === 'requested') {
         return {
           ...base,
           key: `ppap-due:${r.id}`,
           waitingOn: 'supplier',
-          title: 'PPAP 제출 대기',
+          title: t`PPAP 제출 대기`,
           due: r.dueDate,
         };
       }
@@ -693,7 +700,7 @@ export class AgendaService {
         ...base,
         key: `ppap-interim:${r.id}`,
         waitingOn: 'me',
-        title: '잠정 승인 만료',
+        title: t`잠정 승인 만료`,
         due: r.interimUntil,
       };
     });
@@ -730,17 +737,17 @@ export class AgendaService {
         subject: `${r.code} ${r.title} · ${r.supplier}`,
         relatedType: 'car',
         relatedId: r.id,
-        ask: `시정조치 ${r.code} 보여줘`,
+        ask: t`시정조치 ${r.code} 보여줘`,
       };
       switch (r.status) {
         case 'draft':
-          return { ...base, key: `car-issue:${r.id}`, waitingOn: 'me', title: '시정조치 발행', due: null };
+          return { ...base, key: `car-issue:${r.id}`, waitingOn: 'me', title: t`시정조치 발행`, due: null };
         case 'issued':
           return {
             ...base,
             key: `car-plan:${r.id}`,
             waitingOn: 'supplier',
-            title: '개선 계획 회신 대기',
+            title: t`개선 계획 회신 대기`,
             due: r.responseDueDate,
           };
         case 'in_progress':
@@ -748,13 +755,13 @@ export class AgendaService {
             ...base,
             key: `car-done:${r.id}`,
             waitingOn: 'supplier',
-            title: '완료 보고 대기',
+            title: t`완료 보고 대기`,
             due: r.completionDueDate,
           };
         case 'plan_submitted':
-          return { ...base, key: `car-review:${r.id}`, waitingOn: 'me', title: '개선 계획 검토', due: null };
+          return { ...base, key: `car-review:${r.id}`, waitingOn: 'me', title: t`개선 계획 검토`, due: null };
         default:
-          return { ...base, key: `car-review:${r.id}`, waitingOn: 'me', title: '완료 보고 검토', due: null };
+          return { ...base, key: `car-review:${r.id}`, waitingOn: 'me', title: t`완료 보고 검토`, due: null };
       }
     });
   }
@@ -791,7 +798,7 @@ export class AgendaService {
       subject: `${c.code} ${c.name}`,
       relatedType: 'evaluation_cycle',
       relatedId: c.id,
-      ask: `협력사 평가 ${c.code} 보여줘`,
+      ask: t`협력사 평가 ${c.code} 보여줘`,
     });
     return [
       ...scoring.map(
@@ -799,7 +806,7 @@ export class AgendaService {
           ...base(c),
           key: `eval-score:${c.id}`,
           waitingOn: 'me',
-          title: '평가 점수 입력',
+          title: t`평가 점수 입력`,
           due: c.dueDate,
         }),
       ),
@@ -808,7 +815,7 @@ export class AgendaService {
           ...base(c),
           key: `eval-close:${c.id}`,
           waitingOn: 'me',
-          title: '평가 결과 확정',
+          title: t`평가 결과 확정`,
           due: null,
         }),
       ),
@@ -817,7 +824,7 @@ export class AgendaService {
           ...base(c),
           key: `eval-objection:${c.id}`,
           waitingOn: 'me',
-          title: `이의신청 검토 ${c.n}건`,
+          title: t`이의신청 검토 ${c.n}건`,
           due: null,
           count: c.n,
         }),
@@ -841,13 +848,13 @@ export class AgendaService {
       key: `esg-review:${c.id}`,
       topic: 'risk',
       waitingOn: 'me',
-      title: `ESG 응답 검토 ${c.n}건`,
+      title: t`ESG 응답 검토 ${c.n}건`,
       subject: `${c.code} ${c.name}`,
       due: null,
       count: c.n,
       relatedType: 'esg_campaign',
       relatedId: c.id,
-      ask: `ESG 캠페인 ${c.code} 보여줘`,
+      ask: t`ESG 캠페인 ${c.code} 보여줘`,
     }));
   }
 
@@ -865,25 +872,25 @@ export class AgendaService {
       key: `onboarding:${a.id}`,
       topic: 'onboarding',
       waitingOn: 'me',
-      title: '협력사 등록 심사',
+      title: t`협력사 등록 심사`,
       subject: `${a.code} ${a.supplier}`,
       due: null,
       relatedType: 'supplier_application',
       relatedId: a.id,
-      ask: `협력사 등록 신청 ${a.code} 보여줘`,
+      ask: t`협력사 등록 신청 ${a.code} 보여줘`,
     }));
     if (docs?.n) {
       out.push({
         key: 'documents-review',
         topic: 'onboarding',
         waitingOn: 'me',
-        title: `협력사 서류 확인 ${docs.n}건`,
-        subject: '제출된 서류',
+        title: t`협력사 서류 확인 ${docs.n}건`,
+        subject: t`제출된 서류`,
         due: null,
         count: docs.n,
         relatedType: 'supplier_document',
         relatedId: null,
-        ask: '확인 대기 중인 협력사 서류 보여줘',
+        ask: t`확인 대기 중인 협력사 서류 보여줘`,
       });
     }
     return out;
@@ -936,7 +943,7 @@ export class AgendaService {
       key: `rfx-quote:${r.id}`,
       topic: 'sourcing',
       waitingOn: 'me',
-      title: r.round > 1 ? `견적 제출 (${r.round}차)` : '견적 제출',
+      title: r.round > 1 ? t`견적 제출 (${r.round}차)` : tx('todo')`견적 제출`,
       subject: `${r.code} ${r.title}`,
       due: null,
       dueAt: r.dueAt,
@@ -966,7 +973,7 @@ export class AgendaService {
       topic: 'sourcing',
       waitingOn: 'me',
       title:
-        r.status === 'running' ? '역경매 진행중' : r.acceptedAt ? '역경매 시작 예정' : '역경매 참가 동의',
+        r.status === 'running' ? t`역경매 진행중` : r.acceptedAt ? t`역경매 시작 예정` : t`역경매 참가 동의`,
       subject: `${r.code} ${r.title}`,
       due: null,
       dueAt: r.status === 'running' ? r.endsAt : r.startsAt,
@@ -989,7 +996,7 @@ export class AgendaService {
       key: `contract:${r.id}`,
       topic: 'contract',
       waitingOn: r.status === 'signing' ? 'me' : 'buyer',
-      title: r.status === 'signing' ? '계약 검토·서명' : '수정 요청 검토중',
+      title: r.status === 'signing' ? t`계약 검토·서명` : t`수정 요청 검토중`,
       subject: `${r.code} ${r.title}`,
       due: null,
       relatedType: 'contract',
@@ -1026,7 +1033,7 @@ export class AgendaService {
         ...base(o.id),
         key: `po-ack:${o.id}`,
         waitingOn: 'me',
-        title: '발주 확인',
+        title: t`발주 확인`,
         due: o.ackDueDate,
       }));
     const requests = await this.db
@@ -1046,7 +1053,7 @@ export class AgendaService {
         ...base(r.poId),
         key: `po-change:${r.poId}`,
         waitingOn: r.initiator === 'buyer' ? 'me' : 'buyer',
-        title: r.initiator === 'buyer' ? '발주 변경 요청 확인' : '제안 검토중',
+        title: r.initiator === 'buyer' ? t`발주 변경 요청 확인` : t`제안 검토중`,
         due: null,
       });
     }
@@ -1088,7 +1095,7 @@ export class AgendaService {
           key: `ncr:${r.id}`,
           topic: 'quality',
           waitingOn: 'me',
-          title: '부적합 통보 확인',
+          title: t`부적합 통보 확인`,
           subject: `${r.code} ${r.title}`,
           due: r.issuedAt ? addDays(kstDay(r.issuedAt), 3) : null,
           relatedType: 'ncr',
@@ -1100,7 +1107,7 @@ export class AgendaService {
           key: `ppap:${r.id}`,
           topic: 'quality',
           waitingOn: r.status === 'requested' ? 'me' : 'buyer',
-          title: r.status === 'requested' ? 'PPAP 제출' : 'PPAP 판정 대기',
+          title: r.status === 'requested' ? t`PPAP 제출` : t`PPAP 판정 대기`,
           subject: `${r.code} ${r.item}`,
           due: r.status === 'requested' ? r.dueDate : null,
           relatedType: 'ppap',
@@ -1141,10 +1148,10 @@ export class AgendaService {
         relatedId: r.id,
       };
       if (r.status === 'issued')
-        return { ...base, waitingOn: 'me', title: '개선 계획 제출', due: r.responseDueDate };
+        return { ...base, waitingOn: 'me', title: t`개선 계획 제출`, due: r.responseDueDate };
       if (r.status === 'in_progress')
-        return { ...base, waitingOn: 'me', title: '완료 보고 제출', due: r.completionDueDate };
-      return { ...base, waitingOn: 'buyer', title: '발주사 검토중', due: null };
+        return { ...base, waitingOn: 'me', title: t`완료 보고 제출`, due: r.completionDueDate };
+      return { ...base, waitingOn: 'buyer', title: t`발주사 검토중`, due: null };
     });
   }
 
@@ -1170,7 +1177,7 @@ export class AgendaService {
       key: `esg:${r.id}`,
       topic: 'risk',
       waitingOn: 'me',
-      title: r.status === 'returned' ? 'ESG 자가진단 보완 제출' : 'ESG 자가진단 제출',
+      title: r.status === 'returned' ? t`ESG 자가진단 보완 제출` : t`ESG 자가진단 제출`,
       subject: `${r.code} ${r.name}`,
       due: r.dueDate,
       relatedType: 'esg_response',
@@ -1201,7 +1208,7 @@ export class AgendaService {
       key: `doc:${r.id}`,
       topic: 'onboarding',
       waitingOn: 'me',
-      title: r.expiresOn && r.expiresOn < now ? '서류 만료 (갱신 제출)' : '서류 갱신',
+      title: r.expiresOn && r.expiresOn < now ? t`서류 만료 (갱신 제출)` : t`서류 갱신`,
       subject: r.title ?? SUPPLIER_DOC_TYPE_LABELS[r.docType as SupplierDocType] ?? r.docType,
       due: r.expiresOn,
       relatedType: 'supplier_document',
@@ -1225,7 +1232,7 @@ export class AgendaService {
       key: `evaluation:${r.id}`,
       topic: 'performance',
       waitingOn: 'me',
-      title: '평가 결과 확인',
+      title: t`평가 결과 확인`,
       subject: r.name,
       due: null,
       relatedType: 'evaluation_scorecard',
@@ -1251,7 +1258,7 @@ export class AgendaService {
       key: `application:${r.id}`,
       topic: 'onboarding',
       waitingOn: 'me',
-      title: r.status === 'returned' ? '등록 신청서 보완 제출' : '등록 신청서 제출',
+      title: r.status === 'returned' ? t`등록 신청서 보완 제출` : t`등록 신청서 제출`,
       subject: r.code,
       due: null,
       relatedType: 'supplier_application',

@@ -8,6 +8,7 @@ import {
   invitationListInput,
   supplierInviteInput,
 } from '@zaidentia/shared';
+import { t, tr } from '@zaidentia/shared/i18n';
 import { z } from 'zod';
 import type { Principal } from '../../auth/principal.js';
 import type { ApplicationDetail } from '../../modules/onboarding/onboarding.service.js';
@@ -30,11 +31,11 @@ function detailData(app: ApplicationDetail, principal: Principal) {
 function detailText(app: ApplicationDetail) {
   const open = app.checklist.filter((c) => !c.ok).map((c) => c.label);
   return [
-    `${app.code} ${app.supplier.name} (${app.supplier.bizRegNo}) · 신청 ${app.statusLabel} · 협력사 ${app.supplier.statusLabel} · applicationId=${app.id}`,
-    `대표자 ${app.company.ceoName ?? '-'} · 품목군 ${app.categories.map((c) => c.name).join(', ') || '-'} · 계좌 ${app.bank.bankName ?? '-'} ${app.bank.accountNoMasked ?? ''}`,
-    `서류: ${app.documents.map((d) => `${d.docTypeLabel}(${d.statusLabel}${d.expiresOn ? `, ~${d.expiresOn}` : ''}) documentId=${d.id}`).join('; ') || '없음'}`,
-    open.length ? `미완료: ${open.join(', ')}` : '체크리스트 모두 충족',
-    app.decisionReason ? `최근 심사 의견: ${app.decisionReason}` : '',
+    t`${app.code} ${app.supplier.name} (${app.supplier.bizRegNo}) · 신청 ${app.statusLabel} · 협력사 ${app.supplier.statusLabel} · applicationId=${app.id}`,
+    t`대표자 ${app.company.ceoName ?? '-'} · 품목군 ${app.categories.map((c) => tr(c.name)).join(', ') || '-'} · 계좌 ${app.bank.bankName ?? '-'} ${app.bank.accountNoMasked ?? ''}`,
+    t`서류: ${app.documents.map((d) => `${d.docTypeLabel}(${d.statusLabel}${d.expiresOn ? `, ~${d.expiresOn}` : ''}) documentId=${d.id}`).join('; ') || t`없음`}`,
+    open.length ? t`미완료: ${open.join(', ')}` : t`체크리스트 모두 충족`,
+    app.decisionReason ? t`최근 심사 의견: ${app.decisionReason}` : '',
   ]
     .filter(Boolean)
     .join('\n');
@@ -53,10 +54,10 @@ export const onboardingTools = [
     handler: async (args, { services, actor }) => {
       const { invitation, link } = await services.onboarding.invite(args, actor);
       const mail = services.options.mailEnabled
-        ? `${invitation.email}로 초대 메일을 발송합니다.`
-        : '메일 서버가 설정되지 않아 메일은 발송되지 않습니다. 아래 링크를 담당자에게 직접 전달하세요.';
+        ? t`${invitation.email}로 초대 메일을 발송합니다.`
+        : t`메일 서버가 설정되지 않아 메일은 발송되지 않습니다. 아래 링크를 담당자에게 직접 전달하세요.`;
       return {
-        text: `초대 생성: ${invitation.code} ${invitation.companyName} <${invitation.email}> (만료 ${invitation.expiresAt.slice(0, 10)})\n${mail}\n등록 링크: ${link}`,
+        text: t`초대 생성: ${invitation.code} ${invitation.companyName} <${invitation.email}> (만료 ${invitation.expiresAt.slice(0, 10)})\n${mail}\n등록 링크: ${link}`,
         data: { kind: 'onboarding_invitation', invitation, link, mailEnabled: services.options.mailEnabled },
       };
     },
@@ -75,13 +76,13 @@ export const onboardingTools = [
       return {
         text: page.items.length
           ? [
-              `초대 ${page.total}건:`,
+              t`초대 ${page.total}건:`,
               ...page.items.map(
                 (i) =>
-                  `- ${i.code} ${i.companyName} <${i.email}> · ${i.statusLabel} · 만료 ${i.expiresAt.slice(0, 10)} id=${i.id}`,
+                  t`- ${i.code} ${i.companyName} <${i.email}> · ${i.statusLabel} · 만료 ${i.expiresAt.slice(0, 10)} id=${i.id}`,
               ),
             ].join('\n')
-          : '초대 내역이 없습니다.',
+          : t`초대 내역이 없습니다.`,
         data: {
           kind: 'onboarding_invitations',
           query: args,
@@ -103,7 +104,7 @@ export const onboardingTools = [
     handler: async ({ invitationId, validDays }, { services, actor }) => {
       const { invitation, link } = await services.onboarding.resendInvitation(invitationId, validDays, actor);
       return {
-        text: `초대 링크를 새로 발급했습니다 (만료 ${invitation.expiresAt.slice(0, 10)}).\n등록 링크: ${link}`,
+        text: t`초대 링크를 새로 발급했습니다 (만료 ${invitation.expiresAt.slice(0, 10)}).\n등록 링크: ${link}`,
         data: { kind: 'onboarding_invitation', invitation, link, mailEnabled: services.options.mailEnabled },
       };
     },
@@ -120,7 +121,7 @@ export const onboardingTools = [
     handler: async ({ invitationId }, { services, actor }) => {
       const invitation = await services.onboarding.revokeInvitation(invitationId, actor);
       return {
-        text: `초대를 취소했습니다: ${invitation.companyName}`,
+        text: t`초대를 취소했습니다: ${invitation.companyName}`,
         data: {
           kind: 'onboarding_invitation',
           invitation,
@@ -145,13 +146,13 @@ export const onboardingTools = [
       return {
         text: page.items.length
           ? [
-              `등록 신청 ${page.total}건:`,
+              t`등록 신청 ${page.total}건:`,
               ...page.items.map(
                 (a) =>
-                  `- ${a.code} ${a.supplier.name} (${a.supplier.bizRegNo}) · ${a.statusLabel}${a.submittedAt ? ` · 제출 ${a.submittedAt.slice(0, 10)}` : ''}${a.submitCount > 1 ? ` · ${a.submitCount}차 제출` : ''} applicationId=${a.id}`,
+                  `- ${a.code} ${a.supplier.name} (${a.supplier.bizRegNo}) · ${a.statusLabel}${a.submittedAt ? t` · 제출 ${a.submittedAt.slice(0, 10)}` : ''}${a.submitCount > 1 ? t` · ${a.submitCount}차 제출` : ''} applicationId=${a.id}`,
               ),
             ].join('\n')
-          : `${(args.status ?? ['submitted']).map((s) => APPLICATION_STATUS_LABELS[s]).join('/')} 상태의 신청서가 없습니다.`,
+          : t`${(args.status ?? ['submitted']).map((s) => APPLICATION_STATUS_LABELS[s]).join('/')} 상태의 신청서가 없습니다.`,
         data: { kind: 'onboarding_queue', query: args, ...page },
       };
     },
@@ -184,7 +185,7 @@ export const onboardingTools = [
     handler: async (args, { services, actor, principal }) => {
       const app = await services.onboarding.decide(args, actor);
       return {
-        text: `등록 신청 ${app.code} ${app.supplier.name}: ${app.statusLabel} (협력사 ${app.supplier.statusLabel})`,
+        text: t`등록 신청 ${app.code} ${app.supplier.name}: ${app.statusLabel} (협력사 ${app.supplier.statusLabel})`,
         data: detailData(app, principal),
       };
     },
@@ -202,7 +203,7 @@ export const onboardingTools = [
     handler: async ({ applicationId }, { services, actor }) => {
       const accountNo = await services.onboarding.revealAccount(applicationId, actor);
       return {
-        text: '계좌번호를 화면에 표시했습니다.',
+        text: t`계좌번호를 화면에 표시했습니다.`,
         data: { kind: 'account_revealed', applicationId },
         viewOnly: { accountNo },
       };
@@ -223,15 +224,15 @@ export const onboardingTools = [
       return {
         text: page.items.length
           ? [
-              `서류 ${page.total}건:`,
+              t`서류 ${page.total}건:`,
               ...page.items
                 .slice(0, 40)
                 .map(
                   (d) =>
-                    `- ${d.supplier.name} · ${d.docTypeLabel} · ${d.statusLabel}${d.expiresOn ? ` · 만료 ${d.expiresOn}${d.daysToExpiry !== null && d.daysToExpiry < 0 ? ' (만료됨)' : d.daysToExpiry !== null ? ` (${d.daysToExpiry}일 남음)` : ''}` : ''} documentId=${d.id}`,
+                    `- ${d.supplier.name} · ${d.docTypeLabel} · ${d.statusLabel}${d.expiresOn ? t` · 만료 ${d.expiresOn}${d.daysToExpiry !== null && d.daysToExpiry < 0 ? t` (만료됨)` : d.daysToExpiry !== null ? t` (${d.daysToExpiry}일 남음)` : ''}` : ''} documentId=${d.id}`,
                 ),
             ].join('\n')
-          : '조건에 맞는 서류가 없습니다.',
+          : t`조건에 맞는 서류가 없습니다.`,
         data: {
           kind: 'document_list',
           query: args,
@@ -271,7 +272,7 @@ export const onboardingTools = [
       const doc = await services.documents.get(documentId);
       const url = signFileLink(services.options.fileLinkKey, services.options.publicUrl, doc.file.id);
       return {
-        text: `${doc.supplier.name} ${doc.docTypeLabel} 파일(${doc.file.name}) 링크 (5분간 유효): ${url}`,
+        text: t`${doc.supplier.name} ${doc.docTypeLabel} 파일(${doc.file.name}) 링크 (5분간 유효): ${url}`,
         data: { kind: 'document_link', documentId, url, fileName: doc.file.name },
       };
     },
