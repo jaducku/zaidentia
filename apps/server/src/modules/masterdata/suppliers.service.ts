@@ -16,6 +16,7 @@ import {
   type SupplierStatus,
   type SupplierUpdateInput,
 } from '@zaidentia/shared';
+import { t } from '@zaidentia/shared/i18n';
 import { and, asc, count, desc, eq, ilike, inArray, or, type SQL, sql } from 'drizzle-orm';
 import { appendAudit } from '../../platform/audit.js';
 import { conflict, forbidden, invalidState, isUniqueViolation, notFound } from '../../platform/errors.js';
@@ -132,7 +133,7 @@ export class SupplierService {
 
   async get(id: string, db: DbOrTx = this.db): Promise<SupplierDetail> {
     const [row] = await db.select().from(suppliers).where(eq(suppliers.id, id)).limit(1);
-    if (!row) throw notFound('협력사', id);
+    if (!row) throw notFound(t`협력사`, id);
     const [contacts, categories] = await Promise.all([
       db
         .select()
@@ -236,14 +237,14 @@ export class SupplierService {
           action: 'supplier.create',
           entityType: 'supplier',
           entityId: supplier.id,
-          summary: `협력사 등록: ${supplier.name} (${supplier.code})`,
+          summary: t`협력사 등록: ${supplier.name} (${supplier.code})`,
           data: { code, name: supplier.name, bizRegNo },
         });
         return this.get(supplier.id, tx);
       });
     } catch (err) {
       if (isUniqueViolation(err, 'suppliers_biz_reg_no_uq')) {
-        throw conflict(`이미 등록된 사업자등록번호입니다: ${bizRegNo}`, { bizRegNo });
+        throw conflict(t`이미 등록된 사업자등록번호입니다: ${bizRegNo}`, { bizRegNo });
       }
       throw err;
     }
@@ -253,7 +254,7 @@ export class SupplierService {
     const { id, categoryIds, ...fields } = input;
     return this.db.transaction(async (tx) => {
       const [before] = await tx.select().from(suppliers).where(eq(suppliers.id, id)).for('update');
-      if (!before) throw notFound('협력사', id);
+      if (!before) throw notFound(t`협력사`, id);
       const changes = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
       if (Object.keys(changes).length) {
         await tx.update(suppliers).set(changes).where(eq(suppliers.id, id));
@@ -271,7 +272,7 @@ export class SupplierService {
         action: 'supplier.update',
         entityType: 'supplier',
         entityId: id,
-        summary: `협력사 정보 수정: ${before.name}`,
+        summary: t`협력사 정보 수정: ${before.name}`,
         data: { changes, categoryIds: categoryIds ?? null },
       });
       return this.get(id, tx);
@@ -281,11 +282,11 @@ export class SupplierService {
   /** Portal self-service: a supplier user maintains its own company's contact details. */
   async updateOwnProfile(input: SupplierSelfProfileInput, actor: Actor): Promise<SupplierDetail> {
     const id = actor.supplierId;
-    if (!id) throw forbidden('협력사 사용자만 사용할 수 있습니다');
+    if (!id) throw forbidden(t`협력사 사용자만 사용할 수 있습니다`);
     const { contacts, ...fields } = input;
     return this.db.transaction(async (tx) => {
       const [before] = await tx.select().from(suppliers).where(eq(suppliers.id, id)).for('update');
-      if (!before) throw notFound('협력사', id);
+      if (!before) throw notFound(t`협력사`, id);
       const changes = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
       if (Object.keys(changes).length) await tx.update(suppliers).set(changes).where(eq(suppliers.id, id));
       if (contacts) {
@@ -298,7 +299,7 @@ export class SupplierService {
         action: 'supplier.self_update',
         entityType: 'supplier',
         entityId: id,
-        summary: `협력사 자체 정보 수정: ${before.name}`,
+        summary: t`협력사 자체 정보 수정: ${before.name}`,
         data: { changes, contacts: contacts?.length ?? null },
       });
       return this.get(id, tx);
@@ -313,11 +314,11 @@ export class SupplierService {
   ): Promise<SupplierDetail> {
     return this.db.transaction(async (tx) => {
       const [before] = await tx.select().from(suppliers).where(eq(suppliers.id, id)).for('update');
-      if (!before) throw notFound('협력사', id);
+      if (!before) throw notFound(t`협력사`, id);
       if (before.status === status) return this.get(id, tx);
       if (!TRANSITIONS[before.status].includes(status)) {
         throw invalidState(
-          `${SUPPLIER_STATUS_LABELS[before.status]} 상태에서 ${SUPPLIER_STATUS_LABELS[status]}(으)로 변경할 수 없습니다`,
+          t`${SUPPLIER_STATUS_LABELS[before.status]} 상태에서 ${SUPPLIER_STATUS_LABELS[status]}(으)로 변경할 수 없습니다`,
           { from: before.status, to: status, allowed: TRANSITIONS[before.status] },
         );
       }
@@ -327,7 +328,7 @@ export class SupplierService {
         action: 'supplier.status.change',
         entityType: 'supplier',
         entityId: id,
-        summary: `협력사 상태 변경: ${before.name} ${SUPPLIER_STATUS_LABELS[before.status]} → ${SUPPLIER_STATUS_LABELS[status]}`,
+        summary: t`협력사 상태 변경: ${before.name} ${SUPPLIER_STATUS_LABELS[before.status]} → ${SUPPLIER_STATUS_LABELS[status]}`,
         data: { from: before.status, to: status, reason },
       });
       return this.get(id, tx);

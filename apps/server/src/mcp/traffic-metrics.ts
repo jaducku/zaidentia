@@ -1,5 +1,7 @@
 import type { Db } from '@zaidentia/db';
+import { localized, t, tr } from '@zaidentia/shared/i18n';
 import { sql } from 'drizzle-orm';
+import { toolTitle } from '../platform/i18n.js';
 import { TOOL_CATALOG, toolGroup } from './catalog.js';
 
 export const TRAFFIC_RANGES = {
@@ -11,12 +13,12 @@ export const TRAFFIC_RANGES = {
 } as const;
 export type TrafficRange = keyof typeof TRAFFIC_RANGES;
 
-const HOST_LABELS: Record<string, string> = {
+const HOST_LABELS: Record<string, string> = localized({
   claude: 'Claude',
   chatgpt: 'ChatGPT',
   other: '기타 클라이언트',
   unknown: '알 수 없음',
-};
+});
 
 /** Failures that count against the error rate (authentication failures are reported apart). */
 const FAILED = sql.raw(`status in ('rpc_error', 'tool_error', 'http_error')`);
@@ -53,7 +55,7 @@ export class McpTrafficMetrics {
 
   private async summary(from: Date, to: Date): Promise<TrafficSummary> {
     const f = from.toISOString();
-    const t = to.toISOString();
+    const toIso = to.toISOString();
     const [r] = await this.db.execute<Record<string, unknown>>(sql`
       select count(*) filter (where ${AUTHED})::int as requests,
              count(*) filter (where ${FAILED})::int as errors,
@@ -69,10 +71,10 @@ export class McpTrafficMetrics {
              coalesce(sum(request_bytes), 0)::bigint as bytes_in,
              coalesce(sum(response_bytes), 0)::bigint as bytes_out
         from mcp_requests
-       where occurred_at >= ${f}::timestamptz and occurred_at < ${t}::timestamptz`);
+       where occurred_at >= ${f}::timestamptz and occurred_at < ${toIso}::timestamptz`);
     const [c] = await this.db.execute<{ n: number }>(sql`
       select count(*)::int as n from mcp_tool_calls
-       where occurred_at >= ${f}::timestamptz and occurred_at < ${t}::timestamptz`);
+       where occurred_at >= ${f}::timestamptz and occurred_at < ${toIso}::timestamptz`);
     const requests = num(r?.requests);
     const errors = num(r?.errors);
     return {
@@ -100,8 +102,8 @@ export class McpTrafficMetrics {
     const from = new Date(end.getTime() - spanSec * 1000);
     const prevFrom = new Date(from.getTime() - spanSec * 1000);
     const f = from.toISOString();
-    const t = end.toISOString();
-    const window = sql`occurred_at >= ${f}::timestamptz and occurred_at < ${t}::timestamptz`;
+    const toIso = end.toISOString();
+    const window = sql`occurred_at >= ${f}::timestamptz and occurred_at < ${toIso}::timestamptz`;
 
     const [
       current,
@@ -167,7 +169,7 @@ export class McpTrafficMetrics {
                  array_agg(distinct coalesce(r.auth_method, 'oauth')) as auth_methods,
                  max(r.occurred_at) as last
             from mcp_requests r left join users u on u.id = r.user_id
-           where r.occurred_at >= ${f}::timestamptz and r.occurred_at < ${t}::timestamptz and r.user_id is not null
+           where r.occurred_at >= ${f}::timestamptz and r.occurred_at < ${toIso}::timestamptz and r.user_id is not null
            group by r.user_id, u.name, u.email, u.department
            order by requests desc limit 20`),
       this.db.execute<Record<string, unknown>>(sql`
@@ -191,13 +193,13 @@ export class McpTrafficMetrics {
             select r.occurred_at as at, 'request' as source, r.method as subject, r.status as kind,
                    r.error_code as code, r.error_message as message, r.http_status, u.name as user_name, r.host
               from mcp_requests r left join users u on u.id = r.user_id
-             where r.occurred_at >= ${f}::timestamptz and r.occurred_at < ${t}::timestamptz
+             where r.occurred_at >= ${f}::timestamptz and r.occurred_at < ${toIso}::timestamptz
                and r.status in ('rpc_error', 'http_error', 'unauthorized')
                and coalesce(r.error_code, '') <> 'no_token'
             union all
             select c.occurred_at, 'tool', c.tool_name, c.outcome, c.error_code, c.error_message, null, u.name, null
               from mcp_tool_calls c left join users u on u.id = c.user_id
-             where c.occurred_at >= ${f}::timestamptz and c.occurred_at < ${t}::timestamptz and c.outcome <> 'success'
+             where c.occurred_at >= ${f}::timestamptz and c.occurred_at < ${toIso}::timestamptz and c.outcome <> 'success'
           ) e order by at desc limit 25`),
       this.db.execute<{ n: number }>(sql`
           select count(*)::int as n from mcp_requests
@@ -263,8 +265,8 @@ export class McpTrafficMetrics {
       })),
       tools: tools.map((r) => ({
         tool: String(r.tool),
-        title: titles.get(String(r.tool)) ?? String(r.tool),
-        group: toolGroup(String(r.tool)),
+        title: titles.has(String(r.tool)) ? toolTitle(titles.get(String(r.tool)) as string) : String(r.tool),
+        group: tr(toolGroup(String(r.tool))),
         calls: num(r.calls),
         errors: num(r.errors),
         denied: num(r.denied),
@@ -276,7 +278,7 @@ export class McpTrafficMetrics {
       })),
       users: users.map((u) => ({
         userId: String(u.user_id),
-        name: (u.name as string | null) ?? '(삭제된 사용자)',
+        name: (u.name as string | null) ?? t`(삭제된 사용자)`,
         email: (u.email as string | null) ?? null,
         department: (u.department as string | null) ?? null,
         requests: num(u.requests),

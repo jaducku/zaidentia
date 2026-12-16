@@ -1,3 +1,4 @@
+import { localized, t, tx } from '@zaidentia/shared/i18n';
 import { useLoad } from '@zaidentia/ui';
 import { AppWindow, FormInput, Lock, Search } from 'lucide-react';
 import {
@@ -20,11 +21,11 @@ import { Sheet, SheetContent } from '../components/ui/sheet';
 import { cn } from '../lib/utils';
 
 type Kind = 'all' | 'read' | 'write' | 'form';
-const KINDS: ReadonlyArray<{ value: Kind; label: string }> = [
-  { value: 'all', label: '전체' },
-  { value: 'read', label: '조회' },
-  { value: 'write', label: '변경' },
-  { value: 'form', label: '입력 화면' },
+const kinds = (): ReadonlyArray<{ value: Kind; label: string }> => [
+  { value: 'all', label: t`전체` },
+  { value: 'read', label: tx('toolKind')`조회` },
+  { value: 'write', label: tx('toolKind')`변경` },
+  { value: 'form', label: t`입력 화면` },
 ];
 
 const TOOL_PARAM = 'tool';
@@ -62,7 +63,9 @@ export function ToolsPage({ me }: { me: Me }) {
         await api.put(`/mcp/tools/${encodeURIComponent(tool.name)}`, { enabled });
         setNotice({
           ok: true,
-          text: `${tool.name} 도구를 ${enabled ? '활성화' : '비활성화'}했습니다. 연결된 MCP 클라이언트에 30초 안에 반영됩니다.`,
+          text: enabled
+            ? t`${tool.name} 도구를 활성화했습니다. 연결된 MCP 클라이언트에 30초 안에 반영됩니다.`
+            : t`${tool.name} 도구를 비활성화했습니다. 연결된 MCP 클라이언트에 30초 안에 반영됩니다.`,
         });
       } catch (err) {
         setNotice({ ok: false, text: errorText(err) });
@@ -108,13 +111,11 @@ export function ToolsPage({ me }: { me: Me }) {
   return (
     <>
       <PageHeader
-        title="MCP 도구 카탈로그"
-        description="Claude·ChatGPT에 노출되는 업무 도구입니다. 카드를 누르면 파라미터와 속성을 볼 수 있습니다. 사용자는 자신의 권한에 해당하는 도구만 봅니다."
+        title={t`MCP 도구 카탈로그`}
+        description={t`Claude·ChatGPT에 노출되는 업무 도구입니다. 카드를 누르면 파라미터와 속성을 볼 수 있습니다. 사용자는 자신의 권한에 해당하는 도구만 봅니다.`}
         actions={
           data && (
-            <span className="text-muted-foreground text-sm">
-              전체 {data.length}개 · 사용 중 {enabled}개
-            </span>
+            <span className="text-muted-foreground text-sm">{t`전체 ${data.length}개 · 사용 중 ${enabled}개`}</span>
           )
         }
       />
@@ -128,16 +129,16 @@ export function ToolsPage({ me }: { me: Me }) {
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="도구 이름·설명 검색"
-              aria-label="도구 검색"
+              placeholder={t`도구 이름·설명 검색`}
+              aria-label={t`도구 검색`}
               className="pl-8"
             />
           </div>
-          <Segmented label="도구 유형" value={kind} onValueChange={setKind} options={KINDS} />
-          <span className="text-muted-foreground ml-auto text-sm tabular">{visible.length}개 표시</span>
+          <Segmented label={t`도구 유형`} value={kind} onValueChange={setKind} options={kinds()} />
+          <span className="text-muted-foreground ml-auto text-sm tabular">{t`${visible.length}개 표시`}</span>
         </div>
         <fieldset className="m-0 flex flex-wrap gap-1.5 border-0 p-0">
-          <legend className="sr-only">업무 그룹</legend>
+          <legend className="sr-only">{t`업무 그룹`}</legend>
           {['all', ...groups].map((g) => (
             <button
               key={g}
@@ -149,7 +150,7 @@ export function ToolsPage({ me }: { me: Me }) {
                 group === g && 'bg-primary text-primary-foreground hover:bg-primary/90 border-transparent',
               )}
             >
-              {g === 'all' ? '전체 그룹' : g}
+              {g === 'all' ? t`전체 그룹` : g}
             </button>
           ))}
         </fieldset>
@@ -164,9 +165,7 @@ export function ToolsPage({ me }: { me: Me }) {
         </div>
       )}
       {data && visible.length === 0 && (
-        <div className="text-muted-foreground rounded-xl border border-dashed py-16 text-center text-sm">
-          조건에 맞는 도구가 없습니다.
-        </div>
+        <div className="text-muted-foreground rounded-xl border border-dashed py-16 text-center text-sm">{t`조건에 맞는 도구가 없습니다.`}</div>
       )}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {visible.map((t) => (
@@ -175,7 +174,7 @@ export function ToolsPage({ me }: { me: Me }) {
       </div>
       <Sheet open={!!view} onOpenChange={(o) => !o && close()}>
         {drawerName && (
-          <SheetContent side="right" title={`${viewTool?.title ?? drawerName} 상세`} closeLabel="닫기">
+          <SheetContent side="right" title={t`${viewTool?.title ?? drawerName} 상세`} closeLabel={t`닫기`}>
             <ToolDrawer
               key={drawerName}
               name={drawerName}
@@ -194,10 +193,14 @@ export function ToolsPage({ me }: { me: Me }) {
 function TypeBadges({ tool }: { tool: ToolRow }) {
   return (
     <div className="flex flex-wrap gap-1">
-      {tool.readOnly ? <Badge variant="secondary">조회</Badge> : <Badge variant="warning">변경</Badge>}
-      {tool.hasView && <Badge variant="info">결과 화면</Badge>}
-      {tool.hasForm && <Badge variant="info">입력 화면</Badge>}
-      {tool.appOnly && <Badge variant="outline">앱 전용</Badge>}
+      {tool.readOnly ? (
+        <Badge variant="secondary">{tx('toolKind')`조회`}</Badge>
+      ) : (
+        <Badge variant="warning">{tx('toolKind')`변경`}</Badge>
+      )}
+      {tool.hasView && <Badge variant="info">{t`결과 화면`}</Badge>}
+      {tool.hasForm && <Badge variant="info">{t`입력 화면`}</Badge>}
+      {tool.appOnly && <Badge variant="outline">{t`앱 전용`}</Badge>}
     </div>
   );
 }
@@ -206,22 +209,22 @@ function Metrics({ tool }: { tool: ToolRow }) {
   return (
     <dl className="text-muted-foreground flex gap-4 text-xs tabular">
       <div>
-        <dt className="sr-only">7일 호출</dt>
+        <dt className="sr-only">{t`7일 호출`}</dt>
         <dd>
-          호출 <span className="text-foreground font-medium">{fmtNum(tool.calls7d)}</span>
+          {t`호출`} <span className="text-foreground font-medium">{fmtNum(tool.calls7d)}</span>
         </dd>
       </div>
       <div>
-        <dt className="sr-only">7일 실패</dt>
+        <dt className="sr-only">{t`7일 실패`}</dt>
         <dd>
-          실패{' '}
+          {t`실패`}{' '}
           <span className={tool.errors7d ? 'text-destructive font-medium' : 'text-foreground font-medium'}>
             {fmtNum(tool.errors7d)}
           </span>
         </dd>
       </div>
       <div>
-        <dt className="sr-only">p95 응답 시간</dt>
+        <dt className="sr-only">{t`p95 응답 시간`}</dt>
         <dd>
           p95 <span className="text-foreground font-medium">{tool.p95Ms ? `${tool.p95Ms}ms` : '–'}</span>
         </dd>
@@ -254,7 +257,7 @@ function ToolFront({
           <Switch
             checked={tool.enabled}
             disabled={!canEdit || tool.name === 'srm_whoami'}
-            aria-label={`${tool.name} 사용`}
+            aria-label={t`${tool.name} 사용`}
             onCheckedChange={onToggle}
           />
         </div>
@@ -295,7 +298,7 @@ const ToolCard = memo(function ToolCard({
       data-tool={tool.name}
       role="button"
       tabIndex={0}
-      aria-label={`${tool.title} 상세 보기`}
+      aria-label={t`${tool.title} 상세 보기`}
       onClick={open}
       onKeyDown={(e: KeyboardEvent) => {
         if (e.target !== e.currentTarget) return;
@@ -342,31 +345,31 @@ function ToolDrawer({
           <Switch
             checked={tool.enabled}
             disabled={!canEdit || tool.name === 'srm_whoami'}
-            aria-label={`${tool.name} 사용`}
+            aria-label={t`${tool.name} 사용`}
             onCheckedChange={(v) => onToggle(tool, v)}
             className="mt-1"
           />
         )}
       </div>
       <div className="flex-1 overflow-y-auto px-6 py-5">
-        {!tool && !loading && <Notice tone="error">{name} 도구를 찾을 수 없습니다.</Notice>}
+        {!tool && !loading && <Notice tone="error">{t`${name} 도구를 찾을 수 없습니다.`}</Notice>}
         {tool && (
           <>
             <section className="mb-6">
-              <SectionTitle>설명</SectionTitle>
+              <SectionTitle>{t`설명`}</SectionTitle>
               <p className="text-sm leading-relaxed whitespace-pre-line">{tool.description}</p>
             </section>
             <section className="mb-6">
-              <SectionTitle>속성</SectionTitle>
+              <SectionTitle>{t`속성`}</SectionTitle>
               <Attributes tool={tool} detail={detail.data} />
             </section>
           </>
         )}
         <section>
           <SectionTitle>
-            파라미터
+            {t`파라미터`}
             {detail.data && (
-              <span className="text-muted-foreground ml-1.5 font-normal">{detail.data.params.length}개</span>
+              <span className="text-muted-foreground ml-1.5 font-normal">{t`${detail.data.params.length}개`}</span>
             )}
           </SectionTitle>
           {detail.error && <Notice tone="error">{detail.error}</Notice>}
@@ -391,51 +394,51 @@ function Attr({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-const ANNOTATION_LABELS: Record<string, string> = {
+const ANNOTATION_LABELS: Record<string, string> = localized({
   readOnlyHint: '읽기 전용',
   destructiveHint: '파괴적 변경',
   idempotentHint: '멱등',
   openWorldHint: '외부 시스템 접근',
-};
+});
 
 function Attributes({ tool, detail }: { tool: ToolRow; detail: ToolDetail | null }) {
   const flags = Object.entries(detail?.annotations ?? {}).filter(([k]) => k in ANNOTATION_LABELS);
   return (
     <dl className="grid grid-cols-2 gap-2">
-      <Attr label="필요 권한">
+      <Attr label={t`필요 권한`}>
         {tool.permissionLabel} <Mono className="text-muted-foreground text-xs">{tool.permission}</Mono>
       </Attr>
-      <Attr label="유형">
+      <Attr label={t`유형`}>
         <TypeBadges tool={tool} />
       </Attr>
-      <Attr label="상태">{tool.enabled ? '사용 중' : '사용 안 함'}</Attr>
-      <Attr label="결과 화면 (MCP App)">
+      <Attr label={t`상태`}>{tool.enabled ? t`사용 중` : t`사용 안 함`}</Attr>
+      <Attr label={t`결과 화면 (MCP App)`}>
         {detail?.view ? (
           <span className="flex items-center gap-1.5">
             <AppWindow className="text-muted-foreground size-3.5" />
             <Mono className="text-xs break-all">{detail.resourceUri}</Mono>
           </span>
         ) : (
-          '없음'
+          t`없음`
         )}
       </Attr>
-      <Attr label="노출 대상">
-        {detail ? detail.visibility.map((v) => (v === 'model' ? '모델' : '앱(화면)')).join(' · ') : '–'}
+      <Attr label={t`노출 대상`}>
+        {detail ? detail.visibility.map((v) => (v === 'model' ? t`모델` : t`앱(화면)`)).join(' · ') : '–'}
       </Attr>
-      <Attr label="입력 화면">
+      <Attr label={t`입력 화면`}>
         {tool.hasForm ? (
           <span className="flex items-center gap-1.5">
             <FormInput className="text-muted-foreground size-3.5" />
-            form_open 지원
+            {t`form_open 지원`}
           </span>
         ) : (
-          '없음'
+          t`없음`
         )}
       </Attr>
-      <Attr label="7일 사용량">
+      <Attr label={t`7일 사용량`}>
         <Metrics tool={tool} />
       </Attr>
-      <Attr label="MCP 힌트">
+      <Attr label={t`MCP 힌트`}>
         {flags.length ? (
           <span className="flex flex-wrap gap-1">
             {flags.map(([k, v]) => (
@@ -444,7 +447,7 @@ function Attributes({ tool, detail }: { tool: ToolRow; detail: ToolDetail | null
                 variant={v ? 'secondary' : 'outline'}
                 className={v ? undefined : 'text-muted-foreground'}
               >
-                {ANNOTATION_LABELS[k]} {v ? '예' : '아니오'}
+                {ANNOTATION_LABELS[k]} {v ? t`예` : t`아니오`}
               </Badge>
             ))}
           </span>
@@ -452,13 +455,14 @@ function Attributes({ tool, detail }: { tool: ToolRow; detail: ToolDetail | null
           '–'
         )}
       </Attr>
-      {tool.note && <Attr label="관리 메모">{tool.note}</Attr>}
+      {tool.note && <Attr label={t`관리 메모`}>{tool.note}</Attr>}
     </dl>
   );
 }
 
 function Params({ params, nested }: { params: ToolParam[]; nested?: boolean }) {
-  if (params.length === 0) return <p className="text-muted-foreground text-sm">입력 파라미터가 없습니다.</p>;
+  if (params.length === 0)
+    return <p className="text-muted-foreground text-sm">{t`입력 파라미터가 없습니다.`}</p>;
   return (
     <ul className={cn('divide-y rounded-lg border', nested && 'bg-muted/30 mt-2')}>
       {params.map((p) => (
@@ -470,10 +474,14 @@ function Params({ params, nested }: { params: ToolParam[]; nested?: boolean }) {
               {p.type}
               {p.nullable ? ' | null' : ''}
             </Badge>
-            {p.required ? <Badge variant="warning">필수</Badge> : <Badge variant="secondary">선택</Badge>}
+            {p.required ? (
+              <Badge variant="warning">{t`필수`}</Badge>
+            ) : (
+              <Badge variant="secondary">{t`선택`}</Badge>
+            )}
             {p.defaultValue !== null && (
               <span className="text-muted-foreground text-xs">
-                기본값 <Mono className="text-foreground text-xs">{JSON.stringify(p.defaultValue)}</Mono>
+                {t`기본값`} <Mono className="text-foreground text-xs">{JSON.stringify(p.defaultValue)}</Mono>
               </span>
             )}
           </div>

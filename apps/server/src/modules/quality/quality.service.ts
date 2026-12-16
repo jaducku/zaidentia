@@ -62,11 +62,12 @@ import {
   type PpapStatus,
   type PpapUpdateInput,
 } from '@zaidentia/shared';
+import { intlLocale, localized, t, tr } from '@zaidentia/shared/i18n';
 import { and, asc, count, desc, eq, ilike, inArray, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
 import { appendAudit } from '../../platform/audit.js';
 import { DomainError, forbidden, invalidState, notFound } from '../../platform/errors.js';
 import { DOCUMENT_TYPES, type FileStore } from '../../platform/files.js';
-import { queueMail } from '../../platform/mail.js';
+import { type MailText, queueMail } from '../../platform/mail.js';
 import { nextNumber } from '../../platform/numbering.js';
 import { type Actor, requirePermission } from '../actor.js';
 import { koDate } from '../contracts/render.js';
@@ -263,7 +264,7 @@ export interface PpapDetail extends PpapSummary {
   can: { edit: boolean; request: boolean; review: boolean; cancel: boolean };
 }
 
-const DECISION_LABELS = { approved: '승인', interim: '임시 승인', rejected: '반려' } as const;
+const DECISION_LABELS = localized({ approved: '승인', interim: '임시 승인', rejected: '반려' });
 
 /**
  * Supplier quality (ADR-0015): incoming inspection with ISO 2859-1 sampling on goods receipts,
@@ -364,7 +365,7 @@ export class QualityService {
       }));
       const keys = new Set<string>();
       for (const c of characteristics) {
-        if (keys.has(c.key)) throw new DomainError('VALIDATION', `검사 항목 키 ${c.key}가 두 번 있습니다.`);
+        if (keys.has(c.key)) throw new DomainError('VALIDATION', t`검사 항목 키 ${c.key}가 두 번 있습니다.`);
         keys.add(c.key);
       }
       const values = {
@@ -390,14 +391,17 @@ export class QualityService {
           .values({ itemId: item.id, supplierId: supplier?.id ?? null, ...values })
           .returning()) as [PlanRow];
       }
+      const planDetail = `${item.code} ${item.name}${supplier ? t` (${supplier.name} 전용)` : ''} — ${
+        INSPECTION_MODE_LABELS[row.mode]
+      }${row.aql ? ` AQL ${aqlText(row.aql)}` : ''}${t`, 항목 ${characteristics.length}개`}`;
       await appendAudit(tx, {
         ...actor.audit,
         action: existing ? 'inspection_plan.update' : 'inspection_plan.create',
         entityType: 'inspection_plan',
         entityId: row.id,
-        summary: `수입검사 기준 ${existing ? `개정 ${row.revision}` : '등록'}: ${item.code} ${item.name}${
-          supplier ? ` (${supplier.name} 전용)` : ''
-        } — ${INSPECTION_MODE_LABELS[row.mode]}${row.aql ? ` AQL ${aqlText(row.aql)}` : ''}, 항목 ${characteristics.length}개`,
+        summary: existing
+          ? t`수입검사 기준 개정 ${row.revision}: ${planDetail}`
+          : t`수입검사 기준 등록: ${planDetail}`,
       });
       return (await this.planViews(tx, [row]))[0]!;
     });
@@ -467,34 +471,35 @@ export class QualityService {
     return this.db.transaction(async (tx) => {
       const lot = await this.lockLot(tx, input.lotId);
       if (lot.status !== 'pending')
-        throw invalidState(`${lot.code}는 이미 ${INSPECTION_LOT_STATUS_LABELS[lot.status]} 판정되었습니다.`);
+        throw invalidState(t`${lot.code}는 이미 ${INSPECTION_LOT_STATUS_LABELS[lot.status]} 판정되었습니다.`);
       const chars: InspectionCharacteristic[] = lot.characteristics.length
         ? lot.characteristics
-        : [{ key: GENERAL_KEY, name: '일반 검사 (외관·수량·라벨)', kind: 'attribute' }];
+        : [{ key: GENERAL_KEY, name: t`일반 검사 (외관·수량·라벨)`, kind: 'attribute' }];
       const given = new Map(input.results.map((r) => [r.key, r]));
       if (given.size !== input.results.length)
-        throw new DomainError('VALIDATION', '같은 검사 항목이 두 번 있습니다.');
+        throw new DomainError('VALIDATION', t`같은 검사 항목이 두 번 있습니다.`);
       for (const key of given.keys()) {
         if (!chars.some((c) => c.key === key))
-          throw new DomainError('VALIDATION', `검사 항목 ${key}가 기준에 없습니다.`);
+          throw new DomainError('VALIDATION', t`검사 항목 ${key}가 기준에 없습니다.`);
       }
       const results: InspectionResult[] = [];
       let defects = 0;
       let critical: string | null = null;
       for (const c of chars) {
         const r = given.get(c.key);
-        if (!r || r.inspected <= 0) throw new DomainError('VALIDATION', `${c.name}: 검사 수량을 입력하세요.`);
+        if (!r || r.inspected <= 0)
+          throw new DomainError('VALIDATION', t`${c.name}: 검사 수량을 입력하세요.`);
         if (r.inspected > lot.lotQty + 1e-9)
-          throw new DomainError('VALIDATION', `${c.name}: 검사 수량이 로트 수량보다 많습니다.`);
+          throw new DomainError('VALIDATION', t`${c.name}: 검사 수량이 로트 수량보다 많습니다.`);
         const values = r.values ?? [];
         if (values.length > r.inspected)
-          throw new DomainError('VALIDATION', `${c.name}: 측정값이 검사 수량보다 많습니다.`);
+          throw new DomainError('VALIDATION', t`${c.name}: 측정값이 검사 수량보다 많습니다.`);
         const outOfSpec = values.filter(
           (v) => (c.lsl != null && v < c.lsl - 1e-12) || (c.usl != null && v > c.usl + 1e-12),
         ).length;
         const found = Math.max(r.defects, outOfSpec);
         if (found > r.inspected)
-          throw new DomainError('VALIDATION', `${c.name}: 불량 수가 검사 수량보다 많습니다.`);
+          throw new DomainError('VALIDATION', t`${c.name}: 불량 수가 검사 수량보다 많습니다.`);
         defects += found;
         if (c.critical && found > 0 && !critical) critical = c.name;
         results.push({ key: c.key, inspected: r.inspected, defects: found, values, note: r.note ?? null });
@@ -519,9 +524,10 @@ export class QualityService {
       const [po] = await tx.select().from(purchaseOrders).where(eq(purchaseOrders.id, lot.poId));
       let ncrCode: string | null = null;
       if (rejected) {
-        const why = critical
-          ? `치명 특성 "${critical}" 불량`
-          : `불량 ${defects}개 ≥ 불합격 판정 개수 ${lot.sampling.reject}`;
+        const why = () =>
+          critical
+            ? t`치명 특성 "${critical}" 불량`
+            : t`불량 ${defects}개 ≥ 불합격 판정 개수 ${lot.sampling.reject}`;
         const measureFail = results.some(
           (r) => r.defects > 0 && chars.find((c) => c.key === r.key)?.kind === 'measure',
         );
@@ -529,13 +535,13 @@ export class QualityService {
           tx,
           {
             source: 'incoming',
-            title: `${item.name} 수입검사 불합격 (${lot.code})`,
-            description: `${po?.code ?? ''} 입고분 ${fmt(lot.lotQty)} ${item.uom}${lot.lotNo ? ` (LOT ${lot.lotNo})` : ''} 수입검사 불합격: ${why}.\n${samplingText(lot.sampling)}\n${results
+            title: t`${item.name} 수입검사 불합격 (${lot.code})`,
+            description: t`${po?.code ?? ''} 입고분 ${fmt(lot.lotQty)} ${item.uom}${lot.lotNo ? ` (LOT ${lot.lotNo})` : ''} 수입검사 불합격: ${why()}.\n${samplingText(lot.sampling)}\n${results
               .map((r) => {
                 const c = chars.find((x) => x.key === r.key)!;
-                return `- ${c.name}${specText(c)}: ${r.inspected}개 중 불량 ${r.defects}${
+                return t`- ${c.name}${specText(c)}: ${r.inspected}개 중 불량 ${r.defects}${
                   r.values.length
-                    ? ` (측정 ${r.values.length}개, 범위 ${fmt(Math.min(...r.values))}~${fmt(Math.max(...r.values))})`
+                    ? t` (측정 ${r.values.length}개, 범위 ${fmt(Math.min(...r.values))}~${fmt(Math.max(...r.values))})`
                     : ''
                 }${r.note ? ` — ${r.note}` : ''}`;
               })
@@ -558,23 +564,25 @@ export class QualityService {
           await this.mailUser(
             tx,
             po.ownerId,
-            `[수입검사 불합격] ${supplier.name} ${item.name}`,
-            `${lot.code} (${po.code}, ${supplier.name}, ${item.code} ${item.name} ${fmt(lot.lotQty)} ${item.uom}) 수입검사 불합격: ${why}.\n부적합 보고서 ${ncr.code}가 열렸습니다. 처분(반품·선별·특채 등)이 정해질 때까지 발주는 완료되지 않습니다.`,
+            () => t`[수입검사 불합격] ${supplier.name} ${item.name}`,
+            () =>
+              t`${lot.code} (${po.code}, ${supplier.name}, ${item.code} ${item.name} ${fmt(lot.lotQty)} ${item.uom}) 수입검사 불합격: ${why()}.\n부적합 보고서 ${ncr.code}가 열렸습니다. 처분(반품·선별·특채 등)이 정해질 때까지 발주는 완료되지 않습니다.`,
             'ncr',
             ncr.id,
           );
         }
       } else {
-        await this.orders.completeIfDone(tx, lot.poId, '전량 입고·수입검사 합격으로 발주 완료');
+        await this.orders.completeIfDone(tx, lot.poId, t`전량 입고·수입검사 합격으로 발주 완료`);
       }
+      const resultDetail = t`${supplier.name} ${item.code}, 불량 ${defects}/${lot.sampling.sampleSize} (Ac ${lot.sampling.accept})${ncrCode ? ` → ${ncrCode}` : ''}`;
       await appendAudit(tx, {
         ...actor.audit,
         action: 'inspection.record',
         entityType: 'inspection_lot',
         entityId: lot.id,
-        summary: `수입검사 ${lot.code} ${rejected ? '불합격' : '합격'}: ${supplier.name} ${item.code}, 불량 ${defects}/${
-          lot.sampling.sampleSize
-        } (Ac ${lot.sampling.accept})${ncrCode ? ` → ${ncrCode}` : ''}`,
+        summary: rejected
+          ? t`수입검사 ${lot.code} 불합격: ${resultDetail}`
+          : t`수입검사 ${lot.code} 합격: ${resultDetail}`,
         data: { defects, critical },
       });
       return this.getLot(next.id, actor, tx);
@@ -628,7 +636,7 @@ export class QualityService {
       .select({ code: inspectionLots.code })
       .from(inspectionLots)
       .where(and(eq(inspectionLots.poId, poId), eq(inspectionLots.status, 'pending')));
-    if (pending.length) return `수입검사 대기 로트가 있습니다: ${pending.map((p) => p.code).join(', ')}`;
+    if (pending.length) return t`수입검사 대기 로트가 있습니다: ${pending.map((p) => p.code).join(', ')}`;
     const open = await db
       .select({ code: ncrs.code })
       .from(inspectionLots)
@@ -642,7 +650,7 @@ export class QualityService {
         ),
       );
     if (open.length)
-      return `수입검사 불합격 로트의 처분이 정해지지 않았습니다: ${open.map((p) => p.code).join(', ')}`;
+      return t`수입검사 불합격 로트의 처분이 정해지지 않았습니다: ${open.map((p) => p.code).join(', ')}`;
     return null;
   }
 
@@ -710,8 +718,8 @@ export class QualityService {
       const item = input.item ? await this.itemRow(tx, input.item) : null;
       if (input.poId) {
         const [po] = await tx.select().from(purchaseOrders).where(eq(purchaseOrders.id, input.poId));
-        if (!po) throw notFound('발주', input.poId);
-        if (po.supplierId !== supplier.id) throw new DomainError('VALIDATION', '다른 협력사의 발주입니다.');
+        if (!po) throw notFound(t`발주`, input.poId);
+        if (po.supplierId !== supplier.id) throw new DomainError('VALIDATION', t`다른 협력사의 발주입니다.`);
       }
       const row = await this.insertNcr(
         tx,
@@ -743,7 +751,7 @@ export class QualityService {
     return this.db.transaction(async (tx) => {
       const ncr = await this.lockNcr(tx, input.ncrId);
       if (!['open', 'issued'].includes(ncr.status))
-        throw invalidState(`${NCR_STATUS_LABELS[ncr.status]} 부적합 보고서는 고칠 수 없습니다.`);
+        throw invalidState(t`${NCR_STATUS_LABELS[ncr.status]} 부적합 보고서는 고칠 수 없습니다.`);
       const set: Partial<typeof ncrs.$inferInsert> = {};
       for (const k of ['title', 'description', 'defectType', 'severity', 'lotNo', 'claimNote'] as const) {
         if (input[k] !== undefined) (set as Record<string, unknown>)[k] = input[k];
@@ -755,7 +763,7 @@ export class QualityService {
         set.claimCurrency =
           input.claimAmount === null ? null : (input.claimCurrency ?? ncr.claimCurrency ?? 'KRW');
       }
-      if (!Object.keys(set).length) throw new DomainError('VALIDATION', '바꿀 내용이 없습니다.');
+      if (!Object.keys(set).length) throw new DomainError('VALIDATION', t`바꿀 내용이 없습니다.`);
       const [next] = (await tx
         .update(ncrs)
         .set({ ...set, updatedAt: new Date() })
@@ -769,12 +777,12 @@ export class QualityService {
         await this.mailSupplier(
           tx,
           next,
-          `[부적합 비용 청구 변경] ${next.code}`,
-          `${next.code} "${next.title}"의 청구 금액이 ${
-            next.claimAmount == null
-              ? '취소되었습니다'
-              : `${fmt(next.claimAmount)} ${next.claimCurrency}로 정해졌습니다`
-          }.${next.claimNote ? `\n내역: ${next.claimNote}` : ''}\n${this.link('ncr', next.id)}`,
+          () => t`[부적합 비용 청구 변경] ${next.code}`,
+          () =>
+            (next.claimAmount == null
+              ? t`${next.code} "${next.title}"의 청구 금액이 취소되었습니다.`
+              : t`${next.code} "${next.title}"의 청구 금액이 ${fmt(next.claimAmount)} ${next.claimCurrency}로 정해졌습니다.`) +
+            `${next.claimNote ? t`\n내역: ${next.claimNote}` : ''}\n${this.link('ncr', next.id)}`,
         );
       }
       await appendAudit(tx, {
@@ -782,7 +790,7 @@ export class QualityService {
         action: 'ncr.update',
         entityType: 'ncr',
         entityId: ncr.id,
-        summary: `부적합 보고서 수정 ${ncr.code}: ${Object.keys(set).join(', ')}`,
+        summary: t`부적합 보고서 수정 ${ncr.code}: ${Object.keys(set).join(', ')}`,
       });
       return this.ncrDetail(tx, next, actor);
     });
@@ -797,9 +805,9 @@ export class QualityService {
     return this.db.transaction(async (tx) => {
       const ncr = await this.lockNcr(tx, input.ncrId);
       if (!['open', 'issued'].includes(ncr.status))
-        throw invalidState(`${NCR_STATUS_LABELS[ncr.status]} 부적합 보고서입니다.`);
+        throw invalidState(t`${NCR_STATUS_LABELS[ncr.status]} 부적합 보고서입니다.`);
       if (ncr.disposition)
-        throw invalidState(`이미 ${NCR_DISPOSITION_LABELS[ncr.disposition]}(으)로 처분했습니다.`);
+        throw invalidState(t`이미 ${NCR_DISPOSITION_LABELS[ncr.disposition]}(으)로 처분했습니다.`);
       let moved: number | null = null;
       if (ncr.inspectionLotId) {
         const lot = await this.lockLot(tx, ncr.inspectionLotId);
@@ -810,9 +818,9 @@ export class QualityService {
         const available = rl?.acceptedQty ?? 0;
         if (input.disposition === 'sort') {
           if (input.rejectedQty === undefined)
-            throw new DomainError('VALIDATION', '선별에서 나온 불량 수량(rejectedQty)을 입력하세요.');
+            throw new DomainError('VALIDATION', t`선별에서 나온 불량 수량(rejectedQty)을 입력하세요.`);
           if (input.rejectedQty > available + 1e-9)
-            throw new DomainError('VALIDATION', `불량 수량이 로트 수량 ${fmt(available)}보다 많습니다.`);
+            throw new DomainError('VALIDATION', t`불량 수량이 로트 수량 ${fmt(available)}보다 많습니다.`);
           moved = input.rejectedQty;
         } else if (input.disposition === 'return' || input.disposition === 'scrap') {
           moved = available;
@@ -847,15 +855,16 @@ export class QualityService {
         })
         .where(eq(ncrs.id, ncr.id))
         .returning()) as [NcrRow];
-      if (ncr.poId) await this.orders.completeIfDone(tx, ncr.poId, '수입검사 처분 후 발주 완료');
+      if (ncr.poId) await this.orders.completeIfDone(tx, ncr.poId, t`수입검사 처분 후 발주 완료`);
       if (ncr.status === 'issued') {
         await this.mailSupplier(
           tx,
           next,
-          `[부적합 처분] ${next.code} ${NCR_DISPOSITION_LABELS[input.disposition]}`,
-          `${next.code} "${next.title}" 처분: ${NCR_DISPOSITION_LABELS[input.disposition]}${
-            moved ? ` (반품·폐기 수량 ${fmt(moved)})` : ''
-          }\n${input.note}${dispositionGuide(input.disposition)}\n${this.link('ncr', next.id)}`,
+          () => t`[부적합 처분] ${next.code} ${NCR_DISPOSITION_LABELS[input.disposition]}`,
+          () =>
+            t`${next.code} "${next.title}" 처분: ${NCR_DISPOSITION_LABELS[input.disposition]}${
+              moved ? t` (반품·폐기 수량 ${fmt(moved)})` : ''
+            }\n${input.note}${dispositionGuide(input.disposition)}\n${this.link('ncr', next.id)}`,
         );
       }
       await appendAudit(tx, {
@@ -863,8 +872,8 @@ export class QualityService {
         action: 'ncr.dispose',
         entityType: 'ncr',
         entityId: ncr.id,
-        summary: `부적합 처분 ${ncr.code}: ${NCR_DISPOSITION_LABELS[input.disposition]}${
-          moved ? `, 불합격 처리 ${fmt(moved)}` : ''
+        summary: t`부적합 처분 ${ncr.code}: ${NCR_DISPOSITION_LABELS[input.disposition]}${
+          moved ? t`, 불합격 처리 ${fmt(moved)}` : ''
         }`,
         data: { note: input.note },
       });
@@ -877,12 +886,12 @@ export class QualityService {
     requirePermission(actor, 'quality:write');
     return this.db.transaction(async (tx) => {
       const ncr = await this.lockNcr(tx, input.ncrId);
-      if (ncr.status !== 'open') throw invalidState(`${NCR_STATUS_LABELS[ncr.status]} 상태입니다.`);
+      if (ncr.status !== 'open') throw invalidState(t`${NCR_STATUS_LABELS[ncr.status]} 상태입니다.`);
       const supplier = await this.supplierById(tx, ncr.supplierId);
       if (!(await this.supplierRecipients(tx, ncr.supplierId)).length) {
         throw new DomainError(
           'VALIDATION',
-          `${supplier.name}에 활성 포털 계정이 없어 통보할 수 없습니다. 먼저 협력사 포털 사용자를 등록하세요.`,
+          t`${supplier.name}에 활성 포털 계정이 없어 통보할 수 없습니다. 먼저 협력사 포털 사용자를 등록하세요.`,
         );
       }
       let carId: string | null = ncr.carId;
@@ -894,24 +903,24 @@ export class QualityService {
           {
             supplierId: ncr.supplierId,
             title: `[8D] ${ncr.title}`,
-            description: `부적합 보고서 ${ncr.code}에 대한 8D 회신을 요청합니다.\n\n${ncr.description}${
+            description: t`부적합 보고서 ${ncr.code}에 대한 8D 회신을 요청합니다.\n\n${ncr.description}${
               input.message ? `\n\n${input.message}` : ''
             }`,
             findings: [
               {
-                title: `${NCR_DEFECT_TYPE_LABELS[ncr.defectType]} 불량${item ? ` — ${item.code} ${item.name}` : ''}`,
+                title: t`${NCR_DEFECT_TYPE_LABELS[ncr.defectType]} 불량${item ? ` — ${item.code} ${item.name}` : ''}`,
                 detail:
                   [
                     ncr.lotNo ? `LOT ${ncr.lotNo}` : null,
-                    ncr.defectQty != null ? `불량 ${fmt(ncr.defectQty)}` : null,
-                    ncr.affectedQty != null ? `대상 ${fmt(ncr.affectedQty)}` : null,
+                    ncr.defectQty != null ? t`불량 ${fmt(ncr.defectQty)}` : null,
+                    ncr.affectedQty != null ? t`대상 ${fmt(ncr.affectedQty)}` : null,
                   ]
                     .filter(Boolean)
                     .join(', ') || null,
                 criterionKey: null,
               },
-              { title: 'D3 긴급 조치: 재고·공정품·출하품 봉쇄 및 선별', detail: null, criterionKey: null },
-              { title: 'D4 근본 원인: 발생 원인과 유출 원인', detail: null, criterionKey: null },
+              { title: t`D3 긴급 조치: 재고·공정품·출하품 봉쇄 및 선별`, detail: null, criterionKey: null },
+              { title: t`D4 근본 원인: 발생 원인과 유출 원인`, detail: null, criterionKey: null },
             ],
             severity: ncr.severity,
             ownerId: ncr.ownerId,
@@ -921,7 +930,7 @@ export class QualityService {
         const issued = await this.cars.issueRow(
           tx,
           draft,
-          { responseDueDate: input.responseDueDate ?? addDays(today(), 7), reason: `${ncr.code} 8D 요청` },
+          { responseDueDate: input.responseDueDate ?? addDays(today(), 7), reason: t`${ncr.code} 8D 요청` },
           actor,
         );
         carId = issued.id;
@@ -937,31 +946,32 @@ export class QualityService {
       await this.mailSupplier(
         tx,
         next,
-        `[부적합 통보] ${next.title}`,
-        `${this.opts.companyName}에서 부적합 보고서 ${next.code}를 보냈습니다.\n\n${
-          item ? `품목: ${item.code} ${item.name}\n` : ''
-        }${next.lotNo ? `LOT: ${next.lotNo}\n` : ''}${
-          next.defectQty != null ? `불량 수량: ${fmt(next.defectQty)}\n` : ''
-        }구분: ${NCR_DEFECT_TYPE_LABELS[next.defectType]} · ${CAR_SEVERITY_LABELS[next.severity]}\n\n${next.description}${
-          next.disposition
-            ? `\n\n처분: ${NCR_DISPOSITION_LABELS[next.disposition]}${dispositionGuide(next.disposition)}`
-            : ''
-        }${
-          next.claimAmount != null
-            ? `\n\n비용 청구: ${fmt(next.claimAmount)} ${next.claimCurrency}${next.claimNote ? ` (${next.claimNote})` : ''}`
-            : ''
-        }${input.message ? `\n\n${input.message}` : ''}${
-          carCode
-            ? `\n\n8D 시정조치 요구 ${carCode}도 함께 발행했습니다. 포털의 시정조치 메뉴에서 회신해 주세요.`
-            : ''
-        }\n\n포털에서 내용을 확인해 주세요.\n${this.link('ncr', next.id)}`,
+        () => t`[부적합 통보] ${next.title}`,
+        () =>
+          t`${this.opts.companyName}에서 부적합 보고서 ${next.code}를 보냈습니다.\n\n${
+            item ? t`품목: ${item.code} ${item.name}\n` : ''
+          }${next.lotNo ? `LOT: ${next.lotNo}\n` : ''}${
+            next.defectQty != null ? t`불량 수량: ${fmt(next.defectQty)}\n` : ''
+          }구분: ${NCR_DEFECT_TYPE_LABELS[next.defectType]} · ${CAR_SEVERITY_LABELS[next.severity]}\n\n${next.description}${
+            next.disposition
+              ? t`\n\n처분: ${NCR_DISPOSITION_LABELS[next.disposition]}${dispositionGuide(next.disposition)}`
+              : ''
+          }${
+            next.claimAmount != null
+              ? t`\n\n비용 청구: ${fmt(next.claimAmount)} ${next.claimCurrency}${next.claimNote ? ` (${next.claimNote})` : ''}`
+              : ''
+          }${input.message ? `\n\n${input.message}` : ''}${
+            carCode
+              ? t`\n\n8D 시정조치 요구 ${carCode}도 함께 발행했습니다. 포털의 시정조치 메뉴에서 회신해 주세요.`
+              : ''
+          }\n\n포털에서 내용을 확인해 주세요.\n${this.link('ncr', next.id)}`,
       );
       await appendAudit(tx, {
         ...actor.audit,
         action: 'ncr.issue',
         entityType: 'ncr',
         entityId: ncr.id,
-        summary: `부적합 통보 ${ncr.code} → ${supplier.name}${carCode ? ` (8D ${carCode})` : ''}`,
+        summary: t`부적합 통보 ${ncr.code} → ${supplier.name}${carCode ? ` (8D ${carCode})` : ''}`,
       });
       return this.ncrDetail(tx, next, actor);
     });
@@ -972,12 +982,12 @@ export class QualityService {
     return this.db.transaction(async (tx) => {
       const ncr = await this.lockNcr(tx, input.ncrId);
       if (!['open', 'issued'].includes(ncr.status))
-        throw invalidState(`${NCR_STATUS_LABELS[ncr.status]} 상태입니다.`);
-      if (ncr.inspectionLotId && !ncr.disposition) throw invalidState('처분을 먼저 정하세요.');
+        throw invalidState(t`${NCR_STATUS_LABELS[ncr.status]} 상태입니다.`);
+      if (ncr.inspectionLotId && !ncr.disposition) throw invalidState(t`처분을 먼저 정하세요.`);
       const car = await this.carState(tx, ncr.carId);
       if (car && !['closed', 'cancelled'].includes(car.status))
         throw invalidState(
-          `8D 시정조치 ${car.code}가 ${CAR_STATUS_LABELS[car.status as never]} 상태입니다. 종결 후에 닫을 수 있습니다.`,
+          t`8D 시정조치 ${car.code}가 ${CAR_STATUS_LABELS[car.status as never]} 상태입니다. 종결 후에 닫을 수 있습니다.`,
         );
       const now = new Date();
       const [next] = (await tx
@@ -989,8 +999,9 @@ export class QualityService {
         await this.mailSupplier(
           tx,
           next,
-          `[부적합 종결] ${next.code}`,
-          `${next.code} "${next.title}"을(를) 종결했습니다.\n${input.comment}\n${this.link('ncr', next.id)}`,
+          () => t`[부적합 종결] ${next.code}`,
+          () =>
+            t`${next.code} "${next.title}"을(를) 종결했습니다.\n${input.comment}\n${this.link('ncr', next.id)}`,
         );
       }
       await appendAudit(tx, {
@@ -998,7 +1009,7 @@ export class QualityService {
         action: 'ncr.close',
         entityType: 'ncr',
         entityId: ncr.id,
-        summary: `부적합 종결 ${ncr.code}: ${input.comment}`,
+        summary: t`부적합 종결 ${ncr.code}: ${input.comment}`,
       });
       return this.ncrDetail(tx, next, actor);
     });
@@ -1009,14 +1020,14 @@ export class QualityService {
     return this.db.transaction(async (tx) => {
       const ncr = await this.lockNcr(tx, input.ncrId);
       if (!['open', 'issued'].includes(ncr.status))
-        throw invalidState(`${NCR_STATUS_LABELS[ncr.status]} 상태입니다.`);
+        throw invalidState(t`${NCR_STATUS_LABELS[ncr.status]} 상태입니다.`);
       if (ncr.inspectionLotId)
         throw invalidState(
-          '수입검사 불합격으로 열린 보고서는 취소할 수 없습니다. 특채(그대로 사용)로 처분하고 종결하세요.',
+          t`수입검사 불합격으로 열린 보고서는 취소할 수 없습니다. 특채(그대로 사용)로 처분하고 종결하세요.`,
         );
       const car = await this.carState(tx, ncr.carId);
       if (car && !['closed', 'cancelled'].includes(car.status))
-        throw invalidState(`8D 시정조치 ${car.code}를 먼저 취소하세요.`);
+        throw invalidState(t`8D 시정조치 ${car.code}를 먼저 취소하세요.`);
       const now = new Date();
       const [next] = (await tx
         .update(ncrs)
@@ -1027,8 +1038,8 @@ export class QualityService {
         await this.mailSupplier(
           tx,
           next,
-          `[부적합 취소] ${next.code}`,
-          `${next.code} "${next.title}"을(를) 취소했습니다.\n사유: ${input.reason}`,
+          () => t`[부적합 취소] ${next.code}`,
+          () => t`${next.code} "${next.title}"을(를) 취소했습니다.\n사유: ${input.reason}`,
         );
       }
       await appendAudit(tx, {
@@ -1036,7 +1047,7 @@ export class QualityService {
         action: 'ncr.cancel',
         entityType: 'ncr',
         entityId: ncr.id,
-        summary: `부적합 취소 ${ncr.code}: ${input.reason}`,
+        summary: t`부적합 취소 ${ncr.code}: ${input.reason}`,
       });
       return this.ncrDetail(tx, next, actor);
     });
@@ -1048,11 +1059,11 @@ export class QualityService {
   ): Promise<NcrDetail> {
     requirePermission(actor, 'quality:write');
     const data = Buffer.from(input.contentBase64, 'base64');
-    if (!data.length) throw new DomainError('VALIDATION', '빈 파일입니다.');
+    if (!data.length) throw new DomainError('VALIDATION', t`빈 파일입니다.`);
     return this.db.transaction(async (tx) => {
       const ncr = await this.lockNcr(tx, input.ncrId);
       if (!['open', 'issued'].includes(ncr.status))
-        throw invalidState(`${NCR_STATUS_LABELS[ncr.status]} 상태입니다.`);
+        throw invalidState(t`${NCR_STATUS_LABELS[ncr.status]} 상태입니다.`);
       const stored = await this.store.put(tx, {
         data,
         name: input.fileName,
@@ -1065,7 +1076,7 @@ export class QualityService {
         action: 'ncr.attach',
         entityType: 'ncr',
         entityId: ncr.id,
-        summary: `부적합 첨부 ${ncr.code}: ${stored.originalName}`,
+        summary: t`부적합 첨부 ${ncr.code}: ${stored.originalName}`,
       });
       return this.ncrDetail(tx, ncr, actor);
     });
@@ -1082,7 +1093,7 @@ export class QualityService {
       .from(ncrAttachments)
       .innerJoin(files, eq(files.id, ncrAttachments.fileId))
       .where(and(eq(ncrAttachments.ncrId, ncrId), eq(ncrAttachments.fileId, fileId)));
-    if (!row) throw notFound('첨부 파일', fileId);
+    if (!row) throw notFound(t`첨부 파일`, fileId);
     return row.f;
   }
 
@@ -1127,7 +1138,7 @@ export class QualityService {
     requirePermission(actor, 'quality:write');
     return this.db.transaction(async (tx) => {
       const supplier = await this.supplierRow(tx, input.supplier);
-      if (supplier.status === 'blocked') throw invalidState(`거래불가 협력사(${supplier.name})입니다.`);
+      if (supplier.status === 'blocked') throw invalidState(t`거래불가 협력사(${supplier.name})입니다.`);
       const item = await this.itemRow(tx, input.item);
       const [dup] = await tx
         .select({ code: ppapSubmissions.code })
@@ -1139,9 +1150,9 @@ export class QualityService {
             inArray(ppapSubmissions.status, ['draft', 'requested', 'submitted']),
           ),
         );
-      if (dup) throw invalidState(`${supplier.name} ${item.code}의 진행 중인 PPAP ${dup.code}가 있습니다.`);
+      if (dup) throw invalidState(t`${supplier.name} ${item.code}의 진행 중인 PPAP ${dup.code}가 있습니다.`);
       if (input.dueDate && input.dueDate < today())
-        throw new DomainError('VALIDATION', '제출 기한이 지났습니다.');
+        throw new DomainError('VALIDATION', t`제출 기한이 지났습니다.`);
       const elements = normElements(input.elements ?? PPAP_LEVEL_ELEMENTS[input.level]!);
       const code = await nextNumber(tx, 'ppap', {
         prefix: 'PPAP',
@@ -1168,7 +1179,7 @@ export class QualityService {
         action: 'ppap.create',
         entityType: 'ppap',
         entityId: row.id,
-        summary: `PPAP 작성 ${code}: ${supplier.name} ${item.code} ${item.name}, ${input.level}수준, 요소 ${elements.length}개`,
+        summary: t`PPAP 작성 ${code}: ${supplier.name} ${item.code} ${item.name}, ${input.level}수준, 요소 ${elements.length}개`,
       });
       return this.ppapDetail(tx, row, actor);
     });
@@ -1179,13 +1190,13 @@ export class QualityService {
     return this.db.transaction(async (tx) => {
       const p = await this.lockPpap(tx, input.ppapId);
       if (p.status !== 'draft' && p.status !== 'requested')
-        throw invalidState(`${PPAP_STATUS_LABELS[p.status]} 상태에서는 고칠 수 없습니다.`);
+        throw invalidState(t`${PPAP_STATUS_LABELS[p.status]} 상태에서는 고칠 수 없습니다.`);
       if (p.status === 'requested' && (input.level !== undefined || input.elements !== undefined))
         throw invalidState(
-          '요청을 보낸 뒤에는 수준과 제출 요소를 바꿀 수 없습니다. 취소하고 다시 요청하세요.',
+          t`요청을 보낸 뒤에는 수준과 제출 요소를 바꿀 수 없습니다. 취소하고 다시 요청하세요.`,
         );
       if (input.dueDate && input.dueDate < today())
-        throw new DomainError('VALIDATION', '제출 기한이 지났습니다.');
+        throw new DomainError('VALIDATION', t`제출 기한이 지났습니다.`);
       const set: Partial<typeof ppapSubmissions.$inferInsert> = {};
       if (input.level !== undefined) set.level = input.level;
       if (input.dueDate !== undefined) set.dueDate = input.dueDate;
@@ -1202,11 +1213,12 @@ export class QualityService {
         .where(eq(ppapSubmissions.id, p.id))
         .returning()) as [PpapRow];
       if (p.status === 'requested' && input.dueDate && input.dueDate !== p.dueDate) {
+        const due = input.dueDate;
         await this.mailPpapSupplier(
           tx,
           next,
-          `[PPAP 기한 변경] ${next.code}`,
-          `${next.code} 제출 기한이 ${koDate(input.dueDate)}(으)로 바뀌었습니다.\n${this.link('ppap', next.id)}`,
+          () => t`[PPAP 기한 변경] ${next.code}`,
+          () => t`${next.code} 제출 기한이 ${koDate(due)}(으)로 바뀌었습니다.\n${this.link('ppap', next.id)}`,
         );
       }
       await appendAudit(tx, {
@@ -1214,7 +1226,7 @@ export class QualityService {
         action: 'ppap.update',
         entityType: 'ppap',
         entityId: p.id,
-        summary: `PPAP 수정 ${p.code}`,
+        summary: t`PPAP 수정 ${p.code}`,
         data: { ...input },
       });
       return this.ppapDetail(tx, next, actor);
@@ -1225,14 +1237,14 @@ export class QualityService {
     requirePermission(actor, 'quality:write');
     return this.db.transaction(async (tx) => {
       const p = await this.lockPpap(tx, input.ppapId);
-      if (p.status !== 'draft') throw invalidState(`${PPAP_STATUS_LABELS[p.status]} 상태입니다.`);
+      if (p.status !== 'draft') throw invalidState(t`${PPAP_STATUS_LABELS[p.status]} 상태입니다.`);
       const due = input.dueDate ?? p.dueDate ?? addDays(today(), PPAP_DEFAULT_DAYS);
-      if (due < today()) throw new DomainError('VALIDATION', '제출 기한이 지났습니다.');
+      if (due < today()) throw new DomainError('VALIDATION', t`제출 기한이 지났습니다.`);
       const supplier = await this.supplierById(tx, p.supplierId);
       if (!(await this.supplierRecipients(tx, p.supplierId)).length) {
         throw new DomainError(
           'VALIDATION',
-          `${supplier.name}에 활성 포털 계정이 없어 PPAP를 요청할 수 없습니다. 먼저 협력사 포털 사용자를 등록하세요.`,
+          t`${supplier.name}에 활성 포털 계정이 없어 PPAP를 요청할 수 없습니다. 먼저 협력사 포털 사용자를 등록하세요.`,
         );
       }
       const now = new Date();
@@ -1257,21 +1269,22 @@ export class QualityService {
       await this.mailPpapSupplier(
         tx,
         next,
-        `[PPAP 요청] ${item.code} ${item.name}`,
-        `${this.opts.companyName}에서 초도품 승인(PPAP) ${next.code}을 요청합니다.\n\n품목: ${item.code} ${item.name}${
-          next.drawingRevision ? ` (도면 Rev. ${next.drawingRevision})` : ''
-        }\n사유: ${PPAP_REASON_LABELS[next.reason]}\n제출 수준: ${PPAP_LEVEL_LABELS[next.level]}\n제출 기한: ${koDate(due)}\n\n제출 요소:\n${els
-          .map((e) => `${e.element}. ${PPAP_ELEMENTS[e.element]?.name}`)
-          .join(
-            '\n',
-          )}${next.requestNote ? `\n\n요구사항: ${next.requestNote}` : ''}\n\n포털에서 요소별 자료를 올리고 제출해 주세요.\n${this.link('ppap', next.id)}`,
+        () => t`[PPAP 요청] ${item.code} ${item.name}`,
+        () =>
+          t`${this.opts.companyName}에서 초도품 승인(PPAP) ${next.code}을 요청합니다.\n\n품목: ${item.code} ${item.name}${
+            next.drawingRevision ? t` (도면 Rev. ${next.drawingRevision})` : ''
+          }\n사유: ${PPAP_REASON_LABELS[next.reason]}\n제출 수준: ${PPAP_LEVEL_LABELS[next.level]}\n제출 기한: ${koDate(due)}\n\n제출 요소:\n${els
+            .map((e) => `${e.element}. ${tr(PPAP_ELEMENTS[e.element]?.name)}`)
+            .join(
+              '\n',
+            )}${next.requestNote ? t`\n\n요구사항: ${next.requestNote}` : ''}\n\n포털에서 요소별 자료를 올리고 제출해 주세요.\n${this.link('ppap', next.id)}`,
       );
       await appendAudit(tx, {
         ...actor.audit,
         action: 'ppap.request',
         entityType: 'ppap',
         entityId: p.id,
-        summary: `PPAP 요청 ${p.code} → ${supplier.name} (기한 ${due})`,
+        summary: t`PPAP 요청 ${p.code} → ${supplier.name} (기한 ${due})`,
       });
       return this.ppapDetail(tx, next, actor);
     });
@@ -1287,7 +1300,7 @@ export class QualityService {
     return this.db.transaction(async (tx) => {
       const p = await this.lockPpap(tx, input.ppapId);
       if (p.status !== 'submitted')
-        throw invalidState(`${PPAP_STATUS_LABELS[p.status]} 상태에서는 판정할 수 없습니다.`);
+        throw invalidState(t`${PPAP_STATUS_LABELS[p.status]} 상태에서는 판정할 수 없습니다.`);
       const els = await tx.select().from(ppapElements).where(eq(ppapElements.ppapId, p.id));
       const verdicts = new Map(input.elements.map((e) => [e.element, e]));
       const toJudge = els.filter((e) => e.status === 'submitted');
@@ -1295,15 +1308,15 @@ export class QualityService {
         if (!verdicts.has(e.element))
           throw new DomainError(
             'VALIDATION',
-            `요소 ${e.element} ${PPAP_ELEMENTS[e.element]?.name}의 판정이 없습니다.`,
+            t`요소 ${e.element} ${tr(PPAP_ELEMENTS[e.element]?.name)}의 판정이 없습니다.`,
           );
       }
       for (const v of input.elements) {
         const e = els.find((x) => x.element === v.element);
         if (!e)
-          throw new DomainError('VALIDATION', `요소 ${v.element}은(는) 이 PPAP의 제출 요소가 아닙니다.`);
+          throw new DomainError('VALIDATION', t`요소 ${v.element}은(는) 이 PPAP의 제출 요소가 아닙니다.`);
         if (v.status === 'rejected' && !v.comment)
-          throw new DomainError('VALIDATION', `요소 ${v.element}: 보완 요청 사유를 적어 주세요.`);
+          throw new DomainError('VALIDATION', t`요소 ${v.element}: 보완 요청 사유를 적어 주세요.`);
       }
       const after = els.map((e) => ({
         element: e.element,
@@ -1314,25 +1327,25 @@ export class QualityService {
       if (pendingEls.length)
         throw new DomainError(
           'VALIDATION',
-          `판정되지 않은 요소가 있습니다: ${pendingEls.map((e) => e.element).join(', ')}`,
+          t`판정되지 않은 요소가 있습니다: ${pendingEls.map((e) => e.element).join(', ')}`,
         );
       if (input.decision === 'approved' && rejectedEls.length)
         throw new DomainError(
           'VALIDATION',
-          `보완 필요 요소(${rejectedEls.join(', ')})가 있어 승인할 수 없습니다.`,
+          t`보완 필요 요소(${rejectedEls.join(', ')})가 있어 승인할 수 없습니다.`,
         );
       if (input.decision === 'rejected' && !rejectedEls.length)
-        throw new DomainError('VALIDATION', '반려하려면 보완이 필요한 요소를 하나 이상 지정하세요.');
+        throw new DomainError('VALIDATION', t`반려하려면 보완이 필요한 요소를 하나 이상 지정하세요.`);
       if (input.decision === 'interim') {
         if (!input.interimUntil)
-          throw new DomainError('VALIDATION', '임시 승인 만료일(interimUntil)을 정하세요.');
+          throw new DomainError('VALIDATION', t`임시 승인 만료일(interimUntil)을 정하세요.`);
         if (input.interimUntil <= today())
-          throw new DomainError('VALIDATION', '임시 승인 만료일은 오늘 이후여야 합니다.');
+          throw new DomainError('VALIDATION', t`임시 승인 만료일은 오늘 이후여야 합니다.`);
         if (input.interimUntil > addDays(today(), 365))
-          throw new DomainError('VALIDATION', '임시 승인은 최대 1년입니다.');
+          throw new DomainError('VALIDATION', t`임시 승인은 최대 1년입니다.`);
       }
       if (input.decision !== 'approved' && !input.comment)
-        throw new DomainError('VALIDATION', '판정 의견(comment)을 적어 주세요.');
+        throw new DomainError('VALIDATION', t`판정 의견(comment)을 적어 주세요.`);
       const now = new Date();
       for (const v of input.elements) {
         await tx
@@ -1359,7 +1372,7 @@ export class QualityService {
       let next: PpapRow;
       if (input.decision === 'rejected') {
         const due = input.dueDate ?? addDays(today(), 14);
-        if (due < today()) throw new DomainError('VALIDATION', '보완 제출 기한이 지났습니다.');
+        if (due < today()) throw new DomainError('VALIDATION', t`보완 제출 기한이 지났습니다.`);
         [next] = (await tx
           .update(ppapSubmissions)
           .set({
@@ -1399,40 +1412,44 @@ export class QualityService {
           userId: actor.userId,
         });
         avlNote = {
-          added: ` AVL에 ${status === 'approved' ? '승인' : '조건부'} 협력사로 등록했습니다.`,
-          updated: ` AVL을 ${status === 'approved' ? '승인' : '조건부'}으로 바꿨습니다.`,
+          added:
+            status === 'approved'
+              ? t` AVL에 승인 협력사로 등록했습니다.`
+              : t` AVL에 조건부 협력사로 등록했습니다.`,
+          updated: status === 'approved' ? t` AVL을 승인으로 바꿨습니다.` : t` AVL을 조건부으로 바꿨습니다.`,
           unchanged: '',
-          suspended: ' AVL이 거래 중지 상태라 바꾸지 않았습니다.',
-          share: ' AVL 배분 비율 합계가 100%를 넘어 AVL 상태는 바꾸지 않았습니다.',
+          suspended: t` AVL이 거래 중지 상태라 바꾸지 않았습니다.`,
+          share: t` AVL 배분 비율 합계가 100%를 넘어 AVL 상태는 바꾸지 않았습니다.`,
         }[outcome];
       }
-      const guide =
+      const guide = () =>
         input.decision === 'approved'
-          ? '양산 납품을 시작할 수 있습니다.'
+          ? t`양산 납품을 시작할 수 있습니다.`
           : input.decision === 'interim'
-            ? `${koDate(input.interimUntil!)}까지 조건부로 납품할 수 있습니다. 그 전에 보완 요소를 다시 제출해 주세요.`
-            : `${koDate(next.dueDate!)}까지 보완 요소를 다시 제출해 주세요.`;
+            ? t`${koDate(input.interimUntil!)}까지 조건부로 납품할 수 있습니다. 그 전에 보완 요소를 다시 제출해 주세요.`
+            : t`${koDate(next.dueDate!)}까지 보완 요소를 다시 제출해 주세요.`;
       await this.mailPpapSupplier(
         tx,
         next,
-        `[PPAP ${DECISION_LABELS[input.decision]}] ${item.code} ${item.name}`,
-        `${next.code} (${item.code} ${item.name}) 판정: ${DECISION_LABELS[input.decision]}\n${guide}${
-          input.comment ? `\n\n의견: ${input.comment}` : ''
-        }${
-          rejectedEls.length
-            ? `\n\n보완 필요 요소:\n${input.elements
-                .filter((e) => e.status === 'rejected')
-                .map((e) => `${e.element}. ${PPAP_ELEMENTS[e.element]?.name} — ${e.comment}`)
-                .join('\n')}`
-            : ''
-        }\n${this.link('ppap', next.id)}`,
+        () => `[PPAP ${DECISION_LABELS[input.decision]}] ${item.code} ${item.name}`,
+        () =>
+          t`${next.code} (${item.code} ${item.name}) 판정: ${DECISION_LABELS[input.decision]}\n${guide()}${
+            input.comment ? t`\n\n의견: ${input.comment}` : ''
+          }${
+            rejectedEls.length
+              ? t`\n\n보완 필요 요소:\n${input.elements
+                  .filter((e) => e.status === 'rejected')
+                  .map((e) => `${e.element}. ${tr(PPAP_ELEMENTS[e.element]?.name)} — ${e.comment}`)
+                  .join('\n')}`
+              : ''
+          }\n${this.link('ppap', next.id)}`,
       );
       await appendAudit(tx, {
         ...actor.audit,
         action: 'ppap.review',
         entityType: 'ppap',
         entityId: p.id,
-        summary: `PPAP ${DECISION_LABELS[input.decision]} ${p.code} (${p.round}차): ${supplier.name} ${item.code}${avlNote}`,
+        summary: t`PPAP ${DECISION_LABELS[input.decision]} ${p.code} (${p.round}차): ${supplier.name} ${item.code}${avlNote}`,
         data: { rejected: rejectedEls, interimUntil: input.interimUntil ?? null },
       });
       const detail = await this.ppapDetail(tx, next, actor);
@@ -1445,7 +1462,7 @@ export class QualityService {
     return this.db.transaction(async (tx) => {
       const p = await this.lockPpap(tx, input.ppapId);
       if (p.status === 'approved' || p.status === 'cancelled')
-        throw invalidState(`${PPAP_STATUS_LABELS[p.status]} PPAP입니다.`);
+        throw invalidState(t`${PPAP_STATUS_LABELS[p.status]} PPAP입니다.`);
       const now = new Date();
       const [next] = (await tx
         .update(ppapSubmissions)
@@ -1456,8 +1473,8 @@ export class QualityService {
         await this.mailPpapSupplier(
           tx,
           next,
-          `[PPAP 취소] ${next.code}`,
-          `${next.code} 요청을 취소했습니다.\n사유: ${input.reason}`,
+          () => t`[PPAP 취소] ${next.code}`,
+          () => t`${next.code} 요청을 취소했습니다.\n사유: ${input.reason}`,
         );
       }
       await appendAudit(tx, {
@@ -1465,7 +1482,7 @@ export class QualityService {
         action: 'ppap.cancel',
         entityType: 'ppap',
         entityId: p.id,
-        summary: `PPAP 취소 ${p.code}: ${input.reason}`,
+        summary: t`PPAP 취소 ${p.code}: ${input.reason}`,
       });
       return this.ppapDetail(tx, next, actor);
     });
@@ -1482,7 +1499,7 @@ export class QualityService {
       .from(ppapFiles)
       .innerJoin(files, eq(files.id, ppapFiles.fileId))
       .where(and(eq(ppapFiles.ppapId, ppapId), eq(ppapFiles.fileId, fileId)));
-    if (!row) throw notFound('PPAP 파일', fileId);
+    if (!row) throw notFound(t`PPAP 파일`, fileId);
     return row.f;
   }
 
@@ -1504,20 +1521,26 @@ export class QualityService {
           const stage = left < 0 ? 'due:0' : left <= PPAP_REMINDER_DAYS ? `due:${PPAP_REMINDER_DAYS}` : null;
           if (!stage || p.reminderStage === stage || p.reminderStage === 'due:0') return;
           await tx.update(ppapSubmissions).set({ reminderStage: stage }).where(eq(ppapSubmissions.id, p.id));
+          const due = p.dueDate;
+          const link = this.link('ppap', p.id);
           await this.mailPpapSupplier(
             tx,
             p,
-            left < 0
-              ? `[PPAP 기한 초과] ${item.code} ${item.name}`
-              : `[PPAP 기한 ${left}일 전] ${item.code} ${item.name}`,
-            `${p.code} 제출 기한${left < 0 ? `(${koDate(p.dueDate)})이 ${-left}일 지났습니다. 즉시 제출해 주세요.` : `은 ${koDate(p.dueDate)}입니다.`}\n${this.link('ppap', p.id)}`,
+            () =>
+              left < 0
+                ? t`[PPAP 기한 초과] ${item.code} ${item.name}`
+                : t`[PPAP 기한 ${left}일 전] ${item.code} ${item.name}`,
+            () =>
+              left < 0
+                ? t`${p.code} 제출 기한(${koDate(due)})이 ${-left}일 지났습니다. 즉시 제출해 주세요.\n${link}`
+                : t`${p.code} 제출 기한은 ${koDate(due)}입니다.\n${link}`,
           );
           if (left < 0 && p.ownerId) {
             await this.mailUser(
               tx,
               p.ownerId,
-              `[PPAP 기한 초과] ${item.code} ${item.name}`,
-              `${p.code}: 협력사 제출이 기한(${koDate(p.dueDate)})을 ${-left}일 넘겼습니다.`,
+              () => t`[PPAP 기한 초과] ${item.code} ${item.name}`,
+              () => t`${p.code}: 협력사 제출이 기한(${koDate(due)})을 ${-left}일 넘겼습니다.`,
               'ppap',
               p.id,
             );
@@ -1533,22 +1556,25 @@ export class QualityService {
                 : null;
           if (!stage || p.reminderStage === stage || p.reminderStage === 'interim:0') return;
           await tx.update(ppapSubmissions).set({ reminderStage: stage }).where(eq(ppapSubmissions.id, p.id));
-          const text =
+          const until = p.interimUntil;
+          const text = () =>
             left < 0
-              ? `${p.code} (${item.code} ${item.name})의 임시 승인이 ${koDate(p.interimUntil)}에 만료되었습니다.`
-              : `${p.code} (${item.code} ${item.name})의 임시 승인이 ${koDate(p.interimUntil)}에 만료됩니다. 보완 요소를 제출해 주세요.`;
+              ? t`${p.code} (${item.code} ${item.name})의 임시 승인이 ${koDate(until)}에 만료되었습니다.`
+              : t`${p.code} (${item.code} ${item.name})의 임시 승인이 ${koDate(until)}에 만료됩니다. 보완 요소를 제출해 주세요.`;
           await this.mailPpapSupplier(
             tx,
             p,
-            `[PPAP 임시 승인 ${left < 0 ? '만료' : '만료 예정'}] ${item.code}`,
-            `${text}\n${this.link('ppap', p.id)}`,
+            () =>
+              left < 0 ? t`[PPAP 임시 승인 만료] ${item.code}` : t`[PPAP 임시 승인 만료 예정] ${item.code}`,
+            () => `${text()}\n${this.link('ppap', p.id)}`,
           );
           if (p.ownerId)
             await this.mailUser(
               tx,
               p.ownerId,
-              `[PPAP 임시 승인 ${left < 0 ? '만료' : '만료 예정'}] ${item.code}`,
-              text,
+              () =>
+                left < 0 ? t`[PPAP 임시 승인 만료] ${item.code}` : t`[PPAP 임시 승인 만료 예정] ${item.code}`,
+              () => text(),
               'ppap',
               p.id,
             );
@@ -1575,7 +1601,7 @@ export class QualityService {
       code: s.code,
       title: s.title,
       status: s.status,
-      statusLabel: s.status === 'issued' ? (s.ack ? '확인함' : '확인 필요') : s.statusLabel,
+      statusLabel: s.status === 'issued' ? (s.ack ? t`확인함` : t`확인 필요`) : s.statusLabel,
       item: s.item,
       severity: s.severity,
       severityLabel: s.severityLabel,
@@ -1592,7 +1618,7 @@ export class QualityService {
     const supplierId = requireSupplier(actor);
     const ncr = await this.ncrRow(db, ncrId);
     if (ncr.supplierId !== supplierId || !['issued', 'closed'].includes(ncr.status))
-      throw notFound('부적합 보고서', ncrId);
+      throw notFound(t`부적합 보고서`, ncrId);
     const d = await this.ncrDetail(db, ncr, null);
     return {
       id: d.id,
@@ -1634,11 +1660,11 @@ export class QualityService {
     return this.db.transaction(async (tx) => {
       const ncr = await this.lockNcr(tx, ncrId);
       if (ncr.supplierId !== supplierId || !['issued', 'closed'].includes(ncr.status))
-        throw notFound('부적합 보고서', ncrId);
-      if (ncr.status !== 'issued') throw invalidState('종결된 부적합 보고서입니다.');
-      if (ncr.ackAt) throw invalidState('이미 확인했습니다.');
+        throw notFound(t`부적합 보고서`, ncrId);
+      if (ncr.status !== 'issued') throw invalidState(t`종결된 부적합 보고서입니다.`);
+      if (ncr.ackAt) throw invalidState(t`이미 확인했습니다.`);
       if (input.disputed && (input.comment ?? '').trim().length < 5)
-        throw new DomainError('VALIDATION', '이의를 제기하려면 사유를 5자 이상 적어 주세요.');
+        throw new DomainError('VALIDATION', t`이의를 제기하려면 사유를 5자 이상 적어 주세요.`);
       const now = new Date();
       await tx
         .update(ncrs)
@@ -1652,13 +1678,18 @@ export class QualityService {
         .where(eq(ncrs.id, ncr.id));
       const supplier = await this.supplierById(tx, supplierId);
       if (ncr.ownerId) {
+        const comment = input.comment ? `\n\n${input.comment}` : '';
         await this.mailUser(
           tx,
           ncr.ownerId,
-          `[부적합 ${input.disputed ? '이의' : '확인'}] ${supplier.name} ${ncr.code}`,
-          `${supplier.name}이(가) ${ncr.code} "${ncr.title}"을(를) ${input.disputed ? '확인하고 이의를 제기했습니다' : '확인했습니다'}.${
-            input.comment ? `\n\n${input.comment}` : ''
-          }`,
+          () =>
+            input.disputed
+              ? t`[부적합 이의] ${supplier.name} ${ncr.code}`
+              : t`[부적합 확인] ${supplier.name} ${ncr.code}`,
+          () =>
+            input.disputed
+              ? t`${supplier.name}이(가) ${ncr.code} "${ncr.title}"을(를) 확인하고 이의를 제기했습니다.${comment}`
+              : t`${supplier.name}이(가) ${ncr.code} "${ncr.title}"을(를) 확인했습니다.${comment}`,
           'ncr',
           ncr.id,
         );
@@ -1668,7 +1699,9 @@ export class QualityService {
         action: input.disputed ? 'ncr.dispute' : 'ncr.ack',
         entityType: 'ncr',
         entityId: ncr.id,
-        summary: `부적합 ${input.disputed ? '이의 제기' : '확인'} ${ncr.code} (${supplier.name})`,
+        summary: input.disputed
+          ? t`부적합 이의 제기 ${ncr.code} (${supplier.name})`
+          : t`부적합 확인 ${ncr.code} (${supplier.name})`,
         data: { comment: input.comment ?? null },
       });
       return this.portalNcrGet(ncr.id, actor, tx);
@@ -1752,7 +1785,7 @@ export class QualityService {
         action: 'ppap.upload',
         entityType: 'ppap',
         entityId: p.id,
-        summary: `PPAP 자료 업로드 ${p.code} 요소 ${element}: ${stored.originalName}`,
+        summary: t`PPAP 자료 업로드 ${p.code} 요소 ${element}: ${stored.originalName}`,
       });
       return this.portalPpapGet(p.id, actor, tx);
     });
@@ -1766,8 +1799,8 @@ export class QualityService {
         .select()
         .from(ppapFiles)
         .where(and(eq(ppapFiles.ppapId, p.id), eq(ppapFiles.fileId, fileId)));
-      if (!f) throw notFound('PPAP 파일', fileId);
-      if (f.round !== p.round) throw invalidState('이전 차수에 제출한 파일은 지울 수 없습니다.');
+      if (!f) throw notFound(t`PPAP 파일`, fileId);
+      if (f.round !== p.round) throw invalidState(t`이전 차수에 제출한 파일은 지울 수 없습니다.`);
       await this.editableElement(tx, p, f.element);
       await tx.delete(ppapFiles).where(eq(ppapFiles.id, f.id));
       return this.portalPpapGet(p.id, actor, tx);
@@ -1794,7 +1827,7 @@ export class QualityService {
       const p = await this.portalPpapRow(tx, ppapId, supplierId);
       const els = await tx.select().from(ppapElements).where(eq(ppapElements.ppapId, p.id));
       const open = els.filter((e) => e.status === 'pending' || e.status === 'rejected');
-      if (!open.length) throw invalidState('제출할 요소가 없습니다.');
+      if (!open.length) throw invalidState(t`제출할 요소가 없습니다.`);
       const fileRows = await tx
         .select({ element: ppapFiles.element })
         .from(ppapFiles)
@@ -1806,10 +1839,10 @@ export class QualityService {
       if (missing.length) {
         throw new DomainError(
           'VALIDATION',
-          `자료가 없는 요소가 있습니다: ${missing
+          t`자료가 없는 요소가 있습니다: ${missing
             .map(
               (e) =>
-                `${e.element}. ${PPAP_ELEMENTS[e.element]?.name}${PPAP_ELEMENTS[e.element]?.physical ? ' (실물은 발송 내역 메모)' : ''}`,
+                t`${e.element}. ${tr(PPAP_ELEMENTS[e.element]?.name)}${PPAP_ELEMENTS[e.element]?.physical ? t` (실물은 발송 내역 메모)` : ''}`,
             )
             .join(', ')}`,
         );
@@ -1845,10 +1878,11 @@ export class QualityService {
         await this.mailUser(
           tx,
           p.ownerId,
-          `[PPAP 제출] ${supplier.name} ${item.code} ${item.name}`,
-          `${supplier.name}이(가) ${p.code} ${p.round}차 자료 ${open.length}개 요소를 제출했습니다. 품질 화면에서 검토해 주세요.${
-            input.note ? `\n\n${input.note}` : ''
-          }`,
+          () => t`[PPAP 제출] ${supplier.name} ${item.code} ${item.name}`,
+          () =>
+            t`${supplier.name}이(가) ${p.code} ${p.round}차 자료 ${open.length}개 요소를 제출했습니다. 품질 화면에서 검토해 주세요.${
+              input.note ? `\n\n${input.note}` : ''
+            }`,
           'ppap',
           p.id,
         );
@@ -1858,7 +1892,7 @@ export class QualityService {
         action: 'ppap.submit',
         entityType: 'ppap',
         entityId: p.id,
-        summary: `PPAP 제출 ${p.code} ${p.round}차 (${supplier.name}): 요소 ${open.map((e) => e.element).join(', ')}`,
+        summary: t`PPAP 제출 ${p.code} ${p.round}차 (${supplier.name}): 요소 ${open.map((e) => e.element).join(', ')}`,
       });
       return this.portalPpapGet(next.id, actor, tx);
     });
@@ -2130,7 +2164,7 @@ export class QualityService {
         supplier: supMap.get(r.supplierId)!,
         item: { id: it.id, code: it.code, name: it.name },
         level: r.level,
-        levelLabel: PPAP_LEVEL_LABELS[r.level] ?? `${r.level}수준`,
+        levelLabel: PPAP_LEVEL_LABELS[r.level] ?? t`${r.level}수준`,
         reason: r.reason,
         reasonLabel: PPAP_REASON_LABELS[r.reason],
         status: r.status,
@@ -2189,7 +2223,7 @@ export class QualityService {
       cancelReason: r.cancelReason,
       elements: els.map((e) => ({
         element: e.element,
-        name: PPAP_ELEMENTS[e.element]?.name ?? `요소 ${e.element}`,
+        name: tr(PPAP_ELEMENTS[e.element]?.name) ?? t`요소 ${e.element}`,
         physical: !!PPAP_ELEMENTS[e.element]?.physical,
         status: e.status,
         statusLabel: PPAP_ELEMENT_STATUS_LABELS[e.status],
@@ -2250,7 +2284,7 @@ export class QualityService {
       action: 'ncr.create',
       entityType: 'ncr',
       entityId: row.id,
-      summary: `부적합 보고서 ${code} (${NCR_SOURCE_LABELS[row.source]}): ${row.title}`,
+      summary: t`부적합 보고서 ${code} (${NCR_SOURCE_LABELS[row.source]}): ${row.title}`,
     });
     return row;
   }
@@ -2276,14 +2310,14 @@ export class QualityService {
 
   private async editableElement(tx: DbOrTx, p: PpapRow, element: number) {
     if (p.status !== 'requested' && p.status !== 'interim')
-      throw invalidState(`${PPAP_PORTAL_STATUS_LABELS[p.status]} 상태에서는 자료를 고칠 수 없습니다.`);
+      throw invalidState(t`${PPAP_PORTAL_STATUS_LABELS[p.status]} 상태에서는 자료를 고칠 수 없습니다.`);
     const [el] = await tx
       .select()
       .from(ppapElements)
       .where(and(eq(ppapElements.ppapId, p.id), eq(ppapElements.element, element)));
-    if (!el) throw notFound('PPAP 요소', String(element));
+    if (!el) throw notFound(t`PPAP 요소`, String(element));
     if (el.status !== 'pending' && el.status !== 'rejected')
-      throw invalidState(`요소 ${element}은(는) ${PPAP_ELEMENT_STATUS_LABELS[el.status]} 상태입니다.`);
+      throw invalidState(t`요소 ${element}은(는) ${PPAP_ELEMENT_STATUS_LABELS[el.status]} 상태입니다.`);
     return el;
   }
 
@@ -2307,7 +2341,7 @@ export class QualityService {
 
   private async lotRow(db: DbOrTx, id: string) {
     const [r] = await db.select().from(inspectionLots).where(eq(inspectionLots.id, id)).limit(1);
-    if (!r) throw notFound('검사 로트', id);
+    if (!r) throw notFound(t`검사 로트`, id);
     return r;
   }
 
@@ -2318,19 +2352,19 @@ export class QualityService {
       .where(eq(inspectionLots.id, id))
       .for('update')
       .limit(1);
-    if (!r) throw notFound('검사 로트', id);
+    if (!r) throw notFound(t`검사 로트`, id);
     return r;
   }
 
   private async ncrRow(db: DbOrTx, id: string) {
     const [r] = await db.select().from(ncrs).where(eq(ncrs.id, id)).limit(1);
-    if (!r) throw notFound('부적합 보고서', id);
+    if (!r) throw notFound(t`부적합 보고서`, id);
     return r;
   }
 
   private async lockNcr(db: DbOrTx, id: string) {
     const [r] = await db.select().from(ncrs).where(eq(ncrs.id, id)).for('update').limit(1);
-    if (!r) throw notFound('부적합 보고서', id);
+    if (!r) throw notFound(t`부적합 보고서`, id);
     return r;
   }
 
@@ -2358,13 +2392,13 @@ export class QualityService {
       .from(items)
       .where(isUuid ? eq(items.id, ref) : eq(items.code, ref.toUpperCase()))
       .limit(1);
-    if (!i) throw notFound('품목', ref);
+    if (!i) throw notFound(t`품목`, ref);
     return i;
   }
 
   private async itemById(db: DbOrTx, id: string) {
     const [i] = await db.select().from(items).where(eq(items.id, id)).limit(1);
-    if (!i) throw notFound('품목', id);
+    if (!i) throw notFound(t`품목`, id);
     return i;
   }
 
@@ -2375,13 +2409,13 @@ export class QualityService {
       .from(suppliers)
       .where(isUuid ? eq(suppliers.id, ref) : eq(suppliers.code, ref.toUpperCase()))
       .limit(1);
-    if (!s) throw notFound('협력사', ref);
+    if (!s) throw notFound(t`협력사`, ref);
     return s;
   }
 
   private async supplierById(db: DbOrTx, id: string) {
     const [s] = await db.select().from(suppliers).where(eq(suppliers.id, id)).limit(1);
-    if (!s) throw notFound('협력사', id);
+    if (!s) throw notFound(t`협력사`, id);
     return s;
   }
 
@@ -2431,13 +2465,13 @@ export class QualityService {
     return rows.map((r) => r.email);
   }
 
-  private async mailSupplier(tx: DbOrTx, ncr: NcrRow, subject: string, body: string) {
+  private async mailSupplier(tx: DbOrTx, ncr: NcrRow, subject: MailText, body: MailText) {
     for (const to of await this.supplierRecipients(tx, ncr.supplierId)) {
       await queueMail(tx, { to, subject, body, relatedType: 'ncr', relatedId: ncr.id });
     }
   }
 
-  private async mailPpapSupplier(tx: DbOrTx, p: PpapRow, subject: string, body: string) {
+  private async mailPpapSupplier(tx: DbOrTx, p: PpapRow, subject: MailText, body: MailText) {
     for (const to of await this.supplierRecipients(tx, p.supplierId)) {
       await queueMail(tx, { to, subject, body, relatedType: 'ppap', relatedId: p.id });
     }
@@ -2446,8 +2480,8 @@ export class QualityService {
   private async mailUser(
     tx: DbOrTx,
     userId: string,
-    subject: string,
-    body: string,
+    subject: MailText,
+    body: MailText,
     relatedType: string,
     relatedId: string,
   ) {
@@ -2461,7 +2495,7 @@ export class QualityService {
 }
 
 function requireSupplier(actor: Actor): string {
-  if (!actor.supplierId) throw forbidden('협력사 사용자만 이용할 수 있습니다.');
+  if (!actor.supplierId) throw forbidden(t`협력사 사용자만 이용할 수 있습니다.`);
   return actor.supplierId;
 }
 
@@ -2472,15 +2506,17 @@ function normElements(list: number[]): number[] {
 }
 
 function fmt(n: number) {
-  return n.toLocaleString('ko-KR', { maximumFractionDigits: 6 });
+  return n.toLocaleString(intlLocale(), { maximumFractionDigits: 6 });
 }
 
 export const aqlText = (a: number | null) =>
   a === null ? '-' : Number.isInteger(a) ? a.toFixed(1) : String(a);
 
 export function samplingText(s: SamplingPlan): string {
-  if (s.mode === 'full') return `전수 검사 ${fmt(s.sampleSize)}개`;
-  return `${s.mode === 'aql' ? `AQL ${aqlText(s.aql)} (${s.codeLetter}) ` : '고정 샘플 '}샘플 ${fmt(s.sampleSize)}개, 합격 판정 ${s.accept} / 불합격 판정 ${s.reject}`;
+  if (s.mode === 'full') return t`전수 검사 ${fmt(s.sampleSize)}개`;
+  return s.mode === 'aql'
+    ? t`AQL ${aqlText(s.aql)} (${s.codeLetter}) 샘플 ${fmt(s.sampleSize)}개, 합격 판정 ${s.accept} / 불합격 판정 ${s.reject}`
+    : t`고정 샘플 샘플 ${fmt(s.sampleSize)}개, 합격 판정 ${s.accept} / 불합격 판정 ${s.reject}`;
 }
 
 function specText(c: InspectionCharacteristic) {
@@ -2493,10 +2529,10 @@ function specText(c: InspectionCharacteristic) {
 
 function dispositionGuide(d: NcrDisposition): string {
   return {
-    return: '\n불합격 로트 전량을 회수하고 대체품을 납품해 주세요.',
-    sort: '\n선별에서 나온 불량품을 회수하고 같은 수량을 대체 납품해 주세요.',
-    rework: '\n수리·재작업 후 사용합니다. 비용은 별도로 청구될 수 있습니다.',
-    use_as_is: '\n이번에 한해 그대로 사용합니다(특채). 재발하지 않도록 조치해 주세요.',
-    scrap: '\n불합격 로트는 폐기합니다. 같은 수량을 대체 납품해 주세요.',
+    return: t`\n불합격 로트 전량을 회수하고 대체품을 납품해 주세요.`,
+    sort: t`\n선별에서 나온 불량품을 회수하고 같은 수량을 대체 납품해 주세요.`,
+    rework: t`\n수리·재작업 후 사용합니다. 비용은 별도로 청구될 수 있습니다.`,
+    use_as_is: t`\n이번에 한해 그대로 사용합니다(특채). 재발하지 않도록 조치해 주세요.`,
+    scrap: t`\n불합격 로트는 폐기합니다. 같은 수량을 대체 납품해 주세요.`,
   }[d];
 }

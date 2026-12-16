@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { type DbOrTx, fileContents, files } from '@zaidentia/db';
+import { t } from '@zaidentia/shared/i18n';
 import { eq } from 'drizzle-orm';
 import { sha256Hex } from './crypto.js';
 import { DomainError, notFound } from './errors.js';
@@ -64,15 +65,15 @@ export class FileStore {
     tx: DbOrTx,
     input: { data: Buffer; name: string; uploadedBy: string | null; allowed?: readonly string[] },
   ): Promise<FileRow> {
-    if (input.data.length === 0) throw new DomainError('VALIDATION', '빈 파일입니다');
+    if (input.data.length === 0) throw new DomainError('VALIDATION', t`빈 파일입니다`);
     if (input.data.length > this.options.maxBytes) {
       throw new DomainError(
         'VALIDATION',
-        `파일이 너무 큽니다 (최대 ${Math.floor(this.options.maxBytes / 1024 / 1024)}MB)`,
+        t`파일이 너무 큽니다 (최대 ${Math.floor(this.options.maxBytes / 1024 / 1024)}MB)`,
       );
     }
     const sniffed = sniffContentType(input.data, input.allowed ?? DOCUMENT_TYPES);
-    if (!sniffed) throw new DomainError('VALIDATION', 'PDF, PNG, JPEG 파일만 올릴 수 있습니다');
+    if (!sniffed) throw new DomainError('VALIDATION', t`PDF, PNG, JPEG 파일만 올릴 수 있습니다`);
     const [row] = await tx
       .insert(files)
       .values({
@@ -101,13 +102,13 @@ export class FileStore {
 
   async read(db: DbOrTx, id: string): Promise<{ file: FileRow; data: Buffer }> {
     const [file] = await db.select().from(files).where(eq(files.id, id)).limit(1);
-    if (!file) throw notFound('파일', id);
+    if (!file) throw notFound(t`파일`, id);
     if (file.storage === 'db') {
       const [content] = await db.select().from(fileContents).where(eq(fileContents.fileId, id)).limit(1);
-      if (!content) throw notFound('파일 내용', id);
+      if (!content) throw notFound(t`파일 내용`, id);
       return { file, data: content.data };
     }
-    if (!file.storageKey) throw notFound('파일 내용', id);
+    if (!file.storageKey) throw notFound(t`파일 내용`, id);
     return { file, data: await readFile(this.pathOf(file.storageKey)) };
   }
 

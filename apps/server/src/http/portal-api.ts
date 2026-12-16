@@ -8,7 +8,7 @@ import {
   portalQuoteInput,
   supplierSelfProfileInput,
 } from '@zaidentia/shared';
-import { LOCALES } from '@zaidentia/shared/i18n';
+import { LOCALES, t } from '@zaidentia/shared/i18n';
 import { and, eq, ne } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -81,7 +81,7 @@ export async function registerPortalApi(
         await recordAudit(ctx.db, {
           ...actorFrom(request, 'portal').audit,
           action: 'auth.password_change',
-          summary: '포털 비밀번호 변경',
+          summary: t`포털 비밀번호 변경`,
         });
         return { ok: true };
       });

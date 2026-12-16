@@ -1,4 +1,5 @@
 import type { DomainErrorCode } from '@zaidentia/shared';
+import { t } from '@zaidentia/shared/i18n';
 
 /** Expected business errors. Mapped to HTTP status / MCP tool errors at the edge. */
 export class DomainError extends Error {
@@ -13,12 +14,12 @@ export class DomainError extends Error {
 }
 
 export const notFound = (entity: string, id: string) =>
-  new DomainError('NOT_FOUND', `${entity}을(를) 찾을 수 없습니다: ${id}`, { entity, id });
+  new DomainError('NOT_FOUND', t`${entity}을(를) 찾을 수 없습니다: ${id}`, { entity, id });
 
 export const conflict = (message: string, details?: Record<string, unknown>) =>
   new DomainError('CONFLICT', message, details);
 
-export const forbidden = (message = '권한이 없습니다') => new DomainError('FORBIDDEN', message);
+export const forbidden = (message = t`권한이 없습니다`) => new DomainError('FORBIDDEN', message);
 
 export const invalidState = (message: string, details?: Record<string, unknown>) =>
   new DomainError('INVALID_STATE', message, details);

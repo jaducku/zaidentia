@@ -13,7 +13,7 @@ import { loadPrincipal, type Principal } from '../auth/principal.js';
 import type { Logger } from '../logger.js';
 import type { Actor } from '../modules/actor.js';
 import { DomainError } from '../platform/errors.js';
-import { defaultLocale, runWithLocale } from '../platform/i18n.js';
+import { defaultLocale, runWithLocale, toolTitle } from '../platform/i18n.js';
 import type { Services } from '../services.js';
 import { TOOL_CATALOG } from './catalog.js';
 import type { ToolContext, ToolDefinition, ToolOutput } from './types.js';
@@ -273,7 +273,7 @@ export function createMcpServerFactory(deps: McpServerDeps) {
     for (const def of TOOL_CATALOG) {
       if (disabled.has(def.name) || !principal.permissions.has(def.permission)) continue;
       const config = {
-        title: tr(def.title, locale),
+        title: toolTitle(def.title, locale),
         description: tr(def.description, locale),
         inputSchema: localizedSchema(def, locale),
         ...(def.annotations ? { annotations: def.annotations } : {}),

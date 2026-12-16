@@ -7,6 +7,7 @@ import {
   type ItemUpdateInput,
   type Page,
 } from '@zaidentia/shared';
+import { t } from '@zaidentia/shared/i18n';
 import { and, asc, count, desc, eq, ilike, inArray, or, type SQL, sql } from 'drizzle-orm';
 import { appendAudit } from '../../platform/audit.js';
 import { conflict, DomainError, isUniqueViolation, notFound } from '../../platform/errors.js';
@@ -92,7 +93,7 @@ export class ItemService {
 
   async get(id: string, db: DbOrTx = this.db): Promise<ItemSummary & { attributes: unknown }> {
     const [row] = await this.baseSelect(db).where(eq(items.id, id)).limit(1);
-    if (!row) throw notFound('품목', id);
+    if (!row) throw notFound(t`품목`, id);
     const [attrs] = await db.select({ attributes: items.attributes }).from(items).where(eq(items.id, id));
     return { ...row, itemTypeLabel: ITEM_TYPE_LABELS[row.itemType], attributes: attrs?.attributes ?? {} };
   }
@@ -101,7 +102,7 @@ export class ItemService {
     try {
       return await this.db.transaction(async (tx) => {
         const [uom] = await tx.select().from(uoms).where(eq(uoms.code, input.uom)).limit(1);
-        if (!uom) throw new DomainError('VALIDATION', `등록되지 않은 단위입니다: ${input.uom}`);
+        if (!uom) throw new DomainError('VALIDATION', t`등록되지 않은 단위입니다: ${input.uom}`);
         const code =
           input.code ??
           (await nextNumber(tx, `item:${input.itemType}`, { prefix: itemPrefix(input.itemType), pad: 7 }));
@@ -125,13 +126,13 @@ export class ItemService {
           action: 'item.create',
           entityType: 'item',
           entityId: row!.id,
-          summary: `품목 등록: ${input.name} (${code})`,
+          summary: t`품목 등록: ${input.name} (${code})`,
           data: { code, name: input.name, itemType: input.itemType },
         });
         return this.get(row!.id, tx);
       });
     } catch (err) {
-      if (isUniqueViolation(err)) throw conflict(`이미 사용 중인 품목코드입니다: ${input.code}`);
+      if (isUniqueViolation(err)) throw conflict(t`이미 사용 중인 품목코드입니다: ${input.code}`);
       throw err;
     }
   }
@@ -143,7 +144,7 @@ export class ItemService {
   async update(input: ItemUpdateInput, actor: Actor) {
     return this.db.transaction(async (tx) => {
       const [current] = await tx.select().from(items).where(eq(items.id, input.id)).for('update').limit(1);
-      if (!current) throw notFound('품목', input.id);
+      if (!current) throw notFound(t`품목`, input.id);
       const { id, ...fields } = input;
       if (fields.categoryId) {
         const [cat] = await tx
@@ -151,7 +152,7 @@ export class ItemService {
           .from(itemCategories)
           .where(eq(itemCategories.id, fields.categoryId))
           .limit(1);
-        if (!cat) throw notFound('품목군', fields.categoryId);
+        if (!cat) throw notFound(t`품목군`, fields.categoryId);
       }
       const set = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
       const changed = Object.keys(set).filter(
@@ -167,7 +168,7 @@ export class ItemService {
           action: 'item.update',
           entityType: 'item',
           entityId: id,
-          summary: `품목 수정: ${current.code} (${changed.join(', ')})`,
+          summary: t`품목 수정: ${current.code} (${changed.join(', ')})`,
           data: Object.fromEntries(changed.map((k) => [k, (set as Record<string, unknown>)[k]])),
         });
       }

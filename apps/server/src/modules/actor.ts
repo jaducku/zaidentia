@@ -1,4 +1,5 @@
 import type { Permission } from '@zaidentia/shared';
+import { t } from '@zaidentia/shared/i18n';
 import type { AuditEntry } from '../platform/audit.js';
 import { forbidden } from '../platform/errors.js';
 
@@ -12,7 +13,7 @@ export interface Actor {
 }
 
 export function requirePermission(actor: Actor, permission: Permission): void {
-  if (!actor.permissions.has(permission)) throw forbidden(`권한이 없습니다 (${permission})`);
+  if (!actor.permissions.has(permission)) throw forbidden(t`권한이 없습니다 (${permission})`);
 }
 
 export const SYSTEM_ACTOR: Actor = {

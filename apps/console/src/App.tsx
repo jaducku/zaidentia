@@ -1,4 +1,4 @@
-import { currentLocale, LOCALE_NAMES, LOCALES, type Locale } from '@zaidentia/shared/i18n';
+import { currentLocale, LOCALE_NAMES, LOCALES, type Locale, msg, t, tr } from '@zaidentia/shared/i18n';
 import { ApiError, applyLocale, LOGIN_ERRORS, useLoad, usePath } from '@zaidentia/ui';
 import {
   Activity,
@@ -80,11 +80,11 @@ interface NavEntry {
 }
 const NAV: { section: string; items: NavEntry[] }[] = [
   {
-    section: '운영',
+    section: msg('운영'),
     items: [
       {
         path: '/',
-        label: '대시보드',
+        label: msg('대시보드'),
         icon: LayoutDashboard,
         render: (me, go) => <OverviewPage me={me} go={go} />,
       },
@@ -95,55 +95,55 @@ const NAV: { section: string; items: NavEntry[] }[] = [
     items: [
       {
         path: '/mcp/traffic',
-        label: '트래픽 관측',
+        label: msg('트래픽 관측'),
         icon: Activity,
         perm: 'admin:mcp',
         render: () => <TrafficPage />,
       },
       {
         path: '/mcp/tools',
-        label: '도구 카탈로그',
+        label: msg('도구 카탈로그'),
         icon: Wrench,
         perm: 'admin:mcp',
         render: (me) => <ToolsPage me={me} />,
       },
       {
         path: '/mcp/calls',
-        label: '호출 로그',
+        label: msg('호출 로그'),
         icon: ScrollText,
         perm: 'admin:mcp',
         render: () => <ToolCallsPage />,
       },
       {
         path: '/mcp/tokens',
-        label: '개인 액세스 토큰',
+        label: msg('개인 액세스 토큰'),
         icon: Ticket,
         perm: 'admin:mcp',
         render: () => <TokensPage />,
       },
-      { path: '/mcp/connect', label: '연결 안내', icon: Plug, render: () => <ConnectionPage /> },
+      { path: '/mcp/connect', label: msg('연결 안내'), icon: Plug, render: () => <ConnectionPage /> },
     ],
   },
   {
-    section: '접근 관리',
+    section: msg('접근 관리'),
     items: [
       {
         path: '/users',
-        label: '사용자',
+        label: msg('사용자'),
         icon: Users,
         perm: 'admin:users',
         render: (me) => <UsersPage me={me} />,
       },
       {
         path: '/roles',
-        label: '역할·권한',
+        label: msg('역할·권한'),
         icon: KeyRound,
         perm: 'admin:users',
         render: () => <RolesPage />,
       },
       {
         path: '/delegations',
-        label: '결재 위임',
+        label: msg('결재 위임'),
         icon: ArrowRightLeft,
         perm: 'admin:users',
         render: () => <DelegationsPage />,
@@ -151,19 +151,25 @@ const NAV: { section: string; items: NavEntry[] }[] = [
     ],
   },
   {
-    section: '보안·시스템',
+    section: msg('보안·시스템'),
     items: [
       {
         path: '/audit',
-        label: '감사 로그',
+        label: msg('감사 로그'),
         icon: ShieldCheck,
         perm: 'admin:audit',
         render: () => <AuditPage />,
       },
-      { path: '/mail', label: '메일 발송함', icon: Mail, perm: 'admin:system', render: () => <MailPage /> },
+      {
+        path: '/mail',
+        label: msg('메일 발송함'),
+        icon: Mail,
+        perm: 'admin:system',
+        render: () => <MailPage />,
+      },
       {
         path: '/system',
-        label: '시스템 정보',
+        label: msg('시스템 정보'),
         icon: ServerCog,
         perm: 'admin:system',
         render: () => <SystemPage />,
@@ -171,11 +177,11 @@ const NAV: { section: string; items: NavEntry[] }[] = [
     ],
   },
   {
-    section: '내 계정',
+    section: msg('내 계정'),
     items: [
       {
         path: '/me/tokens',
-        label: '내 MCP 토큰',
+        label: msg('내 MCP 토큰'),
         icon: KeySquare,
         perm: 'mcp:pat',
         self: true,
@@ -217,7 +223,7 @@ function BrandMark({ className }: { className?: string }) {
 function Login({ error }: { error?: string | undefined }) {
   const params = new URLSearchParams(window.location.search);
   const code = params.get('login_error');
-  const message = code ? (LOGIN_ERRORS[code] ?? `로그인 실패 (${code})`) : error;
+  const message = code ? (LOGIN_ERRORS[code] ?? t`로그인 실패 (${code})`) : error;
   const returnTo = window.location.pathname.startsWith(BASE) ? window.location.pathname : BASE;
   return (
     <div className="bg-muted/40 grid min-h-svh place-items-center p-6">
@@ -227,10 +233,8 @@ function Login({ error }: { error?: string | undefined }) {
       <Card className="w-full max-w-sm">
         <CardHeader>
           <BrandMark className="mb-2 size-10 text-base" />
-          <CardTitle className="text-xl">SRM 관리 콘솔</CardTitle>
-          <CardDescription>
-            사용자·권한, MCP 도구와 트래픽, 감사 로그를 관리합니다. 조직 계정(SSO)으로 로그인하세요.
-          </CardDescription>
+          <CardTitle className="text-xl">{t`SRM 관리 콘솔`}</CardTitle>
+          <CardDescription>{t`사용자·권한, MCP 도구와 트래픽, 감사 로그를 관리합니다. 조직 계정(SSO)으로 로그인하세요.`}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
           {message && (
@@ -239,12 +243,9 @@ function Login({ error }: { error?: string | undefined }) {
             </Notice>
           )}
           <Button asChild size="lg">
-            <a href={api.loginUrl(returnTo)}>SSO로 로그인</a>
+            <a href={api.loginUrl(returnTo)}>{t`SSO로 로그인`}</a>
           </Button>
-          <p className="text-muted-foreground text-xs">
-            업무 화면은 Claude·ChatGPT의 MCP 앱으로 제공됩니다. 관리자가 아닌 사용자는 로그인하면 MCP 개인
-            액세스 토큰(PAT) 발급 화면만 볼 수 있습니다.
-          </p>
+          <p className="text-muted-foreground text-xs">{t`업무 화면은 Claude·ChatGPT의 MCP 앱으로 제공됩니다. 관리자가 아닌 사용자는 로그인하면 MCP 개인 액세스 토큰(PAT) 발급 화면만 볼 수 있습니다.`}</p>
         </CardContent>
       </Card>
     </div>
@@ -252,9 +253,9 @@ function Login({ error }: { error?: string | undefined }) {
 }
 
 const THEME_OPTIONS: { value: ThemeMode; label: string; icon: ComponentType<{ className?: string }> }[] = [
-  { value: 'light', label: '라이트', icon: Sun },
-  { value: 'dark', label: '다크', icon: Moon },
-  { value: 'system', label: '시스템 설정', icon: Monitor },
+  { value: 'light', label: msg('라이트'), icon: Sun },
+  { value: 'dark', label: msg('다크'), icon: Moon },
+  { value: 'system', label: msg('시스템 설정'), icon: Monitor },
 ];
 
 function ThemeMenu() {
@@ -262,23 +263,23 @@ function ThemeMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="화면 테마">
+        <Button variant="ghost" size="icon" aria-label={t`화면 테마`}>
           <Sun className="dark:hidden" />
           <Moon className="hidden dark:block" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuLabel>화면 테마</DropdownMenuLabel>
+        <DropdownMenuLabel>{t`화면 테마`}</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={mode} onValueChange={(v) => setMode(v as ThemeMode)}>
           {THEME_OPTIONS.map((o) => (
             <DropdownMenuRadioItem key={o.value} value={o.value}>
               <o.icon className="size-4" />
-              {o.label}
+              {tr(o.label)}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuLabel>언어</DropdownMenuLabel>
+        <DropdownMenuLabel>{t`언어`}</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={currentLocale()}
           onValueChange={(v) => void changeLanguage(v as Locale)}
@@ -339,7 +340,7 @@ function SidebarBrand({ collapsed, isAdmin }: { collapsed: boolean; isAdmin: boo
       {!collapsed && (
         <div className="min-w-0 leading-tight">
           <div className="truncate text-sm font-semibold">Zaidentia SRM</div>
-          <div className="text-muted-foreground text-xs">{isAdmin ? '관리 콘솔' : '내 계정'}</div>
+          <div className="text-muted-foreground text-xs">{isAdmin ? t`관리 콘솔` : t`내 계정`}</div>
         </div>
       )}
     </div>
@@ -358,14 +359,14 @@ function SidebarNav({
   onSelect: (path: string) => void;
 }) {
   return (
-    <nav className="flex-1 overflow-y-auto px-2 pb-4" aria-label="콘솔 메뉴">
+    <nav className="flex-1 overflow-y-auto px-2 pb-4" aria-label={t`콘솔 메뉴`}>
       {nav.map((s, idx) => (
         <div key={s.section} className={collapsed ? 'pt-2' : 'pt-4'}>
           {collapsed ? (
             idx > 0 && <div className="bg-sidebar-border mx-2 mb-2 h-px" />
           ) : (
             <div className="text-muted-foreground px-2 pb-1.5 text-[11px] font-medium tracking-wide">
-              {s.section}
+              {tr(s.section)}
             </div>
           )}
           <ul className="grid gap-0.5">
@@ -376,8 +377,8 @@ function SidebarNav({
                   <button
                     type="button"
                     aria-current={active ? 'page' : undefined}
-                    aria-label={collapsed ? i.label : undefined}
-                    title={collapsed ? i.label : undefined}
+                    aria-label={collapsed ? tr(i.label) : undefined}
+                    title={collapsed ? tr(i.label) : undefined}
                     onClick={() => onSelect(i.path)}
                     className={cn(
                       'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-sidebar-ring relative flex h-9 w-full items-center gap-2.5 rounded-md text-left text-sm outline-hidden transition-colors focus-visible:ring-2 [&_svg]:size-4 [&_svg]:shrink-0',
@@ -392,7 +393,7 @@ function SidebarNav({
                       />
                     )}
                     <i.icon className={active ? 'text-sidebar-primary' : 'text-muted-foreground'} />
-                    {!collapsed && <span className="truncate">{i.label}</span>}
+                    {!collapsed && <span className="truncate">{tr(i.label)}</span>}
                   </button>
                 </li>
               );
@@ -411,7 +412,7 @@ function UserMenu({ me, collapsed }: { me: Me; collapsed: boolean }) {
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            aria-label={collapsed ? `${me.name} 계정 메뉴` : undefined}
+            aria-label={collapsed ? t`${me.name} 계정 메뉴` : undefined}
             className={cn(
               'hover:bg-sidebar-accent focus-visible:ring-sidebar-ring flex w-full items-center gap-2 rounded-md p-2 text-left outline-hidden focus-visible:ring-2',
               collapsed && 'justify-center p-1.5',
@@ -434,12 +435,12 @@ function UserMenu({ me, collapsed }: { me: Me; collapsed: boolean }) {
         <DropdownMenuContent side="top" align="start" className="w-56">
           <DropdownMenuLabel className="font-normal">
             <div className="text-sm font-medium">{me.name}</div>
-            <div className="text-muted-foreground text-xs">{me.roles.join(', ') || '역할 없음'}</div>
+            <div className="text-muted-foreground text-xs">{me.roles.join(', ') || t`역할 없음`}</div>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => void api.logout()}>
             <LogOut />
-            로그아웃
+            {t`로그아웃`}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -490,7 +491,7 @@ function Shell({ me }: { me: Me }) {
         <UserMenu me={me} collapsed={collapsed} />
       </aside>
       <Sheet open={drawer} onOpenChange={setDrawer}>
-        <SheetContent title="콘솔 메뉴" className="md:hidden">
+        <SheetContent title={t`콘솔 메뉴`} className="md:hidden">
           <SidebarBrand collapsed={false} isAdmin={isAdmin} />
           <SidebarNav
             nav={nav}
@@ -510,17 +511,17 @@ function Shell({ me }: { me: Me }) {
             variant="ghost"
             size="icon"
             onClick={toggle}
-            aria-label="메뉴 열기·접기 (Ctrl+B)"
-            title="메뉴 열기·접기 (Ctrl+B)"
+            aria-label={t`메뉴 열기·접기 (Ctrl+B)`}
+            title={t`메뉴 열기·접기 (Ctrl+B)`}
             className="shrink-0"
           >
             <PanelLeft />
           </Button>
           <div className="bg-border mx-1 h-4 w-px" aria-hidden="true" />
           <div className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-sm">
-            <span className="hidden sm:inline">{section}</span>
+            <span className="hidden sm:inline">{tr(section)}</span>
             <ChevronRight className="hidden size-3.5 sm:inline" />
-            <span className="text-foreground truncate font-medium">{current.label}</span>
+            <span className="text-foreground truncate font-medium">{tr(current.label)}</span>
           </div>
           <div className="ml-auto flex items-center gap-1">
             <ThemeMenu />
@@ -545,10 +546,7 @@ class PageErrorBoundary extends Component<{ children: ReactNode }, { error: Erro
   override render() {
     if (!this.state.error) return this.props.children;
     return (
-      <Notice tone="error">
-        화면을 표시하는 중 오류가 발생했습니다: {this.state.error.message}. 새로고침 후에도 반복되면
-        관리자에게 알려 주세요.
-      </Notice>
+      <Notice tone="error">{t`화면을 표시하는 중 오류가 발생했습니다: ${this.state.error.message}. 새로고침 후에도 반복되면 관리자에게 알려 주세요.`}</Notice>
     );
   }
 }

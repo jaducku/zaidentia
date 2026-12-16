@@ -2,6 +2,7 @@ import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import { itemCategories } from '@zaidentia/db';
 import { applicationUpdateInput, documentMetaInput, portalRegisterInput } from '@zaidentia/shared';
+import { t } from '@zaidentia/shared/i18n';
 import { asc } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify';
 import { z } from 'zod';
@@ -45,10 +46,10 @@ export async function readUpload(request: FastifyRequest, maxBytes: number) {
   const part = await request.file({
     limits: { fileSize: maxBytes, files: 1, fields: 20, fieldSize: 10_000 },
   });
-  if (!part) throw new DomainError('VALIDATION', '파일이 없습니다');
+  if (!part) throw new DomainError('VALIDATION', t`파일이 없습니다`);
   const data = await part.toBuffer();
   if (part.file.truncated) {
-    throw new DomainError('VALIDATION', `파일이 너무 큽니다 (최대 ${Math.floor(maxBytes / 1024 / 1024)}MB)`);
+    throw new DomainError('VALIDATION', t`파일이 너무 큽니다 (최대 ${Math.floor(maxBytes / 1024 / 1024)}MB)`);
   }
   const fields: Record<string, string> = {};
   for (const [k, v] of Object.entries(part.fields)) {

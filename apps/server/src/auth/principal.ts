@@ -1,8 +1,8 @@
 import { type Db, roles, userRoles, users } from '@zaidentia/db';
 import { isPermission, type Permission } from '@zaidentia/shared';
 import { isLocale, type Locale } from '@zaidentia/shared/i18n';
-import { defaultLocale } from '../platform/i18n.js';
 import { eq } from 'drizzle-orm';
+import { defaultLocale } from '../platform/i18n.js';
 
 export interface Principal {
   userId: string;

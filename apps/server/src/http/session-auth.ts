@@ -1,5 +1,6 @@
 import rateLimit from '@fastify/rate-limit';
 import type { Permission } from '@zaidentia/shared';
+import { t } from '@zaidentia/shared/i18n';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import * as oidc from 'openid-client';
 import { resolveUser, touchLastLogin } from '../auth/identity.js';
@@ -58,7 +59,7 @@ export async function registerSessionAuth(app: FastifyInstance, ctx: AppContext,
         actorType: opts.userType === 'supplier' ? 'supplier' : 'user',
         actorUserId: session.userId,
         action: 'auth.logout',
-        summary: `${opts.app} 로그아웃`,
+        summary: t`${opts.app} 로그아웃`,
         ip: request.ip,
       });
     }
@@ -196,7 +197,7 @@ async function registerOidcLogin(
           actorUserId: resolved.ok ? resolved.userId : null,
           action: 'auth.login',
           outcome: 'denied',
-          summary: `${opts.app} 로그인 거부`,
+          summary: t`${opts.app} 로그인 거부`,
           data: {
             sub: claims.sub,
             email: claims.email ?? null,
@@ -217,7 +218,7 @@ async function registerOidcLogin(
         actorType,
         actorUserId: resolved.userId,
         action: 'auth.login',
-        summary: `${opts.app} 로그인`,
+        summary: t`${opts.app} 로그인`,
         ip: request.ip,
       });
       return reply.redirect(flow.returnTo);
@@ -250,7 +251,7 @@ export function actorFrom(request: FastifyRequest, channel: 'console' | 'portal'
 
 export function requirePerm(request: FastifyRequest, reply: FastifyReply, permission: Permission): boolean {
   if (request.principal?.permissions.has(permission)) return true;
-  void reply.code(403).send({ error: 'forbidden', message: `권한이 없습니다 (${permission})` });
+  void reply.code(403).send({ error: 'forbidden', message: t`권한이 없습니다 (${permission})` });
   return false;
 }
 

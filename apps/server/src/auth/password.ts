@@ -1,4 +1,5 @@
 import { randomBytes, randomInt, type ScryptOptions, scrypt, timingSafeEqual } from 'node:crypto';
+import { t } from '@zaidentia/shared/i18n';
 
 /**
  * Password hashing with scrypt (node:crypto, no native add-ons).
@@ -49,14 +50,14 @@ export const PASSWORD_MIN_LENGTH = 12;
 
 /** Returns a Korean message describing the first violated rule, or null if acceptable. */
 export function passwordPolicyViolation(password: string, loginId?: string): string | null {
-  if (password.length < PASSWORD_MIN_LENGTH) return `비밀번호는 ${PASSWORD_MIN_LENGTH}자 이상이어야 합니다.`;
-  if (password.length > 128) return '비밀번호는 128자 이하여야 합니다.';
+  if (password.length < PASSWORD_MIN_LENGTH) return t`비밀번호는 ${PASSWORD_MIN_LENGTH}자 이상이어야 합니다.`;
+  if (password.length > 128) return t`비밀번호는 128자 이하여야 합니다.`;
   const classes = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter((re) => re.test(password)).length;
-  if (classes < 3) return '영문 대문자, 소문자, 숫자, 특수문자 중 3종류 이상을 포함해야 합니다.';
-  if (/(.)\1\1\1/.test(password)) return '같은 문자를 4번 이상 연속으로 사용할 수 없습니다.';
+  if (classes < 3) return t`영문 대문자, 소문자, 숫자, 특수문자 중 3종류 이상을 포함해야 합니다.`;
+  if (/(.)\1\1\1/.test(password)) return t`같은 문자를 4번 이상 연속으로 사용할 수 없습니다.`;
   const local = loginId?.toLowerCase().split('@')[0];
   if (local && local.length >= 4 && password.toLowerCase().includes(local))
-    return '비밀번호에 로그인 ID를 포함할 수 없습니다.';
+    return t`비밀번호에 로그인 ID를 포함할 수 없습니다.`;
   return null;
 }
 

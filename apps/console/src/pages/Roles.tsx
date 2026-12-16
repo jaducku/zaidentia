@@ -1,3 +1,4 @@
+import { t, tx } from '@zaidentia/shared/i18n';
 import { useLoad } from '@zaidentia/ui';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
@@ -33,12 +34,12 @@ export function RolesPage() {
   return (
     <>
       <PageHeader
-        title="역할·권한"
-        description="역할에 권한을 묶어 사용자에게 부여합니다. MCP 도구 노출도 이 권한으로 결정됩니다."
+        title={t`역할·권한`}
+        description={t`역할에 권한을 묶어 사용자에게 부여합니다. MCP 도구 노출도 이 권한으로 결정됩니다.`}
         actions={
           <Button onClick={() => setEditing('new')}>
             <Plus />
-            역할 추가
+            {t`역할 추가`}
           </Button>
         }
       />
@@ -48,21 +49,21 @@ export function RolesPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>역할</TableHead>
-                <TableHead>설명</TableHead>
-                <TableHead className="text-right">권한 수</TableHead>
-                <TableHead className="text-right">사용자</TableHead>
+                <TableHead>{t`역할`}</TableHead>
+                <TableHead>{t`설명`}</TableHead>
+                <TableHead className="text-right">{t`권한 수`}</TableHead>
+                <TableHead className="text-right">{t`사용자`}</TableHead>
                 <TableHead />
               </TableRow>
             </TableHeader>
             <TableBody className="tabular">
-              {roles.data && !roles.data.length && <TableEmpty colSpan={5}>역할이 없습니다.</TableEmpty>}
+              {roles.data && !roles.data.length && <TableEmpty colSpan={5}>{t`역할이 없습니다.`}</TableEmpty>}
               {roles.data?.map((r) => (
                 <TableRow key={r.id}>
                   <TableCell>
                     <div className="flex items-center gap-2">
                       <span className="font-medium">{r.name}</span>
-                      {r.isSystem && <Badge variant="info">기본</Badge>}
+                      {r.isSystem && <Badge variant="info">{t`기본`}</Badge>}
                     </div>
                     <Mono className="text-muted-foreground">{r.code}</Mono>
                   </TableCell>
@@ -72,9 +73,7 @@ export function RolesPage() {
                   <TableCell className="text-right">{r.permissions.length}</TableCell>
                   <TableCell className="text-right">{r.userCount}</TableCell>
                   <TableCell className="text-right">
-                    <Button variant="outline" size="xs" onClick={() => setEditing(r)}>
-                      편집
-                    </Button>
+                    <Button variant="outline" size="xs" onClick={() => setEditing(r)}>{t`편집`}</Button>
                   </TableCell>
                 </TableRow>
               ))}
@@ -133,7 +132,7 @@ function RoleDialog({
 
   return (
     <AppDialog
-      title={role ? `역할 편집 · ${role.name}` : '역할 추가'}
+      title={role ? t`역할 편집 · ${role.name}` : t`역할 추가`}
       onClose={onClose}
       className="sm:max-w-2xl"
     >
@@ -144,30 +143,31 @@ function RoleDialog({
           </Notice>
         )}
         {role?.isSystem && (
-          <Notice tone="info" className="mb-0">
-            기본 역할입니다. 권한을 바꾸면 이 역할을 가진 모든 사용자에게 즉시 적용됩니다.
-          </Notice>
+          <Notice
+            tone="info"
+            className="mb-0"
+          >{t`기본 역할입니다. 권한을 바꾸면 이 역할을 가진 모든 사용자에게 즉시 적용됩니다.`}</Notice>
         )}
         {!role && (
-          <Field label="코드" htmlFor="role-code">
+          <Field label={t`코드`} htmlFor="role-code">
             <Input
               id="role-code"
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              placeholder="예: sourcing_lead"
+              placeholder={t`예: sourcing_lead`}
             />
           </Field>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="이름" htmlFor="role-name">
+          <Field label={t`이름`} htmlFor="role-name">
             <Input id="role-name" value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
-          <Field label="설명" htmlFor="role-desc">
+          <Field label={t`설명`} htmlFor="role-desc">
             <Input id="role-desc" value={description} onChange={(e) => setDescription(e.target.value)} />
           </Field>
         </div>
         <div className="grid gap-3">
-          <div className="text-muted-foreground text-xs font-medium">권한 ({selected.size})</div>
+          <div className="text-muted-foreground text-xs font-medium">{t`권한 (${selected.size})`}</div>
           {groups.map((g) => (
             <fieldset key={g} className="rounded-lg border p-3">
               <legend className="px-1 font-mono text-xs">{g}</legend>
@@ -200,12 +200,8 @@ function RoleDialog({
         </div>
       </div>
       <DialogFooter>
-        <Button variant="outline" onClick={onClose}>
-          취소
-        </Button>
-        <Button disabled={busy || !name || (!role && !code)} onClick={() => void save()}>
-          저장
-        </Button>
+        <Button variant="outline" onClick={onClose}>{tx('verb')`취소`}</Button>
+        <Button disabled={busy || !name || (!role && !code)} onClick={() => void save()}>{t`저장`}</Button>
       </DialogFooter>
     </AppDialog>
   );

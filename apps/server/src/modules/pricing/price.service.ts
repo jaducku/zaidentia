@@ -26,6 +26,7 @@ import {
   type PriceState,
   type ShouldCostSetInput,
 } from '@zaidentia/shared';
+import { intlLocale, t } from '@zaidentia/shared/i18n';
 import {
   and,
   asc,
@@ -237,7 +238,7 @@ export class PriceService {
       .leftJoin(auctions, eq(auctions.id, priceRecords.auctionId))
       .leftJoin(users, eq(users.id, priceRecords.createdBy))
       .where(eq(priceRecords.id, id));
-    if (!r) throw notFound('단가', id);
+    if (!r) throw notFound(t`단가`, id);
     return toView(r, today());
   }
 
@@ -248,7 +249,7 @@ export class PriceService {
       const supplier = await resolveSupplier(tx, input.supplierId, input.supplierCode);
       const uom = input.uom ?? item.uom;
       const [unit] = await tx.select({ code: uoms.code }).from(uoms).where(eq(uoms.code, uom));
-      if (!unit) throw new DomainError('VALIDATION', `등록되지 않은 단위입니다: ${uom}`);
+      if (!unit) throw new DomainError('VALIDATION', t`등록되지 않은 단위입니다: ${uom}`);
       const id = await this.apply(
         tx,
         {
@@ -320,12 +321,13 @@ export class PriceService {
       .insert(priceRecords)
       .values({ ...v, createdBy: actor.userId })
       .returning({ id: priceRecords.id });
+    const detail = `${item?.code} ${item?.name} / ${sup?.name}: ${v.unitPrice.toLocaleString(intlLocale())} ${v.currency}${v.minQty ? t` (${v.minQty} 이상)` : ''}, ${v.validFrom}~${v.validTo ?? ''}`;
     await appendAudit(tx, {
       ...actor.audit,
       action: 'price.set',
       entityType: 'price',
       entityId: row!.id,
-      summary: `단가 ${v.source === 'rfx' ? '반영' : '등록'} ${item?.code} ${item?.name} / ${sup?.name}: ${v.unitPrice.toLocaleString('ko-KR')} ${v.currency}${v.minQty ? ` (${v.minQty} 이상)` : ''}, ${v.validFrom}~${v.validTo ?? ''}`,
+      summary: v.source === 'rfx' ? t`단가 반영 ${detail}` : t`단가 등록 ${detail}`,
       data: { reason: v.reason, source: v.source, closed, superseded },
     });
     return row!.id;
@@ -339,10 +341,10 @@ export class PriceService {
         .from(priceRecords)
         .where(eq(priceRecords.id, input.priceId))
         .for('update');
-      if (!r) throw notFound('단가', input.priceId);
-      if (r.status !== 'active') throw invalidState('이미 대체되었거나 취소된 단가입니다.');
+      if (!r) throw notFound(t`단가`, input.priceId);
+      if (r.status !== 'active') throw invalidState(t`이미 대체되었거나 취소된 단가입니다.`);
       if (r.validTo && r.validTo < input.validTo)
-        throw invalidState(`이미 ${r.validTo}에 종료되는 단가입니다.`);
+        throw invalidState(t`이미 ${r.validTo}에 종료되는 단가입니다.`);
       // Ending before it starts withdraws it.
       const cancel = input.validTo < r.validFrom;
       await tx
@@ -354,7 +356,7 @@ export class PriceService {
         action: cancel ? 'price.cancel' : 'price.end',
         entityType: 'price',
         entityId: r.id,
-        summary: cancel ? '단가 취소' : `단가 종료일 ${input.validTo}`,
+        summary: cancel ? t`단가 취소` : t`단가 종료일 ${input.validTo}`,
         data: { reason: input.reason, previousValidTo: r.validTo },
       });
       return this.get(r.id, actor, tx);
@@ -400,7 +402,7 @@ export class PriceService {
           source: 'rfx',
           rfxId,
           rfxAwardId: r.award.id,
-          reason: `${r.rfxCode} 낙찰`,
+          reason: t`${r.rfxCode} 낙찰`,
         },
         actor,
       );
@@ -443,7 +445,7 @@ export class PriceService {
 
   /** The supplier's own agreed prices (portal). */
   async portalList(actor: Actor) {
-    if (!actor.supplierId) throw new DomainError('FORBIDDEN', '협력사 사용자만 이용할 수 있습니다.');
+    if (!actor.supplierId) throw new DomainError('FORBIDDEN', t`협력사 사용자만 이용할 수 있습니다.`);
     const asOf = today();
     const rows = await this.db
       .select({
@@ -499,7 +501,7 @@ export class PriceService {
         action: 'should_cost.set',
         entityType: 'item',
         entityId: item.id,
-        summary: `적정 원가 등록 ${item.code} ${item.name}: ${b.total.toLocaleString('ko-KR')} ${row!.currency}`,
+        summary: t`적정 원가 등록 ${item.code} ${item.name}: ${b.total.toLocaleString(intlLocale())} ${row!.currency}`,
         data: { totals: b.totals },
       });
       return (await this.shouldCostOf(item.id, actor, tx))!;
@@ -614,9 +616,9 @@ async function resolveItem(
     .select({ id: items.id, code: items.code, name: items.name, uom: items.uom, status: items.status })
     .from(items)
     .where(itemId ? eq(items.id, itemId) : eq(items.code, itemCode ?? ''));
-  if (!item) throw notFound('품목', itemId ?? itemCode ?? '');
+  if (!item) throw notFound(t`품목`, itemId ?? itemCode ?? '');
   if (activeOnly && item.status !== 'active')
-    throw new DomainError('VALIDATION', `사용 중지된 품목입니다: ${item.code}`);
+    throw new DomainError('VALIDATION', t`사용 중지된 품목입니다: ${item.code}`);
   return item;
 }
 
@@ -625,8 +627,8 @@ async function resolveSupplier(db: DbOrTx, supplierId: string | undefined, suppl
     .select({ id: suppliers.id, code: suppliers.code, name: suppliers.name, status: suppliers.status })
     .from(suppliers)
     .where(supplierId ? eq(suppliers.id, supplierId) : eq(suppliers.code, supplierCode ?? ''));
-  if (!s) throw notFound('협력사', supplierId ?? supplierCode ?? '');
+  if (!s) throw notFound(t`협력사`, supplierId ?? supplierCode ?? '');
   if (s.status === 'blocked')
-    throw new DomainError('VALIDATION', `거래불가 협력사에는 단가를 등록할 수 없습니다: ${s.name}`);
+    throw new DomainError('VALIDATION', t`거래불가 협력사에는 단가를 등록할 수 없습니다: ${s.name}`);
   return s;
 }

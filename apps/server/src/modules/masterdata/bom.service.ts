@@ -15,6 +15,7 @@ import {
   PROCUREMENT_LABELS,
   type ProcurementType,
 } from '@zaidentia/shared';
+import { t } from '@zaidentia/shared/i18n';
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { appendAudit } from '../../platform/audit.js';
 import { conflict, DomainError, invalidState, isUniqueViolation, notFound } from '../../platform/errors.js';
@@ -151,7 +152,7 @@ export class BomService {
       .from(items)
       .where(ref.itemId ? eq(items.id, ref.itemId) : eq(items.code, ref.itemCode ?? ''))
       .limit(1);
-    if (!row) throw notFound('품목', ref.itemId ?? ref.itemCode ?? '');
+    if (!row) throw notFound(t`품목`, ref.itemId ?? ref.itemCode ?? '');
     return toItemRef(row);
   }
 
@@ -180,7 +181,9 @@ export class BomService {
     if (!pick) {
       throw new DomainError(
         'NOT_FOUND',
-        `${item.code} ${item.name}의 ${BOM_TYPE_LABELS[ref.bomType]}${revision ? ` (리비전 ${revision})` : ''}가 없습니다.`,
+        revision
+          ? t`${item.code} ${item.name}의 ${BOM_TYPE_LABELS[ref.bomType]} (리비전 ${revision})가 없습니다.`
+          : t`${item.code} ${item.name}의 ${BOM_TYPE_LABELS[ref.bomType]}가 없습니다.`,
       );
     }
     return pick;
@@ -268,7 +271,7 @@ export class BomService {
         if (!PARENT_TYPES.includes(parent.itemType)) {
           throw new DomainError(
             'VALIDATION',
-            `${parent.itemTypeLabel} 품목(${parent.code})에는 BOM을 만들 수 없습니다. 완제품·반제품·부품만 가능합니다.`,
+            t`${parent.itemTypeLabel} 품목(${parent.code})에는 BOM을 만들 수 없습니다. 완제품·반제품·부품만 가능합니다.`,
           );
         }
         const [h] = await tx
@@ -295,7 +298,7 @@ export class BomService {
           action: 'bom.create',
           entityType: 'bom',
           entityId: h!.id,
-          summary: `BOM 작성: ${parent.code} ${parent.name} 리비전 ${input.revision} (${lines.length}개 라인)`,
+          summary: t`BOM 작성: ${parent.code} ${parent.name} 리비전 ${input.revision} (${lines.length}개 라인)`,
           data: { itemId: parent.id, bomType: input.bomType, revision: input.revision },
         });
         return this.detail(h!.id, tx);
@@ -303,7 +306,7 @@ export class BomService {
     } catch (err) {
       if (isUniqueViolation(err, 'bom_headers_item_type_rev_uq'))
         throw conflict(
-          `이미 같은 리비전(${input.revision})의 BOM이 있습니다. 새 리비전은 bom_revise로 만드세요.`,
+          t`이미 같은 리비전(${input.revision})의 BOM이 있습니다. 새 리비전은 bom_revise로 만드세요.`,
         );
       throw err;
     }
@@ -326,16 +329,16 @@ export class BomService {
       if (component.id === parentItemId) {
         throw new DomainError(
           'VALIDATION',
-          `모품목(${component.code})을 자기 자신의 구성품으로 넣을 수 없습니다.`,
+          t`모품목(${component.code})을 자기 자신의 구성품으로 넣을 수 없습니다.`,
         );
       }
       const lineNo = l.lineNo ?? Math.ceil((next + 1) / 10) * 10;
-      if (used.has(lineNo)) throw new DomainError('VALIDATION', `라인 번호 ${lineNo}가 중복됩니다.`);
+      if (used.has(lineNo)) throw new DomainError('VALIDATION', t`라인 번호 ${lineNo}가 중복됩니다.`);
       used.add(lineNo);
       next = Math.max(next, lineNo);
       const uom = l.uom ?? component.uom;
       const [u] = await tx.select({ code: uoms.code }).from(uoms).where(eq(uoms.code, uom)).limit(1);
-      if (!u) throw new DomainError('VALIDATION', `등록되지 않은 단위입니다: ${uom}`);
+      if (!u) throw new DomainError('VALIDATION', t`등록되지 않은 단위입니다: ${uom}`);
       out.push({
         lineNo,
         componentItemId: component.id,
@@ -374,7 +377,7 @@ export class BomService {
       const parent = await this.resolveItem({ itemId: parentItemId }, tx);
       throw new DomainError(
         'VALIDATION',
-        `순환 구조입니다: ${parent.code}이(가) 구성품의 하위 BOM에 이미 포함되어 있습니다.`,
+        t`순환 구조입니다: ${parent.code}이(가) 구성품의 하위 BOM에 이미 포함되어 있습니다.`,
       );
     }
   }
@@ -384,7 +387,7 @@ export class BomService {
     if (!h) throw notFound('BOM', bomId);
     if (h.status !== 'draft') {
       throw invalidState(
-        `${BOM_STATUS_LABELS[h.status]} 상태의 BOM은 수정할 수 없습니다. bom_revise로 새 리비전을 만드세요.`,
+        t`${BOM_STATUS_LABELS[h.status]} 상태의 BOM은 수정할 수 없습니다. bom_revise로 새 리비전을 만드세요.`,
         { status: h.status },
       );
     }
@@ -410,7 +413,7 @@ export class BomService {
           summary.push(`+${row!.lineNo}`);
         } else {
           const line = byNo.get(e.lineNo);
-          if (!line) throw new DomainError('VALIDATION', `라인 ${e.lineNo}이(가) 없습니다.`);
+          if (!line) throw new DomainError('VALIDATION', t`라인 ${e.lineNo}이(가) 없습니다.`);
           if (e.op === 'remove') {
             await tx.delete(bomLines).where(eq(bomLines.id, line.id));
             byNo.delete(e.lineNo);
@@ -423,7 +426,7 @@ export class BomService {
           }
         }
       }
-      if (byNo.size === 0) throw new DomainError('VALIDATION', 'BOM에는 최소 1개 라인이 있어야 합니다.');
+      if (byNo.size === 0) throw new DomainError('VALIDATION', t`BOM에는 최소 1개 라인이 있어야 합니다.`);
       await this.assertNoCycle(tx, h.itemId, h.bomType, added);
       await tx.update(bomHeaders).set({ updatedAt: new Date() }).where(eq(bomHeaders.id, h.id));
       await appendAudit(tx, {
@@ -431,7 +434,7 @@ export class BomService {
         action: 'bom.edit',
         entityType: 'bom',
         entityId: h.id,
-        summary: `BOM 라인 수정 (리비전 ${h.revision}): ${summary.join(' ')}`,
+        summary: t`BOM 라인 수정 (리비전 ${h.revision}): ${summary.join(' ')}`,
         data: { edits: input.edits },
       });
       return this.detail(h.id, tx);
@@ -447,7 +450,7 @@ export class BomService {
     input: { lines: BomLineInput[]; baseQty?: number; description?: string },
     actor: Actor,
   ): Promise<BomDetail> {
-    if (!input.lines.length) throw new DomainError('VALIDATION', 'BOM에는 최소 1개 라인이 있어야 합니다.');
+    if (!input.lines.length) throw new DomainError('VALIDATION', t`BOM에는 최소 1개 라인이 있어야 합니다.`);
     return this.db.transaction(async (tx) => {
       const h = await this.lockDraft(tx, bomId);
       await tx.delete(bomLines).where(eq(bomLines.bomId, h.id));
@@ -472,7 +475,7 @@ export class BomService {
         action: 'bom.replace_lines',
         entityType: 'bom',
         entityId: h.id,
-        summary: `BOM 구성 교체 (리비전 ${h.revision}): ${lines.length}개 라인`,
+        summary: t`BOM 구성 교체 (리비전 ${h.revision}): ${lines.length}개 라인`,
         data: { lines: lines.length },
       });
       return this.detail(h.id, tx);
@@ -497,7 +500,7 @@ export class BomService {
           .limit(1);
         if (openDraft) {
           throw invalidState(
-            `작성중인 리비전(${openDraft.revision})이 이미 있습니다. 그 리비전을 수정하거나 확정한 뒤 새로 만드세요.`,
+            t`작성중인 리비전(${openDraft.revision})이 이미 있습니다. 그 리비전을 수정하거나 확정한 뒤 새로 만드세요.`,
           );
         }
         const [h] = await tx
@@ -527,14 +530,14 @@ export class BomService {
           action: 'bom.revise',
           entityType: 'bom',
           entityId: h!.id,
-          summary: `BOM 리비전 생성: ${src.revision} → ${input.revision}${input.ecoNo ? ` (ECO ${input.ecoNo})` : ''}`,
+          summary: t`BOM 리비전 생성: ${src.revision} → ${input.revision}${input.ecoNo ? ` (ECO ${input.ecoNo})` : ''}`,
           data: { ...input, fromRevision: src.revision },
         });
         return this.detail(h!.id, tx);
       });
     } catch (err) {
       if (isUniqueViolation(err, 'bom_headers_item_type_rev_uq'))
-        throw conflict(`리비전 ${input.revision}이(가) 이미 있습니다.`);
+        throw conflict(t`리비전 ${input.revision}이(가) 이미 있습니다.`);
       throw err;
     }
   }
@@ -546,7 +549,7 @@ export class BomService {
       // Serialize releases of the same item/type.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`bom:${h.itemId}:${h.bomType}`}))`);
       const lines = await tx.select().from(bomLines).where(eq(bomLines.bomId, h.id));
-      if (!lines.length) throw invalidState('라인이 없는 BOM은 확정할 수 없습니다.');
+      if (!lines.length) throw invalidState(t`라인이 없는 BOM은 확정할 수 없습니다.`);
       await this.assertNoCycle(
         tx,
         h.itemId,
@@ -582,7 +585,7 @@ export class BomService {
         action: 'bom.release',
         entityType: 'bom',
         entityId: h.id,
-        summary: `BOM 확정: ${item.code} 리비전 ${h.revision}${previous.length ? ` (이전 ${previous.map((p) => p.revision).join(',')} 폐기)` : ''}`,
+        summary: t`BOM 확정: ${item.code} 리비전 ${h.revision}${previous.length ? t` (이전 ${previous.map((p) => p.revision).join(',')} 폐기)` : ''}`,
         data: { reason, obsoleted: previous.map((p) => p.revision) },
       });
       return this.detail(h.id, tx);
@@ -598,7 +601,7 @@ export class BomService {
         action: 'bom.discard',
         entityType: 'bom',
         entityId: h.id,
-        summary: `작성중 BOM 삭제: 리비전 ${h.revision}`,
+        summary: t`작성중 BOM 삭제: 리비전 ${h.revision}`,
       });
     });
   }
@@ -758,7 +761,7 @@ export class BomService {
   async compare(fromBomId: string, toBomId: string) {
     const [a, b] = await Promise.all([this.detail(fromBomId), this.detail(toBomId)]);
     if (a.header.item.id !== b.header.item.id) {
-      throw new DomainError('VALIDATION', '같은 모품목의 리비전끼리만 비교할 수 있습니다.');
+      throw new DomainError('VALIDATION', t`같은 모품목의 리비전끼리만 비교할 수 있습니다.`);
     }
     const key = (l: BomLineView) => `${l.component.id}|${l.position ?? ''}`;
     const before = new Map(a.lines.map((l) => [key(l), l]));

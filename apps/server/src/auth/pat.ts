@@ -5,6 +5,7 @@ import {
   type OAuthTokenVerifier,
 } from '@modelcontextprotocol/server';
 import { type Db, mcpAccessTokens, systemSettings, users } from '@zaidentia/db';
+import { t } from '@zaidentia/shared/i18n';
 import { and, count, desc, eq, gt, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { appendAudit } from '../platform/audit.js';
@@ -139,7 +140,7 @@ export class PatService {
   async setPolicy(input: PatPolicy, actor: PatActor): Promise<PatPolicy> {
     const value = patPolicySchema.parse(input);
     if (value.defaultDays > value.maxDays) {
-      throw new DomainError('VALIDATION', '기본 유효기간은 최대 유효기간보다 길 수 없습니다');
+      throw new DomainError('VALIDATION', t`기본 유효기간은 최대 유효기간보다 길 수 없습니다`);
     }
     await this.db.transaction(async (tx) => {
       await tx
@@ -156,7 +157,9 @@ export class PatService {
         action: 'mcp.pat.policy',
         entityType: 'system_setting',
         entityId: PAT_SETTINGS_KEY,
-        summary: `PAT 정책 변경 (사용 ${value.enabled ? '허용' : '중지'}, 최대 ${value.maxDays}일)`,
+        summary: value.enabled
+          ? t`PAT 정책 변경 (사용 허용, 최대 ${value.maxDays}일)`
+          : t`PAT 정책 변경 (사용 중지, 최대 ${value.maxDays}일)`,
         data: value,
       });
     });
@@ -188,13 +191,13 @@ export class PatService {
   ): Promise<{ token: string; item: PatView }> {
     const { name, expiresInDays } = patCreateInput.parse(input);
     const policy = await this.policy();
-    if (!policy.enabled) throw invalidState('관리자가 개인 액세스 토큰 발급을 중지했습니다');
+    if (!policy.enabled) throw invalidState(t`관리자가 개인 액세스 토큰 발급을 중지했습니다`);
     if (expiresInDays > policy.maxDays) {
-      throw new DomainError('VALIDATION', `유효기간은 최대 ${policy.maxDays}일까지 정할 수 있습니다`);
+      throw new DomainError('VALIDATION', t`유효기간은 최대 ${policy.maxDays}일까지 정할 수 있습니다`);
     }
     const principal = await loadPrincipal(this.db, userId);
     if (principal?.userType !== 'internal' || !principal.permissions.has('mcp:pat')) {
-      throw forbidden('개인 액세스 토큰을 발급할 권한이 없습니다 (mcp:pat)');
+      throw forbidden(t`개인 액세스 토큰을 발급할 권한이 없습니다 (mcp:pat)`);
     }
     const generated = generatePat();
     const expiresAt = new Date(Date.now() + expiresInDays * 86_400_000);
@@ -207,7 +210,7 @@ export class PatService {
         .where(and(eq(mcpAccessTokens.userId, userId), activeCond()));
       if ((active?.n ?? 0) >= PAT_MAX_ACTIVE_PER_USER) {
         throw invalidState(
-          `사용 중인 토큰이 ${PAT_MAX_ACTIVE_PER_USER}개입니다. 쓰지 않는 토큰을 폐기한 뒤 발급하세요`,
+          t`사용 중인 토큰이 ${PAT_MAX_ACTIVE_PER_USER}개입니다. 쓰지 않는 토큰을 폐기한 뒤 발급하세요`,
         );
       }
       const [inserted] = await tx
@@ -229,7 +232,7 @@ export class PatService {
         action: 'mcp.pat.create',
         entityType: 'mcp_access_token',
         entityId: inserted.id,
-        summary: `개인 액세스 토큰 발급: ${name} (${expiresInDays}일)`,
+        summary: t`개인 액세스 토큰 발급: ${name} (${expiresInDays}일)`,
         data: { ownerId: userId, name, tokenPrefix: generated.prefix, expiresAt: expiresAt.toISOString() },
       });
       return inserted;
@@ -250,7 +253,7 @@ export class PatService {
         )
         .limit(1)
         .for('update');
-      if (!row) throw notFound('토큰', id);
+      if (!row) throw notFound(t`토큰`, id);
       if (row.revokedAt) return viewOf(row);
       const [updated] = await tx
         .update(mcpAccessTokens)
@@ -264,7 +267,9 @@ export class PatService {
         action: 'mcp.pat.revoke',
         entityType: 'mcp_access_token',
         entityId: id,
-        summary: `개인 액세스 토큰 폐기: ${row.name}${ownerId ? '' : ' (관리자)'}`,
+        summary: ownerId
+          ? t`개인 액세스 토큰 폐기: ${row.name}`
+          : t`개인 액세스 토큰 폐기: ${row.name} (관리자)`,
         data: { ownerId: row.userId, name: row.name, tokenPrefix: row.tokenPrefix },
       });
       return viewOf(updated ?? row);

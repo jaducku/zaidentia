@@ -1,5 +1,6 @@
+import { intlLocale } from '@zaidentia/shared/i18n';
 import { AlertCircle, CheckCircle2, Info, TriangleAlert } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge, type BadgeVariant } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
@@ -104,8 +105,21 @@ export function Mono({ children, className }: { children: ReactNode; className?:
   return <span className={cn('font-mono text-xs', className)}>{children}</span>;
 }
 
+/**
+ * Renders a translated sentence with the given code tokens (interpolated into it) in `<code>`,
+ * so a sentence stays one message: `withCode(t`파일 ${'.mcp.json'}에 넣으세요`, ['.mcp.json'])`.
+ */
+export function withCode(text: string, codes: readonly string[]): ReactNode {
+  const escaped = codes.map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (!escaped.length) return text;
+  return text.split(new RegExp(`(${escaped.join('|')})`)).map((part, i) =>
+    // biome-ignore lint/suspicious/noArrayIndexKey: parts of one static sentence, never reordered
+    codes.includes(part) ? <code key={i}>{part}</code> : <Fragment key={i}>{part}</Fragment>,
+  );
+}
+
 export const fmtNum = (n: number | null | undefined) =>
-  n === null || n === undefined ? '–' : n.toLocaleString('ko-KR');
+  n === null || n === undefined ? '–' : n.toLocaleString(intlLocale());
 
 /** Always-open modal for the console's "render when editing" pattern; closing calls onClose. */
 export function AppDialog({

@@ -1,4 +1,5 @@
 import rateLimit from '@fastify/rate-limit';
+import { localized, t } from '@zaidentia/shared/i18n';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import QRCode from 'qrcode';
 import { z } from 'zod';
@@ -28,7 +29,7 @@ const codeBody = z.object({
 });
 const newPasswordBody = z.object({ newPassword: z.string().min(1).max(200) });
 
-const MESSAGES = {
+const MESSAGES = localized({
   invalid: '아이디 또는 비밀번호가 올바르지 않습니다.',
   disabled: '사용이 중지된 계정입니다. 담당 구매 부서에 문의하세요.',
   notPermitted: '포털 사용 권한이 없습니다. 담당 구매 부서에 문의하세요.',
@@ -36,7 +37,7 @@ const MESSAGES = {
   wrongStep: '잘못된 로그인 단계입니다. 처음부터 다시 로그인하세요.',
   invalidCode: '인증 코드가 올바르지 않습니다.',
   tooMany: '시도 횟수를 초과했습니다. 처음부터 다시 로그인하세요.',
-};
+});
 
 /**
  * Supplier-portal sign-in with an SRM-managed ID/password, then (by policy) TOTP.
@@ -50,7 +51,8 @@ export async function registerPortalAuth(
 ) {
   const svc = deps.portalAuth;
   const secure = ctx.config.portalUrl.startsWith('https://');
-  const lockMessage = `로그인 실패가 반복되어 계정이 잠겼습니다. ${ctx.config.PORTAL_LOCKOUT_MINUTES}분 후 다시 시도하거나 담당 구매 부서에 잠금 해제를 요청하세요.`;
+  const lockMessage = () =>
+    t`로그인 실패가 반복되어 계정이 잠겼습니다. ${ctx.config.PORTAL_LOCKOUT_MINUTES}분 후 다시 시도하거나 담당 구매 부서에 잠금 해제를 요청하세요.`;
   const key = (token: string) => `portal:pending:${sha256Hex(token)}`;
 
   const audit = (
@@ -108,7 +110,7 @@ export async function registerPortalAuth(
       userAgent: request.headers['user-agent'],
     });
     await Promise.all([touchLastLogin(ctx.db, state.userId), svc.markLoggedIn(state.userId)]);
-    await audit(request, 'auth.login', state.userId, 'success', '포털 로그인', {
+    await audit(request, 'auth.login', state.userId, 'success', t`포털 로그인`, {
       method: 'password',
       mfa: state.totpVerified,
     });
@@ -154,19 +156,19 @@ export async function registerPortalAuth(
         const input = loginBody.parse(request.body);
         const result = await svc.login(input.loginId, input.password);
         if (!result.ok) {
-          await audit(request, 'auth.login', result.userId, 'failure', '포털 로그인 실패', {
+          await audit(request, 'auth.login', result.userId, 'failure', t`포털 로그인 실패`, {
             loginId: input.loginId.toLowerCase(),
             reason: result.reason,
           });
           if (result.reason === 'locked')
-            return reply.code(423).send({ error: 'locked', message: lockMessage });
+            return reply.code(423).send({ error: 'locked', message: lockMessage() });
           if (result.reason === 'disabled')
             return reply.code(403).send({ error: 'disabled', message: MESSAGES.disabled });
           return reply.code(401).send({ error: 'invalid_credentials', message: MESSAGES.invalid });
         }
         const principal = await loadPrincipal(ctx.db, result.pending.userId);
         if (principal?.userType !== 'supplier' || !principal.permissions.has('portal:access')) {
-          await audit(request, 'auth.login', result.pending.userId, 'denied', '포털 로그인 거부', {
+          await audit(request, 'auth.login', result.pending.userId, 'denied', t`포털 로그인 거부`, {
             reason: 'not_permitted',
           });
           return reply.code(403).send({ error: 'not_permitted', message: MESSAGES.notPermitted });
@@ -200,14 +202,14 @@ export async function registerPortalAuth(
         if (!pending) return;
         const result = await svc.verifyTotp(pending.state, code);
         if (result === 'locked') {
-          await audit(request, 'auth.login', pending.state.userId, 'failure', '포털 OTP 실패로 잠김', {
+          await audit(request, 'auth.login', pending.state.userId, 'failure', t`포털 OTP 실패로 잠김`, {
             reason: 'locked',
           });
           await dropPending(reply, pending.token);
-          return reply.code(423).send({ error: 'locked', message: lockMessage });
+          return reply.code(423).send({ error: 'locked', message: lockMessage() });
         }
         if (result === 'invalid') {
-          await audit(request, 'auth.login', pending.state.userId, 'failure', '포털 OTP 불일치', {
+          await audit(request, 'auth.login', pending.state.userId, 'failure', t`포털 OTP 불일치`, {
             reason: 'invalid_totp',
           });
           return stepFailed(reply, pending.token, pending.state);
@@ -225,7 +227,7 @@ export async function registerPortalAuth(
           'auth.password_change',
           pending.state.userId,
           'success',
-          '포털 비밀번호 변경 (최초/재설정)',
+          t`포털 비밀번호 변경 (최초/재설정)`,
         );
         return advance(request, reply, pending.token, pending.state);
       });
@@ -246,7 +248,7 @@ export async function registerPortalAuth(
         if (!(await svc.confirmTotpSetup(pending.state, code))) {
           return stepFailed(reply, pending.token, pending.state);
         }
-        await audit(request, 'auth.mfa_enroll', pending.state.userId, 'success', '포털 OTP 등록');
+        await audit(request, 'auth.mfa_enroll', pending.state.userId, 'success', t`포털 OTP 등록`);
         return advance(request, reply, pending.token, pending.state);
       });
 

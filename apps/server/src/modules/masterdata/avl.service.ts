@@ -7,6 +7,7 @@ import {
   SUPPLIER_STATUS_LABELS,
   type SupplierStatus,
 } from '@zaidentia/shared';
+import { t } from '@zaidentia/shared/i18n';
 import { and, eq, inArray, isNotNull, ne, type SQL, sql } from 'drizzle-orm';
 import { appendAudit } from '../../platform/audit.js';
 import { DomainError, invalidState, notFound } from '../../platform/errors.js';
@@ -107,7 +108,7 @@ export class AvlService {
     if (input.itemId) return input.itemId;
     if (!input.itemCode) return undefined;
     const [row] = await this.db.select({ id: items.id }).from(items).where(eq(items.code, input.itemCode));
-    if (!row) throw notFound('품목', input.itemCode);
+    if (!row) throw notFound(t`품목`, input.itemCode);
     return row.id;
   }
 
@@ -147,7 +148,7 @@ export class AvlService {
         .select({ id: items.id, code: items.code, name: items.name, categoryId: items.categoryId })
         .from(items)
         .where(eq(items.id, itemId));
-      if (!item) throw notFound('품목', itemId);
+      if (!item) throw notFound(t`품목`, itemId);
       const chain = (await this.categoryChain([itemId])).get(itemId) ?? [];
       const own = (await this.select().where(and(eq(avlEntries.itemId, itemId), ...statusFilter))).map((r) =>
         this.toView(r),
@@ -164,7 +165,7 @@ export class AvlService {
         .select({ id: itemCategories.id, code: itemCategories.code, name: itemCategories.name })
         .from(itemCategories)
         .where(eq(itemCategories.id, input.categoryId));
-      if (!category) throw notFound('품목군', input.categoryId);
+      if (!category) throw notFound(t`품목군`, input.categoryId);
       entries = (
         await this.select().where(and(eq(avlEntries.categoryId, input.categoryId), ...statusFilter))
       ).map((r) => this.toView(r));
@@ -174,7 +175,7 @@ export class AvlService {
         .select({ id: suppliers.id, code: suppliers.code, name: suppliers.name })
         .from(suppliers)
         .where(eq(suppliers.id, input.supplierId!));
-      if (!supplier) throw notFound('협력사', input.supplierId!);
+      if (!supplier) throw notFound(t`협력사`, input.supplierId!);
       entries = (await this.select().where(and(eq(avlEntries.supplierId, supplier.id), ...statusFilter))).map(
         (r) => this.toView(r),
       );
@@ -200,19 +201,19 @@ export class AvlService {
     const itemId = await this.resolveItemId(input);
     return this.db.transaction(async (tx) => {
       const [supplier] = await tx.select().from(suppliers).where(eq(suppliers.id, input.supplierId)).limit(1);
-      if (!supplier) throw notFound('협력사', input.supplierId);
+      if (!supplier) throw notFound(t`협력사`, input.supplierId);
       if (supplier.status === 'blocked') {
-        throw invalidState(`거래불가 협력사(${supplier.name})는 AVL에 올릴 수 없습니다.`);
+        throw invalidState(t`거래불가 협력사(${supplier.name})는 AVL에 올릴 수 없습니다.`);
       }
       if (itemId) {
         const [it] = await tx.select({ id: items.id }).from(items).where(eq(items.id, itemId));
-        if (!it) throw notFound('품목', itemId);
+        if (!it) throw notFound(t`품목`, itemId);
       } else {
         const [c] = await tx
           .select({ id: itemCategories.id })
           .from(itemCategories)
           .where(eq(itemCategories.id, input.categoryId!));
-        if (!c) throw notFound('품목군', input.categoryId!);
+        if (!c) throw notFound(t`품목군`, input.categoryId!);
       }
       await lockTarget(tx, itemId, input.categoryId);
       const targetCond = itemId
@@ -226,7 +227,7 @@ export class AvlService {
       const { supplierId: _s, itemId: _i, itemCode: _c, categoryId: _cat, ...terms } = input;
       const fields = Object.fromEntries(Object.entries(terms).filter(([, v]) => v !== undefined));
       if (fields.validFrom && fields.validTo && String(fields.validFrom) > String(fields.validTo)) {
-        throw new DomainError('VALIDATION', '유효 시작일이 종료일보다 늦습니다.');
+        throw new DomainError('VALIDATION', t`유효 시작일이 종료일보다 늦습니다.`);
       }
       let id: string;
       if (existing) {
@@ -254,7 +255,9 @@ export class AvlService {
         action: existing ? 'avl.update' : 'avl.add',
         entityType: 'avl',
         entityId: id,
-        summary: `AVL ${existing ? '수정' : '등록'}: ${view.supplier.name} → ${view.item?.code ?? view.category?.name}`,
+        summary: existing
+          ? t`AVL 수정: ${view.supplier.name} → ${view.item?.code ?? view.category?.name}`
+          : t`AVL 등록: ${view.supplier.name} → ${view.item?.code ?? view.category?.name}`,
         data: {
           ...fields,
           supplierId: supplier.id,
@@ -279,7 +282,7 @@ export class AvlService {
       const [supplier] = await tx.select().from(suppliers).where(eq(suppliers.id, e.supplierId));
       if (USABLE.includes(status) && supplier?.status !== 'approved') {
         throw invalidState(
-          `협력사(${supplier?.name})가 승인 상태가 아니어서 AVL을 승인할 수 없습니다. 먼저 협력사를 승인하세요.`,
+          t`협력사(${supplier?.name})가 승인 상태가 아니어서 AVL을 승인할 수 없습니다. 먼저 협력사를 승인하세요.`,
         );
       }
       await lockTarget(tx, e.itemId, e.categoryId);
@@ -368,7 +371,7 @@ async function assertShare(tx: DbOrTx, targetCond: SQL, entryId: string, share: 
     );
   const total = Number(row?.total ?? 0) + share;
   if (total > 100 + 1e-9) {
-    throw new DomainError('VALIDATION', `승인된 협력사 배분 비율 합계가 100%를 넘습니다 (${total}%).`);
+    throw new DomainError('VALIDATION', t`승인된 협력사 배분 비율 합계가 100%를 넘습니다 (${total}%).`);
   }
 }
 

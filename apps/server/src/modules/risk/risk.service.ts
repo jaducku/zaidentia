@@ -42,6 +42,7 @@ import {
   SUPPLIER_DOC_TYPE_LABELS,
   type SupplierDocType,
 } from '@zaidentia/shared';
+import { t } from '@zaidentia/shared/i18n';
 import { and, asc, count, desc, eq, gte, ilike, inArray, isNull, lte, or, type SQL, sql } from 'drizzle-orm';
 import { appendAudit } from '../../platform/audit.js';
 import { DomainError, invalidState, notFound } from '../../platform/errors.js';
@@ -411,17 +412,19 @@ export class RiskService {
 
   private async alert(db: DbOrTx, row: ScoreRow, from: RiskLevel) {
     const s = await this.supplierById(db, row.supplierId);
-    const lines = RISK_DIMENSIONS.filter((d) => row.dimensions[d]?.score !== null)
-      .map(
-        (d) =>
-          `- ${RISK_DIMENSION_LABELS[d]} ${row.dimensions[d].score}: ${row.dimensions[d].drivers[0] ?? ''}`,
-      )
-      .join('\n');
+    const lines = () =>
+      RISK_DIMENSIONS.filter((d) => row.dimensions[d]?.score !== null)
+        .map(
+          (d) =>
+            `- ${RISK_DIMENSION_LABELS[d]} ${row.dimensions[d].score}: ${row.dimensions[d].drivers[0] ?? ''}`,
+        )
+        .join('\n');
     for (const to of await this.managerEmails(db)) {
       await queueMail(db, {
         to,
-        subject: `[리스크 ${RISK_LEVEL_LABELS[row.level]}] ${s.name}`,
-        body: `${s.code} ${s.name}의 공급 리스크가 ${RISK_LEVEL_LABELS[from]} → ${RISK_LEVEL_LABELS[row.level]}(${row.score}점)로 올라갔습니다.\n\n${lines}\n\nClaude 또는 ChatGPT에서 "${s.name} 리스크 보여줘"라고 요청해 확인하세요.`,
+        subject: () => t`[리스크 ${RISK_LEVEL_LABELS[row.level]}] ${s.name}`,
+        body: () =>
+          t`${s.code} ${s.name}의 공급 리스크가 ${RISK_LEVEL_LABELS[from]} → ${RISK_LEVEL_LABELS[row.level]}(${row.score}점)로 올라갔습니다.\n\n${lines()}\n\nClaude 또는 ChatGPT에서 "${s.name} 리스크 보여줘"라고 요청해 확인하세요.`,
         relatedType: 'supplier',
         relatedId: s.id,
       });
@@ -537,8 +540,8 @@ export class RiskService {
       for (const r of spend.filter((x) => x.supplierId === s.id))
         mine.set(pool(r.currency), (mine.get(pool(r.currency)) ?? 0) + inPool(r));
       for (const [p, amount] of mine) {
-        const t = totals.get(p) ?? 0;
-        if (t > 0) share = Math.max(share ?? 0, (amount / t) * 100);
+        const total = totals.get(p) ?? 0;
+        if (total > 0) share = Math.max(share ?? 0, (amount / total) * 100);
       }
       const supply = supplyDimension(single.filter((x) => x.supplier.id === s.id).length, share);
 
@@ -562,14 +565,15 @@ export class RiskService {
         const exp = d.expiresOn;
         if (cur === undefined || exp === null || (cur !== null && exp > cur)) byType.set(d.docType, exp);
       }
-      const label = (t: string) => SUPPLIER_DOC_TYPE_LABELS[t as SupplierDocType]?.split(' (')[0] ?? t;
-      const expired = [...byType].filter(([, e]) => e && e < day).map(([t]) => label(t));
+      const label = (type: string) =>
+        SUPPLIER_DOC_TYPE_LABELS[type as SupplierDocType]?.split(' (')[0] ?? type;
+      const expired = [...byType].filter(([, e]) => e && e < day).map(([type]) => label(type));
       const expiring = [...byType]
         .filter(([, e]) => e && e >= day && daysBetween(day, e) <= 30)
-        .map(([t]) => label(t));
+        .map(([type]) => label(type));
       const df = documentFactor(expired, expiring);
       if (df) factors.push(df);
-      else if (byType.size) factors.push({ score: 0, text: '인증·서류 유효' });
+      else if (byType.size) factors.push({ score: 0, text: t`인증·서류 유효` });
 
       const mineEsg = esg.filter((e) => e.supplierId === s.id);
       const accepted = mineEsg
@@ -720,7 +724,7 @@ export class RiskService {
   async getEvent(eventId: string, actor: Actor, db: DbOrTx = this.db) {
     requirePermission(actor, 'risk:read');
     const [r] = await db.select().from(riskEvents).where(eq(riskEvents.id, eventId));
-    if (!r) throw notFound('리스크 이벤트', eventId);
+    if (!r) throw notFound(t`리스크 이벤트`, eventId);
     const [v] = await this.eventViews(db, [r]);
     return v!;
   }
@@ -731,7 +735,7 @@ export class RiskService {
       const s = await this.supplierRow(tx, input.supplier);
       const day = today();
       const occurredOn = input.occurredOn ?? day;
-      if (occurredOn > day) throw new DomainError('VALIDATION', '발생일이 미래입니다.');
+      if (occurredOn > day) throw new DomainError('VALIDATION', t`발생일이 미래입니다.`);
       const code = await nextNumber(tx, 'risk_event', {
         prefix: 'RSK',
         period: day.slice(0, 4),
@@ -758,7 +762,7 @@ export class RiskService {
         action: 'risk.event.create',
         entityType: 'risk_event',
         entityId: row.id,
-        summary: `리스크 이벤트 ${code} ${s.name} [${RISK_SEVERITY_LABELS[row.severity]}] ${row.title}`,
+        summary: t`리스크 이벤트 ${code} ${s.name} [${RISK_SEVERITY_LABELS[row.severity]}] ${row.title}`,
       });
       await this.refresh([s.id], tx);
       return { event: await this.getEvent(row.id, actor, tx), risk: await this.scoreOf(tx, s.id) };
@@ -769,17 +773,17 @@ export class RiskService {
     requirePermission(actor, 'risk:write');
     return this.db.transaction(async (tx) => {
       const e = await this.lockEvent(tx, input.eventId);
-      if (e.status === 'closed') throw invalidState('종결된 이벤트입니다.');
+      if (e.status === 'closed') throw invalidState(t`종결된 이벤트입니다.`);
       const changes: string[] = [];
       const set: Partial<typeof riskEvents.$inferInsert> = {};
       if (input.severity && input.severity !== e.severity) {
         set.severity = input.severity;
-        changes.push(`심각도 ${RISK_SEVERITY_LABELS[e.severity]} → ${RISK_SEVERITY_LABELS[input.severity]}`);
+        changes.push(t`심각도 ${RISK_SEVERITY_LABELS[e.severity]} → ${RISK_SEVERITY_LABELS[input.severity]}`);
       }
       if (input.status && input.status !== e.status) {
         set.status = input.status;
         changes.push(
-          `상태 ${RISK_EVENT_STATUS_LABELS[e.status]} → ${RISK_EVENT_STATUS_LABELS[input.status]}`,
+          t`상태 ${RISK_EVENT_STATUS_LABELS[e.status]} → ${RISK_EVENT_STATUS_LABELS[input.status]}`,
         );
       }
       if (input.title !== undefined) set.title = input.title;
@@ -787,18 +791,18 @@ export class RiskService {
       if (input.impact !== undefined) set.impact = input.impact;
       if (input.mitigation !== undefined) {
         set.mitigation = input.mitigation;
-        changes.push('대응 계획 수정');
+        changes.push(t`대응 계획 수정`);
       }
       const note = input.note || (changes.length ? changes.join(', ') : null);
       if (note) set.notes = [...e.notes, { at: new Date().toISOString(), by: actor.name, text: note }];
-      if (!Object.keys(set).length) throw new DomainError('VALIDATION', '바꿀 내용이 없습니다.');
+      if (!Object.keys(set).length) throw new DomainError('VALIDATION', t`바꿀 내용이 없습니다.`);
       await tx.update(riskEvents).set(set).where(eq(riskEvents.id, e.id));
       await appendAudit(tx, {
         ...actor.audit,
         action: 'risk.event.update',
         entityType: 'risk_event',
         entityId: e.id,
-        summary: `리스크 이벤트 ${e.code} 수정${note ? `: ${note}` : ''}`,
+        summary: t`리스크 이벤트 ${e.code} 수정${note ? `: ${note}` : ''}`,
       });
       if (set.severity || set.status) await this.refresh([e.supplierId], tx);
       return { event: await this.getEvent(e.id, actor, tx), risk: await this.scoreOf(tx, e.supplierId) };
@@ -809,7 +813,7 @@ export class RiskService {
     requirePermission(actor, 'risk:write');
     return this.db.transaction(async (tx) => {
       const e = await this.lockEvent(tx, input.eventId);
-      if (e.status === 'closed') throw invalidState('이미 종결된 이벤트입니다.');
+      if (e.status === 'closed') throw invalidState(t`이미 종결된 이벤트입니다.`);
       const now = new Date();
       await tx
         .update(riskEvents)
@@ -818,7 +822,7 @@ export class RiskService {
           closedAt: now,
           closedBy: actor.userId,
           closeComment: input.comment,
-          notes: [...e.notes, { at: now.toISOString(), by: actor.name, text: `종결: ${input.comment}` }],
+          notes: [...e.notes, { at: now.toISOString(), by: actor.name, text: t`종결: ${input.comment}` }],
         })
         .where(eq(riskEvents.id, e.id));
       await appendAudit(tx, {
@@ -826,7 +830,7 @@ export class RiskService {
         action: 'risk.event.close',
         entityType: 'risk_event',
         entityId: e.id,
-        summary: `리스크 이벤트 ${e.code} 종결: ${input.comment}`,
+        summary: t`리스크 이벤트 ${e.code} 종결: ${input.comment}`,
       });
       await this.refresh([e.supplierId], tx);
       return { event: await this.getEvent(e.id, actor, tx), risk: await this.scoreOf(tx, e.supplierId) };
@@ -853,7 +857,7 @@ export class RiskService {
   async setFinancial(input: RiskFinancialSetInput, actor: Actor) {
     requirePermission(actor, 'risk:write');
     const thisYear = Number(today().slice(0, 4));
-    if (input.fiscalYear > thisYear) throw new DomainError('VALIDATION', '미래 회계연도입니다.');
+    if (input.fiscalYear > thisYear) throw new DomainError('VALIDATION', t`미래 회계연도입니다.`);
     return this.db.transaction(async (tx) => {
       const s = await this.supplierRow(tx, input.supplier);
       const { supplier: _s, ...rest } = input;
@@ -878,13 +882,13 @@ export class RiskService {
         values.totalAssets !== null &&
         values.currentAssets > values.totalAssets
       )
-        throw new DomainError('VALIDATION', '유동자산이 자산총계보다 큽니다.');
+        throw new DomainError('VALIDATION', t`유동자산이 자산총계보다 큽니다.`);
       if (
         values.currentLiabilities !== null &&
         values.totalLiabilities !== null &&
         values.currentLiabilities > values.totalLiabilities
       )
-        throw new DomainError('VALIDATION', '유동부채가 부채총계보다 큽니다.');
+        throw new DomainError('VALIDATION', t`유동부채가 부채총계보다 큽니다.`);
       await tx
         .insert(supplierFinancials)
         .values(values)
@@ -897,7 +901,9 @@ export class RiskService {
         action: 'risk.financial.set',
         entityType: 'supplier',
         entityId: s.id,
-        summary: `재무 정보 ${s.name} ${input.fiscalYear}년${values.creditRating ? ` (신용등급 ${values.creditRating})` : ''}`,
+        summary: values.creditRating
+          ? t`재무 정보 ${s.name} ${input.fiscalYear}년 (신용등급 ${values.creditRating})`
+          : t`재무 정보 ${s.name} ${input.fiscalYear}년`,
       });
       await this.refresh([s.id], tx);
       const rows = await tx
@@ -1017,7 +1023,7 @@ export class RiskService {
 
   private async lockEvent(db: DbOrTx, id: string) {
     const [r] = await db.select().from(riskEvents).where(eq(riskEvents.id, id)).for('update').limit(1);
-    if (!r) throw notFound('리스크 이벤트', id);
+    if (!r) throw notFound(t`리스크 이벤트`, id);
     return r;
   }
 
@@ -1030,13 +1036,13 @@ export class RiskService {
         isUuid ? eq(suppliers.id, ref) : or(eq(suppliers.code, ref.toUpperCase()), eq(suppliers.name, ref)),
       )
       .limit(1);
-    if (!s) throw notFound('협력사', ref);
+    if (!s) throw notFound(t`협력사`, ref);
     return s;
   }
 
   private async supplierById(db: DbOrTx, id: string) {
     const [s] = await db.select().from(suppliers).where(eq(suppliers.id, id)).limit(1);
-    if (!s) throw notFound('협력사', id);
+    if (!s) throw notFound(t`협력사`, id);
     return s;
   }
 

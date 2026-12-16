@@ -1,3 +1,4 @@
+import { intlLocale } from '@zaidentia/shared/i18n';
 import * as React from 'react';
 import * as RechartsPrimitive from 'recharts';
 import { cn } from '@/lib/utils';
@@ -90,7 +91,7 @@ function ChartTooltipContent({
                   : valueFormatter && typeof item.value === 'number'
                     ? valueFormatter(item.value, key)
                     : typeof item.value === 'number'
-                      ? item.value.toLocaleString('ko-KR')
+                      ? item.value.toLocaleString(intlLocale())
                       : item.value}
               </span>
             </div>

@@ -1,4 +1,4 @@
-import { translateJsonSchema } from '@zaidentia/shared/i18n';
+import { tr, translateJsonSchema } from '@zaidentia/shared/i18n';
 import { z } from 'zod';
 import { FIELD_LABELS } from './tools/forms.js';
 import type { ToolDefinition } from './types.js';
@@ -70,7 +70,7 @@ function params(s: Schema, depth: number): ToolParam[] {
     const enumSource = schema.enum ?? element.enum;
     return {
       name,
-      label: FIELD_LABELS[name] ?? null,
+      label: tr(FIELD_LABELS[name]) ?? null,
       type: typeName(schema),
       required: required.has(name),
       nullable,

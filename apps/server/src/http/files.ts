@@ -1,4 +1,5 @@
 import { IMPORT_KINDS, type ImportKind } from '@zaidentia/shared';
+import { t } from '@zaidentia/shared/i18n';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { AppContext } from '../platform/context.js';
 import type { FileRow } from '../platform/files.js';
@@ -36,7 +37,7 @@ export async function registerSignedFiles(app: FastifyInstance, ctx: AppContext,
         return reply
           .code(403)
           .type('text/plain; charset=utf-8')
-          .send('링크가 만료되었거나 올바르지 않습니다. 화면에서 다시 열어 주세요.');
+          .send(t`링크가 만료되었거나 올바르지 않습니다. 화면에서 다시 열어 주세요.`);
       }
       const { file, data } = await services.documents.readFile(id);
       return sendStoredFile(reply, file, data, request.query.download === '1');
@@ -78,7 +79,7 @@ function expired(reply: FastifyReply) {
   return reply
     .code(403)
     .type('text/plain; charset=utf-8')
-    .send('링크가 만료되었거나 올바르지 않습니다. 화면에서 다시 열어 주세요.');
+    .send(t`링크가 만료되었거나 올바르지 않습니다. 화면에서 다시 열어 주세요.`);
 }
 
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';

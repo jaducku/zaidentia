@@ -1,3 +1,4 @@
+import { t } from '@zaidentia/shared/i18n';
 import { XIcon } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import type * as React from 'react';
@@ -13,7 +14,7 @@ function SheetContent({
   children,
   title,
   side = 'left',
-  closeLabel = '메뉴 닫기',
+  closeLabel = t`메뉴 닫기`,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   title: string;

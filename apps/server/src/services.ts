@@ -73,7 +73,7 @@ export function defaultServiceOptions(secret = 'test-secret-test-secret-test-sec
     files: { driver: 'db', maxBytes: 20 * 1024 * 1024 },
     portalUrl: 'http://localhost:3000',
     publicUrl: 'http://localhost:3000',
-    companyName: '(주)테스트발주사',
+    companyName: '(주)테스트발주사', // i18n-ignore: test fixture company name (data)
     mailEnabled: false,
   };
 }

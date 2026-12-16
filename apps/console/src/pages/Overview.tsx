@@ -1,3 +1,4 @@
+import { t } from '@zaidentia/shared/i18n';
 import { useLoad } from '@zaidentia/ui';
 import { Activity, ArrowRight, Building2, ScrollText, ServerCrash, Users, Wrench } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
@@ -22,10 +23,11 @@ import {
   TableRow,
 } from '../components/ui/table';
 
-const hourlyConfig = {
-  ok: { label: '성공', color: 'var(--chart-1)' },
-  errors: { label: '실패', color: 'var(--status-critical)' },
-} satisfies ChartConfig;
+const hourlyConfig = () =>
+  ({
+    ok: { label: t`성공`, color: 'var(--chart-1)' },
+    errors: { label: t`실패`, color: 'var(--status-critical)' },
+  }) satisfies ChartConfig;
 
 export function OverviewPage({ me, go }: { me: Me; go: (to: string) => void }) {
   const { data, error } = useLoad(() => api.get<Overview>('/overview'));
@@ -36,13 +38,13 @@ export function OverviewPage({ me, go }: { me: Me; go: (to: string) => void }) {
   return (
     <>
       <PageHeader
-        title="대시보드"
-        description="최근 24시간 MCP 사용 현황과 시스템 상태"
+        title={t`대시보드`}
+        description={t`최근 24시간 MCP 사용 현황과 시스템 상태`}
         actions={
           canMcp && (
             <Button variant="outline" size="sm" onClick={() => go('/mcp/traffic')}>
               <Activity />
-              트래픽 관측 열기
+              {t`트래픽 관측 열기`}
               <ArrowRight />
             </Button>
           )
@@ -50,27 +52,27 @@ export function OverviewPage({ me, go }: { me: Me; go: (to: string) => void }) {
       />
       {error && <Notice tone="error">{error}</Notice>}
       <div className="mb-4 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
-        <StatCard icon={<Users />} label="활성 사용자" value={fmtNum(data?.activeUsers)} />
-        <StatCard icon={<Building2 />} label="등록 협력사" value={fmtNum(data?.suppliers)} />
-        <StatCard icon={<Wrench />} label="MCP 도구 호출 (24h)" value={fmtNum(data?.toolCalls24h)} />
+        <StatCard icon={<Users />} label={t`활성 사용자`} value={fmtNum(data?.activeUsers)} />
+        <StatCard icon={<Building2 />} label={t`등록 협력사`} value={fmtNum(data?.suppliers)} />
+        <StatCard icon={<Wrench />} label={t`MCP 도구 호출 (24h)`} value={fmtNum(data?.toolCalls24h)} />
         <StatCard
           icon={<ServerCrash />}
-          label="실패율 (24h)"
+          label={t`실패율 (24h)`}
           value={data ? `${failRate.toFixed(1)}%` : '–'}
-          hint={data ? `실패 ${fmtNum(data.toolFailures24h)}건` : undefined}
+          hint={data ? t`실패 ${fmtNum(data.toolFailures24h)}건` : undefined}
         />
-        <StatCard icon={<ScrollText />} label="감사 이벤트 (24h)" value={fmtNum(data?.auditEvents24h)} />
+        <StatCard icon={<ScrollText />} label={t`감사 이벤트 (24h)`} value={fmtNum(data?.auditEvents24h)} />
       </div>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <CardHeader>
-            <CardTitle>시간대별 도구 호출</CardTitle>
-            <CardDescription>최근 24시간 · 1시간 단위</CardDescription>
+            <CardTitle>{t`시간대별 도구 호출`}</CardTitle>
+            <CardDescription>{t`최근 24시간 · 1시간 단위`}</CardDescription>
           </CardHeader>
           <CardContent>
             {hourly.length ? (
               <div className="grid gap-3">
-                <ChartContainer config={hourlyConfig} className="aspect-auto h-[240px] w-full">
+                <ChartContainer config={hourlyConfig()} className="aspect-auto h-[240px] w-full">
                   <BarChart data={hourly} margin={{ left: 0, right: 4, top: 4 }} barCategoryGap={2}>
                     <CartesianGrid vertical={false} stroke="var(--grid)" />
                     <XAxis
@@ -79,7 +81,7 @@ export function OverviewPage({ me, go }: { me: Me; go: (to: string) => void }) {
                       axisLine={false}
                       tickMargin={8}
                       minTickGap={24}
-                      tickFormatter={(v: string) => `${v.slice(11, 13)}시`}
+                      tickFormatter={(v: string) => t`${v.slice(11, 13)}시`}
                     />
                     <YAxis tickLine={false} axisLine={false} allowDecimals={false} width={40} />
                     <ChartTooltip
@@ -107,22 +109,20 @@ export function OverviewPage({ me, go }: { me: Me; go: (to: string) => void }) {
                     />
                   </BarChart>
                 </ChartContainer>
-                <Legend config={hourlyConfig} />
+                <Legend config={hourlyConfig()} />
               </div>
             ) : (
-              <p className="text-muted-foreground py-16 text-center text-sm">최근 24시간 호출이 없습니다.</p>
+              <p className="text-muted-foreground py-16 text-center text-sm">{t`최근 24시간 호출이 없습니다.`}</p>
             )}
           </CardContent>
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>많이 쓰인 도구</CardTitle>
-            <CardDescription>최근 24시간 호출 수</CardDescription>
+            <CardTitle>{t`많이 쓰인 도구`}</CardTitle>
+            <CardDescription>{t`최근 24시간 호출 수`}</CardDescription>
             {canMcp && (
               <CardAction>
-                <Button variant="ghost" size="sm" onClick={() => go('/mcp/tools')}>
-                  카탈로그
-                </Button>
+                <Button variant="ghost" size="sm" onClick={() => go('/mcp/tools')}>{t`카탈로그`}</Button>
               </CardAction>
             )}
           </CardHeader>
@@ -130,12 +130,12 @@ export function OverviewPage({ me, go }: { me: Me; go: (to: string) => void }) {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>도구</TableHead>
-                  <TableHead className="w-[40%] text-right">호출</TableHead>
+                  <TableHead>{t`도구`}</TableHead>
+                  <TableHead className="w-[40%] text-right">{t`호출`}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody className="tabular">
-                {!data?.topTools.length && <TableEmpty colSpan={2}>데이터 없음</TableEmpty>}
+                {!data?.topTools.length && <TableEmpty colSpan={2}>{t`데이터 없음`}</TableEmpty>}
                 {data?.topTools.map((t) => (
                   <TableRow key={t.tool}>
                     <TableCell>

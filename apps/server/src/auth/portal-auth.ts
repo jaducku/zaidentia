@@ -1,4 +1,5 @@
 import { type Db, portalCredentials, users } from '@zaidentia/db';
+import { t } from '@zaidentia/shared/i18n';
 import { and, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { decryptField, encryptField } from '../platform/crypto.js';
 import { DomainError, isUniqueViolation } from '../platform/errors.js';
@@ -97,7 +98,7 @@ export class PortalAuthService {
 
   async next(pending: PendingLogin): Promise<PortalNext> {
     const cred = await this.credential(pending.userId);
-    if (!cred) throw new DomainError('UNAUTHENTICATED', '로그인 정보가 없습니다.');
+    if (!cred) throw new DomainError('UNAUTHENTICATED', t`로그인 정보가 없습니다.`);
     // An enrolled second factor is checked before anything else (also before a forced
     // password change), so a leaked password alone never gets past this point.
     if (cred.totpEnabledAt && !pending.totpVerified) return 'totp';
@@ -163,9 +164,9 @@ export class PortalAuthService {
    */
   async changePassword(userId: string, newPassword: string, current?: string): Promise<void> {
     const cred = await this.credential(userId);
-    if (!cred) throw new DomainError('NOT_FOUND', '포털 계정이 없습니다.');
+    if (!cred) throw new DomainError('NOT_FOUND', t`포털 계정이 없습니다.`);
     if (current !== undefined && !(await verifyPassword(current, cred.passwordHash))) {
-      throw new DomainError('VALIDATION', '현재 비밀번호가 올바르지 않습니다.');
+      throw new DomainError('VALIDATION', t`현재 비밀번호가 올바르지 않습니다.`);
     }
     const violation = passwordPolicyViolation(newPassword, cred.loginId);
     if (violation) throw new DomainError('VALIDATION', violation);
@@ -173,7 +174,7 @@ export class PortalAuthService {
       if (await verifyPassword(newPassword, old)) {
         throw new DomainError(
           'VALIDATION',
-          `최근 ${PASSWORD_HISTORY}회 이내에 사용한 비밀번호는 다시 쓸 수 없습니다.`,
+          t`최근 ${PASSWORD_HISTORY}회 이내에 사용한 비밀번호는 다시 쓸 수 없습니다.`,
         );
       }
     }
@@ -233,7 +234,7 @@ export class PortalAuthService {
       }
     } catch (err) {
       if (isUniqueViolation(err, 'portal_credentials_login_id_uq'))
-        throw new DomainError('CONFLICT', `이미 사용 중인 로그인 ID입니다: ${loginId}`);
+        throw new DomainError('CONFLICT', t`이미 사용 중인 로그인 ID입니다: ${loginId}`);
       throw err;
     }
     return { loginId, temporaryPassword };
@@ -286,7 +287,7 @@ export class PortalAuthService {
 
   private async emailOf(userId: string): Promise<string> {
     const [u] = await this.db.select({ email: users.email }).from(users).where(eq(users.id, userId));
-    if (!u) throw new DomainError('NOT_FOUND', `사용자를 찾을 수 없습니다: ${userId}`);
+    if (!u) throw new DomainError('NOT_FOUND', t`사용자를 찾을 수 없습니다: ${userId}`);
     return u.email;
   }
 }

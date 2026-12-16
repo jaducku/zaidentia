@@ -1,3 +1,4 @@
+import { intlLocale, t, tr, tx } from '@zaidentia/shared/i18n';
 import { fmtDateTime, useLoad } from '@zaidentia/ui';
 import { KeyRound, Plus } from 'lucide-react';
 import { useState } from 'react';
@@ -39,7 +40,7 @@ export function ExpiryCell({ item }: { item: PatItem }) {
       {fmtDateTime(item.expiresAt)}
       {item.status === 'active' && (
         <div className={left <= 14 ? 'text-warning text-xs font-medium' : 'text-muted-foreground text-xs'}>
-          {left}일 남음
+          {t`${left}일 남음`}
         </div>
       )}
     </>
@@ -61,7 +62,9 @@ export function MyTokensPage() {
     setError(null);
     try {
       await api.post(`/me/tokens/${item.id}/revoke`);
-      setNotice(`'${item.name}' 토큰을 폐기했습니다. 이 토큰을 쓰던 클라이언트는 더 이상 연결되지 않습니다.`);
+      setNotice(
+        t`'${item.name}' 토큰을 폐기했습니다. 이 토큰을 쓰던 클라이언트는 더 이상 연결되지 않습니다.`,
+      );
       setRevoking(null);
       await reload();
     } catch (err) {
@@ -71,22 +74,21 @@ export function MyTokensPage() {
     }
   }
 
-  const active = data?.items.filter((t) => t.status === 'active').length ?? 0;
+  const active = data?.items.filter((tok) => tok.status === 'active').length ?? 0;
   return (
     <>
       <PageHeader
-        title="내 MCP 토큰"
-        description="개인 액세스 토큰(PAT)은 OAuth 로그인 창을 띄울 수 없는 도구(Claude Code, Claude API, 스크립트)에서 SRM MCP 서버에 연결할 때 씁니다. 토큰은 내 권한 그대로 동작합니다."
+        title={t`내 MCP 토큰`}
+        description={t`개인 액세스 토큰(PAT)은 OAuth 로그인 창을 띄울 수 없는 도구(Claude Code, Claude API, 스크립트)에서 SRM MCP 서버에 연결할 때 씁니다. 토큰은 내 권한 그대로 동작합니다.`}
         actions={
           <Button onClick={() => setCreating(true)} disabled={!data?.policy.enabled}>
-            <Plus />새 토큰 발급
+            <Plus />
+            {t`새 토큰 발급`}
           </Button>
         }
       />
       {data && !data.policy.enabled && (
-        <Notice tone="warning">
-          관리자가 개인 액세스 토큰 사용을 중지했습니다. 기존 토큰도 지금은 연결되지 않습니다.
-        </Notice>
+        <Notice tone="warning">{t`관리자가 개인 액세스 토큰 사용을 중지했습니다. 기존 토큰도 지금은 연결되지 않습니다.`}</Notice>
       )}
       {notice && <Notice tone="success">{notice}</Notice>}
       {(loadError || error) && <Notice tone="error">{loadError ?? error}</Notice>}
@@ -97,61 +99,69 @@ export function MyTokensPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>이름</TableHead>
-                  <TableHead>토큰</TableHead>
-                  <TableHead>상태</TableHead>
-                  <TableHead>만료</TableHead>
-                  <TableHead>마지막 사용</TableHead>
+                  <TableHead>{t`이름`}</TableHead>
+                  <TableHead>{t`토큰`}</TableHead>
+                  <TableHead>{t`상태`}</TableHead>
+                  <TableHead>{t`만료`}</TableHead>
+                  <TableHead>{t`마지막 사용`}</TableHead>
                   <TableHead />
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {data && data.items.length === 0 && (
-                  <TableEmpty colSpan={6}>발급한 토큰이 없습니다. 새 토큰 발급을 눌러 시작하세요.</TableEmpty>
+                  <TableEmpty
+                    colSpan={6}
+                  >{t`발급한 토큰이 없습니다. 새 토큰 발급을 눌러 시작하세요.`}</TableEmpty>
                 )}
-                {data?.items.map((t) => (
-                  <TableRow key={t.id}>
+                {data?.items.map((tok) => (
+                  <TableRow key={tok.id}>
                     <TableCell className="min-w-44">
-                      <div className="font-medium">{t.name}</div>
-                      <div className="text-muted-foreground text-xs">{fmtDateTime(t.createdAt)} 발급</div>
+                      <div className="font-medium">{tok.name}</div>
+                      <div className="text-muted-foreground text-xs">{t`${fmtDateTime(tok.createdAt)} 발급`}</div>
                     </TableCell>
                     <TableCell>
-                      <Mono>{t.tokenPrefix}…</Mono>
+                      <Mono>{tok.tokenPrefix}…</Mono>
                     </TableCell>
                     <TableCell>
-                      <ToneBadge tone={PAT_STATUS[t.status].tone}>{PAT_STATUS[t.status].label}</ToneBadge>
+                      <ToneBadge tone={PAT_STATUS[tok.status].tone}>
+                        {tr(PAT_STATUS[tok.status].label)}
+                      </ToneBadge>
                     </TableCell>
                     <TableCell className="tabular text-sm whitespace-nowrap">
-                      <ExpiryCell item={t} />
+                      <ExpiryCell item={tok} />
                     </TableCell>
                     <TableCell className="tabular text-sm whitespace-nowrap">
-                      {t.lastUsedAt ? (
-                        fmtDateTime(t.lastUsedAt)
+                      {tok.lastUsedAt ? (
+                        fmtDateTime(tok.lastUsedAt)
                       ) : (
-                        <span className="text-muted-foreground">사용 전</span>
+                        <span className="text-muted-foreground">{t`사용 전`}</span>
                       )}
-                      {t.lastUsedIp && <div className="text-muted-foreground text-xs">{t.lastUsedIp}</div>}
+                      {tok.lastUsedIp && (
+                        <div className="text-muted-foreground text-xs">{tok.lastUsedIp}</div>
+                      )}
                     </TableCell>
                     <TableCell className="text-right">
-                      {t.status === 'active' &&
-                        (revoking === t.id ? (
+                      {tok.status === 'active' &&
+                        (revoking === tok.id ? (
                           <div className="flex justify-end gap-1">
                             <Button
                               variant="destructive"
                               size="xs"
                               disabled={busy}
-                              onClick={() => void revoke(t)}
-                            >
-                              폐기 확정
-                            </Button>
-                            <Button variant="ghost" size="xs" onClick={() => setRevoking(null)}>
-                              닫기
-                            </Button>
+                              onClick={() => void revoke(tok)}
+                            >{t`폐기 확정`}</Button>
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              onClick={() => setRevoking(null)}
+                            >{t`닫기`}</Button>
                           </div>
                         ) : (
-                          <Button variant="outline" size="xs" onClick={() => setRevoking(t.id)}>
-                            폐기
-                          </Button>
+                          <Button
+                            variant="outline"
+                            size="xs"
+                            onClick={() => setRevoking(tok.id)}
+                          >{t`폐기`}</Button>
                         ))}
                     </TableCell>
                   </TableRow>
@@ -164,24 +174,21 @@ export function MyTokensPage() {
         <div className="grid content-start gap-4">
           <Card>
             <CardHeader>
-              <CardTitle>사용 방법</CardTitle>
-              <CardDescription>요청 헤더에 토큰을 넣어 연결합니다.</CardDescription>
+              <CardTitle>{t`사용 방법`}</CardTitle>
+              <CardDescription>{t`요청 헤더에 토큰을 넣어 연결합니다.`}</CardDescription>
             </CardHeader>
             <CardContent>{data && <PatUsage mcpUrl={data.mcpUrl} />}</CardContent>
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle>알아둘 점</CardTitle>
+              <CardTitle>{t`알아둘 점`}</CardTitle>
             </CardHeader>
             <CardContent>
               <ul className="text-muted-foreground grid list-disc gap-1.5 pl-4 text-sm">
-                <li>Claude·ChatGPT 앱의 커넥터는 지금처럼 SSO(OAuth) 연결을 쓰세요.</li>
-                <li>토큰은 발급할 때 한 번만 보입니다. 잃어버리면 폐기하고 새로 발급하세요.</li>
-                <li>토큰이 노출됐다면 바로 폐기하세요. 폐기 즉시 연결이 끊깁니다.</li>
-                <li>
-                  사용 중인 토큰은 최대 10개, 유효기간은 최대 {data?.policy.maxDays ?? '–'}일입니다. 지금{' '}
-                  {active}개를 쓰고 있습니다.
-                </li>
+                <li>{t`Claude·ChatGPT 앱의 커넥터는 지금처럼 SSO(OAuth) 연결을 쓰세요.`}</li>
+                <li>{t`토큰은 발급할 때 한 번만 보입니다. 잃어버리면 폐기하고 새로 발급하세요.`}</li>
+                <li>{t`토큰이 노출됐다면 바로 폐기하세요. 폐기 즉시 연결이 끊깁니다.`}</li>
+                <li>{t`사용 중인 토큰은 최대 10개, 유효기간은 최대 ${data?.policy.maxDays ?? '–'}일입니다. 지금 ${active}개를 쓰고 있습니다.`}</li>
               </ul>
             </CardContent>
           </Card>
@@ -242,8 +249,8 @@ function CreateDialog({
 
   return (
     <AppDialog
-      title="새 토큰 발급"
-      description="어디에 쓰는 토큰인지 알 수 있게 이름을 붙이세요. 토큰은 내 권한 그대로 동작합니다."
+      title={t`새 토큰 발급`}
+      description={t`어디에 쓰는 토큰인지 알 수 있게 이름을 붙이세요. 토큰은 내 권한 그대로 동작합니다.`}
       onClose={onClose}
     >
       <form className="grid gap-4" onSubmit={(e) => void submit(e)}>
@@ -252,7 +259,7 @@ function CreateDialog({
             {error}
           </Notice>
         )}
-        <Field label="이름" htmlFor="pat-name" hint="예: 노트북 Claude Code, 주간 리포트 스크립트">
+        <Field label={t`이름`} htmlFor="pat-name" hint={t`예: 노트북 Claude Code, 주간 리포트 스크립트`}>
           <Input
             id="pat-name"
             value={name}
@@ -263,25 +270,23 @@ function CreateDialog({
           />
         </Field>
         <Field
-          label="유효기간"
+          label={t`유효기간`}
           htmlFor="pat-days"
-          hint={`관리자가 정한 최대 유효기간은 ${policy.maxDays}일입니다.`}
+          hint={t`관리자가 정한 최대 유효기간은 ${policy.maxDays}일입니다.`}
         >
           <NativeSelect id="pat-days" value={days} onChange={(e) => setDays(Number(e.target.value))}>
             {options.map((d) => (
               <option key={d} value={d}>
-                {d}일 ({new Date(Date.now() + d * 86_400_000).toLocaleDateString('ko-KR')} 만료)
+                {t`${d}일 (${new Date(Date.now() + d * 86_400_000).toLocaleDateString(intlLocale())} 만료)`}
               </option>
             ))}
           </NativeSelect>
         </Field>
         <DialogFooter>
-          <Button type="button" variant="ghost" onClick={onClose}>
-            취소
-          </Button>
+          <Button type="button" variant="ghost" onClick={onClose}>{tx('verb')`취소`}</Button>
           <Button type="submit" disabled={busy || !name.trim()}>
             <KeyRound />
-            발급
+            {t`발급`}
           </Button>
         </DialogFooter>
       </form>
@@ -300,15 +305,16 @@ function IssuedDialog({
 }) {
   return (
     <AppDialog
-      title="토큰이 발급되었습니다"
-      description={`'${issued.item.name}' · ${fmtDateTime(issued.item.expiresAt)} 만료`}
+      title={t`토큰이 발급되었습니다`}
+      description={t`'${issued.item.name}' · ${fmtDateTime(issued.item.expiresAt)} 만료`}
       onClose={onClose}
       className="sm:max-w-2xl"
     >
       <div className="grid min-w-0 gap-4">
-        <Notice tone="warning" className="mb-0">
-          이 창을 닫으면 토큰을 다시 볼 수 없습니다. 지금 복사해 안전한 곳(비밀번호 관리자 등)에 보관하세요.
-        </Notice>
+        <Notice
+          tone="warning"
+          className="mb-0"
+        >{t`이 창을 닫으면 토큰을 다시 볼 수 없습니다. 지금 복사해 안전한 곳(비밀번호 관리자 등)에 보관하세요.`}</Notice>
         <div className="flex min-w-0 items-center gap-2">
           <code
             className="bg-muted min-w-0 flex-1 rounded-md border px-3 py-2 font-mono text-sm break-all"
@@ -319,11 +325,11 @@ function IssuedDialog({
           <CopyButton value={issued.token} size="default" />
         </div>
         <div className="min-w-0">
-          <h3 className="mb-2 text-sm font-semibold">연결 예시</h3>
+          <h3 className="mb-2 text-sm font-semibold">{t`연결 예시`}</h3>
           <PatUsage mcpUrl={mcpUrl} token={issued.token} />
         </div>
         <DialogFooter>
-          <Button onClick={onClose}>복사했습니다</Button>
+          <Button onClick={onClose}>{t`복사했습니다`}</Button>
         </DialogFooter>
       </div>
     </AppDialog>

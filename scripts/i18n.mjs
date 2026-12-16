@@ -378,7 +378,8 @@ function main() {
     console.log(
       `${name}: ${catalogSize} translations, ${missing.length} missing, ${untranslated.length} untranslated, ${mismatched.length} placeholder mismatches, ${conflicts.length} conflicting translations`,
     );
-    for (const c of conflicts.slice(0, 20)) console.log(`  conflict     ${c.file}  ${JSON.stringify(c.id)}: ${c.translation}`);
+    for (const c of conflicts.slice(0, 20))
+      console.log(`  conflict     ${c.file}  ${JSON.stringify(c.id)}: ${c.translation}`);
     for (const m of missing.slice(0, 20))
       console.log(`  missing      ${m.file}:${m.line}  ${JSON.stringify(m.id)}`);
     for (const u of untranslated.slice(0, 20))

@@ -42,10 +42,12 @@ import {
   type SupplierCreateInput,
   supplierCreateInput,
 } from '@zaidentia/shared';
+import { LOCALES, t, tr } from '@zaidentia/shared/i18n';
 import { and, count, desc, eq, inArray, type SQL, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { appendAudit } from '../../platform/audit.js';
 import { DomainError, invalidState, notFound } from '../../platform/errors.js';
+import { runWithLocale } from '../../platform/i18n.js';
 import { nextNumber } from '../../platform/numbering.js';
 import { type Actor, requirePermission } from '../actor.js';
 import { BomService, PARENT_TYPES } from '../masterdata/bom.service.js';
@@ -174,11 +176,11 @@ export class ImportService {
   async stageFile(input: ImportStageFileInput, actor: Actor) {
     requirePermission(actor, IMPORT_PERMISSION[input.kind]);
     const data = Buffer.from(input.contentBase64, 'base64');
-    if (!data.length) throw new DomainError('VALIDATION', '빈 파일입니다.');
+    if (!data.length) throw new DomainError('VALIDATION', t`빈 파일입니다.`);
     if (data.length > IMPORT_MAX_FILE_BYTES) {
       throw new DomainError(
         'VALIDATION',
-        `파일은 ${IMPORT_MAX_FILE_BYTES / 1024 / 1024}MB까지 올릴 수 있습니다.`,
+        t`파일은 ${IMPORT_MAX_FILE_BYTES / 1024 / 1024}MB까지 올릴 수 있습니다.`,
       );
     }
     const sheet = await readSheet(data, input.fileName);
@@ -202,18 +204,18 @@ export class ImportService {
   ) {
     requirePermission(actor, IMPORT_PERMISSION[kind]);
     if (!sheet.rows.length)
-      throw new DomainError('VALIDATION', '데이터 행이 없습니다. 머리글 아래에 입력하세요.');
+      throw new DomainError('VALIDATION', t`데이터 행이 없습니다. 머리글 아래에 입력하세요.`);
     if (sheet.rows.length > IMPORT_MAX_ROWS) {
       throw new DomainError(
         'VALIDATION',
-        `한 번에 ${IMPORT_MAX_ROWS}행까지 올릴 수 있습니다. 나눠서 올려 주세요.`,
+        t`한 번에 ${IMPORT_MAX_ROWS}행까지 올릴 수 있습니다. 나눠서 올려 주세요.`,
       );
     }
     const { mapping, unknown, missingRequired } = matchHeaders(kind, sheet.headers);
     if (mapping.size === 0) {
       throw new DomainError(
         'VALIDATION',
-        `${IMPORT_KIND_LABELS[kind]} 양식의 열을 찾지 못했습니다. 첫 행이 머리글인지, 대상(${kind})이 맞는지 확인하세요.`,
+        t`${IMPORT_KIND_LABELS[kind]} 양식의 열을 찾지 못했습니다. 첫 행이 머리글인지, 대상(${kind})이 맞는지 확인하세요.`,
       );
     }
     const rows: RawRow[] = sheet.rows.map((r) => {
@@ -258,7 +260,7 @@ export class ImportService {
         action: 'import.stage',
         entityType: 'import_batch',
         entityId: row!.id,
-        summary: `${IMPORT_KIND_LABELS[kind]} 일괄 등록 검증 ${code}: ${rows.length}행 (오류 ${report.summary.error})`,
+        summary: t`${IMPORT_KIND_LABELS[kind]} 일괄 등록 검증 ${code}: ${rows.length}행 (오류 ${report.summary.error})`,
         data: { kind, source: meta.source, fileName: meta.fileName, summary: report.summary },
       });
       return this.get(row!.id, tx);
@@ -277,7 +279,7 @@ export class ImportService {
       .leftJoin(users, eq(users.id, importBatches.createdBy))
       .where(eq(importBatches.id, batchId))
       .limit(1);
-    if (!row) throw notFound('일괄 등록 배치', batchId);
+    if (!row) throw notFound(t`일괄 등록 배치`, batchId);
     return { batch: toView(row.b, row.createdByName), report: row.b.report as ImportReport };
   }
 
@@ -312,10 +314,12 @@ export class ImportService {
       const b = await lockBatch(tx, input.batchId);
       requirePermission(actor, IMPORT_PERMISSION[b.kind]);
       if (b.status !== 'validated') {
-        throw invalidState(`이미 ${IMPORT_STATUS_LABELS[b.status]} 상태인 배치입니다.`, { status: b.status });
+        throw invalidState(t`이미 ${IMPORT_STATUS_LABELS[b.status]} 상태인 배치입니다.`, {
+          status: b.status,
+        });
       }
       if (Date.now() - b.createdAt.getTime() > COMMIT_WINDOW_MS) {
-        throw invalidState('검증 후 24시간이 지나 반영할 수 없습니다. 파일을 다시 올려 검증하세요.');
+        throw invalidState(t`검증 후 24시간이 지나 반영할 수 없습니다. 파일을 다시 올려 검증하세요.`);
       }
 
       // Re-validate against the data as it is now (another batch or user may have changed it).
@@ -334,7 +338,7 @@ export class ImportService {
           .where(eq(importBatches.id, b.id));
         return {
           committed: false as const,
-          reason: `오류가 있는 행이 ${report.summary.error}개 있어 반영하지 않았습니다. 수정해서 다시 올리거나 오류 행 제외로 반영하세요.`,
+          reason: t`오류가 있는 행이 ${report.summary.error}개 있어 반영하지 않았습니다. 수정해서 다시 올리거나 오류 행 제외로 반영하세요.`,
           ...(await this.get(b.id, tx)),
         };
       }
@@ -363,7 +367,7 @@ export class ImportService {
         } catch (err) {
           if (!(err instanceof DomainError)) throw err;
           if (input.mode === 'all') {
-            throw new DomainError(err.code, `${op.rows.join(', ')}행: ${err.message}`, err.details);
+            throw new DomainError(err.code, t`${op.rows.join(', ')}행: ${err.message}`, err.details);
           }
           result.failed++;
           result.details.push({ rows: op.rows, outcome: 'failed', message: err.message });
@@ -388,9 +392,7 @@ export class ImportService {
         action: 'import.commit',
         entityType: 'import_batch',
         entityId: b.id,
-        summary:
-          `${IMPORT_KIND_LABELS[b.kind]} 일괄 등록 반영 ${b.code}: 신규 ${result.created}, 수정 ${result.updated}` +
-          `, 건너뜀 ${result.skipped}, 실패 ${result.failed}, 제외(오류) ${report.summary.error}`,
+        summary: t`${IMPORT_KIND_LABELS[b.kind]} 일괄 등록 반영 ${b.code}: 신규 ${result.created}, 수정 ${result.updated}, 건너뜀 ${result.skipped}, 실패 ${result.failed}, 제외(오류) ${report.summary.error}`,
         data: { mode: input.mode, created: result.created, updated: result.updated, failed: result.failed },
       });
       return { committed: true as const, ...(await this.get(b.id, tx)) };
@@ -402,7 +404,9 @@ export class ImportService {
       const b = await lockBatch(tx, batchId);
       requirePermission(actor, IMPORT_PERMISSION[b.kind]);
       if (b.status !== 'validated') {
-        throw invalidState(`이미 ${IMPORT_STATUS_LABELS[b.status]} 상태인 배치입니다.`, { status: b.status });
+        throw invalidState(t`이미 ${IMPORT_STATUS_LABELS[b.status]} 상태인 배치입니다.`, {
+          status: b.status,
+        });
       }
       await tx
         .update(importBatches)
@@ -413,7 +417,7 @@ export class ImportService {
         action: 'import.discard',
         entityType: 'import_batch',
         entityId: b.id,
-        summary: `일괄 등록 취소 ${b.code}`,
+        summary: t`일괄 등록 취소 ${b.code}`,
       });
       return this.get(b.id, tx);
     });
@@ -436,15 +440,21 @@ export class ImportService {
     ]);
     const refs = [
       ...(kind !== 'bom'
-        ? [{ name: '품목군', headers: ['품목군코드', '품목군명'], rows: cats.map((c) => [c.code, c.name]) }]
+        ? [
+            {
+              name: t`품목군`,
+              headers: [t`품목군코드`, t`품목군명`],
+              rows: cats.map((c) => [c.code, c.name]),
+            },
+          ]
         : []),
       ...(kind !== 'suppliers'
-        ? [{ name: '단위', headers: ['단위', '이름'], rows: units.map((u) => [u.code, u.name]) }]
+        ? [{ name: t`단위`, headers: [t`단위`, t`이름`], rows: units.map((u) => [u.code, u.name]) }]
         : []),
     ];
     const label = IMPORT_KIND_LABELS[kind];
     return {
-      fileName: `${label}_일괄등록_양식.xlsx`,
+      fileName: t`${label}_일괄등록_양식.xlsx`,
       data: await buildTemplate(label, IMPORT_COLUMNS[kind], refs),
     };
   }
@@ -452,7 +462,7 @@ export class ImportService {
   /** The uploaded rows with each row's outcome, to fix errors and upload again. */
   async reportFile(batchId: string) {
     const [b] = await this.db.select().from(importBatches).where(eq(importBatches.id, batchId)).limit(1);
-    if (!b) throw notFound('일괄 등록 배치', batchId);
+    if (!b) throw notFound(t`일괄 등록 배치`, batchId);
     const report = b.report as ImportReport;
     const byRow = new Map(report.rows.map((r) => [r.rowNo, r]));
     const rows = b.rows.map((r) => {
@@ -468,7 +478,7 @@ export class ImportService {
       };
     });
     return {
-      fileName: `${b.code}_검증결과.xlsx`,
+      fileName: t`${b.code}_검증결과.xlsx`,
       data: await buildReportWorkbook(IMPORT_COLUMNS[b.kind], rows),
     };
   }
@@ -496,7 +506,7 @@ async function lockBatch(tx: DbOrTx, batchId: string) {
     .where(eq(importBatches.id, batchId))
     .for('update')
     .limit(1);
-  if (!b) throw notFound('일괄 등록 배치', batchId);
+  if (!b) throw notFound(t`일괄 등록 배치`, batchId);
   return b;
 }
 
@@ -588,8 +598,10 @@ function lookupChoice<T extends string>(
 ): T | undefined | null {
   if (s === undefined) return undefined;
   const norm = s.replace(/\s+/g, '').toLowerCase();
+  // Labels in every language are accepted: a template downloaded in either language imports.
+  const same = (label: string) => label.replace(/\s+/g, '').toLowerCase() === norm;
   for (const c of codes) {
-    if (c.toLowerCase() === norm || labels[c].replace(/\s+/g, '').toLowerCase() === norm) return c;
+    if (c.toLowerCase() === norm || LOCALES.some((l) => runWithLocale(l, () => same(labels[c])))) return c;
   }
   return extra[norm] ?? null;
 }
@@ -611,7 +623,7 @@ function addSchemaIssues(
     issues.push({
       field,
       level: 'error',
-      message: `${field ? `${HEADER_OF(kind, field)}: ` : ''}${iss.message}`,
+      message: `${field ? `${HEADER_OF(kind, field)}: ` : ''}${tr(iss.message)}`,
     });
   }
 }
@@ -664,15 +676,15 @@ async function planSuppliers(rows: RawRow[], db: DbOrTx): Promise<Plan> {
     const issues: ImportIssue[] = [];
     const name = val(r, 'name');
     const rawNo = val(r, 'bizRegNo');
-    if (!name) issues.push({ field: 'name', level: 'error', message: '협력사명이 비어 있습니다.' });
+    if (!name) issues.push({ field: 'name', level: 'error', message: t`협력사명이 비어 있습니다.` });
     let bizRegNo: string | undefined;
     if (!rawNo)
-      issues.push({ field: 'bizRegNo', level: 'error', message: '사업자등록번호가 비어 있습니다.' });
+      issues.push({ field: 'bizRegNo', level: 'error', message: t`사업자등록번호가 비어 있습니다.` });
     else if (!isValidBizRegNo(rawNo)) {
       issues.push({
         field: 'bizRegNo',
         level: 'error',
-        message: `유효하지 않은 사업자등록번호입니다: ${rawNo}`,
+        message: t`유효하지 않은 사업자등록번호입니다: ${rawNo}`,
       });
     } else {
       bizRegNo = normalizeBizRegNo(rawNo);
@@ -681,7 +693,7 @@ async function planSuppliers(rows: RawRow[], db: DbOrTx): Promise<Plan> {
         issues.push({
           field: 'bizRegNo',
           level: 'error',
-          message: `${first}행과 사업자등록번호가 중복됩니다.`,
+          message: t`${first}행과 사업자등록번호가 중복됩니다.`,
         });
       } else firstRowOf.set(bizRegNo, r.rowNo);
     }
@@ -697,25 +709,29 @@ async function planSuppliers(rows: RawRow[], db: DbOrTx): Promise<Plan> {
         issues.push({
           field: 'categoryCodes',
           level: 'error',
-          message: `등록되지 않은 품목군 코드입니다: ${code}`,
+          message: t`등록되지 않은 품목군 코드입니다: ${code}`,
         });
     }
     for (const [field, schema, label] of [
-      ['email', emailSchema, '대표이메일'],
-      ['contactEmail', emailSchema, '담당자이메일'],
-      ['website', urlSchema, '홈페이지'],
+      ['email', emailSchema, HEADER_OF('suppliers', 'email')],
+      ['contactEmail', emailSchema, HEADER_OF('suppliers', 'contactEmail')],
+      ['website', urlSchema, HEADER_OF('suppliers', 'website')],
     ] as const) {
       const v = val(r, field);
       if (v && !schema.safeParse(v).success) {
-        issues.push({ field, level: 'error', message: `${label} 형식이 올바르지 않습니다: ${v}` });
+        issues.push({ field, level: 'error', message: t`${label} 형식이 올바르지 않습니다: ${v}` });
       }
     }
     const country = (val(r, 'country') ?? 'KR').toUpperCase();
     if (!/^[A-Z]{2}$/.test(country))
-      issues.push({ field: 'country', level: 'error', message: '국가는 2자리 코드(예: KR)로 입력하세요.' });
+      issues.push({ field: 'country', level: 'error', message: t`국가는 2자리 코드(예: KR)로 입력하세요.` });
     const currency = (val(r, 'currency') ?? 'KRW').toUpperCase();
     if (!/^[A-Z]{3}$/.test(currency))
-      issues.push({ field: 'currency', level: 'error', message: '통화는 3자리 코드(예: KRW)로 입력하세요.' });
+      issues.push({
+        field: 'currency',
+        level: 'error',
+        message: t`통화는 3자리 코드(예: KRW)로 입력하세요.`,
+      });
 
     const contactName = val(r, 'contactName');
     const contactInfo = val(r, 'contactEmail') ?? val(r, 'contactPhone') ?? val(r, 'contactTitle');
@@ -723,7 +739,7 @@ async function planSuppliers(rows: RawRow[], db: DbOrTx): Promise<Plan> {
       issues.push({
         field: 'contactName',
         level: 'error',
-        message: '담당자 연락처가 있으면 담당자명도 입력하세요.',
+        message: t`담당자 연락처가 있으면 담당자명도 입력하세요.`,
       });
     }
 
@@ -739,7 +755,7 @@ async function planSuppliers(rows: RawRow[], db: DbOrTx): Promise<Plan> {
       issues.push({
         field: 'bizRegNo',
         level: 'warning',
-        message: `이미 등록된 협력사입니다 (${found.code} ${found.name}). 건너뜁니다.`,
+        message: t`이미 등록된 협력사입니다 (${found.code} ${found.name}). 건너뜁니다.`,
       });
       report.action = 'skip';
     } else if (!hasError(issues)) {
@@ -788,18 +804,18 @@ async function planSuppliers(rows: RawRow[], db: DbOrTx): Promise<Plan> {
   if (toCheckSimilar.length) {
     const similar = await db.execute<{ idx: string; code: string; name: string }>(sql`
       select n.idx::text as idx, s.code, s.name
-      from unnest(${textArray(toCheckSimilar.map((t) => t.name))}) with ordinality as n(name, idx)
+      from unnest(${textArray(toCheckSimilar.map((r) => r.name))}) with ordinality as n(name, idx)
       join lateral (
         select code, name from ${suppliers}
         where ${suppliers.name} % n.name and similarity(${suppliers.name}, n.name) >= 0.6
         order by similarity(${suppliers.name}, n.name) desc limit 1
       ) s on true`);
     for (const s of similar) {
-      const t = toCheckSimilar[Number(s.idx) - 1];
-      t?.report.issues.push({
+      const target = toCheckSimilar[Number(s.idx) - 1];
+      target?.report.issues.push({
         field: 'name',
         level: 'warning',
-        message: `이름이 비슷한 협력사가 이미 있습니다: ${s.code} ${s.name}`,
+        message: t`이름이 비슷한 협력사가 이미 있습니다: ${s.code} ${s.name}`,
       });
     }
   }
@@ -837,7 +853,7 @@ async function planItems(rows: RawRow[], db: DbOrTx): Promise<Plan> {
     const report: ImportRowReport = {
       rowNo: r.rowNo,
       action: 'create',
-      key: code ?? '(자동 채번)',
+      key: code ?? t`(자동 채번)`,
       label: name ?? '',
       issues,
     };
@@ -845,7 +861,7 @@ async function planItems(rows: RawRow[], db: DbOrTx): Promise<Plan> {
     if (code) {
       const first = firstRowOf.get(code);
       if (first !== undefined)
-        issues.push({ field: 'code', level: 'error', message: `${first}행과 품목코드가 중복됩니다.` });
+        issues.push({ field: 'code', level: 'error', message: t`${first}행과 품목코드가 중복됩니다.` });
       else firstRowOf.set(code, r.rowNo);
     }
     const typeRaw = val(r, 'itemType');
@@ -859,20 +875,20 @@ async function planItems(rows: RawRow[], db: DbOrTx): Promise<Plan> {
       issues.push({
         field: 'itemType',
         level: 'error',
-        message: `알 수 없는 품목유형입니다: ${typeRaw} (${Object.values(ITEM_TYPE_LABELS).join(', ')})`,
+        message: t`알 수 없는 품목유형입니다: ${typeRaw} (${Object.values(ITEM_TYPE_LABELS).join(', ')})`,
       });
     }
     const uomRaw = val(r, 'uom');
     const uom = uomRaw ? units.get(uomRaw.toUpperCase()) : undefined;
     if (uomRaw && !uom)
-      issues.push({ field: 'uom', level: 'error', message: `등록되지 않은 단위입니다: ${uomRaw}` });
+      issues.push({ field: 'uom', level: 'error', message: t`등록되지 않은 단위입니다: ${uomRaw}` });
     const catRaw = val(r, 'categoryCode');
     const category = catRaw ? cats.get(catRaw.toUpperCase()) : undefined;
     if (catRaw && !category)
       issues.push({
         field: 'categoryCode',
         level: 'error',
-        message: `등록되지 않은 품목군 코드입니다: ${catRaw}`,
+        message: t`등록되지 않은 품목군 코드입니다: ${catRaw}`,
       });
 
     const current = code ? existingByCode.get(code) : undefined;
@@ -883,14 +899,14 @@ async function planItems(rows: RawRow[], db: DbOrTx): Promise<Plan> {
         issues.push({
           field: 'itemType',
           level: 'error',
-          message: `품목유형은 바꿀 수 없습니다 (현재 ${ITEM_TYPE_LABELS[current.itemType]}).`,
+          message: t`품목유형은 바꿀 수 없습니다 (현재 ${ITEM_TYPE_LABELS[current.itemType]}).`,
         });
       }
       if (uom && uom !== current.uom) {
         issues.push({
           field: 'uom',
           level: 'error',
-          message: `단위는 바꿀 수 없습니다 (현재 ${current.uom}). BOM·단가에 영향을 줍니다.`,
+          message: t`단위는 바꿀 수 없습니다 (현재 ${current.uom}). BOM·단가에 영향을 줍니다.`,
         });
       }
       if (!hasError(issues)) {
@@ -911,31 +927,31 @@ async function planItems(rows: RawRow[], db: DbOrTx): Promise<Plan> {
         );
         if (!changed.length) {
           report.action = 'skip';
-          issues.push({ level: 'info', message: '기존 품목과 같아 변경 사항이 없습니다.' });
+          issues.push({ level: 'info', message: t`기존 품목과 같아 변경 사항이 없습니다.` });
         } else {
           issues.push({
             level: 'info',
-            message: `수정: ${changed.map((k) => HEADER_OF('items', k === 'categoryId' ? 'categoryCode' : k)).join(', ')}`,
+            message: t`수정: ${changed.map((k) => HEADER_OF('items', k === 'categoryId' ? 'categoryCode' : k)).join(', ')}`,
           });
           out.ops.push({ type: 'item_update', rows: [r.rowNo], input: candidate, code: current.code });
         }
       }
     } else {
-      if (!name) issues.push({ field: 'name', level: 'error', message: '품목명이 비어 있습니다.' });
+      if (!name) issues.push({ field: 'name', level: 'error', message: t`품목명이 비어 있습니다.` });
       if (itemType === undefined)
-        issues.push({ field: 'itemType', level: 'error', message: '품목유형이 비어 있습니다.' });
+        issues.push({ field: 'itemType', level: 'error', message: t`품목유형이 비어 있습니다.` });
       const effectiveUom = uom ?? (uomRaw ? undefined : units.get('EA'));
       if (!uomRaw && !effectiveUom)
         issues.push({
           field: 'uom',
           level: 'error',
-          message: '단위를 입력하세요 (기본 단위 EA가 없습니다).',
+          message: t`단위를 입력하세요 (기본 단위 EA가 없습니다).`,
         });
       if (name) {
         const key = `${name}\u0000${spec ?? ''}`;
         const first = nameSpecFirst.get(key);
         if (first !== undefined) {
-          issues.push({ field: 'name', level: 'warning', message: `${first}행과 품목명·규격이 같습니다.` });
+          issues.push({ field: 'name', level: 'warning', message: t`${first}행과 품목명·규격이 같습니다.` });
         } else nameSpecFirst.set(key, r.rowNo);
       }
       if (!hasError(issues)) {
@@ -963,7 +979,7 @@ async function planItems(rows: RawRow[], db: DbOrTx): Promise<Plan> {
   if (toCheckSame.length) {
     const same = await db.execute<{ idx: string; code: string }>(sql`
       select n.idx::text as idx, min(i.code) as code
-      from unnest(${textArray(toCheckSame.map((t) => t.name))}, ${textArray(toCheckSame.map((t) => t.spec))})
+      from unnest(${textArray(toCheckSame.map((r) => r.name))}, ${textArray(toCheckSame.map((r) => r.spec))})
         with ordinality as n(name, spec, idx)
       join ${items} i on i.name = n.name and coalesce(i.spec, '') = n.spec
       group by n.idx`);
@@ -971,7 +987,7 @@ async function planItems(rows: RawRow[], db: DbOrTx): Promise<Plan> {
       toCheckSame[Number(s.idx) - 1]?.report.issues.push({
         field: 'name',
         level: 'warning',
-        message: `품목명·규격이 같은 품목이 이미 있습니다: ${s.code}`,
+        message: t`품목명·규격이 같은 품목이 이미 있습니다: ${s.code}`,
       });
     }
   }
@@ -1061,12 +1077,12 @@ async function planBoms(rows: RawRow[], db: DbOrTx): Promise<Plan> {
     };
     out.rows.push(report);
     if (!parentCode)
-      issues.push({ field: 'parentCode', level: 'error', message: '모품목코드가 비어 있습니다.' });
+      issues.push({ field: 'parentCode', level: 'error', message: t`모품목코드가 비어 있습니다.` });
     if (bomType === null) {
-      issues.push({ field: 'bomType', level: 'error', message: `알 수 없는 BOM유형입니다: ${typeRaw}` });
+      issues.push({ field: 'bomType', level: 'error', message: t`알 수 없는 BOM유형입니다: ${typeRaw}` });
     }
     if (revision.length > 10)
-      issues.push({ field: 'revision', level: 'error', message: '리비전은 10자 이내로 입력하세요.' });
+      issues.push({ field: 'revision', level: 'error', message: t`리비전은 10자 이내로 입력하세요.` });
     if (!parentCode || bomType === null || revision.length > 10) {
       ungrouped.push(report);
       continue;
@@ -1076,7 +1092,7 @@ async function planBoms(rows: RawRow[], db: DbOrTx): Promise<Plan> {
     let g = groups.get(gkey);
     if (!g) {
       g = {
-        key: `${parentCode} rev ${revision}${type === 'engineering' ? ' (설계)' : ''}`,
+        key: `${parentCode} rev ${revision}${type === 'engineering' ? t` (설계)` : ''}`,
         parentCode,
         bomType: type,
         revision,
@@ -1090,12 +1106,12 @@ async function planBoms(rows: RawRow[], db: DbOrTx): Promise<Plan> {
     // Line-level checks.
     const component = componentCode ? itemByCode.get(componentCode.toUpperCase()) : undefined;
     if (!componentCode)
-      issues.push({ field: 'componentCode', level: 'error', message: '구성품코드가 비어 있습니다.' });
+      issues.push({ field: 'componentCode', level: 'error', message: t`구성품코드가 비어 있습니다.` });
     else if (!component)
       issues.push({
         field: 'componentCode',
         level: 'error',
-        message: `등록되지 않은 품목입니다: ${componentCode}`,
+        message: t`등록되지 않은 품목입니다: ${componentCode}`,
       });
     else {
       report.label = `${component.code} ${component.name}`;
@@ -1103,24 +1119,24 @@ async function planBoms(rows: RawRow[], db: DbOrTx): Promise<Plan> {
         issues.push({
           field: 'componentCode',
           level: 'warning',
-          message: `사용 중지된 품목입니다: ${component.code}`,
+          message: t`사용 중지된 품목입니다: ${component.code}`,
         });
       }
     }
     const qty = parseNumber(val(r, 'qty'));
-    if (qty === undefined) issues.push({ field: 'qty', level: 'error', message: '소요량이 비어 있습니다.' });
+    if (qty === undefined) issues.push({ field: 'qty', level: 'error', message: t`소요량이 비어 있습니다.` });
     else if (!(qty > 0) || qty > 1e9)
       issues.push({
         field: 'qty',
         level: 'error',
-        message: `소요량은 0보다 큰 숫자여야 합니다: ${val(r, 'qty')}`,
+        message: t`소요량은 0보다 큰 숫자여야 합니다: ${val(r, 'qty')}`,
       });
     const scrap = parseNumber(val(r, 'scrapPct'));
     if (scrap !== undefined && !(scrap >= 0 && scrap <= 100)) {
       issues.push({
         field: 'scrapPct',
         level: 'error',
-        message: `손실률은 0~100 사이 숫자여야 합니다: ${val(r, 'scrapPct')}`,
+        message: t`손실률은 0~100 사이 숫자여야 합니다: ${val(r, 'scrapPct')}`,
       });
     }
     const procRaw = val(r, 'procurement');
@@ -1134,18 +1150,18 @@ async function planBoms(rows: RawRow[], db: DbOrTx): Promise<Plan> {
       issues.push({
         field: 'procurement',
         level: 'error',
-        message: `알 수 없는 조달구분입니다: ${procRaw} (구매, 자작, 사급)`,
+        message: t`알 수 없는 조달구분입니다: ${procRaw} (구매, 자작, 사급)`,
       });
     }
     const uomRaw = val(r, 'uom');
     const uom = uomRaw ? units.get(uomRaw.toUpperCase()) : undefined;
     if (uomRaw && !uom)
-      issues.push({ field: 'uom', level: 'error', message: `등록되지 않은 단위입니다: ${uomRaw}` });
+      issues.push({ field: 'uom', level: 'error', message: t`등록되지 않은 단위입니다: ${uomRaw}` });
     if (component && uom && uom !== component.uom) {
       issues.push({
         field: 'uom',
         level: 'warning',
-        message: `구성품 기본 단위(${component.uom})와 다른 단위입니다.`,
+        message: t`구성품 기본 단위(${component.uom})와 다른 단위입니다.`,
       });
     }
     const lineNoRaw = val(r, 'lineNo');
@@ -1154,15 +1170,15 @@ async function planBoms(rows: RawRow[], db: DbOrTx): Promise<Plan> {
       issues.push({
         field: 'lineNo',
         level: 'error',
-        message: `라인번호는 1~99999 정수여야 합니다: ${lineNoRaw}`,
+        message: t`라인번호는 1~99999 정수여야 합니다: ${lineNoRaw}`,
       });
     }
     const position = val(r, 'position');
     const remark = val(r, 'remark');
     if (position && position.length > 200)
-      issues.push({ field: 'position', level: 'error', message: '위치는 200자 이내로 입력하세요.' });
+      issues.push({ field: 'position', level: 'error', message: t`위치는 200자 이내로 입력하세요.` });
     if (remark && remark.length > 500)
-      issues.push({ field: 'remark', level: 'error', message: '비고는 500자 이내로 입력하세요.' });
+      issues.push({ field: 'remark', level: 'error', message: t`비고는 500자 이내로 입력하세요.` });
 
     const entry: BomGroup['rows'][number] = { raw: r, report };
     if (!hasError(issues) && component && qty !== undefined) {
@@ -1206,13 +1222,13 @@ async function planBoms(rows: RawRow[], db: DbOrTx): Promise<Plan> {
       g.groupIssues.push({
         field: 'parentCode',
         level: 'error',
-        message: `등록되지 않은 모품목입니다: ${g.parentCode}`,
+        message: t`등록되지 않은 모품목입니다: ${g.parentCode}`,
       });
     else if (!PARENT_TYPES.includes(parent.itemType)) {
       g.groupIssues.push({
         field: 'parentCode',
         level: 'error',
-        message: `${ITEM_TYPE_LABELS[parent.itemType]} 품목(${parent.code})에는 BOM을 만들 수 없습니다.`,
+        message: t`${ITEM_TYPE_LABELS[parent.itemType]} 품목(${parent.code})에는 BOM을 만들 수 없습니다.`,
       });
     }
     g.parent = parent;
@@ -1221,7 +1237,7 @@ async function planBoms(rows: RawRow[], db: DbOrTx): Promise<Plan> {
       g.groupIssues.push({
         field: 'baseQty',
         level: 'error',
-        message: `같은 BOM 안에서 기준수량이 다릅니다: ${baseQtys.join(', ')}`,
+        message: t`같은 BOM 안에서 기준수량이 다릅니다: ${baseQtys.join(', ')}`,
       });
     } else if (baseQtys.length === 1) {
       g.baseQty = parseNumber(baseQtys[0]);
@@ -1229,14 +1245,14 @@ async function planBoms(rows: RawRow[], db: DbOrTx): Promise<Plan> {
         g.groupIssues.push({
           field: 'baseQty',
           level: 'error',
-          message: `기준수량은 0보다 큰 숫자여야 합니다: ${baseQtys[0]}`,
+          message: t`기준수량은 0보다 큰 숫자여야 합니다: ${baseQtys[0]}`,
         });
       }
     }
     if (g.rows.length > MAX_BOM_LINES) {
       g.groupIssues.push({
         level: 'error',
-        message: `한 BOM은 ${MAX_BOM_LINES}개 라인까지 등록할 수 있습니다.`,
+        message: t`한 BOM은 ${MAX_BOM_LINES}개 라인까지 등록할 수 있습니다.`,
       });
     }
     const lineNos = new Map<number, number>();
@@ -1246,7 +1262,7 @@ async function planBoms(rows: RawRow[], db: DbOrTx): Promise<Plan> {
         e.report.issues.push({
           field: 'componentCode',
           level: 'error',
-          message: '모품목을 자기 자신의 구성품으로 넣을 수 없습니다.',
+          message: t`모품목을 자기 자신의 구성품으로 넣을 수 없습니다.`,
         });
       }
       const n = e.line?.lineNo;
@@ -1256,7 +1272,7 @@ async function planBoms(rows: RawRow[], db: DbOrTx): Promise<Plan> {
           e.report.issues.push({
             field: 'lineNo',
             level: 'error',
-            message: `${first}행과 라인번호가 중복됩니다.`,
+            message: t`${first}행과 라인번호가 중복됩니다.`,
           });
         else lineNos.set(n, e.raw.rowNo);
       }
@@ -1266,7 +1282,7 @@ async function planBoms(rows: RawRow[], db: DbOrTx): Promise<Plan> {
           e.report.issues.push({
             field: 'componentCode',
             level: 'warning',
-            message: `${first}행과 같은 구성품이 다시 들어 있습니다.`,
+            message: t`${first}행과 같은 구성품이 다시 들어 있습니다.`,
           });
         } else comps.set(e.componentId, e.raw.rowNo);
       }
@@ -1277,7 +1293,10 @@ async function planBoms(rows: RawRow[], db: DbOrTx): Promise<Plan> {
         g.groupIssues.push({
           field: 'revision',
           level: 'error',
-          message: `리비전 ${g.revision}은(는) 이미 ${g.existing.status === 'released' ? '확정' : '폐기'}되었습니다. 새 리비전으로 올리세요.`,
+          message:
+            g.existing.status === 'released'
+              ? t`리비전 ${g.revision}은(는) 이미 확정되었습니다. 새 리비전으로 올리세요.`
+              : t`리비전 ${g.revision}은(는) 이미 폐기되었습니다. 새 리비전으로 올리세요.`,
         });
       }
     }
@@ -1288,7 +1307,7 @@ async function planBoms(rows: RawRow[], db: DbOrTx): Promise<Plan> {
     g.groupIssues.push({
       field: 'componentCode',
       level: 'error',
-      message: '이 파일 안의 BOM끼리 순환 구조를 이룹니다.',
+      message: t`이 파일 안의 BOM끼리 순환 구조를 이룹니다.`,
     });
   }
 
@@ -1301,7 +1320,7 @@ async function planBoms(rows: RawRow[], db: DbOrTx): Promise<Plan> {
       for (const e of g.rows) e.report.action = 'update';
       g.rows[0]?.report.issues.push({
         level: 'info',
-        message: `작성중인 리비전 ${g.revision}의 구성을 이 ${g.rows.length}개 라인으로 교체합니다.`,
+        message: t`작성중인 리비전 ${g.revision}의 구성을 이 ${g.rows.length}개 라인으로 교체합니다.`,
       });
       out.ops.push({
         type: 'bom_replace',
@@ -1335,7 +1354,7 @@ async function planBoms(rows: RawRow[], db: DbOrTx): Promise<Plan> {
       else if (!hasError(e.report.issues)) {
         e.report.issues.push({
           level: 'error',
-          message: `같은 BOM의 ${errorRows.join(', ')}행에 오류가 있어 함께 제외됩니다.`,
+          message: t`같은 BOM의 ${errorRows.join(', ')}행에 오류가 있어 함께 제외됩니다.`,
         });
       }
       e.report.action = 'error';

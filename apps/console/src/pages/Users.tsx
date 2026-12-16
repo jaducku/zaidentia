@@ -1,3 +1,4 @@
+import { t, tx } from '@zaidentia/shared/i18n';
 import { fmtDateTime, useLoad } from '@zaidentia/ui';
 import { Copy, KeyRound, Plus, Search, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -54,12 +55,12 @@ export function UsersPage({ me }: { me: Me }) {
   return (
     <>
       <PageHeader
-        title="사용자"
-        description="SRM 사용자와 역할을 관리합니다. 내부 사용자는 IdP(Keycloak) 계정이, 협력사 사용자는 포털 전용 아이디/비밀번호가 함께 만들어집니다."
+        title={t`사용자`}
+        description={t`SRM 사용자와 역할을 관리합니다. 내부 사용자는 IdP(Keycloak) 계정이, 협력사 사용자는 포털 전용 아이디/비밀번호가 함께 만들어집니다.`}
         actions={
           <Button onClick={() => setDialog('new')}>
             <Plus />
-            사용자 등록
+            {t`사용자 등록`}
           </Button>
         }
       />
@@ -69,23 +70,22 @@ export function UsersPage({ me }: { me: Me }) {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <KeyRound className="text-warning size-4" />
-              임시 비밀번호 — 지금 한 번만 표시됩니다
+              {t`임시 비밀번호 — 지금 한 번만 표시됩니다`}
             </CardTitle>
             <CardDescription>
-              {secret.label} 사용자에게 안전한 경로로 전달하세요. 첫 로그인 때 비밀번호 변경과 OTP 등록을 해야
-              합니다.
-              {secret.supplier ? ' 협력사 포털 주소: ' : ''}
+              {t`${secret.label} 사용자에게 안전한 경로로 전달하세요. 첫 로그인 때 비밀번호 변경과 OTP 등록을 해야 합니다.`}
+              {secret.supplier ? ` ${t`협력사 포털 주소:`} ` : ''}
               {secret.supplier && <Mono>{`${window.location.origin}/portal/`}</Mono>}
             </CardDescription>
             <CardAction>
-              <Button variant="ghost" size="icon-sm" aria-label="닫기" onClick={() => setSecret(null)}>
+              <Button variant="ghost" size="icon-sm" aria-label={t`닫기`} onClick={() => setSecret(null)}>
                 <X />
               </Button>
             </CardAction>
           </CardHeader>
           <CardContent className="grid gap-2">
             <div className="text-sm">
-              아이디 <Mono>{secret.loginId}</Mono>
+              {t`아이디`} <Mono>{secret.loginId}</Mono>
             </div>
             <div className="flex items-center gap-2">
               <code className="bg-muted flex-1 rounded-md border px-3 py-2 font-mono text-sm">
@@ -93,7 +93,7 @@ export function UsersPage({ me }: { me: Me }) {
               </code>
               <Button variant="outline" onClick={() => void navigator.clipboard.writeText(secret.password)}>
                 <Copy />
-                복사
+                {t`복사`}
               </Button>
             </div>
           </CardContent>
@@ -104,8 +104,8 @@ export function UsersPage({ me }: { me: Me }) {
           <Search className="text-muted-foreground absolute top-2.5 left-2.5 size-4" />
           <Input
             className="w-72 pl-8"
-            placeholder="이름 또는 이메일"
-            aria-label="이름 또는 이메일"
+            placeholder={t`이름 또는 이메일`}
+            aria-label={t`이름 또는 이메일`}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -115,18 +115,18 @@ export function UsersPage({ me }: { me: Me }) {
         </div>
         <NativeSelect
           className="w-40"
-          aria-label="사용자 유형"
+          aria-label={t`사용자 유형`}
           value={userType}
           onChange={(e) => {
             setUserType(e.target.value);
             setPage(1);
           }}
         >
-          <option value="">전체 유형</option>
-          <option value="internal">내부 사용자</option>
-          <option value="supplier">협력사 사용자</option>
+          <option value="">{t`전체 유형`}</option>
+          <option value="internal">{t`내부 사용자`}</option>
+          <option value="supplier">{t`협력사 사용자`}</option>
         </NativeSelect>
-        <span className="text-muted-foreground ml-auto text-sm">총 {list.data?.total ?? 0}명</span>
+        <span className="text-muted-foreground ml-auto text-sm">{t`총 ${list.data?.total ?? 0}명`}</span>
       </div>
       {list.error && <Notice tone="error">{list.error}</Notice>}
       <Card className="py-2">
@@ -134,18 +134,18 @@ export function UsersPage({ me }: { me: Me }) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>이름</TableHead>
-                <TableHead>유형</TableHead>
-                <TableHead>역할</TableHead>
-                <TableHead>상태</TableHead>
-                <TableHead>로그인 계정</TableHead>
-                <TableHead>최근 로그인</TableHead>
+                <TableHead>{t`이름`}</TableHead>
+                <TableHead>{t`유형`}</TableHead>
+                <TableHead>{t`역할`}</TableHead>
+                <TableHead>{t`상태`}</TableHead>
+                <TableHead>{t`로그인 계정`}</TableHead>
+                <TableHead>{t`최근 로그인`}</TableHead>
                 <TableHead />
               </TableRow>
             </TableHeader>
             <TableBody>
               {list.data && !list.data.items.length && (
-                <TableEmpty colSpan={7}>사용자가 없습니다.</TableEmpty>
+                <TableEmpty colSpan={7}>{t`사용자가 없습니다.`}</TableEmpty>
               )}
               {list.data?.items.map((u) => (
                 <TableRow key={u.id}>
@@ -154,7 +154,11 @@ export function UsersPage({ me }: { me: Me }) {
                     <div className="text-muted-foreground text-xs">{u.email}</div>
                   </TableCell>
                   <TableCell className="text-sm">
-                    {u.userType === 'internal' ? (u.department ?? '내부') : <>협력사 · {u.supplierName}</>}
+                    {u.userType === 'internal' ? (
+                      (u.department ?? t`내부`)
+                    ) : (
+                      <>{t`협력사 · ${u.supplierName}`}</>
+                    )}
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
@@ -167,9 +171,9 @@ export function UsersPage({ me }: { me: Me }) {
                   </TableCell>
                   <TableCell>
                     {u.status === 'active' ? (
-                      <Badge variant="success">사용</Badge>
+                      <Badge variant="success">{t`사용`}</Badge>
                     ) : (
-                      <Badge variant="destructive">중지</Badge>
+                      <Badge variant="destructive">{t`중지`}</Badge>
                     )}
                   </TableCell>
                   <TableCell>
@@ -179,9 +183,7 @@ export function UsersPage({ me }: { me: Me }) {
                     {fmtDateTime(u.lastLoginAt)}
                   </TableCell>
                   <TableCell className="text-right">
-                    <Button variant="outline" size="xs" onClick={() => setDialog(u)}>
-                      편집
-                    </Button>
+                    <Button variant="outline" size="xs" onClick={() => setDialog(u)}>{t`편집`}</Button>
                   </TableCell>
                 </TableRow>
               ))}
@@ -191,15 +193,21 @@ export function UsersPage({ me }: { me: Me }) {
       </Card>
       {pages > 1 && (
         <div className="mt-4 flex items-center justify-center gap-2">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-            이전
-          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page <= 1}
+            onClick={() => setPage(page - 1)}
+          >{t`이전`}</Button>
           <span className="tabular text-sm">
             {page} / {pages}
           </span>
-          <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>
-            다음
-          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page >= pages}
+            onClick={() => setPage(page + 1)}
+          >{t`다음`}</Button>
         </div>
       )}
       {dialog && roles.data && (
@@ -223,22 +231,22 @@ export function UsersPage({ me }: { me: Me }) {
 function AccountCell({ u }: { u: UserRow }) {
   if (u.userType === 'internal') {
     return u.linked ? (
-      <Badge variant="info">SSO 연결됨</Badge>
+      <Badge variant="info">{t`SSO 연결됨`}</Badge>
     ) : (
-      <span className="text-muted-foreground text-xs">SSO 첫 로그인 전</span>
+      <span className="text-muted-foreground text-xs">{t`SSO 첫 로그인 전`}</span>
     );
   }
-  if (!u.portal) return <Badge variant="warning">포털 계정 없음</Badge>;
+  if (!u.portal) return <Badge variant="warning">{t`포털 계정 없음`}</Badge>;
   return (
     <div>
       <Mono>{u.portal.loginId}</Mono>
       <div className="mt-1 flex flex-wrap gap-1">
-        {u.portal.locked && <Badge variant="destructive">잠김</Badge>}
-        {u.portal.mustChangePassword && <Badge variant="warning">임시 비밀번호</Badge>}
+        {u.portal.locked && <Badge variant="destructive">{t`잠김`}</Badge>}
+        {u.portal.mustChangePassword && <Badge variant="warning">{t`임시 비밀번호`}</Badge>}
         {u.portal.totpEnabled ? (
           <Badge variant="success">OTP</Badge>
         ) : (
-          <Badge variant="outline">OTP 미등록</Badge>
+          <Badge variant="outline">{t`OTP 미등록`}</Badge>
         )}
       </div>
     </div>
@@ -274,7 +282,7 @@ function UserDialog({
 
   useEffect(() => {
     if (userType !== 'supplier' || user) return;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       void api
         .get<{ id: string; code: string; name: string }[]>(
           `/lookup/suppliers?query=${encodeURIComponent(supplierQuery)}`,
@@ -282,7 +290,7 @@ function UserDialog({
         .then(setSupplierOptions)
         .catch(() => setSupplierOptions([]));
     }, 200);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [supplierQuery, userType, user]);
 
   const visibleRoles = roles.filter((r) =>
@@ -318,14 +326,14 @@ function UserDialog({
       const { access } = res;
       const accessMsg =
         access.kind === 'portal'
-          ? '협력사 포털 계정을 만들었습니다.'
+          ? t`협력사 포털 계정을 만들었습니다.`
           : access.status === 'created'
-            ? 'IdP 계정을 만들었습니다.'
+            ? t`IdP 계정을 만들었습니다.`
             : access.status === 'exists'
-              ? '기존 IdP 계정과 이메일로 연결됩니다.'
-              : 'IdP 계정은 IdP에서 직접 만들어야 합니다.';
+              ? t`기존 IdP 계정과 이메일로 연결됩니다.`
+              : t`IdP 계정은 IdP에서 직접 만들어야 합니다.`;
       onDone(
-        `${name} 사용자를 등록했습니다. ${accessMsg}`,
+        t`${name} 사용자를 등록했습니다. ${accessMsg}`,
         access.temporaryPassword
           ? {
               label: `${name} <${email}>`,
@@ -340,7 +348,7 @@ function UserDialog({
   const update = () =>
     run(async () => {
       await api.patch(`/users/${user!.id}`, { name, department: department || null, roleIds: [...roleIds] });
-      onDone(`${name} 사용자 정보를 저장했습니다.`);
+      onDone(t`${name} 사용자 정보를 저장했습니다.`);
     });
 
   const setStatus = (status: 'active' | 'disabled') =>
@@ -348,8 +356,8 @@ function UserDialog({
       await api.patch(`/users/${user!.id}`, { status });
       onDone(
         status === 'disabled'
-          ? `${user!.name} 사용자를 중지했습니다. 모든 세션이 종료됩니다.`
-          : `${user!.name} 사용자를 다시 사용하도록 했습니다.`,
+          ? t`${user!.name} 사용자를 중지했습니다. 모든 세션이 종료됩니다.`
+          : t`${user!.name} 사용자를 다시 사용하도록 했습니다.`,
       );
     });
 
@@ -359,7 +367,9 @@ function UserDialog({
         `/users/${user!.id}/reset-password`,
       );
       onDone(
-        `${user!.name} 사용자의 임시 비밀번호를 발급했습니다.${user!.userType === 'supplier' ? ' 잠금도 해제되었습니다.' : ''}`,
+        user!.userType === 'supplier'
+          ? t`${user!.name} 사용자의 임시 비밀번호를 발급했습니다. 잠금도 해제되었습니다.`
+          : t`${user!.name} 사용자의 임시 비밀번호를 발급했습니다.`,
         {
           label: `${user!.name} <${user!.email}>`,
           loginId: res.loginId,
@@ -377,7 +387,7 @@ function UserDialog({
 
   return (
     <AppDialog
-      title={user ? `사용자 편집 · ${user.name}` : '사용자 등록'}
+      title={user ? t`사용자 편집 · ${user.name}` : t`사용자 등록`}
       onClose={onClose}
       className="sm:max-w-xl"
     >
@@ -390,12 +400,12 @@ function UserDialog({
         {!user && (
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
-              label={userType === 'supplier' ? '이메일' : '이메일 (SSO 계정과 연결되는 키)'}
+              label={userType === 'supplier' ? t`이메일` : t`이메일 (SSO 계정과 연결되는 키)`}
               htmlFor="user-email"
             >
               <Input id="user-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </Field>
-            <Field label="유형" htmlFor="user-type">
+            <Field label={t`유형`} htmlFor="user-type">
               <NativeSelect
                 id="user-type"
                 value={userType}
@@ -404,47 +414,47 @@ function UserDialog({
                   setRoleIds(new Set());
                 }}
               >
-                <option value="internal">내부 사용자 (MCP·콘솔)</option>
-                <option value="supplier">협력사 사용자 (포털)</option>
+                <option value="internal">{t`내부 사용자 (MCP·콘솔)`}</option>
+                <option value="supplier">{t`협력사 사용자 (포털)`}</option>
               </NativeSelect>
             </Field>
           </div>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="이름" htmlFor="user-name">
+          <Field label={t`이름`} htmlFor="user-name">
             <Input id="user-name" value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
           {userType === 'internal' ? (
-            <Field label="부서" htmlFor="user-dept">
+            <Field label={t`부서`} htmlFor="user-dept">
               <Input id="user-dept" value={department} onChange={(e) => setDepartment(e.target.value)} />
             </Field>
           ) : user ? (
-            <Field label="소속 협력사" htmlFor="user-supplier">
+            <Field label={t`소속 협력사`} htmlFor="user-supplier">
               <Input id="user-supplier" value={supplier?.name ?? ''} disabled />
             </Field>
           ) : null}
         </div>
         {userType === 'supplier' && !user && (
-          <Field label="소속 협력사" htmlFor="user-supplier-q">
+          <Field label={t`소속 협력사`} htmlFor="user-supplier-q">
             {supplier ? (
               <div className="bg-muted/50 flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm">
                 <span className="font-medium">{supplier.name}</span>
                 <Button variant="ghost" size="xs" className="ml-auto" onClick={() => setSupplier(null)}>
                   <X />
-                  변경
+                  {t`변경`}
                 </Button>
               </div>
             ) : (
               <div className="grid gap-1.5">
                 <Input
                   id="user-supplier-q"
-                  placeholder="협력사명 또는 코드 검색"
+                  placeholder={t`협력사명 또는 코드 검색`}
                   value={supplierQuery}
                   onChange={(e) => setSupplierQuery(e.target.value)}
                 />
                 <div className="grid max-h-40 gap-0.5 overflow-auto rounded-md border p-1">
                   {supplierOptions.length === 0 && (
-                    <div className="text-muted-foreground px-2 py-1.5 text-sm">검색 결과가 없습니다.</div>
+                    <div className="text-muted-foreground px-2 py-1.5 text-sm">{t`검색 결과가 없습니다.`}</div>
                   )}
                   {supplierOptions.map((s) => (
                     <button
@@ -462,7 +472,7 @@ function UserDialog({
           </Field>
         )}
         {userType === 'supplier' && !user && (
-          <Field label="포털 아이디 (비우면 이메일)" htmlFor="user-login">
+          <Field label={t`포털 아이디 (비우면 이메일)`} htmlFor="user-login">
             <Input
               id="user-login"
               placeholder={email || 'vendor01'}
@@ -473,11 +483,11 @@ function UserDialog({
         )}
         {user?.userType === 'supplier' && (
           <div className="text-muted-foreground text-sm">
-            포털 아이디 <Mono className="text-foreground">{user.portal?.loginId ?? '없음'}</Mono>
-            {user.portal?.locked ? ' · 로그인 실패로 잠김' : ''}
+            {t`포털 아이디`} <Mono className="text-foreground">{user.portal?.loginId ?? t`없음`}</Mono>
+            {user.portal?.locked ? ` · ${t`로그인 실패로 잠김`}` : ''}
           </div>
         )}
-        <Field label="역할">
+        <Field label={t`역할`}>
           <div className="grid gap-2 rounded-lg border p-3 sm:grid-cols-2">
             {visibleRoles.map((r) => (
               <div key={r.id} className="flex items-center gap-2">
@@ -500,7 +510,7 @@ function UserDialog({
         </Field>
         {user && !isSelf && (
           <div className="grid gap-2 rounded-lg border border-dashed p-3">
-            <div className="text-muted-foreground text-xs font-medium">계정 관리</div>
+            <div className="text-muted-foreground text-xs font-medium">{t`계정 관리`}</div>
             <div className="flex flex-wrap gap-2">
               {user.status === 'active' ? (
                 <Button
@@ -508,16 +518,17 @@ function UserDialog({
                   size="sm"
                   disabled={busy}
                   onClick={() => void setStatus('disabled')}
-                >
-                  사용 중지
-                </Button>
+                >{t`사용 중지`}</Button>
               ) : (
-                <Button variant="outline" size="sm" disabled={busy} onClick={() => void setStatus('active')}>
-                  다시 사용
-                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void setStatus('active')}
+                >{t`다시 사용`}</Button>
               )}
               <Button variant="outline" size="sm" disabled={busy} onClick={() => void resetPassword()}>
-                {user.userType === 'supplier' && !user.portal ? '포털 계정 발급' : '임시 비밀번호'}
+                {user.userType === 'supplier' && !user.portal ? t`포털 계정 발급` : t`임시 비밀번호`}
               </Button>
               {user.portal?.totpEnabled && (
                 <Button
@@ -527,36 +538,30 @@ function UserDialog({
                   onClick={() =>
                     void portalAction(
                       'reset-mfa',
-                      `${user.name} 사용자의 OTP를 초기화했습니다. 다음 로그인 때 다시 등록합니다.`,
+                      t`${user.name} 사용자의 OTP를 초기화했습니다. 다음 로그인 때 다시 등록합니다.`,
                     )
                   }
-                >
-                  OTP 초기화
-                </Button>
+                >{t`OTP 초기화`}</Button>
               )}
               {user.portal?.locked && (
                 <Button
                   variant="outline"
                   size="sm"
                   disabled={busy}
-                  onClick={() => void portalAction('unlock', `${user.name} 사용자의 잠금을 해제했습니다.`)}
-                >
-                  잠금 해제
-                </Button>
+                  onClick={() => void portalAction('unlock', t`${user.name} 사용자의 잠금을 해제했습니다.`)}
+                >{t`잠금 해제`}</Button>
               )}
             </div>
           </div>
         )}
       </div>
       <DialogFooter>
-        <Button variant="outline" onClick={onClose}>
-          취소
-        </Button>
+        <Button variant="outline" onClick={onClose}>{tx('verb')`취소`}</Button>
         <Button
           disabled={busy || !name || (!user && (!email || (userType === 'supplier' && !supplier)))}
           onClick={() => void (user ? update() : create())}
         >
-          {user ? '저장' : '등록'}
+          {user ? t`저장` : t`등록`}
         </Button>
       </DialogFooter>
     </AppDialog>

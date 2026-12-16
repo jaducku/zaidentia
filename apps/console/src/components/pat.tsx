@@ -1,20 +1,22 @@
+import { msg, t } from '@zaidentia/shared/i18n';
 import { Check, Copy } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/misc';
 import { cn } from '@/lib/utils';
 import type { PatStatus } from '../api';
-import type { Tone } from './app';
+import { type Tone, withCode } from './app';
 
+/** `label` is a message id: show it with `tr()`. */
 export const PAT_STATUS: Record<PatStatus, { label: string; tone: Tone }> = {
-  active: { label: '사용 중', tone: 'ok' },
-  expired: { label: '만료', tone: 'neutral' },
-  revoked: { label: '폐기', tone: 'bad' },
+  active: { label: msg('사용 중'), tone: 'ok' },
+  expired: { label: msg('만료'), tone: 'neutral' },
+  revoked: { label: msg('폐기'), tone: 'bad' },
 };
 
 export function CopyButton({
   value,
-  label = '복사',
+  label = t`복사`,
   className,
   size = 'sm',
 }: {
@@ -26,8 +28,8 @@ export function CopyButton({
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 2000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
   }, [copied]);
   return (
     <Button
@@ -40,7 +42,7 @@ export function CopyButton({
       }}
     >
       {copied ? <Check /> : <Copy />}
-      {copied ? '복사됨' : label}
+      {copied ? t`복사됨` : label}
     </Button>
   );
 }
@@ -56,8 +58,8 @@ export function CodeBlock({ code, className }: { code: string; className?: strin
 
 /** Where a PAT goes in each client. `token` defaults to a placeholder. */
 export function PatUsage({ mcpUrl, token }: { mcpUrl: string; token?: string }) {
-  const t = token ?? '<발급받은 토큰>';
-  const claudeCode = `claude mcp add --transport http zaidentia-srm ${mcpUrl} \\\n  --header "Authorization: Bearer ${t}"`;
+  const tok = token ?? t`<발급받은 토큰>`;
+  const claudeCode = `claude mcp add --transport http zaidentia-srm ${mcpUrl} \\\n  --header "Authorization: Bearer ${tok}"`;
   const mcpJson = JSON.stringify(
     {
       mcpServers: {
@@ -74,12 +76,12 @@ export function PatUsage({ mcpUrl, token }: { mcpUrl: string; token?: string }) 
   );
   const api = JSON.stringify(
     {
-      mcp_servers: [{ type: 'url', url: mcpUrl, name: 'zaidentia-srm', authorization_token: t }],
+      mcp_servers: [{ type: 'url', url: mcpUrl, name: 'zaidentia-srm', authorization_token: tok }],
     },
     null,
     2,
   );
-  const http = `POST ${mcpUrl}\nAuthorization: Bearer ${t}\nContent-Type: application/json\nAccept: application/json, text/event-stream`;
+  const http = `POST ${mcpUrl}\nAuthorization: Bearer ${tok}\nContent-Type: application/json\nAccept: application/json, text/event-stream`;
   return (
     <Tabs defaultValue="claude-code" className="min-w-0 gap-3">
       <TabsList>
@@ -90,26 +92,24 @@ export function PatUsage({ mcpUrl, token }: { mcpUrl: string; token?: string }) 
       </TabsList>
       <TabsContent value="claude-code" className="grid min-w-0 grid-cols-1 gap-2">
         <CodeBlock code={claudeCode} />
-        <p className="text-muted-foreground text-xs">
-          터미널에서 실행하면 Claude Code에 SRM 서버가 등록됩니다.
-        </p>
+        <p className="text-muted-foreground text-xs">{t`터미널에서 실행하면 Claude Code에 SRM 서버가 등록됩니다.`}</p>
       </TabsContent>
       <TabsContent value="mcp-json" className="grid min-w-0 grid-cols-1 gap-2">
         <CodeBlock code={mcpJson} />
         <p className="text-muted-foreground text-xs">
-          프로젝트의 <code>.mcp.json</code>에 넣고 토큰은 환경변수 <code>ZSRM_PAT</code>로 전달하세요. 토큰을
-          파일에 직접 적어 저장소에 올리지 마세요.
+          {withCode(
+            t`프로젝트의 ${'.mcp.json'}에 넣고 토큰은 환경변수 ${'ZSRM_PAT'}로 전달하세요. 토큰을 파일에 직접 적어 저장소에 올리지 마세요.`,
+            ['.mcp.json', 'ZSRM_PAT'],
+          )}
         </p>
       </TabsContent>
       <TabsContent value="api" className="grid min-w-0 grid-cols-1 gap-2">
         <CodeBlock code={api} />
-        <p className="text-muted-foreground text-xs">Messages API 요청 본문의 MCP 커넥터 설정입니다.</p>
+        <p className="text-muted-foreground text-xs">{t`Messages API 요청 본문의 MCP 커넥터 설정입니다.`}</p>
       </TabsContent>
       <TabsContent value="http" className="grid min-w-0 grid-cols-1 gap-2">
         <CodeBlock code={http} />
-        <p className="text-muted-foreground text-xs">
-          MCP Streamable HTTP 규격의 클라이언트·스크립트에서 사용합니다.
-        </p>
+        <p className="text-muted-foreground text-xs">{t`MCP Streamable HTTP 규격의 클라이언트·스크립트에서 사용합니다.`}</p>
       </TabsContent>
     </Tabs>
   );

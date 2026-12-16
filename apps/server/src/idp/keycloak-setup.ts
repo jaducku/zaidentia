@@ -154,6 +154,7 @@ export async function setupKeycloak(opts: KeycloakSetupOptions, logger: Logger):
       attributes: {
         'include.in.token.scope': 'true',
         'display.on.consent.screen': 'true',
+        // i18n-ignore: consent text stored in the IdP's client-scope configuration at setup time
         'consent.screen.text': 'Zaidentia SRM 업무 데이터 접근 (본인 권한 범위)',
       },
       protocolMappers: [audienceMapper],
@@ -244,6 +245,7 @@ export async function setupKeycloak(opts: KeycloakSetupOptions, logger: Logger):
       'post.logout.redirect.uris': `${c.baseUrl}/${app}/*`,
     },
   });
+  // i18n-ignore: client display name stored in the IdP configuration at setup time
   await upsertClient(webClient(opts.console, 'console', 'Zaidentia 관리 콘솔'));
   // Earlier versions signed suppliers in through Keycloak; that client is no longer used.
   const legacyPortal = await api<Array<{ id: string; enabled?: boolean } & Record<string, unknown>>>(

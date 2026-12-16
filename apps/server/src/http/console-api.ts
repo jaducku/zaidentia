@@ -17,7 +17,7 @@ import {
   outboxListInput,
   PERMISSIONS,
 } from '@zaidentia/shared';
-import { LOCALES } from '@zaidentia/shared/i18n';
+import { LOCALES, t, tr } from '@zaidentia/shared/i18n';
 import { and, asc, count, desc, eq, gte, ilike, inArray, or, type SQL, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -36,6 +36,7 @@ import { NotificationService } from '../modules/notifications/notification.servi
 import { appendAudit, recordAudit, verifyAuditChain } from '../platform/audit.js';
 import type { AppContext } from '../platform/context.js';
 import { isUniqueViolation } from '../platform/errors.js';
+import { toolTitle } from '../platform/i18n.js';
 import { actorFrom, principalView, registerSessionAuth, requirePerm } from './session-auth.js';
 
 const userCreate = z.object({
@@ -116,7 +117,7 @@ export async function registerConsoleApi(
         const p = request.principal;
         if (!p || ADMIN_PERMISSIONS.some((perm) => p.permissions.has(perm))) return;
         if (SELF_SERVICE_ROUTE.test(request.routeOptions.url ?? '')) return;
-        return reply.code(403).send({ error: 'forbidden', message: '관리자 권한이 없습니다' });
+        return reply.code(403).send({ error: 'forbidden', message: t`관리자 권한이 없습니다` });
       });
 
       api.get('/me', async (request) => principalView(request.principal!));
@@ -257,7 +258,9 @@ export async function registerConsoleApi(
             items: rows.map((r) => ({
               ...r,
               portal: portal.get(r.id) ?? null,
-              roles: roleRows.filter((x) => x.userId === r.id).map(({ userId: _u, ...x }) => x),
+              roles: roleRows
+                .filter((x) => x.userId === r.id)
+                .map(({ userId: _u, ...x }) => ({ ...x, name: tr(x.name) })),
             })),
             total: total?.n ?? 0,
             page,
@@ -272,7 +275,7 @@ export async function registerConsoleApi(
         if (input.userType === 'supplier' && !input.supplierId) {
           return reply
             .code(400)
-            .send({ error: 'validation', message: '협력사 사용자는 소속 협력사를 지정해야 합니다.' });
+            .send({ error: 'validation', message: t`협력사 사용자는 소속 협력사를 지정해야 합니다.` });
         }
         const actor = actorFrom(request, 'console');
         let created: { id: string };
@@ -296,14 +299,14 @@ export async function registerConsoleApi(
               action: 'admin.user.create',
               entityType: 'user',
               entityId: row!.id,
-              summary: `사용자 등록: ${input.name} <${input.email}>`,
+              summary: t`사용자 등록: ${input.name} <${input.email}>`,
               data: { userType: input.userType, roleIds: input.roleIds },
             });
             return row!;
           });
         } catch (err) {
           if (isUniqueViolation(err))
-            return reply.code(409).send({ error: 'conflict', message: '이미 등록된 이메일입니다.' });
+            return reply.code(409).send({ error: 'conflict', message: t`이미 등록된 이메일입니다.` });
           throw err;
         }
         if (input.userType === 'supplier') {
@@ -352,7 +355,7 @@ export async function registerConsoleApi(
         if (id === actor.userId && input.status === 'disabled') {
           return reply
             .code(400)
-            .send({ error: 'validation', message: '자기 자신은 비활성화할 수 없습니다.' });
+            .send({ error: 'validation', message: t`자기 자신은 비활성화할 수 없습니다.` });
         }
         await db.transaction(async (tx) => {
           const { roleIds, ...fields } = input;
@@ -369,7 +372,7 @@ export async function registerConsoleApi(
             action: 'admin.user.update',
             entityType: 'user',
             entityId: id,
-            summary: `사용자 수정: ${before.name}`,
+            summary: t`사용자 수정: ${before.name}`,
             data: input,
           });
         });
@@ -396,14 +399,14 @@ export async function registerConsoleApi(
             action: 'admin.user.reset_password',
             entityType: 'user',
             entityId: id,
-            summary: `포털 임시 비밀번호 발급: ${portal.loginId}`,
+            summary: t`포털 임시 비밀번호 발급: ${portal.loginId}`,
           });
           return portal;
         }
         if (deps.idpAdmin.provider === 'none') {
           return reply.code(409).send({
             error: 'unsupported',
-            message: 'IdP 관리 연동이 설정되지 않았습니다. IdP에서 직접 재설정하세요.',
+            message: t`IdP 관리 연동이 설정되지 않았습니다. IdP에서 직접 재설정하세요.`,
           });
         }
         const result = await deps.idpAdmin.resetPassword(user.email);
@@ -412,7 +415,7 @@ export async function registerConsoleApi(
           action: 'admin.user.reset_password',
           entityType: 'user',
           entityId: id,
-          summary: `임시 비밀번호 발급: ${user.email}`,
+          summary: t`임시 비밀번호 발급: ${user.email}`,
         });
         return result
           ? { ...result, loginId: user.email }
@@ -426,14 +429,14 @@ export async function registerConsoleApi(
         const [user] = await db.select().from(users).where(eq(users.id, id)).limit(1);
         if (user?.userType !== 'supplier') return reply.code(404).send({ error: 'not_found' });
         if (!(await deps.portalAuth.resetTotp(id)))
-          return reply.code(404).send({ error: 'no_portal_account', message: '포털 계정이 없습니다.' });
+          return reply.code(404).send({ error: 'no_portal_account', message: t`포털 계정이 없습니다.` });
         await deps.sessions.destroyAllForUser(id);
         await recordAudit(db, {
           ...actorFrom(request, 'console').audit,
           action: 'admin.user.reset_mfa',
           entityType: 'user',
           entityId: id,
-          summary: `포털 OTP 초기화: ${user.email}`,
+          summary: t`포털 OTP 초기화: ${user.email}`,
         });
         return { ok: true };
       });
@@ -444,13 +447,13 @@ export async function registerConsoleApi(
         const [user] = await db.select().from(users).where(eq(users.id, id)).limit(1);
         if (user?.userType !== 'supplier') return reply.code(404).send({ error: 'not_found' });
         if (!(await deps.portalAuth.unlock(id)))
-          return reply.code(404).send({ error: 'no_portal_account', message: '포털 계정이 없습니다.' });
+          return reply.code(404).send({ error: 'no_portal_account', message: t`포털 계정이 없습니다.` });
         await recordAudit(db, {
           ...actorFrom(request, 'console').audit,
           action: 'admin.user.unlock',
           entityType: 'user',
           entityId: id,
-          summary: `포털 계정 잠금 해제: ${user.email}`,
+          summary: t`포털 계정 잠금 해제: ${user.email}`,
         });
         return { ok: true };
       });
@@ -466,7 +469,12 @@ export async function registerConsoleApi(
           .select({ roleId: userRoles.roleId, n: count() })
           .from(userRoles)
           .groupBy(userRoles.roleId);
-        return rows.map((r) => ({ ...r, userCount: counts.find((c) => c.roleId === r.id)?.n ?? 0 }));
+        return rows.map((r) => ({
+          ...r,
+          name: tr(r.name),
+          description: tr(r.description),
+          userCount: counts.find((c) => c.roleId === r.id)?.n ?? 0,
+        }));
       });
 
       api.post('/roles', async (request, reply) => {
@@ -483,7 +491,7 @@ export async function registerConsoleApi(
               action: 'admin.role.create',
               entityType: 'role',
               entityId: inserted[0]!.id,
-              summary: `역할 생성: ${input.name}`,
+              summary: t`역할 생성: ${input.name}`,
               data: input,
             });
             return inserted;
@@ -491,7 +499,7 @@ export async function registerConsoleApi(
           return reply.code(201).send(row);
         } catch (err) {
           if (isUniqueViolation(err))
-            return reply.code(409).send({ error: 'conflict', message: '이미 존재하는 역할 코드입니다.' });
+            return reply.code(409).send({ error: 'conflict', message: t`이미 존재하는 역할 코드입니다.` });
           throw err;
         }
       });
@@ -509,7 +517,7 @@ export async function registerConsoleApi(
             action: 'admin.role.update',
             entityType: 'role',
             entityId: id,
-            summary: `역할 수정: ${before.name}`,
+            summary: t`역할 수정: ${before.name}`,
             data: { before: { permissions: before.permissions }, after: input },
           });
         });
@@ -543,20 +551,20 @@ export async function registerConsoleApi(
             .where(gte(mcpToolCalls.occurredAt, since))
             .groupBy(mcpToolCalls.toolName),
         ]);
-        return TOOL_CATALOG.map((t) => {
-          const policy = policies.find((p) => p.toolName === t.name);
-          const u = usage.find((x) => x.tool === t.name);
+        return TOOL_CATALOG.map((tool) => {
+          const policy = policies.find((p) => p.toolName === tool.name);
+          const u = usage.find((x) => x.tool === tool.name);
           return {
-            name: t.name,
-            title: t.title,
-            description: t.description,
-            group: toolGroup(t.name),
-            permission: t.permission,
-            permissionLabel: PERMISSIONS[t.permission],
-            hasView: Boolean(t.ui),
-            appOnly: t.ui?.visibility?.length === 1 && t.ui.visibility[0] === 'app',
-            hasForm: (FORM_TOOLS as readonly string[]).includes(t.name),
-            readOnly: t.annotations?.readOnlyHint ?? false,
+            name: tool.name,
+            title: toolTitle(tool.title),
+            description: tr(tool.description),
+            group: tr(toolGroup(tool.name)),
+            permission: tool.permission,
+            permissionLabel: PERMISSIONS[tool.permission],
+            hasView: Boolean(tool.ui),
+            appOnly: tool.ui?.visibility?.length === 1 && tool.ui.visibility[0] === 'app',
+            hasForm: (FORM_TOOLS as readonly string[]).includes(tool.name),
+            readOnly: tool.annotations?.readOnlyHint ?? false,
             enabled: policy?.enabled ?? true,
             note: policy?.note ?? null,
             calls7d: u?.calls ?? 0,
@@ -569,7 +577,7 @@ export async function registerConsoleApi(
       // Input parameters and MCP App wiring of one tool, for the catalog's detail view.
       api.get<{ Params: { name: string } }>('/mcp/tools/:name', async (request, reply) => {
         if (!requirePerm(request, reply, 'admin:mcp')) return;
-        const def = TOOL_CATALOG.find((t) => t.name === request.params.name);
+        const def = TOOL_CATALOG.find((tool) => tool.name === request.params.name);
         if (!def) return reply.code(404).send({ error: 'not_found' });
         return {
           name: def.name,
@@ -584,7 +592,8 @@ export async function registerConsoleApi(
       api.put<{ Params: { name: string } }>('/mcp/tools/:name', async (request, reply) => {
         if (!requirePerm(request, reply, 'admin:mcp')) return;
         const name = request.params.name;
-        if (!TOOL_CATALOG.some((t) => t.name === name)) return reply.code(404).send({ error: 'not_found' });
+        if (!TOOL_CATALOG.some((tool) => tool.name === name))
+          return reply.code(404).send({ error: 'not_found' });
         const input = z
           .object({ enabled: z.boolean(), note: z.string().max(500).optional() })
           .parse(request.body);
@@ -607,7 +616,7 @@ export async function registerConsoleApi(
             action: 'admin.mcp.tool_policy',
             entityType: 'mcp_tool',
             entityId: name,
-            summary: `MCP 도구 ${input.enabled ? '활성화' : '비활성화'}: ${name}`,
+            summary: input.enabled ? t`MCP 도구 활성화: ${name}` : t`MCP 도구 비활성화: ${name}`,
             data: input,
           });
         });

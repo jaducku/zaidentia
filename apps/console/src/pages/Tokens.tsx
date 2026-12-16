@@ -1,3 +1,4 @@
+import { t, tr, tx } from '@zaidentia/shared/i18n';
 import { fmtDateTime, useLoad } from '@zaidentia/ui';
 import { CalendarClock, KeyRound, RefreshCw, Search, Timer, UserRound, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -53,7 +54,7 @@ export function TokensPage() {
     setError(null);
     try {
       await api.post(`/mcp/tokens/${item.id}/revoke`);
-      setNotice(`${item.userName}의 '${item.name}' 토큰을 폐기했습니다.`);
+      setNotice(t`${item.userName}의 '${item.name}' 토큰을 폐기했습니다.`);
       setRevoking(null);
       await reload();
     } catch (err) {
@@ -67,39 +68,39 @@ export function TokensPage() {
   return (
     <>
       <PageHeader
-        title="개인 액세스 토큰"
-        description="사용자가 발급한 MCP 개인 액세스 토큰(PAT)입니다. 토큰은 발급자의 현재 역할대로 동작하며, 사용자를 비활성화하거나 역할에서 'MCP 개인 액세스 토큰(PAT) 발급' 권한을 빼면 즉시 쓸 수 없게 됩니다."
+        title={t`개인 액세스 토큰`}
+        description={t`사용자가 발급한 MCP 개인 액세스 토큰(PAT)입니다. 토큰은 발급자의 현재 역할대로 동작하며, 사용자를 비활성화하거나 역할에서 'MCP 개인 액세스 토큰(PAT) 발급' 권한을 빼면 즉시 쓸 수 없게 됩니다.`}
       />
       {notice && <Notice tone="success">{notice}</Notice>}
       {(loadError || error) && <Notice tone="error">{loadError ?? error}</Notice>}
 
       <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-5">
-        <StatCard label="사용 중인 토큰" value={fmtNum(s?.active)} icon={<KeyRound />} />
-        <StatCard label="토큰 보유 사용자" value={fmtNum(s?.owners)} icon={<UserRound />} />
-        <StatCard label="최근 7일 사용" value={fmtNum(s?.usedLast7d)} icon={<Zap />} />
-        <StatCard label="14일 내 만료" value={fmtNum(s?.expiringIn14d)} icon={<CalendarClock />} />
-        <StatCard label="한 번도 안 쓴 토큰" value={fmtNum(s?.neverUsed)} icon={<Timer />} />
+        <StatCard label={t`사용 중인 토큰`} value={fmtNum(s?.active)} icon={<KeyRound />} />
+        <StatCard label={t`토큰 보유 사용자`} value={fmtNum(s?.owners)} icon={<UserRound />} />
+        <StatCard label={t`최근 7일 사용`} value={fmtNum(s?.usedLast7d)} icon={<Zap />} />
+        <StatCard label={t`14일 내 만료`} value={fmtNum(s?.expiringIn14d)} icon={<CalendarClock />} />
+        <StatCard label={t`한 번도 안 쓴 토큰`} value={fmtNum(s?.neverUsed)} icon={<Timer />} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 2xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0">
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <Segmented<Filter>
-              label="상태"
+              label={t`상태`}
               value={status}
               onValueChange={setStatus}
               options={[
-                { value: 'active', label: '사용 중' },
-                { value: 'inactive', label: '만료·폐기' },
-                { value: 'all', label: '전체' },
+                { value: 'active', label: t`사용 중` },
+                { value: 'inactive', label: t`만료·폐기` },
+                { value: 'all', label: t`전체` },
               ]}
             />
             <div className="relative">
               <Search className="text-muted-foreground absolute top-2.5 left-2.5 size-4" />
               <Input
                 className="w-64 pl-8"
-                placeholder="사용자, 토큰 이름, 접두어"
-                aria-label="사용자, 토큰 이름, 접두어"
+                placeholder={t`사용자, 토큰 이름, 접두어`}
+                aria-label={t`사용자, 토큰 이름, 접두어`}
                 value={q}
                 onChange={(e) => setQ(e.target.value.trim())}
               />
@@ -112,7 +113,7 @@ export function TokensPage() {
               disabled={loading}
             >
               <RefreshCw className={cn(loading && 'animate-spin')} />
-              새로고침
+              {t`새로고침`}
             </Button>
           </div>
           <Card className="py-2">
@@ -120,71 +121,77 @@ export function TokensPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>사용자</TableHead>
-                    <TableHead>토큰</TableHead>
-                    <TableHead>상태</TableHead>
-                    <TableHead>만료</TableHead>
-                    <TableHead>마지막 사용</TableHead>
-                    <TableHead>발급</TableHead>
+                    <TableHead>{t`사용자`}</TableHead>
+                    <TableHead>{t`토큰`}</TableHead>
+                    <TableHead>{t`상태`}</TableHead>
+                    <TableHead>{t`만료`}</TableHead>
+                    <TableHead>{t`마지막 사용`}</TableHead>
+                    <TableHead>{tx('column')`발급`}</TableHead>
                     <TableHead />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {data && data.items.length === 0 && (
-                    <TableEmpty colSpan={7}>해당하는 토큰이 없습니다.</TableEmpty>
+                    <TableEmpty colSpan={7}>{t`해당하는 토큰이 없습니다.`}</TableEmpty>
                   )}
-                  {data?.items.map((t) => (
-                    <TableRow key={t.id}>
+                  {data?.items.map((tok) => (
+                    <TableRow key={tok.id}>
                       <TableCell>
-                        <span className="font-medium">{t.userName}</span>
-                        {t.userStatus !== 'active' && (
+                        <span className="font-medium">{tok.userName}</span>
+                        {tok.userStatus !== 'active' && (
                           <span className="ml-1.5">
-                            <ToneBadge tone="warn">비활성 사용자</ToneBadge>
+                            <ToneBadge tone="warn">{t`비활성 사용자`}</ToneBadge>
                           </span>
                         )}
-                        <div className="text-muted-foreground text-xs">{t.userEmail}</div>
+                        <div className="text-muted-foreground text-xs">{tok.userEmail}</div>
                       </TableCell>
                       <TableCell>
-                        <div className="text-sm">{t.name}</div>
-                        <Mono className="text-muted-foreground">{t.tokenPrefix}…</Mono>
+                        <div className="text-sm">{tok.name}</div>
+                        <Mono className="text-muted-foreground">{tok.tokenPrefix}…</Mono>
                       </TableCell>
                       <TableCell>
-                        <ToneBadge tone={PAT_STATUS[t.status].tone}>{PAT_STATUS[t.status].label}</ToneBadge>
+                        <ToneBadge tone={PAT_STATUS[tok.status].tone}>
+                          {tr(PAT_STATUS[tok.status].label)}
+                        </ToneBadge>
                       </TableCell>
                       <TableCell className="tabular text-sm whitespace-nowrap">
-                        <ExpiryCell item={t} />
+                        <ExpiryCell item={tok} />
                       </TableCell>
                       <TableCell className="tabular text-sm whitespace-nowrap">
-                        {t.lastUsedAt ? (
-                          fmtDateTime(t.lastUsedAt)
+                        {tok.lastUsedAt ? (
+                          fmtDateTime(tok.lastUsedAt)
                         ) : (
-                          <span className="text-muted-foreground">사용 전</span>
+                          <span className="text-muted-foreground">{t`사용 전`}</span>
                         )}
-                        {t.lastUsedIp && <div className="text-muted-foreground text-xs">{t.lastUsedIp}</div>}
+                        {tok.lastUsedIp && (
+                          <div className="text-muted-foreground text-xs">{tok.lastUsedIp}</div>
+                        )}
                       </TableCell>
                       <TableCell className="tabular text-sm whitespace-nowrap">
-                        {fmtDateTime(t.createdAt)}
+                        {fmtDateTime(tok.createdAt)}
                       </TableCell>
                       <TableCell className="text-right">
-                        {t.status === 'active' &&
-                          (revoking === t.id ? (
+                        {tok.status === 'active' &&
+                          (revoking === tok.id ? (
                             <div className="flex justify-end gap-1">
                               <Button
                                 variant="destructive"
                                 size="xs"
                                 disabled={busy}
-                                onClick={() => void revoke(t)}
-                              >
-                                폐기 확정
-                              </Button>
-                              <Button variant="ghost" size="xs" onClick={() => setRevoking(null)}>
-                                닫기
-                              </Button>
+                                onClick={() => void revoke(tok)}
+                              >{t`폐기 확정`}</Button>
+                              <Button
+                                variant="ghost"
+                                size="xs"
+                                onClick={() => setRevoking(null)}
+                              >{t`닫기`}</Button>
                             </div>
                           ) : (
-                            <Button variant="outline" size="xs" onClick={() => setRevoking(t.id)}>
-                              폐기
-                            </Button>
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              onClick={() => setRevoking(tok.id)}
+                            >{t`폐기`}</Button>
                           ))}
                       </TableCell>
                     </TableRow>
@@ -236,8 +243,8 @@ function PolicyCard({ policy, onSaved }: { policy: PatPolicy; onSaved: () => Pro
   return (
     <Card className="h-fit max-w-3xl 2xl:max-w-none">
       <CardHeader>
-        <CardTitle>발급 정책</CardTitle>
-        <CardDescription>모든 사용자에게 적용됩니다.</CardDescription>
+        <CardTitle>{t`발급 정책`}</CardTitle>
+        <CardDescription>{t`모든 사용자에게 적용됩니다.`}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-5">
         {error && (
@@ -245,18 +252,11 @@ function PolicyCard({ policy, onSaved }: { policy: PatPolicy; onSaved: () => Pro
             {error}
           </Notice>
         )}
-        {saved && !dirty && (
-          <Notice tone="success" className="mb-0">
-            정책을 저장했습니다.
-          </Notice>
-        )}
+        {saved && !dirty && <Notice tone="success" className="mb-0">{t`정책을 저장했습니다.`}</Notice>}
         <div className="flex items-start justify-between gap-4">
           <div className="grid gap-1">
-            <Label htmlFor="pat-enabled">PAT 사용 허용</Label>
-            <p className="text-muted-foreground text-xs">
-              끄면 새 발급이 막히고 이미 발급된 토큰도 바로 연결이 거부됩니다. 다시 켜면 만료·폐기되지 않은
-              토큰은 다시 쓸 수 있습니다.
-            </p>
+            <Label htmlFor="pat-enabled">{t`PAT 사용 허용`}</Label>
+            <p className="text-muted-foreground text-xs">{t`끄면 새 발급이 막히고 이미 발급된 토큰도 바로 연결이 거부됩니다. 다시 켜면 만료·폐기되지 않은 토큰은 다시 쓸 수 있습니다.`}</p>
           </div>
           <Switch
             id="pat-enabled"
@@ -265,9 +265,9 @@ function PolicyCard({ policy, onSaved }: { policy: PatPolicy; onSaved: () => Pro
           />
         </div>
         <Field
-          label="최대 유효기간 (일)"
+          label={t`최대 유효기간 (일)`}
           htmlFor="pat-max"
-          hint="1~730일. 줄여도 이미 발급된 토큰의 만료일은 바뀌지 않습니다."
+          hint={t`1~730일. 줄여도 이미 발급된 토큰의 만료일은 바뀌지 않습니다.`}
         >
           <Input
             id="pat-max"
@@ -279,9 +279,9 @@ function PolicyCard({ policy, onSaved }: { policy: PatPolicy; onSaved: () => Pro
           />
         </Field>
         <Field
-          label="기본 유효기간 (일)"
+          label={t`기본 유효기간 (일)`}
           htmlFor="pat-default"
-          hint="발급 화면에서 미리 선택되는 기간입니다."
+          hint={t`발급 화면에서 미리 선택되는 기간입니다.`}
         >
           <Input
             id="pat-default"
@@ -294,12 +294,12 @@ function PolicyCard({ policy, onSaved }: { policy: PatPolicy; onSaved: () => Pro
         </Field>
       </CardContent>
       <CardFooter className="justify-end gap-2">
-        <Button variant="ghost" disabled={!dirty || busy} onClick={() => setDraft(policy)}>
-          되돌리기
-        </Button>
-        <Button disabled={!dirty || invalid || busy} onClick={() => void save()}>
-          저장
-        </Button>
+        <Button
+          variant="ghost"
+          disabled={!dirty || busy}
+          onClick={() => setDraft(policy)}
+        >{t`되돌리기`}</Button>
+        <Button disabled={!dirty || invalid || busy} onClick={() => void save()}>{t`저장`}</Button>
       </CardFooter>
     </Card>
   );

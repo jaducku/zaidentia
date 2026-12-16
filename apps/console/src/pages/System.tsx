@@ -1,10 +1,11 @@
+import { localized, t } from '@zaidentia/shared/i18n';
 import { useLoad } from '@zaidentia/ui';
 import { api } from '../api';
 import { Mono, Notice, PageHeader } from '../components/app';
 import { Card, CardContent } from '../components/ui/card';
 import { Table, TableBody, TableCell, TableRow } from '../components/ui/table';
 
-const LABELS: Record<string, string> = {
+const LABELS: Record<string, string> = localized({
   version: '버전',
   role: '실행 역할',
   nodeVersion: 'Node.js',
@@ -12,13 +13,13 @@ const LABELS: Record<string, string> = {
   consoleUrl: '콘솔 주소',
   portalUrl: '포털 주소',
   issuer: 'OIDC Issuer',
-};
+});
 
 export function SystemPage() {
   const { data, error } = useLoad(() => api.get<Record<string, string>>('/system'));
   return (
     <>
-      <PageHeader title="시스템 정보" description="이 SRM 인스턴스의 실행 정보입니다." />
+      <PageHeader title={t`시스템 정보`} description={t`이 SRM 인스턴스의 실행 정보입니다.`} />
       {error && <Notice tone="error">{error}</Notice>}
       <Card className="max-w-3xl py-2">
         <CardContent className="px-3">

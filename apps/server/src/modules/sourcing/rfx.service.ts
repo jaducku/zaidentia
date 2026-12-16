@@ -39,10 +39,11 @@ import {
   type RfxUpdateInput,
   type SupplierStatus,
 } from '@zaidentia/shared';
+import { intlLocale, t } from '@zaidentia/shared/i18n';
 import { and, asc, count, desc, eq, ilike, inArray, lte, or, type SQL, sql } from 'drizzle-orm';
 import { appendAudit } from '../../platform/audit.js';
 import { DomainError, forbidden, invalidState, notFound } from '../../platform/errors.js';
-import { queueMail } from '../../platform/mail.js';
+import { type MailText, queueMail } from '../../platform/mail.js';
 import { nextNumber } from '../../platform/numbering.js';
 import { type Actor, requirePermission } from '../actor.js';
 import type { ApprovalRequestRow, ApprovalService } from '../approvals/approval.service.js';
@@ -249,7 +250,7 @@ export class RfxService {
           if (m.procurement !== 'buy' || (only && !only.has(m.component.code))) continue;
           lines.push({ itemId: m.component.id, qty: round6(m.totalQty), uom: m.uom });
         }
-        if (!lines.length) throw new DomainError('VALIDATION', 'BOM에서 구매(buy) 자재를 찾지 못했습니다.');
+        if (!lines.length) throw new DomainError('VALIDATION', t`BOM에서 구매(buy) 자재를 찾지 못했습니다.`);
       }
       const resolved = await this.resolveLines(tx, lines);
       const code = await nextNumber(tx, `rfx:${input.rfxType}`, {
@@ -299,7 +300,7 @@ export class RfxService {
         action: 'rfx.create',
         entityType: 'rfx',
         entityId: rfx!.id,
-        summary: `${RFX_TYPE_LABELS[input.rfxType]} 작성 ${code}: ${input.title} (${resolved.length}개 라인, 협력사 ${invite.size}곳)`,
+        summary: t`${RFX_TYPE_LABELS[input.rfxType]} 작성 ${code}: ${input.title} (${resolved.length}개 라인, 협력사 ${invite.size}곳)`,
         data: { lines: resolved.length, suppliers: invite.size, fromBom: !!input.fromBom },
       });
       return this.detail(rfx!.id, actor, tx);
@@ -311,7 +312,7 @@ export class RfxService {
     return this.db.transaction(async (tx) => {
       const rfx = await this.lock(tx, input.rfxId);
       if (rfx.status !== 'draft')
-        throw invalidState('작성중인 RFx만 수정할 수 있습니다. 발송 후에는 마감 연장과 Q&A를 이용하세요.');
+        throw invalidState(t`작성중인 RFx만 수정할 수 있습니다. 발송 후에는 마감 연장과 Q&A를 이용하세요.`);
       const set: Partial<typeof rfxEvents.$inferInsert> = { updatedAt: new Date() };
       if (input.title !== undefined) set.title = input.title;
       if (input.costBreakdown !== undefined) set.costBreakdown = input.costBreakdown;
@@ -351,7 +352,7 @@ export class RfxService {
         action: 'rfx.update',
         entityType: 'rfx',
         entityId: rfx.id,
-        summary: `RFx 수정 ${rfx.code}`,
+        summary: t`RFx 수정 ${rfx.code}`,
         data: { fields: Object.keys(input).filter((k) => k !== 'rfxId') },
       });
       return this.detail(rfx.id, actor, tx);
@@ -362,22 +363,22 @@ export class RfxService {
     requirePermission(actor, 'rfx:write');
     return this.db.transaction(async (tx) => {
       const rfx = await this.lock(tx, rfxId);
-      if (rfx.status !== 'draft') throw invalidState(`이미 ${RFX_STATUS_LABELS[rfx.status]} 상태입니다.`);
+      if (rfx.status !== 'draft') throw invalidState(t`이미 ${RFX_STATUS_LABELS[rfx.status]} 상태입니다.`);
       const round = await this.round(tx, rfx.id, 1);
       if (round.dueAt.getTime() <= Date.now())
-        throw new DomainError('VALIDATION', '마감 일시가 지났습니다. 마감 일시를 바꾼 뒤 발송하세요.');
+        throw new DomainError('VALIDATION', t`마감 일시가 지났습니다. 마감 일시를 바꾼 뒤 발송하세요.`);
       const [{ n: lineCount } = { n: 0 }] = await tx
         .select({ n: count() })
         .from(rfxLines)
         .where(eq(rfxLines.rfxId, rfx.id));
-      if (!lineCount) throw new DomainError('VALIDATION', '라인이 없습니다.');
+      if (!lineCount) throw new DomainError('VALIDATION', t`라인이 없습니다.`);
       const invited = await this.invitedSuppliers(tx, rfx.id);
-      if (!invited.length) throw new DomainError('VALIDATION', '초대할 협력사가 없습니다.');
+      if (!invited.length) throw new DomainError('VALIDATION', t`초대할 협력사가 없습니다.`);
       const ineligible = invited.filter((s) => !ELIGIBLE[rfx.rfxType].includes(s.status));
       if (ineligible.length) {
         throw new DomainError(
           'VALIDATION',
-          `초대할 수 없는 상태의 협력사가 있습니다: ${ineligible.map((s) => s.name).join(', ')}`,
+          t`초대할 수 없는 상태의 협력사가 있습니다: ${ineligible.map((s) => s.name).join(', ')}`,
         );
       }
       const now = new Date();
@@ -391,8 +392,9 @@ export class RfxService {
           tx,
           s.id,
           rfx,
-          `[${RFX_TYPE_LABELS[rfx.rfxType]}] ${rfx.title}`,
-          `${s.name} 담당자님,\n\n${rfx.code} "${rfx.title}" 견적 요청에 초대되었습니다.\n마감: ${fmtDateTime(round.dueAt)}\n\n협력사 포털에서 요청 내용을 확인하고 견적을 제출해 주세요.\n${this.portalLink(rfx.id)}`,
+          () => `[${RFX_TYPE_LABELS[rfx.rfxType]}] ${rfx.title}`,
+          () =>
+            t`${s.name} 담당자님,\n\n${rfx.code} "${rfx.title}" 견적 요청에 초대되었습니다.\n마감: ${fmtDateTime(round.dueAt)}\n\n협력사 포털에서 요청 내용을 확인하고 견적을 제출해 주세요.\n${this.portalLink(rfx.id)}`,
         );
       }
       await appendAudit(tx, {
@@ -400,7 +402,7 @@ export class RfxService {
         action: 'rfx.publish',
         entityType: 'rfx',
         entityId: rfx.id,
-        summary: `RFx 발송 ${rfx.code}: 협력사 ${invited.length}곳, 마감 ${fmtDateTime(round.dueAt)}`,
+        summary: t`RFx 발송 ${rfx.code}: 협력사 ${invited.length}곳, 마감 ${fmtDateTime(round.dueAt)}`,
       });
       return this.detail(rfx.id, actor, tx);
     });
@@ -412,10 +414,10 @@ export class RfxService {
     return this.db.transaction(async (tx) => {
       const rfx = await this.lock(tx, input.rfxId);
       if (rfx.status !== 'published' && rfx.status !== 'closed') {
-        throw invalidState('견적 접수중이거나 개찰 전 마감된 RFx만 마감을 연장할 수 있습니다.');
+        throw invalidState(t`견적 접수중이거나 개찰 전 마감된 RFx만 마감을 연장할 수 있습니다.`);
       }
       const round = await this.round(tx, rfx.id, rfx.currentRound);
-      if (round.openedAt) throw invalidState('이미 개찰한 차수는 연장할 수 없습니다.');
+      if (round.openedAt) throw invalidState(t`이미 개찰한 차수는 연장할 수 없습니다.`);
       await tx.update(rfxRounds).set({ dueAt, closedAt: null }).where(eq(rfxRounds.id, round.id));
       await tx
         .update(rfxEvents)
@@ -426,8 +428,9 @@ export class RfxService {
           tx,
           s.id,
           rfx,
-          `[마감 변경] ${rfx.title}`,
-          `${rfx.code} "${rfx.title}"의 견적 마감이 ${fmtDateTime(dueAt)}(으)로 변경되었습니다.\n사유: ${input.reason}\n${this.portalLink(rfx.id)}`,
+          () => t`[마감 변경] ${rfx.title}`,
+          () =>
+            t`${rfx.code} "${rfx.title}"의 견적 마감이 ${fmtDateTime(dueAt)}(으)로 변경되었습니다.\n사유: ${input.reason}\n${this.portalLink(rfx.id)}`,
         );
       }
       await appendAudit(tx, {
@@ -435,7 +438,7 @@ export class RfxService {
         action: 'rfx.extend',
         entityType: 'rfx',
         entityId: rfx.id,
-        summary: `RFx 마감 변경 ${rfx.code} ${rfx.currentRound}차: ${fmtDateTime(round.dueAt)} → ${fmtDateTime(dueAt)}`,
+        summary: t`RFx 마감 변경 ${rfx.code} ${rfx.currentRound}차: ${fmtDateTime(round.dueAt)} → ${fmtDateTime(dueAt)}`,
         data: { reason: input.reason },
       });
       return this.detail(rfx.id, actor, tx);
@@ -447,9 +450,9 @@ export class RfxService {
     return this.db.transaction(async (tx) => {
       const rfx = await this.lock(tx, input.rfxId);
       if (rfx.status === 'awarded' || rfx.status === 'cancelled')
-        throw invalidState(`이미 ${RFX_STATUS_LABELS[rfx.status]} 상태입니다.`);
+        throw invalidState(t`이미 ${RFX_STATUS_LABELS[rfx.status]} 상태입니다.`);
       if (rfx.status === 'awarding')
-        throw invalidState('낙찰 결재가 진행중입니다. 결재를 회수한 뒤 취소하세요.');
+        throw invalidState(t`낙찰 결재가 진행중입니다. 결재를 회수한 뒤 취소하세요.`);
       await tx
         .update(rfxEvents)
         .set({ status: 'cancelled', cancelReason: input.reason, updatedAt: new Date() })
@@ -460,8 +463,9 @@ export class RfxService {
             tx,
             s.id,
             rfx,
-            `[취소] ${rfx.title}`,
-            `${rfx.code} "${rfx.title}" 견적 요청이 취소되었습니다.\n사유: ${input.reason}\n참여해 주셔서 감사합니다.`,
+            () => t`[취소] ${rfx.title}`,
+            () =>
+              t`${rfx.code} "${rfx.title}" 견적 요청이 취소되었습니다.\n사유: ${input.reason}\n참여해 주셔서 감사합니다.`,
           );
         }
       }
@@ -470,7 +474,7 @@ export class RfxService {
         action: 'rfx.cancel',
         entityType: 'rfx',
         entityId: rfx.id,
-        summary: `RFx 취소 ${rfx.code}`,
+        summary: t`RFx 취소 ${rfx.code}`,
         data: { reason: input.reason },
       });
       return this.detail(rfx.id, actor, tx);
@@ -502,8 +506,9 @@ export class RfxService {
         if (owner) {
           await queueMail(tx, {
             to: owner.email,
-            subject: `[마감] ${rfx.code} ${rfx.title}`,
-            body: `${rfx.code} "${rfx.title}" ${rfx.currentRound}차 견적이 마감되었습니다 (견적 ${responded.quoted}건, 불참 ${responded.declined}건).\n개찰 권한자가 개찰하면 비교표를 볼 수 있습니다.`,
+            subject: () => t`[마감] ${rfx.code} ${rfx.title}`,
+            body: () =>
+              t`${rfx.code} "${rfx.title}" ${rfx.currentRound}차 견적이 마감되었습니다 (견적 ${responded.quoted}건, 불참 ${responded.declined}건).\n개찰 권한자가 개찰하면 비교표를 볼 수 있습니다.`,
             relatedType: 'rfx',
             relatedId: id,
           });
@@ -514,7 +519,7 @@ export class RfxService {
           action: 'rfx.close',
           entityType: 'rfx',
           entityId: id,
-          summary: `RFx 마감 ${rfx.code} ${rfx.currentRound}차 (견적 ${responded.quoted}건)`,
+          summary: t`RFx 마감 ${rfx.code} ${rfx.currentRound}차 (견적 ${responded.quoted}건)`,
         });
         closed++;
       });
@@ -532,14 +537,14 @@ export class RfxService {
     return this.db.transaction(async (tx) => {
       const rfx = await this.lock(tx, input.rfxId);
       if (rfx.status === 'draft' || rfx.status === 'cancelled')
-        throw invalidState('발송된 RFx에서만 답변할 수 있습니다.');
+        throw invalidState(t`발송된 RFx에서만 답변할 수 있습니다.`);
       let askerSupplierId: string | null = null;
       if (input.questionId) {
         const [q] = await tx
           .select()
           .from(rfxMessages)
           .where(and(eq(rfxMessages.id, input.questionId), eq(rfxMessages.rfxId, rfx.id)));
-        if (q?.authorType !== 'supplier') throw notFound('질문', input.questionId);
+        if (q?.authorType !== 'supplier') throw notFound(t`질문`, input.questionId);
         askerSupplierId = q.supplierId;
       }
       await tx.insert(rfxMessages).values({
@@ -560,8 +565,11 @@ export class RfxService {
           tx,
           supplierId,
           rfx,
-          `[Q&A] ${rfx.title}`,
-          `${rfx.code} "${rfx.title}"에 ${input.questionId ? '질문 답변' : '공지'}이 등록되었습니다.\n\n${input.body}\n\n${this.portalLink(rfx.id)}`,
+          () => `[Q&A] ${rfx.title}`,
+          () =>
+            input.questionId
+              ? t`${rfx.code} "${rfx.title}"에 질문 답변이 등록되었습니다.\n\n${input.body}\n\n${this.portalLink(rfx.id)}`
+              : t`${rfx.code} "${rfx.title}"에 공지이 등록되었습니다.\n\n${input.body}\n\n${this.portalLink(rfx.id)}`,
         );
       }
       await appendAudit(tx, {
@@ -569,7 +577,7 @@ export class RfxService {
         action: 'rfx.answer',
         entityType: 'rfx',
         entityId: rfx.id,
-        summary: `RFx ${input.questionId ? '질문 답변' : '공지'} ${rfx.code} (${input.public || !input.questionId ? '전체 공개' : '질문 협력사에게만'})`,
+        summary: t`RFx ${input.questionId ? t`질문 답변` : t`공지`} ${rfx.code} (${input.public || !input.questionId ? t`전체 공개` : t`질문 협력사에게만`})`,
       });
       return this.detail(rfx.id, actor, tx);
     });
@@ -580,18 +588,18 @@ export class RfxService {
     return this.db.transaction(async (tx) => {
       const rfx = await this.lock(tx, rfxId);
       const round = await this.round(tx, rfx.id, rfx.currentRound);
-      if (round.openedAt) throw invalidState('이미 개찰한 차수입니다.');
+      if (round.openedAt) throw invalidState(t`이미 개찰한 차수입니다.`);
       const responded = await this.respondedCount(tx, rfx.id, rfx.currentRound);
       const early = rfx.status === 'published' && responded.pending === 0;
       if (rfx.status !== 'closed' && !early) {
         throw invalidState(
           rfx.status === 'published'
-            ? `마감 전입니다 (${fmtDateTime(round.dueAt)}). 모든 협력사가 응답하면 마감 전에도 개찰할 수 있습니다 (미응답 ${responded.pending}곳).`
-            : `${RFX_STATUS_LABELS[rfx.status]} 상태에서는 개찰할 수 없습니다.`,
+            ? t`마감 전입니다 (${fmtDateTime(round.dueAt)}). 모든 협력사가 응답하면 마감 전에도 개찰할 수 있습니다 (미응답 ${responded.pending}곳).`
+            : t`${RFX_STATUS_LABELS[rfx.status]} 상태에서는 개찰할 수 없습니다.`,
         );
       }
       if (responded.quoted === 0)
-        throw invalidState('제출된 견적이 없습니다. 마감을 연장하거나 RFx를 취소하세요.');
+        throw invalidState(t`제출된 견적이 없습니다. 마감을 연장하거나 RFx를 취소하세요.`);
       const now = new Date();
       await tx
         .update(rfxRounds)
@@ -603,7 +611,7 @@ export class RfxService {
         action: 'rfx.open',
         entityType: 'rfx',
         entityId: rfx.id,
-        summary: `개찰 ${rfx.code} ${rfx.currentRound}차: 견적 ${responded.quoted}건, 불참 ${responded.declined}건${early ? ' (전원 응답으로 조기 개찰)' : ''}`,
+        summary: t`개찰 ${rfx.code} ${rfx.currentRound}차: 견적 ${responded.quoted}건, 불참 ${responded.declined}건${early ? t` (전원 응답으로 조기 개찰)` : ''}`,
       });
       return this.detail(rfx.id, actor, tx);
     });
@@ -617,17 +625,17 @@ export class RfxService {
     const dueAt = futureDate(input.dueAt);
     return this.db.transaction(async (tx) => {
       const rfx = await this.lock(tx, input.rfxId);
-      if (rfx.status !== 'opened') throw invalidState('개찰 후에만 다음 차수(재견적)를 요청할 수 있습니다.');
+      if (rfx.status !== 'opened') throw invalidState(t`개찰 후에만 다음 차수(재견적)를 요청할 수 있습니다.`);
       const invited = await tx
         .select()
         .from(rfxSuppliers)
         .where(and(eq(rfxSuppliers.rfxId, rfx.id), inArray(rfxSuppliers.supplierId, input.supplierIds)));
       if (invited.length !== new Set(input.supplierIds).size) {
-        throw new DomainError('VALIDATION', '이 RFx에 초대되지 않은 협력사가 있습니다.');
+        throw new DomainError('VALIDATION', t`이 RFx에 초대되지 않은 협력사가 있습니다.`);
       }
       const declined = invited.filter((s) => s.status === 'declined');
       if (declined.length)
-        throw new DomainError('VALIDATION', '불참한 협력사는 다음 차수에 부를 수 없습니다.');
+        throw new DomainError('VALIDATION', t`불참한 협력사는 다음 차수에 부를 수 없습니다.`);
       const next = rfx.currentRound + 1;
       const now = new Date();
       await tx
@@ -646,8 +654,9 @@ export class RfxService {
           tx,
           s,
           rfx,
-          `[${next}차 견적 요청] ${rfx.title}`,
-          `${rfx.code} "${rfx.title}" ${next}차 견적을 요청드립니다.\n\n${input.message}\n\n마감: ${fmtDateTime(dueAt)}\n${this.portalLink(rfx.id)}`,
+          () => t`[${next}차 견적 요청] ${rfx.title}`,
+          () =>
+            t`${rfx.code} "${rfx.title}" ${next}차 견적을 요청드립니다.\n\n${input.message}\n\n마감: ${fmtDateTime(dueAt)}\n${this.portalLink(rfx.id)}`,
         );
       }
       await appendAudit(tx, {
@@ -655,7 +664,7 @@ export class RfxService {
         action: 'rfx.new_round',
         entityType: 'rfx',
         entityId: rfx.id,
-        summary: `RFx ${next}차 요청 ${rfx.code}: 협력사 ${input.supplierIds.length}곳, 마감 ${fmtDateTime(dueAt)}`,
+        summary: t`RFx ${next}차 요청 ${rfx.code}: 협력사 ${input.supplierIds.length}곳, 마감 ${fmtDateTime(dueAt)}`,
         data: { message: input.message },
       });
       return this.detail(rfx.id, actor, tx);
@@ -674,7 +683,7 @@ export class RfxService {
       .orderBy(asc(rfxRounds.round));
     const visible = rounds.filter((r) => !rfx.sealed || r.openedAt).map((r) => r.round);
     if (!visible.length || rfx.status === 'draft') {
-      throw invalidState('개찰 전에는 견적 내용을 볼 수 없습니다 (밀봉 견적).');
+      throw invalidState(t`개찰 전에는 견적 내용을 볼 수 없습니다 (밀봉 견적).`);
     }
     const quotes = await this.visibleQuotes(db, rfx.id, visible);
     const lines = await this.lineViews(db, rfx.id);
@@ -829,7 +838,7 @@ export class RfxService {
   async costDetail(rfxId: string, lineId: string, actor: Actor) {
     const cmp = await this.compare(rfxId, actor);
     const line = cmp.lines.find((l) => l.lineId === lineId);
-    if (!line) throw notFound('RFx 라인', lineId);
+    if (!line) throw notFound(t`RFx 라인`, lineId);
     const priced = line.cells.filter((c) => c.unitPrice !== null);
     const ids = priced.map((c) => c.quoteLineId).filter((v): v is string => !!v);
     const rows = ids.length
@@ -884,9 +893,9 @@ export class RfxService {
       const rfx = await this.lock(tx, input.rfxId);
       if (rfx.status !== 'opened')
         throw invalidState(
-          `${RFX_STATUS_LABELS[rfx.status]} 상태에서는 낙찰을 상신할 수 없습니다. 개찰 후에 하세요.`,
+          t`${RFX_STATUS_LABELS[rfx.status]} 상태에서는 낙찰을 상신할 수 없습니다. 개찰 후에 하세요.`,
         );
-      if (rfx.rfxType === 'rfi') throw invalidState('RFI(정보요청)는 낙찰 대상이 아닙니다.');
+      if (rfx.rfxType === 'rfi') throw invalidState(t`RFI(정보요청)는 낙찰 대상이 아닙니다.`);
       const cmp = await this.compare(rfx.id, actor, tx);
       const lineById = new Map(cmp.lines.map((l) => [l.lineId, l]));
       const supplierById = new Map(cmp.suppliers.map((s) => [s.supplierId, s]));
@@ -895,13 +904,13 @@ export class RfxService {
       const snapshotLines: Array<Record<string, unknown>> = [];
       for (const a of input.awards) {
         const line = lineById.get(a.lineId);
-        if (!line) throw new DomainError('VALIDATION', `이 RFx의 라인이 아닙니다: ${a.lineId}`);
+        if (!line) throw new DomainError('VALIDATION', t`이 RFx의 라인이 아닙니다: ${a.lineId}`);
         const cell = line.cells.find((c) => c.supplierId === a.supplierId);
         const supplier = supplierById.get(a.supplierId);
         if (!cell || !supplier || cell.unitPrice === null || !cell.quoteLineId) {
           throw new DomainError(
             'VALIDATION',
-            `라인 ${line.lineNo}: ${supplier?.name ?? '해당 협력사'}의 견적이 없습니다.`,
+            t`라인 ${line.lineNo}: ${supplier?.name ?? t`해당 협력사`}의 견적이 없습니다.`,
           );
         }
         const qty = a.qty ?? line.qty;
@@ -909,7 +918,7 @@ export class RfxService {
         if (total > line.qty * 1.000001) {
           throw new DomainError(
             'VALIDATION',
-            `라인 ${line.lineNo}: 낙찰 수량 합계(${total})가 요청 수량(${line.qty})을 넘습니다.`,
+            t`라인 ${line.lineNo}: 낙찰 수량 합계(${total})가 요청 수량(${line.qty})을 넘습니다.`,
           );
         }
         perLineQty.set(line.lineId, total);
@@ -950,7 +959,7 @@ export class RfxService {
         {
           subjectType: RFX_AWARD,
           subjectId: rfx.id,
-          title: `${rfx.code} ${rfx.title} 낙찰`,
+          title: t`${rfx.code} ${rfx.title} 낙찰`,
           snapshot: {
             rfxCode: rfx.code,
             rfxTitle: rfx.title,
@@ -978,7 +987,7 @@ export class RfxService {
         action: 'rfx.award_propose',
         entityType: 'rfx',
         entityId: rfx.id,
-        summary: `낙찰 상신 ${rfx.code}: ${rows.length}건, ${amount.toLocaleString('ko-KR')} ${rfx.currency} (결재 ${req.code})`,
+        summary: t`낙찰 상신 ${rfx.code}: ${rows.length}건, ${amount.toLocaleString(intlLocale())} ${rfx.currency} (결재 ${req.code})`,
         data: { reason: input.reason, notLowestLines: notLowest },
       });
       return this.detail(rfx.id, actor, tx);
@@ -987,7 +996,7 @@ export class RfxService {
 
   private async finalizeAward(tx: DbOrTx, req: ApprovalRequestRow, actor: Actor) {
     const rfx = await this.lock(tx, req.subjectId);
-    if (rfx.status !== 'awarding') throw invalidState('낙찰 결재 대기 상태가 아닙니다.');
+    if (rfx.status !== 'awarding') throw invalidState(t`낙찰 결재 대기 상태가 아닙니다.`);
     const now = new Date();
     await tx.update(rfxAwards).set({ status: 'awarded' }).where(eq(rfxAwards.approvalRequestId, req.id));
     await tx
@@ -1017,21 +1026,23 @@ export class RfxService {
           tx,
           s.id,
           rfx,
-          `[낙찰 안내] ${rfx.title}`,
-          `${s.name} 담당자님,\n\n${rfx.code} "${rfx.title}"에서 아래 품목이 낙찰되었습니다.\n\n${mine
-            .map(
-              (a) =>
-                `- ${a.code} ${a.name}: ${a.a.qty.toLocaleString('ko-KR')} ${a.uom} × ${a.a.unitPrice.toLocaleString('ko-KR')} ${a.a.currency}`,
-            )
-            .join('\n')}\n\n세부 내용은 협력사 포털에서 확인하세요.\n${this.portalLink(rfx.id)}`,
+          () => t`[낙찰 안내] ${rfx.title}`,
+          () =>
+            t`${s.name} 담당자님,\n\n${rfx.code} "${rfx.title}"에서 아래 품목이 낙찰되었습니다.\n\n${mine
+              .map(
+                (a) =>
+                  `- ${a.code} ${a.name}: ${a.a.qty.toLocaleString(intlLocale())} ${a.uom} × ${a.a.unitPrice.toLocaleString(intlLocale())} ${a.a.currency}`,
+              )
+              .join('\n')}\n\n세부 내용은 협력사 포털에서 확인하세요.\n${this.portalLink(rfx.id)}`,
         );
       } else {
         await this.mailSupplier(
           tx,
           s.id,
           rfx,
-          `[결과 안내] ${rfx.title}`,
-          `${s.name} 담당자님,\n\n${rfx.code} "${rfx.title}"에 참여해 주셔서 감사합니다. 아쉽게도 이번에는 선정되지 않았습니다.\n다음 기회에 다시 함께하길 바랍니다.`,
+          () => t`[결과 안내] ${rfx.title}`,
+          () =>
+            t`${s.name} 담당자님,\n\n${rfx.code} "${rfx.title}"에 참여해 주셔서 감사합니다. 아쉽게도 이번에는 선정되지 않았습니다.\n다음 기회에 다시 함께하길 바랍니다.`,
         );
       }
     }
@@ -1040,7 +1051,7 @@ export class RfxService {
       action: 'rfx.award',
       entityType: 'rfx',
       entityId: rfx.id,
-      summary: `낙찰 확정 ${rfx.code}: ${awards.length}건 (${req.code} 승인)`,
+      summary: t`낙찰 확정 ${rfx.code}: ${awards.length}건 (${req.code} 승인)`,
     });
   }
 
@@ -1063,7 +1074,10 @@ export class RfxService {
       action: 'rfx.award_reopen',
       entityType: 'rfx',
       entityId: rfx.id,
-      summary: `낙찰 결재 ${outcome === 'rejected' ? '반려' : '회수'} ${rfx.code}: 개찰 완료 상태로 되돌림`,
+      summary:
+        outcome === 'rejected'
+          ? t`낙찰 결재 반려 ${rfx.code}: 개찰 완료 상태로 되돌림`
+          : t`낙찰 결재 회수 ${rfx.code}: 개찰 완료 상태로 되돌림`,
     });
   }
 
@@ -1254,7 +1268,7 @@ export class RfxService {
         .from(items)
         .where(inArray(items.code, input.itemCodes));
       const missing = input.itemCodes.filter((c) => !found.some((f) => f.code === c));
-      if (missing.length) throw notFound('품목', missing.join(', '));
+      if (missing.length) throw notFound(t`품목`, missing.join(', '));
       itemIds.push(...found.map((f) => f.id));
     }
     const coverage = await this.avl.coverage(itemIds);
@@ -1481,33 +1495,33 @@ export class RfxService {
       if (!canQuote(rfx, rs, round.dueAt)) {
         throw invalidState(
           round.dueAt.getTime() <= Date.now()
-            ? '견적 마감 시간이 지났습니다.'
-            : '지금은 견적을 제출할 수 없습니다.',
+            ? t`견적 마감 시간이 지났습니다.`
+            : t`지금은 견적을 제출할 수 없습니다.`,
         );
       }
       const lines = await tx.select().from(rfxLines).where(eq(rfxLines.rfxId, rfx.id));
       const given = new Map(input.lines.map((l) => [l.lineId, l]));
       if (given.size !== input.lines.length)
-        throw new DomainError('VALIDATION', '같은 라인이 두 번 들어 있습니다.');
+        throw new DomainError('VALIDATION', t`같은 라인이 두 번 들어 있습니다.`);
       for (const id of given.keys()) {
         if (!lines.some((l) => l.id === id))
-          throw new DomainError('VALIDATION', '요청에 없는 라인이 있습니다.');
+          throw new DomainError('VALIDATION', t`요청에 없는 라인이 있습니다.`);
       }
       const missing = lines.filter((l) => !given.has(l.id));
       if (missing.length) {
         throw new DomainError(
           'VALIDATION',
-          `모든 라인에 단가를 입력하거나 미응찰로 표시하세요 (라인 ${missing.map((l) => l.lineNo).join(', ')}).`,
+          t`모든 라인에 단가를 입력하거나 미응찰로 표시하세요 (라인 ${missing.map((l) => l.lineNo).join(', ')}).`,
         );
       }
       if (rfx.rfxType !== 'rfi') {
         const blank = input.lines.filter((l) => !l.noBid && l.unitPrice === undefined);
-        if (blank.length) throw new DomainError('VALIDATION', '단가를 입력하거나 미응찰로 표시하세요.');
+        if (blank.length) throw new DomainError('VALIDATION', t`단가를 입력하거나 미응찰로 표시하세요.`);
       }
       if (input.lines.every((l) => l.noBid)) {
         throw new DomainError(
           'VALIDATION',
-          '모든 라인이 미응찰입니다. 참여하지 않으려면 불참으로 응답하세요.',
+          t`모든 라인이 미응찰입니다. 참여하지 않으려면 불참으로 응답하세요.`,
         );
       }
       // Cost breakdowns: per priced line, adding up to its unit price.
@@ -1518,12 +1532,12 @@ export class RfxService {
           const lineNo = lines.find((x) => x.id === l.lineId)!.lineNo;
           if (!l.costBreakdown) {
             if (rfx.costBreakdown === 'required') {
-              throw new DomainError('VALIDATION', `라인 ${lineNo}: 원가 내역을 입력하세요 (필수 제출).`);
+              throw new DomainError('VALIDATION', t`라인 ${lineNo}: 원가 내역을 입력하세요 (필수 제출).`);
             }
             continue;
           }
           const b = summarize(l.costBreakdown.lines);
-          checkAgainstPrice(b, l.unitPrice, `라인 ${lineNo}`);
+          checkAgainstPrice(b, l.unitPrice, t`라인 ${lineNo}`);
           breakdowns.set(l.lineId, b);
         }
       }
@@ -1604,7 +1618,9 @@ export class RfxService {
         action: 'rfx.quote_submit',
         entityType: 'rfx',
         entityId: rfx.id,
-        summary: `견적 ${existing ? '재제출' : '제출'} ${rfx.code} ${rs.activeRound}차`,
+        summary: existing
+          ? t`견적 재제출 ${rfx.code} ${rs.activeRound}차`
+          : t`견적 제출 ${rfx.code} ${rs.activeRound}차`,
         data: {
           supplierId,
           round: rs.activeRound,
@@ -1621,8 +1637,8 @@ export class RfxService {
     await this.db.transaction(async (tx) => {
       const { rfx, rs } = await this.portalAccess(tx, rfxId, supplierId, true);
       if (rfx.status !== 'published' || rs.activeRound !== rfx.currentRound)
-        throw invalidState('지금은 불참으로 응답할 수 없습니다.');
-      if (rs.status === 'quoted') throw invalidState('이미 견적을 제출했습니다.');
+        throw invalidState(t`지금은 불참으로 응답할 수 없습니다.`);
+      if (rs.status === 'quoted') throw invalidState(t`이미 견적을 제출했습니다.`);
       await tx
         .update(rfxSuppliers)
         .set({ status: 'declined', declineReason: reason, updatedAt: new Date() })
@@ -1632,7 +1648,7 @@ export class RfxService {
         action: 'rfx.decline',
         entityType: 'rfx',
         entityId: rfx.id,
-        summary: `견적 불참 ${rfx.code}`,
+        summary: t`견적 불참 ${rfx.code}`,
         data: { supplierId, reason },
       });
     });
@@ -1644,7 +1660,7 @@ export class RfxService {
     await this.db.transaction(async (tx) => {
       const { rfx, rs } = await this.portalAccess(tx, rfxId, supplierId, true);
       if (rfx.status !== 'published' || rs.status === 'declined')
-        throw invalidState('견적 접수중에만 질문할 수 있습니다.');
+        throw invalidState(t`견적 접수중에만 질문할 수 있습니다.`);
       await tx
         .insert(rfxMessages)
         .values({ rfxId: rfx.id, supplierId, authorType: 'supplier', authorUserId: actor.userId, body });
@@ -1657,8 +1673,9 @@ export class RfxService {
         if (owner) {
           await queueMail(tx, {
             to: owner.email,
-            subject: `[RFx 질문] ${rfx.code} ${rfx.title}`,
-            body: `${s?.name ?? '협력사'}에서 질문을 등록했습니다.\n\n${body}\n\nClaude 또는 ChatGPT에서 "${rfx.code} 질문 보여줘"라고 요청해 답변하세요.`,
+            subject: () => t`[RFx 질문] ${rfx.code} ${rfx.title}`,
+            body: () =>
+              t`${s?.name ?? t`협력사`}에서 질문을 등록했습니다.\n\n${body}\n\nClaude 또는 ChatGPT에서 "${rfx.code} 질문 보여줘"라고 요청해 답변하세요.`,
             relatedType: 'rfx',
             relatedId: rfx.id,
           });
@@ -1669,7 +1686,7 @@ export class RfxService {
         action: 'rfx.question',
         entityType: 'rfx',
         entityId: rfx.id,
-        summary: `RFx 질문 ${rfx.code}`,
+        summary: t`RFx 질문 ${rfx.code}`,
         data: { supplierId },
       });
     });
@@ -1689,7 +1706,7 @@ export class RfxService {
       .from(rfxSuppliers)
       .where(and(eq(rfxSuppliers.rfxId, rfxId), eq(rfxSuppliers.supplierId, supplierId)));
     // Not invited (or still a draft) looks the same as not existing.
-    if (!rs || rfx.status === 'draft') throw notFound('견적 요청', rfxId);
+    if (!rs || rfx.status === 'draft') throw notFound(t`견적 요청`, rfxId);
     return { rfx, rs };
   }
 
@@ -1710,7 +1727,7 @@ export class RfxService {
       .select()
       .from(rfxRounds)
       .where(and(eq(rfxRounds.rfxId, rfxId), eq(rfxRounds.round, round)));
-    if (!r) throw notFound('RFx 차수', `${round}`);
+    if (!r) throw notFound(t`RFx 차수`, `${round}`);
     return r;
   }
 
@@ -1808,12 +1825,14 @@ export class RfxService {
       ...ids.filter((id) => !rows.some((r) => r.id === id)),
       ...codes.filter((c) => !rows.some((r) => r.code === c)),
     ];
-    if (missing.length) throw notFound('협력사', missing.join(', '));
+    if (missing.length) throw notFound(t`협력사`, missing.join(', '));
     const bad = rows.filter((r) => !ELIGIBLE[rfxType].includes(r.status));
     if (bad.length) {
       throw new DomainError(
         'VALIDATION',
-        `${RFX_TYPE_LABELS[rfxType]}에는 ${rfxType === 'rfi' ? '거래정지·거래불가가 아닌' : '승인된'} 협력사만 초대할 수 있습니다: ${bad.map((b) => b.name).join(', ')}`,
+        rfxType === 'rfi'
+          ? t`${RFX_TYPE_LABELS[rfxType]}에는 거래정지·거래불가가 아닌 협력사만 초대할 수 있습니다: ${bad.map((b) => b.name).join(', ')}`
+          : t`${RFX_TYPE_LABELS[rfxType]}에는 승인된 협력사만 초대할 수 있습니다: ${bad.map((b) => b.name).join(', ')}`,
       );
     }
     return rows;
@@ -1849,7 +1868,7 @@ export class RfxService {
     );
   }
 
-  private async mailSupplier(tx: DbOrTx, supplierId: string, rfx: RfxRow, subject: string, body: string) {
+  private async mailSupplier(tx: DbOrTx, supplierId: string, rfx: RfxRow, subject: MailText, body: MailText) {
     const recipients = await tx
       .select({ email: users.email })
       .from(users)
@@ -1861,7 +1880,7 @@ export class RfxService {
 }
 
 function requireSupplier(actor: Actor): string {
-  if (!actor.supplierId) throw forbidden('협력사 사용자만 이용할 수 있습니다.');
+  if (!actor.supplierId) throw forbidden(t`협력사 사용자만 이용할 수 있습니다.`);
   return actor.supplierId;
 }
 
@@ -1877,16 +1896,16 @@ function canQuote(rfx: RfxRow, rs: typeof rfxSuppliers.$inferSelect, dueAt: Date
 
 function futureDate(iso: string) {
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) throw new DomainError('VALIDATION', '마감 일시 형식이 올바르지 않습니다.');
+  if (Number.isNaN(d.getTime())) throw new DomainError('VALIDATION', t`마감 일시 형식이 올바르지 않습니다.`);
   if (d.getTime() <= Date.now() + 60_000)
-    throw new DomainError('VALIDATION', '마감 일시는 지금 이후여야 합니다.');
+    throw new DomainError('VALIDATION', t`마감 일시는 지금 이후여야 합니다.`);
   return d;
 }
 
 const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
 
 function fmtDateTime(d: Date) {
-  return d.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' });
+  return d.toLocaleString(intlLocale(), { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' });
 }
 
 /** Resolves item lines (by id or code), checking the item is active, unique and the unit exists. */
@@ -1906,13 +1925,14 @@ export async function resolveItemLines(tx: DbOrTx, lines: RfxLineInput[]) {
   const seen = new Set<string>();
   return lines.map((l) => {
     const item = found.find((i) => (l.itemId ? i.id === l.itemId : i.code === l.itemCode));
-    if (!item) throw notFound('품목', l.itemId ?? l.itemCode ?? '');
-    if (item.status !== 'active') throw new DomainError('VALIDATION', `사용 중지된 품목입니다: ${item.code}`);
+    if (!item) throw notFound(t`품목`, l.itemId ?? l.itemCode ?? '');
+    if (item.status !== 'active')
+      throw new DomainError('VALIDATION', t`사용 중지된 품목입니다: ${item.code}`);
     if (seen.has(item.id))
-      throw new DomainError('VALIDATION', `같은 품목이 두 번 들어 있습니다: ${item.code}`);
+      throw new DomainError('VALIDATION', t`같은 품목이 두 번 들어 있습니다: ${item.code}`);
     seen.add(item.id);
     const uom = l.uom ?? item.uom;
-    if (!units.has(uom)) throw new DomainError('VALIDATION', `등록되지 않은 단위입니다: ${uom}`);
+    if (!units.has(uom)) throw new DomainError('VALIDATION', t`등록되지 않은 단위입니다: ${uom}`);
     return {
       itemId: item.id,
       qty: l.qty,

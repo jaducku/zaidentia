@@ -33,11 +33,12 @@ import {
   type PortalEsgSaveInput,
   SMELTER_STATUS_LABELS,
 } from '@zaidentia/shared';
+import { t, tr, tx } from '@zaidentia/shared/i18n';
 import { and, asc, count, desc, eq, inArray, ne, type SQL, sql } from 'drizzle-orm';
 import { appendAudit } from '../../platform/audit.js';
 import { DomainError, forbidden, invalidState, notFound } from '../../platform/errors.js';
 import { DOCUMENT_TYPES, type FileStore } from '../../platform/files.js';
-import { queueMail } from '../../platform/mail.js';
+import { type MailText, queueMail } from '../../platform/mail.js';
 import { nextNumber } from '../../platform/numbering.js';
 import { type Actor, requirePermission } from '../actor.js';
 import { koDate } from '../contracts/render.js';
@@ -164,27 +165,27 @@ export class EsgService {
             .set(values)
             .where(eq(esgQuestionnaires.id, latest.id))
             .returning()) as [QRow];
-          action = `수정 (v${row.version})`;
+          action = t`수정 (v${row.version})`;
         } else {
           [row] = (await tx
             .insert(esgQuestionnaires)
             .values({ ...values, code: input.code, version: latest.version + 1, createdBy: actor.userId })
             .returning()) as [QRow];
-          action = `새 버전 v${row.version} (v${latest.version}은 발송에 쓰여 보존)`;
+          action = t`새 버전 v${row.version} (v${latest.version}은 발송에 쓰여 보존)`;
         }
       } else {
         [row] = (await tx
           .insert(esgQuestionnaires)
           .values({ ...values, code: input.code, version: 1, createdBy: actor.userId })
           .returning()) as [QRow];
-        action = '등록';
+        action = registered();
       }
       await appendAudit(tx, {
         ...actor.audit,
         action: 'esg.questionnaire.save',
         entityType: 'esg_questionnaire',
         entityId: row.id,
-        summary: `ESG 설문지 ${row.code} ${action}: ${row.name}`,
+        summary: t`ESG 설문지 ${row.code} ${action}: ${row.name}`,
       });
       return { ...questionnaireSummary(row), questions: row.questions, saved: action, can: { manage: true } };
     });
@@ -271,11 +272,11 @@ export class EsgService {
     requirePermission(actor, 'risk:write');
     return this.db.transaction(async (tx) => {
       const q = await this.questionnaireRow(tx, input.questionnaire);
-      if (!q.active) throw invalidState(`설문지 ${q.code}가 비활성 상태입니다.`);
+      if (!q.active) throw invalidState(t`설문지 ${q.code}가 비활성 상태입니다.`);
       if (input.dueDate && input.dueDate < today())
-        throw new DomainError('VALIDATION', '응답 기한이 지났습니다.');
+        throw new DomainError('VALIDATION', t`응답 기한이 지났습니다.`);
       const targets = await this.resolveSuppliers(tx, input.suppliers ?? [], input.allApproved ?? false);
-      if (!targets.length) throw new DomainError('VALIDATION', '대상 협력사가 없습니다.');
+      if (!targets.length) throw new DomainError('VALIDATION', t`대상 협력사가 없습니다.`);
       const code = await nextNumber(tx, 'esg_campaign', {
         prefix: 'ESG',
         period: today().slice(0, 4),
@@ -298,7 +299,7 @@ export class EsgService {
         action: 'esg.campaign.create',
         entityType: 'esg_campaign',
         entityId: c.id,
-        summary: `ESG 자가진단 ${code} 작성: ${c.name} (${q.code} v${q.version}, 협력사 ${targets.length}곳)`,
+        summary: t`ESG 자가진단 ${code} 작성: ${c.name} (${q.code} v${q.version}, 협력사 ${targets.length}곳)`,
       });
       return this.getCampaign({ campaignId: c.id }, actor, tx);
     });
@@ -309,15 +310,15 @@ export class EsgService {
     return this.db.transaction(async (tx) => {
       const c = await this.lockCampaign(tx, input.campaignId);
       if (c.status !== 'draft' && c.status !== 'open')
-        throw invalidState(`${ESG_CAMPAIGN_STATUS_LABELS[c.status]} 상태에서는 고칠 수 없습니다.`);
+        throw invalidState(t`${ESG_CAMPAIGN_STATUS_LABELS[c.status]} 상태에서는 고칠 수 없습니다.`);
       const changes: string[] = [];
       const set: Partial<typeof esgCampaigns.$inferInsert> = {};
       if (input.name) set.name = input.name;
       if (input.message !== undefined) set.message = input.message;
       if (input.dueDate && input.dueDate !== c.dueDate) {
-        if (input.dueDate < today()) throw new DomainError('VALIDATION', '응답 기한이 지났습니다.');
+        if (input.dueDate < today()) throw new DomainError('VALIDATION', t`응답 기한이 지났습니다.`);
         set.dueDate = input.dueDate;
-        changes.push(`기한 ${c.dueDate ?? '-'} → ${input.dueDate}`);
+        changes.push(t`기한 ${c.dueDate ?? '-'} → ${input.dueDate}`);
         if (c.status === 'open')
           await tx
             .update(esgResponses)
@@ -333,7 +334,8 @@ export class EsgService {
           .from(esgResponses)
           .where(and(eq(esgResponses.campaignId, c.id), inArray(esgResponses.supplierId, ids)));
         const blocked = rows.filter((r) => r.status !== 'requested');
-        if (blocked.length) throw invalidState('응답을 시작한 협력사는 뺄 수 없습니다. 캠페인을 마감하세요.');
+        if (blocked.length)
+          throw invalidState(t`응답을 시작한 협력사는 뺄 수 없습니다. 캠페인을 마감하세요.`);
         if (rows.length) {
           await tx.delete(esgResponses).where(
             inArray(
@@ -341,7 +343,7 @@ export class EsgService {
               rows.map((r) => r.id),
             ),
           );
-          changes.push(`협력사 ${rows.length}곳 제외`);
+          changes.push(t`협력사 ${rows.length}곳 제외`);
         }
       }
       if (input.addSuppliers?.length) {
@@ -354,27 +356,27 @@ export class EsgService {
               .where(eq(esgResponses.campaignId, c.id))
           ).map((r) => r.s),
         );
-        const fresh = targets.filter((t) => !existing.has(t.id));
+        const fresh = targets.filter((target) => !existing.has(target.id));
         if (fresh.length) {
           const added = (await tx
             .insert(esgResponses)
             .values(fresh.map((s) => ({ campaignId: c.id, supplierId: s.id })))
             .returning()) as ResponseRow[];
           if (c.status === 'open') for (const r of added) await this.mailInvite(tx, next, r);
-          changes.push(`협력사 ${fresh.length}곳 추가`);
+          changes.push(t`협력사 ${fresh.length}곳 추가`);
         }
       }
       const [left] = await tx
         .select({ n: count() })
         .from(esgResponses)
         .where(eq(esgResponses.campaignId, c.id));
-      if (!left?.n) throw new DomainError('VALIDATION', '대상 협력사가 한 곳 이상 있어야 합니다.');
+      if (!left?.n) throw new DomainError('VALIDATION', t`대상 협력사가 한 곳 이상 있어야 합니다.`);
       await appendAudit(tx, {
         ...actor.audit,
         action: 'esg.campaign.update',
         entityType: 'esg_campaign',
         entityId: c.id,
-        summary: `ESG 자가진단 ${c.code} 수정${changes.length ? `: ${changes.join(', ')}` : ''}`,
+        summary: t`ESG 자가진단 ${c.code} 수정${changes.length ? `: ${changes.join(', ')}` : ''}`,
       });
       return this.getCampaign({ campaignId: c.id }, actor, tx);
     });
@@ -384,9 +386,9 @@ export class EsgService {
     requirePermission(actor, 'risk:write');
     return this.db.transaction(async (tx) => {
       const c = await this.lockCampaign(tx, input.campaignId);
-      if (c.status !== 'draft') throw invalidState(`${ESG_CAMPAIGN_STATUS_LABELS[c.status]} 상태입니다.`);
+      if (c.status !== 'draft') throw invalidState(t`${ESG_CAMPAIGN_STATUS_LABELS[c.status]} 상태입니다.`);
       const due = input.dueDate ?? c.dueDate ?? addDays(today(), ESG_DEFAULT_DAYS);
-      if (due < today()) throw new DomainError('VALIDATION', '응답 기한이 지났습니다.');
+      if (due < today()) throw new DomainError('VALIDATION', t`응답 기한이 지났습니다.`);
       const rows = await tx.select().from(esgResponses).where(eq(esgResponses.campaignId, c.id));
       const noPortal = await this.suppliersWithoutPortal(
         tx,
@@ -395,7 +397,7 @@ export class EsgService {
       if (rows.length && noPortal.size === rows.length)
         throw new DomainError(
           'VALIDATION',
-          '대상 협력사 모두 활성 포털 계정이 없어 응답할 수 없습니다. 먼저 협력사 포털 사용자를 등록하세요.',
+          t`대상 협력사 모두 활성 포털 계정이 없어 응답할 수 없습니다. 먼저 협력사 포털 사용자를 등록하세요.`,
         );
       const [next] = (await tx
         .update(esgCampaigns)
@@ -408,7 +410,7 @@ export class EsgService {
         action: 'esg.campaign.launch',
         entityType: 'esg_campaign',
         entityId: c.id,
-        summary: `ESG 자가진단 ${c.code} 발송: 협력사 ${rows.length}곳, 기한 ${due}`,
+        summary: t`ESG 자가진단 ${c.code} 발송: 협력사 ${rows.length}곳, 기한 ${due}`,
       });
       return this.getCampaign({ campaignId: c.id }, actor, tx);
     });
@@ -419,7 +421,7 @@ export class EsgService {
     requirePermission(actor, 'risk:write');
     const result = await this.db.transaction(async (tx) => {
       const c = await this.lockCampaign(tx, input.campaignId);
-      if (c.status !== 'open') throw invalidState(`${ESG_CAMPAIGN_STATUS_LABELS[c.status]} 상태입니다.`);
+      if (c.status !== 'open') throw invalidState(t`${ESG_CAMPAIGN_STATUS_LABELS[c.status]} 상태입니다.`);
       const expired = (await tx
         .update(esgResponses)
         .set({ status: 'expired' })
@@ -434,7 +436,7 @@ export class EsgService {
         action: 'esg.campaign.close',
         entityType: 'esg_campaign',
         entityId: c.id,
-        summary: `ESG 자가진단 ${c.code} 마감 (미응답 ${expired.length}곳)`,
+        summary: t`ESG 자가진단 ${c.code} 마감 (미응답 ${expired.length}곳)`,
       });
       await this.risk.refresh(
         expired.map((r) => r.supplierId),
@@ -450,12 +452,12 @@ export class EsgService {
     return this.db.transaction(async (tx) => {
       const c = await this.lockCampaign(tx, input.campaignId);
       if (c.status !== 'draft' && c.status !== 'open')
-        throw invalidState(`${ESG_CAMPAIGN_STATUS_LABELS[c.status]} 상태입니다.`);
+        throw invalidState(t`${ESG_CAMPAIGN_STATUS_LABELS[c.status]} 상태입니다.`);
       const [accepted] = await tx
         .select({ n: count() })
         .from(esgResponses)
         .where(and(eq(esgResponses.campaignId, c.id), eq(esgResponses.status, 'accepted')));
-      if (accepted?.n) throw invalidState('확정된 응답이 있어 취소할 수 없습니다. 마감하세요.');
+      if (accepted?.n) throw invalidState(t`확정된 응답이 있어 취소할 수 없습니다. 마감하세요.`);
       await tx
         .update(esgCampaigns)
         .set({ status: 'cancelled', cancelledAt: new Date(), cancelReason: input.reason })
@@ -466,8 +468,9 @@ export class EsgService {
           await this.mailSupplier(
             tx,
             r,
-            `[ESG 자가진단 취소] ${c.name}`,
-            `${this.opts.companyName}의 ${c.code} ${c.name} 요청이 취소되었습니다. 응답하지 않으셔도 됩니다.\n사유: ${input.reason}`,
+            () => t`[ESG 자가진단 취소] ${c.name}`,
+            () =>
+              t`${this.opts.companyName}의 ${c.code} ${c.name} 요청이 취소되었습니다. 응답하지 않으셔도 됩니다.\n사유: ${input.reason}`,
           );
         }
       }
@@ -476,7 +479,7 @@ export class EsgService {
         action: 'esg.campaign.cancel',
         entityType: 'esg_campaign',
         entityId: c.id,
-        summary: `ESG 자가진단 ${c.code} 취소: ${input.reason}`,
+        summary: t`ESG 자가진단 ${c.code} 취소: ${input.reason}`,
       });
       return this.getCampaign({ campaignId: c.id }, actor, tx);
     });
@@ -501,9 +504,9 @@ export class EsgService {
     return this.db.transaction(async (tx) => {
       const r = await this.lockResponse(tx, input.responseId);
       if (r.status !== 'submitted')
-        throw invalidState(`${ESG_RESPONSE_STATUS_LABELS[r.status]} 상태에서는 검토할 수 없습니다.`);
+        throw invalidState(t`${ESG_RESPONSE_STATUS_LABELS[r.status]} 상태에서는 검토할 수 없습니다.`);
       const c = await this.campaignRow(tx, r.campaignId);
-      if (c.status === 'cancelled') throw invalidState('취소된 캠페인입니다.');
+      if (c.status === 'cancelled') throw invalidState(t`취소된 캠페인입니다.`);
       const now = new Date();
       const supplier = await this.supplierById(tx, r.supplierId);
       if (input.decision === 'accepted') {
@@ -519,13 +522,14 @@ export class EsgService {
         await this.mailSupplier(
           tx,
           r,
-          `[ESG 자가진단 확정] ${c.name}`,
-          `${c.code} ${c.name} 응답이 확정되었습니다. 점수 ${r.score}점 (${r.rating}등급).${
-            input.comment ? `\n\n의견: ${input.comment}` : ''
-          }\n${this.link(r.id)}`,
+          () => t`[ESG 자가진단 확정] ${c.name}`,
+          () =>
+            t`${c.code} ${c.name} 응답이 확정되었습니다. 점수 ${r.score}점 (${r.rating}등급).${
+              input.comment ? t`\n\n의견: ${input.comment}` : ''
+            }\n${this.link(r.id)}`,
         );
       } else {
-        if (c.status !== 'open') throw invalidState('마감된 캠페인은 보완 요청할 수 없습니다. 확정하세요.');
+        if (c.status !== 'open') throw invalidState(t`마감된 캠페인은 보완 요청할 수 없습니다. 확정하세요.`);
         await tx
           .update(esgResponses)
           .set({
@@ -540,10 +544,11 @@ export class EsgService {
         await this.mailSupplier(
           tx,
           r,
-          `[ESG 자가진단 보완 요청] ${c.name}`,
-          `${c.code} ${c.name} 응답에 보완이 필요합니다.\n\n${input.comment}\n\n포털에서 고쳐 다시 제출해 주세요${
-            c.dueDate ? ` (기한 ${koDate(c.dueDate)})` : ''
-          }.\n${this.link(r.id)}`,
+          () => t`[ESG 자가진단 보완 요청] ${c.name}`,
+          () =>
+            t`${c.code} ${c.name} 응답에 보완이 필요합니다.\n\n${input.comment}\n\n포털에서 고쳐 다시 제출해 주세요${
+              c.dueDate ? t` (기한 ${koDate(c.dueDate)})` : ''
+            }.\n${this.link(r.id)}`,
         );
       }
       await appendAudit(tx, {
@@ -551,7 +556,10 @@ export class EsgService {
         action: `esg.response.${input.decision === 'accepted' ? 'accept' : 'return'}`,
         entityType: 'esg_response',
         entityId: r.id,
-        summary: `ESG 응답 ${c.code} ${supplier.name} ${input.decision === 'accepted' ? `확정 (${r.score}점 ${r.rating})` : '보완 요청'}`,
+        summary:
+          input.decision === 'accepted'
+            ? t`ESG 응답 ${c.code} ${supplier.name} 확정 (${r.score}점 ${r.rating})`
+            : t`ESG 응답 ${c.code} ${supplier.name} 보완 요청`,
       });
       await this.risk.refresh([r.supplierId], tx);
       return {
@@ -639,15 +647,16 @@ export class EsgService {
       }
       const metals = (m?.metals ?? []).filter((x) => !input.metal || x === input.metal);
       const issues: string[] = [];
-      if (!m) issues.push('신고 없음');
+      if (!m) issues.push(t`신고 없음`);
       else {
         const bad = list.filter((s) => s.status === 'non_conformant').length;
         const unknown = list.filter((s) => s.status === 'unknown').length;
-        if (bad) issues.push(`미참여·부적합 ${bad}곳`);
-        if (unknown) issues.push(`확인 불가 ${unknown}곳`);
+        if (bad) issues.push(t`미참여·부적합 ${bad}곳`);
+        if (unknown) issues.push(t`확인 불가 ${unknown}곳`);
         const missing = metals.filter((x) => T3G.includes(x) && !list.some((s) => s.metal === x));
-        if (missing.length) issues.push(`제련소 미신고: ${missing.map((x) => MINERAL_LABELS[x]).join(', ')}`);
-        if (m.policy === false) issues.push('광물 조달 정책 없음');
+        if (missing.length)
+          issues.push(t`제련소 미신고: ${missing.map((x) => MINERAL_LABELS[x]).join(', ')}`);
+        if (m.policy === false) issues.push(t`광물 조달 정책 없음`);
       }
       return {
         supplier: r.supplier,
@@ -712,15 +721,17 @@ export class EsgService {
         const stage = left < 0 ? 'due:0' : left <= ESG_REMINDER_DAYS ? `due:${ESG_REMINDER_DAYS}` : null;
         if (!stage || r.reminderStage === stage || r.reminderStage === 'due:0') return;
         await tx.update(esgResponses).set({ reminderStage: stage }).where(eq(esgResponses.id, r.id));
+        const due = c.dueDate;
+        const link = this.link(r.id);
         await this.mailSupplier(
           tx,
           r,
-          left < 0 ? `[ESG 자가진단 기한 초과] ${c.name}` : `[ESG 자가진단 기한 ${left}일 전] ${c.name}`,
-          `${c.code} ${c.name} 응답 기한${
+          () =>
+            left < 0 ? t`[ESG 자가진단 기한 초과] ${c.name}` : t`[ESG 자가진단 기한 ${left}일 전] ${c.name}`,
+          () =>
             left < 0
-              ? `(${koDate(c.dueDate)})이 ${-left}일 지났습니다. 즉시 제출해 주세요.`
-              : `은 ${koDate(c.dueDate)}입니다.`
-          }\n${this.link(r.id)}`,
+              ? t`${c.code} ${c.name} 응답 기한(${koDate(due)})이 ${-left}일 지났습니다. 즉시 제출해 주세요.\n${link}`
+              : t`${c.code} ${c.name} 응답 기한은 ${koDate(due)}입니다.\n${link}`,
         );
         reminded++;
       });
@@ -756,7 +767,7 @@ export class EsgService {
     const r = await this.responseRow(db, responseId);
     const c = await this.campaignRow(db, r.campaignId);
     if (r.supplierId !== supplierId || (c.status !== 'open' && c.status !== 'closed'))
-      throw notFound('ESG 자가진단', responseId);
+      throw notFound(t`ESG 자가진단`, responseId);
     const d = await this.responseDetail(db, r);
     const editable = c.status === 'open' && ANSWERING.includes(r.status);
     return {
@@ -783,7 +794,7 @@ export class EsgService {
       const answers: Record<string, EsgAnswer> = { ...r.answers };
       for (const [key, a] of Object.entries(input.answers)) {
         const question = q.questions.find((x) => x.key === key);
-        if (!question) throw new DomainError('VALIDATION', `설문에 없는 문항입니다: ${key}`);
+        if (!question) throw new DomainError('VALIDATION', t`설문에 없는 문항입니다: ${key}`);
         try {
           answers[key] = checkAnswer(question, a);
         } catch (e) {
@@ -793,13 +804,13 @@ export class EsgService {
       let minerals = r.minerals;
       if (input.minerals) {
         if (!q.includeMinerals)
-          throw new DomainError('VALIDATION', '이 설문은 분쟁광물 신고를 받지 않습니다.');
+          throw new DomainError('VALIDATION', t`이 설문은 분쟁광물 신고를 받지 않습니다.`);
         const metals = [...new Set(input.minerals.metals)];
         const stray = input.minerals.smelters.filter((s) => !metals.includes(s.metal));
         if (stray.length)
           throw new DomainError(
             'VALIDATION',
-            `사용 광물에 없는 제련소가 있습니다: ${stray.map((s) => `${s.name} (${MINERAL_LABELS[s.metal]})`).join(', ')}`,
+            t`사용 광물에 없는 제련소가 있습니다: ${stray.map((s) => `${s.name} (${MINERAL_LABELS[s.metal]})`).join(', ')}`,
           );
         minerals = {
           metals,
@@ -833,9 +844,9 @@ export class EsgService {
       const { r, c } = await this.editable(tx, responseId, supplierId);
       const q = await this.questionnaireById(tx, c.questionnaireId);
       const question = q.questions.find((x) => x.key === questionKey);
-      if (!question) throw new DomainError('VALIDATION', `설문에 없는 문항입니다: ${questionKey}`);
+      if (!question) throw new DomainError('VALIDATION', t`설문에 없는 문항입니다: ${questionKey}`);
       if (question.evidence === 'none')
-        throw new DomainError('VALIDATION', `${questionKey} 문항은 증빙을 받지 않습니다.`);
+        throw new DomainError('VALIDATION', t`${questionKey} 문항은 증빙을 받지 않습니다.`);
       const stored = await this.store.put(tx, {
         data: file.data,
         name: file.name,
@@ -852,7 +863,7 @@ export class EsgService {
         action: 'esg.response.upload',
         entityType: 'esg_response',
         entityId: r.id,
-        summary: `ESG 증빙 업로드 ${c.code} ${questionKey}: ${stored.originalName}`,
+        summary: t`ESG 증빙 업로드 ${c.code} ${questionKey}: ${stored.originalName}`,
       });
       return this.portalGet(r.id, actor, tx);
     });
@@ -866,7 +877,7 @@ export class EsgService {
         .select()
         .from(esgResponseFiles)
         .where(and(eq(esgResponseFiles.responseId, r.id), eq(esgResponseFiles.fileId, fileId)));
-      if (!f) throw notFound('ESG 증빙 파일', fileId);
+      if (!f) throw notFound(t`ESG 증빙 파일`, fileId);
       await tx.delete(esgResponseFiles).where(eq(esgResponseFiles.id, f.id));
       return this.portalGet(r.id, actor, tx);
     });
@@ -886,17 +897,18 @@ export class EsgService {
       const fileCounts = await this.fileCounts(tx, r.id);
       const missing = esgMissing(q.questions, r.answers, fileCounts);
       if (q.includeMinerals && !r.minerals)
-        missing.push('분쟁광물 신고 (사용하지 않으면 "사용 광물 없음"으로 저장)');
+        missing.push(t`분쟁광물 신고 (사용하지 않으면 "사용 광물 없음"으로 저장)`);
       if (q.includeMinerals && r.minerals) {
         const lacking = r.minerals.metals.filter(
           (m) => T3G.includes(m) && !r.minerals!.smelters.some((s) => s.metal === m),
         );
         if (lacking.length)
           missing.push(
-            `제련소 목록: ${lacking.map((m) => MINERAL_LABELS[m]).join(', ')} (모르면 "확인 불가"로 등록)`,
+            t`제련소 목록: ${lacking.map((m) => MINERAL_LABELS[m]).join(', ')} (모르면 "확인 불가"로 등록)`,
           );
       }
-      if (missing.length) throw new DomainError('VALIDATION', `제출 전에 채워 주세요: ${missing.join(', ')}`);
+      if (missing.length)
+        throw new DomainError('VALIDATION', t`제출 전에 채워 주세요: ${missing.join(', ')}`);
       const s = scoreEsg(q.questions, r.answers);
       const now = new Date();
       await tx
@@ -916,8 +928,9 @@ export class EsgService {
         await this.mailUser(
           tx,
           c.ownerId,
-          `[ESG 자가진단 제출] ${supplier.name}`,
-          `${supplier.name}이(가) ${c.code} ${c.name}에 응답했습니다 (${r.round}차, 자가 점수 ${s.score}점 ${s.rating}등급). 리스크 화면에서 검토해 확정하세요.`,
+          () => t`[ESG 자가진단 제출] ${supplier.name}`,
+          () =>
+            t`${supplier.name}이(가) ${c.code} ${c.name}에 응답했습니다 (${r.round}차, 자가 점수 ${s.score}점 ${s.rating}등급). 리스크 화면에서 검토해 확정하세요.`,
           r.id,
         );
       }
@@ -926,7 +939,7 @@ export class EsgService {
         action: 'esg.response.submit',
         entityType: 'esg_response',
         entityId: r.id,
-        summary: `ESG 응답 제출 ${c.code} ${supplier.name} ${r.round}차: ${s.score}점 ${s.rating}`,
+        summary: t`ESG 응답 제출 ${c.code} ${supplier.name} ${r.round}차: ${s.score}점 ${s.rating}`,
       });
       return this.portalGet(r.id, actor, tx);
     });
@@ -976,7 +989,7 @@ export class EsgService {
       /** Running score while the supplier is still answering. */
       draftScore: live?.score ?? null,
       sections: Object.entries(ESG_SECTION_LABELS).map(([key, label]) => ({ key, label })),
-      ratings: ESG_RATINGS,
+      ratings: ESG_RATINGS.map((r) => ({ ...r, label: tr(r.label) })),
       questions: q.questions.map((question) => {
         const a = r.answers[question.key];
         return {
@@ -1074,12 +1087,12 @@ export class EsgService {
 
   private async editable(tx: DbOrTx, responseId: string, supplierId: string) {
     const r = await this.lockResponse(tx, responseId);
-    if (r.supplierId !== supplierId) throw notFound('ESG 자가진단', responseId);
+    if (r.supplierId !== supplierId) throw notFound(t`ESG 자가진단`, responseId);
     const c = await this.campaignRow(tx, r.campaignId);
-    if (c.status === 'draft' || c.status === 'cancelled') throw notFound('ESG 자가진단', responseId);
-    if (c.status !== 'open') throw invalidState('마감된 자가진단입니다.');
+    if (c.status === 'draft' || c.status === 'cancelled') throw notFound(t`ESG 자가진단`, responseId);
+    if (c.status !== 'open') throw invalidState(t`마감된 자가진단입니다.`);
     if (!ANSWERING.includes(r.status))
-      throw invalidState(`${ESG_PORTAL_STATUS_LABELS[r.status]} 상태에서는 고칠 수 없습니다.`);
+      throw invalidState(t`${ESG_PORTAL_STATUS_LABELS[r.status]} 상태에서는 고칠 수 없습니다.`);
     return { r, c };
   }
 
@@ -1098,7 +1111,7 @@ export class EsgService {
       .from(esgResponseFiles)
       .innerJoin(files, eq(files.id, esgResponseFiles.fileId))
       .where(and(eq(esgResponseFiles.responseId, responseId), eq(esgResponseFiles.fileId, fileId)));
-    if (!row) throw notFound('ESG 증빙 파일', fileId);
+    if (!row) throw notFound(t`ESG 증빙 파일`, fileId);
     return row.f;
   }
 
@@ -1114,7 +1127,7 @@ export class EsgService {
     for (const ref of refs) {
       const s = await this.risk.supplierRow(db, ref);
       if (s.status === 'blocked' || s.status === 'prospect')
-        throw new DomainError('VALIDATION', `${s.name}은(는) 거래 가능한 협력사가 아닙니다.`);
+        throw new DomainError('VALIDATION', t`${s.name}은(는) 거래 가능한 협력사가 아닙니다.`);
       out.set(s.id, { id: s.id, code: s.code, name: s.name });
     }
     return [...out.values()];
@@ -1132,43 +1145,43 @@ export class EsgService {
       )
       .orderBy(desc(esgQuestionnaires.version))
       .limit(1);
-    if (!q) throw notFound('ESG 설문지', version ? `${code} v${version}` : code);
+    if (!q) throw notFound(t`ESG 설문지`, version ? `${code} v${version}` : code);
     return q;
   }
 
   private async questionnaireById(db: DbOrTx, id: string) {
     const [q] = await db.select().from(esgQuestionnaires).where(eq(esgQuestionnaires.id, id));
-    if (!q) throw notFound('ESG 설문지', id);
+    if (!q) throw notFound(t`ESG 설문지`, id);
     return q;
   }
 
   private async campaignRow(db: DbOrTx, id: string) {
     const [c] = await db.select().from(esgCampaigns).where(eq(esgCampaigns.id, id));
-    if (!c) throw notFound('ESG 캠페인', id);
+    if (!c) throw notFound(t`ESG 캠페인`, id);
     return c;
   }
 
   private async lockCampaign(db: DbOrTx, id: string) {
     const [c] = await db.select().from(esgCampaigns).where(eq(esgCampaigns.id, id)).for('update');
-    if (!c) throw notFound('ESG 캠페인', id);
+    if (!c) throw notFound(t`ESG 캠페인`, id);
     return c;
   }
 
   private async responseRow(db: DbOrTx, id: string) {
     const [r] = await db.select().from(esgResponses).where(eq(esgResponses.id, id));
-    if (!r) throw notFound('ESG 응답', id);
+    if (!r) throw notFound(t`ESG 응답`, id);
     return r;
   }
 
   private async lockResponse(db: DbOrTx, id: string) {
     const [r] = await db.select().from(esgResponses).where(eq(esgResponses.id, id)).for('update');
-    if (!r) throw notFound('ESG 응답', id);
+    if (!r) throw notFound(t`ESG 응답`, id);
     return r;
   }
 
   private async supplierById(db: DbOrTx, id: string) {
     const [s] = await db.select().from(suppliers).where(eq(suppliers.id, id));
-    if (!s) throw notFound('협력사', id);
+    if (!s) throw notFound(t`협력사`, id);
     return s;
   }
 
@@ -1209,14 +1222,15 @@ export class EsgService {
     await this.mailSupplier(
       tx,
       r,
-      `[ESG 자가진단 요청] ${c.name}`,
-      `${this.opts.companyName}에서 협력사 ESG 자가진단(${c.code})을 요청합니다.\n\n설문: ${q.name} (${q.questions.length}문항${
-        q.includeMinerals ? ', 분쟁광물 제련소 신고 포함' : ''
-      })\n응답 기한: ${c.dueDate ? koDate(c.dueDate) : '-'}${c.message ? `\n\n${c.message}` : ''}\n\n포털에서 응답하고 증빙을 올린 뒤 제출해 주세요.\n${this.link(r.id)}`,
+      () => t`[ESG 자가진단 요청] ${c.name}`,
+      () =>
+        t`${this.opts.companyName}에서 협력사 ESG 자가진단(${c.code})을 요청합니다.\n\n설문: ${q.name} (${q.questions.length}문항${
+          q.includeMinerals ? t`, 분쟁광물 제련소 신고 포함` : ''
+        })\n응답 기한: ${c.dueDate ? koDate(c.dueDate) : '-'}${c.message ? `\n\n${c.message}` : ''}\n\n포털에서 응답하고 증빙을 올린 뒤 제출해 주세요.\n${this.link(r.id)}`,
     );
   }
 
-  private async mailSupplier(tx: DbOrTx, r: ResponseRow, subject: string, body: string) {
+  private async mailSupplier(tx: DbOrTx, r: ResponseRow, subject: MailText, body: MailText) {
     const rows = await tx
       .select({ email: users.email })
       .from(users)
@@ -1228,7 +1242,7 @@ export class EsgService {
     }
   }
 
-  private async mailUser(tx: DbOrTx, userId: string, subject: string, body: string, relatedId: string) {
+  private async mailUser(tx: DbOrTx, userId: string, subject: MailText, body: MailText, relatedId: string) {
     const [u] = await tx
       .select({ email: users.email, status: users.status })
       .from(users)
@@ -1238,8 +1252,11 @@ export class EsgService {
   }
 }
 
+/** "등록" as a past action ("registered"), not the button. */
+const registered = () => tx('done')`등록`;
+
 function requireSupplier(actor: Actor): string {
-  if (!actor.supplierId) throw forbidden('협력사 사용자만 이용할 수 있습니다.');
+  if (!actor.supplierId) throw forbidden(t`협력사 사용자만 이용할 수 있습니다.`);
   return actor.supplierId;
 }
 

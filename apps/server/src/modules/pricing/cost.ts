@@ -1,5 +1,6 @@
 import type { CostLine, CostTotals } from '@zaidentia/db';
 import { COST_CATEGORIES, type CostLineInput } from '@zaidentia/shared';
+import { intlLocale, t } from '@zaidentia/shared/i18n';
 import { DomainError } from '../../platform/errors.js';
 
 const round4 = (n: number) => Math.round(n * 10_000) / 10_000;
@@ -35,7 +36,7 @@ export function checkAgainstPrice(b: Breakdown, unitPrice: number, label: string
   if (Math.abs(b.total - unitPrice) > tolerance) {
     throw new DomainError(
       'VALIDATION',
-      `${label}: 원가 내역 합계(${b.total.toLocaleString('ko-KR')})가 단가(${unitPrice.toLocaleString('ko-KR')})와 다릅니다.`,
+      t`${label}: 원가 내역 합계(${b.total.toLocaleString(intlLocale())})가 단가(${unitPrice.toLocaleString(intlLocale())})와 다릅니다.`,
     );
   }
 }

@@ -1,3 +1,4 @@
+import { t } from '@zaidentia/shared/i18n';
 import { fmtDateTime, useLoad } from '@zaidentia/ui';
 import { RefreshCw, Search } from 'lucide-react';
 import { useState } from 'react';
@@ -32,16 +33,16 @@ export function ToolCallsPage() {
   return (
     <>
       <PageHeader
-        title="MCP 호출 로그"
-        description="도구 호출 최근 200건. 인자 원문은 저장하지 않고 결과·소요시간만 기록합니다."
+        title={t`MCP 호출 로그`}
+        description={t`도구 호출 최근 200건. 인자 원문은 저장하지 않고 결과·소요시간만 기록합니다.`}
       />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative">
           <Search className="text-muted-foreground absolute top-2.5 left-2.5 size-4" />
           <Input
             className="w-72 pl-8"
-            placeholder="도구 이름 (예: supplier_search)"
-            aria-label="도구 이름"
+            placeholder={t`도구 이름 (예: supplier_search)`}
+            aria-label={t`도구 이름`}
             value={tool}
             onChange={(e) => setTool(e.target.value.trim())}
           />
@@ -52,9 +53,7 @@ export function ToolCallsPage() {
             checked={errorsOnly}
             onCheckedChange={(v) => setErrorsOnly(v === true)}
           />
-          <Label htmlFor="errors-only" className="font-normal">
-            실패만
-          </Label>
+          <Label htmlFor="errors-only" className="font-normal">{t`실패만`}</Label>
         </div>
         <Button
           variant="outline"
@@ -64,7 +63,7 @@ export function ToolCallsPage() {
           disabled={loading}
         >
           <RefreshCw className={cn(loading && 'animate-spin')} />
-          새로고침
+          {t`새로고침`}
         </Button>
       </div>
       {error && <Notice tone="error">{error}</Notice>}
@@ -73,16 +72,16 @@ export function ToolCallsPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>시각</TableHead>
-                <TableHead>도구</TableHead>
-                <TableHead>사용자</TableHead>
-                <TableHead>클라이언트</TableHead>
-                <TableHead>결과</TableHead>
-                <TableHead className="text-right">소요</TableHead>
+                <TableHead>{t`시각`}</TableHead>
+                <TableHead>{t`도구`}</TableHead>
+                <TableHead>{t`사용자`}</TableHead>
+                <TableHead>{t`클라이언트`}</TableHead>
+                <TableHead>{t`결과`}</TableHead>
+                <TableHead className="text-right">{t`소요`}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody className="tabular">
-              {data && !data.length && <TableEmpty colSpan={6}>호출 기록이 없습니다.</TableEmpty>}
+              {data && !data.length && <TableEmpty colSpan={6}>{t`호출 기록이 없습니다.`}</TableEmpty>}
               {data?.map((c) => (
                 <TableRow key={c.id}>
                   <TableCell className="text-muted-foreground text-xs whitespace-nowrap">
@@ -99,7 +98,7 @@ export function ToolCallsPage() {
                   </TableCell>
                   <TableCell>
                     {c.outcome === 'success' ? (
-                      <Badge variant="success">성공</Badge>
+                      <Badge variant="success">{t`성공`}</Badge>
                     ) : (
                       <div>
                         <Badge variant={c.outcome === 'denied' ? 'warning' : 'destructive'}>

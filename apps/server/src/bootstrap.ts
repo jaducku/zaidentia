@@ -12,6 +12,7 @@ import {
   users,
 } from '@zaidentia/db';
 import { SYSTEM_ROLES } from '@zaidentia/shared';
+import { msg, t } from '@zaidentia/shared/i18n';
 import { eq, sql } from 'drizzle-orm';
 import type { AppConfig } from './config.js';
 import { seedDemoBomAvl } from './demo-bom.js';
@@ -25,52 +26,52 @@ import { recordAudit } from './platform/audit.js';
 import { nextNumber } from './platform/numbering.js';
 
 const CURRENCIES = [
-  { code: 'KRW', name: '대한민국 원', decimals: 0 },
-  { code: 'USD', name: '미국 달러', decimals: 2 },
-  { code: 'EUR', name: '유로', decimals: 2 },
-  { code: 'JPY', name: '일본 엔', decimals: 0 },
-  { code: 'CNY', name: '중국 위안', decimals: 2 },
+  { code: 'KRW', name: msg('대한민국 원'), decimals: 0 },
+  { code: 'USD', name: msg('미국 달러'), decimals: 2 },
+  { code: 'EUR', name: msg('유로'), decimals: 2 },
+  { code: 'JPY', name: msg('일본 엔'), decimals: 0 },
+  { code: 'CNY', name: msg('중국 위안'), decimals: 2 },
 ];
 
 const UOMS = [
-  { code: 'EA', name: '개', dimension: 'count' as const },
-  { code: 'SET', name: '세트', dimension: 'count' as const },
-  { code: 'BOX', name: '박스', dimension: 'count' as const },
-  { code: 'ROLL', name: '롤', dimension: 'count' as const },
-  { code: 'SHEET', name: '장', dimension: 'count' as const },
-  { code: 'KG', name: '킬로그램', dimension: 'mass' as const },
-  { code: 'G', name: '그램', dimension: 'mass' as const },
-  { code: 'TON', name: '톤', dimension: 'mass' as const },
-  { code: 'M', name: '미터', dimension: 'length' as const },
-  { code: 'MM', name: '밀리미터', dimension: 'length' as const },
-  { code: 'M2', name: '제곱미터', dimension: 'area' as const },
-  { code: 'L', name: '리터', dimension: 'volume' as const },
-  { code: 'HR', name: '시간', dimension: 'time' as const },
+  { code: 'EA', name: msg('개'), dimension: 'count' as const },
+  { code: 'SET', name: msg('세트'), dimension: 'count' as const },
+  { code: 'BOX', name: msg('박스'), dimension: 'count' as const },
+  { code: 'ROLL', name: msg('롤'), dimension: 'count' as const },
+  { code: 'SHEET', name: msg('장'), dimension: 'count' as const },
+  { code: 'KG', name: msg('킬로그램'), dimension: 'mass' as const },
+  { code: 'G', name: msg('그램'), dimension: 'mass' as const },
+  { code: 'TON', name: msg('톤'), dimension: 'mass' as const },
+  { code: 'M', name: msg('미터'), dimension: 'length' as const },
+  { code: 'MM', name: msg('밀리미터'), dimension: 'length' as const },
+  { code: 'M2', name: msg('제곱미터'), dimension: 'area' as const },
+  { code: 'L', name: msg('리터'), dimension: 'volume' as const },
+  { code: 'HR', name: msg('시간'), dimension: 'time' as const },
 ];
 
 const PAYMENT_TERMS = [
-  { code: 'NET30', name: '월말 마감 30일', days: 30 },
-  { code: 'NET60', name: '월말 마감 60일', days: 60 },
-  { code: 'CASH', name: '현금 즉시', days: 0 },
+  { code: 'NET30', name: msg('월말 마감 30일'), days: 30 },
+  { code: 'NET60', name: msg('월말 마감 60일'), days: 60 },
+  { code: 'CASH', name: msg('현금 즉시'), days: 0 },
 ];
 
 /** Manufacturing-oriented default category tree (customers adjust in the console). */
 const CATEGORIES: Array<{ code: string; name: string; parent?: string }> = [
-  { code: 'RM', name: '원자재' },
-  { code: 'RM-STL', name: '철강', parent: 'RM' },
-  { code: 'RM-NFM', name: '비철금속', parent: 'RM' },
-  { code: 'RM-RSN', name: '수지/플라스틱', parent: 'RM' },
-  { code: 'CP', name: '부품' },
-  { code: 'CP-MCH', name: '기구/가공품', parent: 'CP' },
-  { code: 'CP-INJ', name: '사출품', parent: 'CP' },
-  { code: 'CP-ELE', name: '전장/전자부품', parent: 'CP' },
-  { code: 'CP-FST', name: '체결부품', parent: 'CP' },
+  { code: 'RM', name: msg('원자재') },
+  { code: 'RM-STL', name: msg('철강'), parent: 'RM' },
+  { code: 'RM-NFM', name: msg('비철금속'), parent: 'RM' },
+  { code: 'RM-RSN', name: msg('수지/플라스틱'), parent: 'RM' },
+  { code: 'CP', name: msg('부품') },
+  { code: 'CP-MCH', name: msg('기구/가공품'), parent: 'CP' },
+  { code: 'CP-INJ', name: msg('사출품'), parent: 'CP' },
+  { code: 'CP-ELE', name: msg('전장/전자부품'), parent: 'CP' },
+  { code: 'CP-FST', name: msg('체결부품'), parent: 'CP' },
   { code: 'CP-PCB', name: 'PCB/PBA', parent: 'CP' },
-  { code: 'SV', name: '외주가공/용역' },
-  { code: 'SV-PLT', name: '도금/표면처리', parent: 'SV' },
-  { code: 'SV-HTT', name: '열처리', parent: 'SV' },
-  { code: 'MRO', name: 'MRO/소모품' },
-  { code: 'PKG', name: '포장재' },
+  { code: 'SV', name: msg('외주가공/용역') },
+  { code: 'SV-PLT', name: msg('도금/표면처리'), parent: 'SV' },
+  { code: 'SV-HTT', name: msg('열처리'), parent: 'SV' },
+  { code: 'MRO', name: msg('MRO/소모품') },
+  { code: 'PKG', name: msg('포장재') },
 ];
 
 /** Idempotent first-boot initialisation: reference data, system roles, initial admin. */
@@ -140,7 +141,7 @@ export async function bootstrap(
         action: 'bootstrap.admin.create',
         entityType: 'user',
         entityId: admin!.id,
-        summary: `초기 관리자 등록: ${email}`,
+        summary: t`초기 관리자 등록: ${email}`,
       });
       logger.info({ email }, 'initial administrator created');
     }
@@ -165,41 +166,41 @@ export async function seedDemo(db: Db, logger: Logger) {
 
   const demoSuppliers = [
     {
-      name: '대한정밀(주)',
+      name: '대한정밀(주)', // i18n-ignore: demo record (data)
       bizRegNo: '220-81-62517',
-      ceoName: '김정밀',
+      ceoName: '김정밀', // i18n-ignore: demo record (data)
       status: 'approved' as const,
       grade: 'A',
       cats: ['CP-MCH', 'CP-FST'],
     },
     {
-      name: '세진사출',
+      name: '세진사출', // i18n-ignore: demo record (data)
       bizRegNo: '120-86-27356',
-      ceoName: '이세진',
+      ceoName: '이세진', // i18n-ignore: demo record (data)
       status: 'approved' as const,
       grade: 'B',
       cats: ['CP-INJ'],
     },
     {
-      name: '한빛전자부품(주)',
+      name: '한빛전자부품(주)', // i18n-ignore: demo record (data)
       bizRegNo: '107-87-11437',
-      ceoName: '박한빛',
+      ceoName: '박한빛', // i18n-ignore: demo record (data)
       status: 'pending' as const,
       grade: null,
       cats: ['CP-ELE', 'CP-PCB'],
     },
     {
-      name: '동양스틸',
+      name: '동양스틸', // i18n-ignore: demo record (data)
       bizRegNo: '104-81-53114',
-      ceoName: '최동양',
+      ceoName: '최동양', // i18n-ignore: demo record (data)
       status: 'approved' as const,
       grade: 'A',
       cats: ['RM-STL'],
     },
     {
-      name: '미래표면처리',
+      name: '미래표면처리', // i18n-ignore: demo record (data)
       bizRegNo: '138-81-29875',
-      ceoName: '정미래',
+      ceoName: '정미래', // i18n-ignore: demo record (data)
       status: 'suspended' as const,
       grade: 'C',
       cats: ['SV-PLT'],
@@ -229,7 +230,7 @@ export async function seedDemo(db: Db, logger: Logger) {
   }
   const demoItems = [
     {
-      name: '브라켓 하우징',
+      name: '브라켓 하우징', // i18n-ignore: demo record (data)
       spec: 'AL6061 T6, 120x80x15',
       itemType: 'component' as const,
       cat: 'CP-MCH',
@@ -237,15 +238,15 @@ export async function seedDemo(db: Db, logger: Logger) {
       drawingNo: 'DWG-1001',
     },
     {
-      name: '커버 케이스 (사출)',
-      spec: 'PC+ABS, 블랙',
+      name: '커버 케이스 (사출)', // i18n-ignore: demo record (data)
+      spec: 'PC+ABS, 블랙', // i18n-ignore: demo record (data)
       itemType: 'component' as const,
       cat: 'CP-INJ',
       uom: 'EA',
       drawingNo: 'DWG-1002',
     },
     {
-      name: '육각볼트 M6x20',
+      name: '육각볼트 M6x20', // i18n-ignore: demo record (data)
       spec: 'SUS304',
       itemType: 'component' as const,
       cat: 'CP-FST',
@@ -253,15 +254,15 @@ export async function seedDemo(db: Db, logger: Logger) {
       drawingNo: null,
     },
     {
-      name: '메인 PCB 어셈블리',
-      spec: '4층 FR-4, 100x60',
+      name: '메인 PCB 어셈블리', // i18n-ignore: demo record (data)
+      spec: '4층 FR-4, 100x60', // i18n-ignore: demo record (data)
       itemType: 'component' as const,
       cat: 'CP-PCB',
       uom: 'EA',
       drawingNo: 'DWG-2001',
     },
     {
-      name: '냉연강판',
+      name: '냉연강판', // i18n-ignore: demo record (data)
       spec: 'SPCC 1.2t x 1219 x 2438',
       itemType: 'raw' as const,
       cat: 'RM-STL',
@@ -269,7 +270,7 @@ export async function seedDemo(db: Db, logger: Logger) {
       drawingNo: null,
     },
     {
-      name: '산업용 제어기 ZC-100',
+      name: '산업용 제어기 ZC-100', // i18n-ignore: demo record (data)
       spec: '24VDC, IP54',
       itemType: 'finished' as const,
       cat: 'CP-ELE',

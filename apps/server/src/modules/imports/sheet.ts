@@ -1,7 +1,8 @@
-import { IMPORT_MAX_ROWS } from '@zaidentia/shared';
+import { IMPORT_MAX_ROWS, IMPORT_ROW_ACTION_LABELS } from '@zaidentia/shared';
+import { LOCALES, msg, t, tr } from '@zaidentia/shared/i18n';
 import ExcelJS from 'exceljs';
 import { DomainError } from '../../platform/errors.js';
-import type { ColumnSpec } from './columns.js';
+import { type ColumnSpec, REPORT_HEADERS } from './columns.js';
 
 /** A sheet as read: headers, then data rows with their 1-based sheet row numbers. */
 export interface SheetData {
@@ -9,7 +10,7 @@ export interface SheetData {
   rows: Array<{ rowNo: number; cells: string[] }>;
 }
 
-const DATA_SHEET = '데이터';
+const DATA_SHEET = msg('데이터');
 /** Total uncompressed size we are willing to inflate (zip bomb guard). */
 const MAX_UNZIPPED = 100 * 1024 * 1024;
 
@@ -20,10 +21,10 @@ export function detectFormat(data: Buffer, fileName: string): 'xlsx' | 'csv' {
     return 'xlsx';
   }
   if (data.length >= 8 && data.subarray(0, 8).equals(Buffer.from('d0cf11e0a1b11ae1', 'hex'))) {
-    throw invalid('구형 엑셀(.xls) 파일입니다. Excel에서 .xlsx로 다시 저장해 올려 주세요.');
+    throw invalid(t`구형 엑셀(.xls) 파일입니다. Excel에서 .xlsx로 다시 저장해 올려 주세요.`);
   }
   if (/\.(csv|tsv|txt)$/i.test(fileName) || !data.subarray(0, 4096).includes(0)) return 'csv';
-  throw invalid('xlsx 또는 csv 파일만 올릴 수 있습니다.');
+  throw invalid(t`xlsx 또는 csv 파일만 올릴 수 있습니다.`);
 }
 
 export async function readSheet(data: Buffer, fileName: string): Promise<SheetData> {
@@ -40,12 +41,13 @@ export function zipUncompressedSize(data: Buffer): number {
       break;
     }
   }
-  if (eocd < 0) throw invalid('손상된 xlsx 파일입니다.');
+  if (eocd < 0) throw invalid(t`손상된 xlsx 파일입니다.`);
   const entries = data.readUInt16LE(eocd + 10);
   let p = data.readUInt32LE(eocd + 16);
   let total = 0;
   for (let n = 0; n < entries; n++) {
-    if (p + 46 > data.length || data.readUInt32LE(p) !== 0x02014b50) throw invalid('손상된 xlsx 파일입니다.');
+    if (p + 46 > data.length || data.readUInt32LE(p) !== 0x02014b50)
+      throw invalid(t`손상된 xlsx 파일입니다.`);
     total += data.readUInt32LE(p + 24);
     p += 46 + data.readUInt16LE(p + 28) + data.readUInt16LE(p + 30) + data.readUInt16LE(p + 32);
   }
@@ -53,18 +55,20 @@ export function zipUncompressedSize(data: Buffer): number {
 }
 
 async function readXlsx(data: Buffer): Promise<SheetData> {
-  if (zipUncompressedSize(data) > MAX_UNZIPPED) throw invalid('파일 내용이 너무 큽니다.');
+  if (zipUncompressedSize(data) > MAX_UNZIPPED) throw invalid(t`파일 내용이 너무 큽니다.`);
   const wb = new ExcelJS.Workbook();
   try {
     await wb.xlsx.load(data as unknown as ArrayBuffer);
   } catch {
-    throw invalid('xlsx 파일을 읽을 수 없습니다. 파일이 손상되었거나 암호가 걸려 있는지 확인하세요.');
+    throw invalid(t`xlsx 파일을 읽을 수 없습니다. 파일이 손상되었거나 암호가 걸려 있는지 확인하세요.`);
   }
   const ws =
-    wb.getWorksheet(DATA_SHEET) ?? wb.worksheets.find((w) => w.state === 'visible') ?? wb.worksheets[0];
-  if (!ws) throw invalid('시트가 없는 파일입니다.');
+    LOCALES.map((l) => wb.getWorksheet(tr(DATA_SHEET, l))).find((w) => w) ??
+    wb.worksheets.find((w) => w.state === 'visible') ??
+    wb.worksheets[0];
+  if (!ws) throw invalid(t`시트가 없는 파일입니다.`);
   if (ws.actualRowCount > IMPORT_MAX_ROWS + 20) {
-    throw invalid(`한 번에 ${IMPORT_MAX_ROWS}행까지 올릴 수 있습니다. 파일을 나눠서 올려 주세요.`);
+    throw invalid(t`한 번에 ${IMPORT_MAX_ROWS}행까지 올릴 수 있습니다. 파일을 나눠서 올려 주세요.`);
   }
   const all: Array<{ rowNo: number; cells: string[] }> = [];
   ws.eachRow({ includeEmpty: false }, (row, rowNo) => {
@@ -86,7 +90,7 @@ function cellText(v: ExcelJS.CellValue): string {
   if (typeof v === 'object') {
     if ('richText' in v)
       return v.richText
-        .map((t) => t.text)
+        .map((rt) => rt.text)
         .join('')
         .trim();
     if ('result' in v) return cellText((v.result ?? null) as ExcelJS.CellValue);
@@ -109,7 +113,7 @@ function readCsv(data: Buffer): SheetData {
   );
   const records = parseCsv(text, delimiter);
   if (records.length > IMPORT_MAX_ROWS + 20) {
-    throw invalid(`한 번에 ${IMPORT_MAX_ROWS}행까지 올릴 수 있습니다. 파일을 나눠서 올려 주세요.`);
+    throw invalid(t`한 번에 ${IMPORT_MAX_ROWS}행까지 올릴 수 있습니다. 파일을 나눠서 올려 주세요.`);
   }
   return splitHeader(
     records
@@ -155,7 +159,7 @@ export function parseCsv(text: string, delimiter = ','): string[][] {
 /** The first non-empty row is the header row. */
 function splitHeader(all: Array<{ rowNo: number; cells: string[] }>): SheetData {
   const [header, ...rows] = all;
-  if (!header) throw invalid('비어 있는 파일입니다.');
+  if (!header) throw invalid(t`비어 있는 파일입니다.`);
   return { headers: header.cells, rows: rows.filter((r) => r.cells.some((c) => c !== '')) };
 }
 
@@ -173,7 +177,7 @@ export async function buildTemplate(
 ): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Zaidentia SRM';
-  const ws = wb.addWorksheet(DATA_SHEET, { views: [{ state: 'frozen', ySplit: 1 }] });
+  const ws = wb.addWorksheet(tr(DATA_SHEET), { views: [{ state: 'frozen', ySplit: 1 }] });
   ws.columns = columns.map((c) => ({
     header: c.required ? `${c.header}*` : c.header,
     key: c.key,
@@ -193,23 +197,23 @@ export async function buildTemplate(
         formulae: [`"${c.choices.join(',')}"`],
         showErrorMessage: true,
         errorTitle: c.header,
-        error: `${c.choices.join(', ')} 중에서 고르세요.`,
+        error: t`${c.choices.join(', ')} 중에서 고르세요.`,
       });
     }
   });
 
-  const guide = wb.addWorksheet('안내');
+  const guide = wb.addWorksheet(t`안내`);
   guide.columns = [
-    { header: '열', width: 16 },
-    { header: '필수', width: 6 },
-    { header: '설명', width: 70 },
-    { header: '예시', width: 20 },
+    { header: t`열`, width: 16 },
+    { header: t`필수`, width: 6 },
+    { header: t`설명`, width: 70 },
+    { header: t`예시`, width: 20 },
   ];
   guide.getRow(1).font = { bold: true };
   for (const c of columns) guide.addRow([c.header, c.required ? '●' : '', c.description, c.example ?? '']);
   guide.addRow([]);
-  guide.addRow([`${title} 일괄 등록: '${DATA_SHEET}' 시트 2행부터 입력하세요. * 표시 열은 필수입니다.`]);
-  guide.addRow(['올린 뒤 검증 결과를 확인하고 반영 버튼을 눌러야 실제로 등록됩니다.']);
+  guide.addRow([t`${title} 일괄 등록: '${tr(DATA_SHEET)}' 시트 2행부터 입력하세요. * 표시 열은 필수입니다.`]);
+  guide.addRow([t`올린 뒤 검증 결과를 확인하고 반영 버튼을 눌러야 실제로 등록됩니다.`]);
 
   for (const ref of references) {
     const rs = wb.addWorksheet(ref.name);
@@ -226,7 +230,7 @@ export async function buildReportWorkbook(
   rows: Array<{ rowNo: number; values: Record<string, string>; result: string; messages: string }>,
 ): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet(DATA_SHEET, { views: [{ state: 'frozen', ySplit: 1 }] });
+  const ws = wb.addWorksheet(tr(DATA_SHEET), { views: [{ state: 'frozen', ySplit: 1 }] });
   ws.columns = [
     ...columns.map((c) => ({
       header: c.required ? `${c.header}*` : c.header,
@@ -234,14 +238,14 @@ export async function buildReportWorkbook(
       width: Math.max(12, c.header.length * 2 + 6),
       style: { numFmt: '@' },
     })),
-    { header: '원본행', key: '__row', width: 8 },
-    { header: '검증결과', key: '__result', width: 10 },
-    { header: '메시지', key: '__messages', width: 60 },
+    { header: tr(REPORT_HEADERS[0]), key: '__row', width: 8 },
+    { header: tr(REPORT_HEADERS[1]), key: '__result', width: 10 },
+    { header: tr(REPORT_HEADERS[2]), key: '__messages', width: 60 },
   ];
   ws.getRow(1).font = { bold: true };
   for (const r of rows) {
     const added = ws.addRow({ ...r.values, __row: r.rowNo, __result: r.result, __messages: r.messages });
-    if (r.result === '오류') {
+    if (r.result === IMPORT_ROW_ACTION_LABELS.error) {
       added.getCell('__result').font = { color: { argb: 'FFC0392B' }, bold: true };
     }
   }

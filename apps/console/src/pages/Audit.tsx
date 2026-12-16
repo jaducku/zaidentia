@@ -1,3 +1,4 @@
+import { localized, t } from '@zaidentia/shared/i18n';
 import { fmtDateTime, useLoad } from '@zaidentia/ui';
 import { ChevronDown, ChevronRight, Search, ShieldCheck } from 'lucide-react';
 import { Fragment, useState } from 'react';
@@ -18,13 +19,13 @@ import {
   TableRow,
 } from '../components/ui/table';
 
-const CHANNELS: Record<string, string> = {
+const CHANNELS: Record<string, string> = localized({
   mcp: 'MCP',
   console: '콘솔',
   portal: '포털',
   system: '시스템',
   worker: '워커',
-};
+});
 
 export function AuditPage() {
   const [action, setAction] = useState('');
@@ -56,8 +57,8 @@ export function AuditPage() {
       const r = await api.post<{ ok: boolean; checked: number; brokenAtId?: number }>('/audit/verify');
       setVerify(
         r.ok
-          ? { ok: true, text: `무결성 확인 완료: ${r.checked.toLocaleString()}건의 해시 체인이 정상입니다.` }
-          : { ok: false, text: `해시 체인 불일치: 이벤트 #${r.brokenAtId}에서 변조가 의심됩니다.` },
+          ? { ok: true, text: t`무결성 확인 완료: ${r.checked.toLocaleString()}건의 해시 체인이 정상입니다.` }
+          : { ok: false, text: t`해시 체인 불일치: 이벤트 #${r.brokenAtId}에서 변조가 의심됩니다.` },
       );
     } catch (err) {
       setVerify({ ok: false, text: errorText(err) });
@@ -69,12 +70,12 @@ export function AuditPage() {
   return (
     <>
       <PageHeader
-        title="감사 로그"
-        description="모든 변경과 로그인 이벤트가 해시 체인으로 기록됩니다 (수정·삭제 불가)."
+        title={t`감사 로그`}
+        description={t`모든 변경과 로그인 이벤트가 해시 체인으로 기록됩니다 (수정·삭제 불가).`}
         actions={
           <Button variant="outline" onClick={() => void runVerify()} disabled={verifying}>
             <ShieldCheck />
-            무결성 검증
+            {t`무결성 검증`}
           </Button>
         }
       />
@@ -84,8 +85,8 @@ export function AuditPage() {
           <Search className="text-muted-foreground absolute top-2.5 left-2.5 size-4" />
           <Input
             className="w-80 pl-8"
-            placeholder="액션 접두어 (예: supplier., admin., auth.)"
-            aria-label="액션 접두어"
+            placeholder={t`액션 접두어 (예: supplier., admin., auth.)`}
+            aria-label={t`액션 접두어`}
             value={action}
             onChange={(e) => setAction(e.target.value.trim())}
           />
@@ -99,16 +100,16 @@ export function AuditPage() {
               <TableRow>
                 <TableHead className="w-8" />
                 <TableHead>#</TableHead>
-                <TableHead>시각</TableHead>
-                <TableHead>채널</TableHead>
-                <TableHead>사용자</TableHead>
-                <TableHead>액션</TableHead>
-                <TableHead>내용</TableHead>
-                <TableHead>결과</TableHead>
+                <TableHead>{t`시각`}</TableHead>
+                <TableHead>{t`채널`}</TableHead>
+                <TableHead>{t`사용자`}</TableHead>
+                <TableHead>{t`액션`}</TableHead>
+                <TableHead>{t`내용`}</TableHead>
+                <TableHead>{t`결과`}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {!loading && !rows.length && <TableEmpty colSpan={8}>이벤트가 없습니다.</TableEmpty>}
+              {!loading && !rows.length && <TableEmpty colSpan={8}>{t`이벤트가 없습니다.`}</TableEmpty>}
               {rows.map((r) => {
                 const open = expanded === r.id;
                 return (
@@ -123,7 +124,7 @@ export function AuditPage() {
                           type="button"
                           className="text-muted-foreground grid place-items-center"
                           aria-expanded={open}
-                          aria-label={`이벤트 ${r.id} 상세`}
+                          aria-label={t`이벤트 ${r.id} 상세`}
                         >
                           {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
                         </button>
@@ -137,14 +138,14 @@ export function AuditPage() {
                       <TableCell>
                         <Badge variant="outline">{CHANNELS[r.channel] ?? r.channel}</Badge>
                       </TableCell>
-                      <TableCell>{r.actorName ?? (r.actorType === 'system' ? '시스템' : '–')}</TableCell>
+                      <TableCell>{r.actorName ?? (r.actorType === 'system' ? t`시스템` : '–')}</TableCell>
                       <TableCell>
                         <Mono>{r.action}</Mono>
                       </TableCell>
                       <TableCell className="max-w-[420px] whitespace-normal">{r.summary}</TableCell>
                       <TableCell>
                         {r.outcome === 'success' ? (
-                          <Badge variant="success">성공</Badge>
+                          <Badge variant="success">{t`성공`}</Badge>
                         ) : (
                           <Badge variant={r.outcome === 'denied' ? 'warning' : 'destructive'}>
                             {r.outcome}
@@ -156,8 +157,7 @@ export function AuditPage() {
                       <TableRow className="bg-muted/40 hover:bg-muted/40">
                         <TableCell colSpan={8} className="whitespace-normal">
                           <div className="text-muted-foreground text-xs">
-                            대상: {r.entityType ?? '–'} {r.entityId ?? ''} · IP {r.ip ?? '–'}
-                            {r.clientId ? ` · 클라이언트 ${r.clientId}` : ''}
+                            {t`대상: ${r.entityType ?? '–'} ${r.entityId ?? ''} · IP ${r.ip ?? '–'}${r.clientId ? t` · 클라이언트 ${r.clientId}` : ''}`}
                           </div>
                           {r.data != null && (
                             <pre className="bg-background mt-2 max-h-80 overflow-auto rounded-md border p-3 font-mono text-xs whitespace-pre-wrap">
@@ -176,9 +176,7 @@ export function AuditPage() {
       </Card>
       {rows.length >= 100 && rows.length % 100 === 0 && (
         <div className="mt-4 flex justify-center">
-          <Button variant="outline" onClick={() => void more()}>
-            이전 이벤트 더 보기
-          </Button>
+          <Button variant="outline" onClick={() => void more()}>{t`이전 이벤트 더 보기`}</Button>
         </div>
       )}
     </>

@@ -24,10 +24,11 @@ import {
   type PortalBidInput,
   type RfxLineInput,
 } from '@zaidentia/shared';
+import { intlLocale, t } from '@zaidentia/shared/i18n';
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, lte, or, type SQL, sql } from 'drizzle-orm';
 import { appendAudit } from '../../platform/audit.js';
 import { DomainError, forbidden, invalidState, notFound } from '../../platform/errors.js';
-import { queueMail } from '../../platform/mail.js';
+import { type MailText, queueMail } from '../../platform/mail.js';
 import { nextNumber } from '../../platform/numbering.js';
 import { type Actor, requirePermission } from '../actor.js';
 import type { ApprovalRequestRow, ApprovalService } from '../approvals/approval.service.js';
@@ -142,7 +143,7 @@ export class AuctionService {
         const cmp = await this.rfx.compare(input.fromRfxId, actor, tx);
         if (cmp.rfx.status !== 'opened') {
           throw invalidState(
-            `개찰 완료된 RFx에서만 역경매를 만들 수 있습니다 (현재: ${cmp.rfx.statusLabel}).`,
+            t`개찰 완료된 RFx에서만 역경매를 만들 수 있습니다 (현재: ${cmp.rfx.statusLabel}).`,
           );
         }
         rfxId = cmp.rfx.id;
@@ -205,7 +206,7 @@ export class AuctionService {
         action: 'auction.create',
         entityType: 'auction',
         entityId: a!.id,
-        summary: `역경매 작성 ${code}: ${input.title} (${lines.length}개 라인, 협력사 ${invited.length}곳)`,
+        summary: t`역경매 작성 ${code}: ${input.title} (${lines.length}개 라인, 협력사 ${invited.length}곳)`,
         data: { rfxId, ceiling, baseline },
       });
       return this.detail(a!.id, actor, tx);
@@ -216,7 +217,7 @@ export class AuctionService {
     requirePermission(actor, 'auction:manage');
     return this.db.transaction(async (tx) => {
       const a = await this.lock(tx, input.auctionId);
-      if (a.status !== 'draft') throw invalidState('작성중인 역경매만 고칠 수 있습니다.');
+      if (a.status !== 'draft') throw invalidState(t`작성중인 역경매만 고칠 수 있습니다.`);
       const set: Partial<typeof auctions.$inferInsert> = { updatedAt: new Date() };
       for (const k of [
         'title',
@@ -260,7 +261,7 @@ export class AuctionService {
         action: 'auction.update',
         entityType: 'auction',
         entityId: a.id,
-        summary: `역경매 수정 ${a.code}`,
+        summary: t`역경매 수정 ${a.code}`,
         data: { fields: Object.keys(input).filter((k) => k !== 'auctionId') },
       });
       return this.detail(a.id, actor, tx);
@@ -271,22 +272,23 @@ export class AuctionService {
     requirePermission(actor, 'auction:manage');
     return this.db.transaction(async (tx) => {
       const a = await this.lock(tx, auctionId);
-      if (a.status !== 'draft') throw invalidState(`이미 ${AUCTION_STATUS_LABELS[a.status]} 상태입니다.`);
+      if (a.status !== 'draft') throw invalidState(t`이미 ${AUCTION_STATUS_LABELS[a.status]} 상태입니다.`);
       if (a.startsAt.getTime() <= Date.now()) {
-        throw new DomainError('VALIDATION', '시작 일시가 지났습니다. 시작 일시를 바꾼 뒤 공지하세요.');
+        throw new DomainError('VALIDATION', t`시작 일시가 지났습니다. 시작 일시를 바꾼 뒤 공지하세요.`);
       }
       const [{ n } = { n: 0 }] = await tx
         .select({ n: count() })
         .from(auctionLines)
         .where(eq(auctionLines.auctionId, a.id));
-      if (!n) throw new DomainError('VALIDATION', '라인이 없습니다.');
+      if (!n) throw new DomainError('VALIDATION', t`라인이 없습니다.`);
       const invited = await this.invited(tx, a.id);
-      if (invited.length < 2) throw new DomainError('VALIDATION', '역경매에는 협력사가 2곳 이상 필요합니다.');
+      if (invited.length < 2)
+        throw new DomainError('VALIDATION', t`역경매에는 협력사가 2곳 이상 필요합니다.`);
       const blocked = invited.filter((s) => s.status !== 'approved');
       if (blocked.length) {
         throw new DomainError(
           'VALIDATION',
-          `승인된 협력사만 참여할 수 있습니다: ${blocked.map((s) => s.name).join(', ')}`,
+          t`승인된 협력사만 참여할 수 있습니다: ${blocked.map((s) => s.name).join(', ')}`,
         );
       }
       const now = new Date();
@@ -299,8 +301,9 @@ export class AuctionService {
           tx,
           s.id,
           a,
-          `[역경매 초대] ${a.title}`,
-          `${s.name} 담당자님,\n\n${a.code} "${a.title}" 역경매에 초대되었습니다.\n시작: ${fmt(a.startsAt)}\n종료 예정: ${fmt(a.endsAt)} (마감 ${a.extensionMinutes}분 안에 입찰이 들어오면 연장)\n${a.ceilingTotal ? `시작가(합계 상한): ${won(a.ceilingTotal)} ${a.currency}\n` : ''}\n입찰 전에 협력사 포털에서 입찰 규칙에 동의해 주세요.\n${this.portalLink(a.id)}`,
+          () => t`[역경매 초대] ${a.title}`,
+          () =>
+            t`${s.name} 담당자님,\n\n${a.code} "${a.title}" 역경매에 초대되었습니다.\n시작: ${fmt(a.startsAt)}\n종료 예정: ${fmt(a.endsAt)} (마감 ${a.extensionMinutes}분 안에 입찰이 들어오면 연장)\n${a.ceilingTotal ? t`시작가(합계 상한): ${won(a.ceilingTotal)} ${a.currency}\n` : ''}\n입찰 전에 협력사 포털에서 입찰 규칙에 동의해 주세요.\n${this.portalLink(a.id)}`,
         );
       }
       await appendAudit(tx, {
@@ -308,7 +311,7 @@ export class AuctionService {
         action: 'auction.publish',
         entityType: 'auction',
         entityId: a.id,
-        summary: `역경매 공지 ${a.code}: 협력사 ${invited.length}곳, ${fmt(a.startsAt)} 시작`,
+        summary: t`역경매 공지 ${a.code}: 협력사 ${invited.length}곳, ${fmt(a.startsAt)} 시작`,
       });
       return this.detail(a.id, actor, tx);
     });
@@ -320,7 +323,7 @@ export class AuctionService {
       const a = await this.lock(tx, input.auctionId);
       const status = effectiveStatus(a);
       if (status !== 'scheduled' && status !== 'running') {
-        throw invalidState(`${AUCTION_STATUS_LABELS[status]} 상태에서는 연장할 수 없습니다.`);
+        throw invalidState(t`${AUCTION_STATUS_LABELS[status]} 상태에서는 연장할 수 없습니다.`);
       }
       const endsAt = new Date(a.endsAt.getTime() + input.minutes * 60_000);
       await tx.update(auctions).set({ endsAt, updatedAt: new Date() }).where(eq(auctions.id, a.id));
@@ -329,8 +332,9 @@ export class AuctionService {
           tx,
           s.id,
           a,
-          `[역경매 연장] ${a.title}`,
-          `${a.code} "${a.title}" 역경매 종료가 ${fmt(endsAt)}로 연장되었습니다.\n사유: ${input.reason}\n${this.portalLink(a.id)}`,
+          () => t`[역경매 연장] ${a.title}`,
+          () =>
+            t`${a.code} "${a.title}" 역경매 종료가 ${fmt(endsAt)}로 연장되었습니다.\n사유: ${input.reason}\n${this.portalLink(a.id)}`,
         );
       }
       await appendAudit(tx, {
@@ -338,7 +342,7 @@ export class AuctionService {
         action: 'auction.extend',
         entityType: 'auction',
         entityId: a.id,
-        summary: `역경매 수동 연장 ${a.code}: ${input.minutes}분 → ${fmt(endsAt)}`,
+        summary: t`역경매 수동 연장 ${a.code}: ${input.minutes}분 → ${fmt(endsAt)}`,
         data: { reason: input.reason },
       });
       return this.detail(a.id, actor, tx);
@@ -352,8 +356,8 @@ export class AuctionService {
       if (['awarding', 'awarded', 'cancelled'].includes(a.status)) {
         throw invalidState(
           a.status === 'awarding'
-            ? '낙찰 결재가 진행 중입니다. 결재를 회수한 뒤 취소하세요.'
-            : `이미 ${AUCTION_STATUS_LABELS[a.status]} 상태입니다.`,
+            ? t`낙찰 결재가 진행 중입니다. 결재를 회수한 뒤 취소하세요.`
+            : t`이미 ${AUCTION_STATUS_LABELS[a.status]} 상태입니다.`,
         );
       }
       const now = new Date();
@@ -367,8 +371,8 @@ export class AuctionService {
             tx,
             s.id,
             a,
-            `[역경매 취소] ${a.title}`,
-            `${a.code} "${a.title}" 역경매가 취소되었습니다.\n사유: ${input.reason}`,
+            () => t`[역경매 취소] ${a.title}`,
+            () => t`${a.code} "${a.title}" 역경매가 취소되었습니다.\n사유: ${input.reason}`,
           );
         }
       }
@@ -377,7 +381,7 @@ export class AuctionService {
         action: 'auction.cancel',
         entityType: 'auction',
         entityId: a.id,
-        summary: `역경매 취소 ${a.code}`,
+        summary: t`역경매 취소 ${a.code}`,
         data: { reason: input.reason },
       });
       return this.detail(a.id, actor, tx);
@@ -418,22 +422,24 @@ export class AuctionService {
           action: 'auction.close',
           entityType: 'auction',
           entityId: a.id,
-          summary: `역경매 종료 ${a.code}: 입찰 ${ranking.filter((r) => r.bidCount).length}개사${leader ? `, 1위 ${leader.name} ${won(leader.bestTotal!)}` : ''}`,
+          summary: t`역경매 종료 ${a.code}: 입찰 ${ranking.filter((r) => r.bidCount).length}개사${leader ? t`, 1위 ${leader.name} ${won(leader.bestTotal!)}` : ''}`,
         });
         if (a.ownerId) {
           const [owner] = await tx.select({ email: users.email }).from(users).where(eq(users.id, a.ownerId));
           if (owner) {
             await queueMail(tx, {
               to: owner.email,
-              subject: `[역경매 종료] ${a.title}`,
-              body: `${a.code} "${a.title}" 역경매가 종료되었습니다.\n\n${
-                ranking
-                  .filter((r) => r.bestTotal !== null)
-                  .map(
-                    (r) => `${r.rank}위 ${r.name}: ${won(r.bestTotal!)} ${a.currency} (입찰 ${r.bidCount}회)`,
-                  )
-                  .join('\n') || '입찰이 없었습니다.'
-              }\n\n낙찰은 SRM에서 결재를 올려 확정하세요.`,
+              subject: () => t`[역경매 종료] ${a.title}`,
+              body: () =>
+                t`${a.code} "${a.title}" 역경매가 종료되었습니다.\n\n${
+                  ranking
+                    .filter((r) => r.bestTotal !== null)
+                    .map(
+                      (r) =>
+                        t`${r.rank}위 ${r.name}: ${won(r.bestTotal!)} ${a.currency} (입찰 ${r.bidCount}회)`,
+                    )
+                    .join('\n') || t`입찰이 없었습니다.`
+                }\n\n낙찰은 SRM에서 결재를 올려 확정하세요.`,
               relatedType: 'auction',
               relatedId: a.id,
             });
@@ -450,7 +456,7 @@ export class AuctionService {
       const a = await this.lock(tx, input.auctionId);
       if (effectiveStatus(a) !== 'closed') {
         throw invalidState(
-          `${AUCTION_STATUS_LABELS[effectiveStatus(a)]} 상태에서는 낙찰을 상신할 수 없습니다. 종료 후에 하세요.`,
+          t`${AUCTION_STATUS_LABELS[effectiveStatus(a)]} 상태에서는 낙찰을 상신할 수 없습니다. 종료 후에 하세요.`,
         );
       }
       if (a.status !== 'closed') {
@@ -462,7 +468,7 @@ export class AuctionService {
       const ranking = await this.ranking(tx, a);
       const winner = ranking.find((r) => r.supplierId === input.supplierId);
       if (!winner || winner.bestTotal === null) {
-        throw new DomainError('VALIDATION', '입찰하지 않은 협력사는 낙찰할 수 없습니다.');
+        throw new DomainError('VALIDATION', t`입찰하지 않은 협력사는 낙찰할 수 없습니다.`);
       }
       const bid = await this.bestBid(tx, a.id, winner.supplierId);
       const lines = await this.lineRows(tx, a.id);
@@ -471,7 +477,7 @@ export class AuctionService {
         {
           subjectType: AUCTION_AWARD,
           subjectId: a.id,
-          title: `${a.code} ${a.title} 낙찰`,
+          title: t`${a.code} ${a.title} 낙찰`,
           snapshot: {
             auctionCode: a.code,
             auctionTitle: a.title,
@@ -520,7 +526,7 @@ export class AuctionService {
         action: 'auction.award_propose',
         entityType: 'auction',
         entityId: a.id,
-        summary: `역경매 낙찰 상신 ${a.code}: ${winner.name} ${won(winner.bestTotal)} ${a.currency} (결재 ${req.code})`,
+        summary: t`역경매 낙찰 상신 ${a.code}: ${winner.name} ${won(winner.bestTotal)} ${a.currency} (결재 ${req.code})`,
         data: { reason: input.reason, rank: winner.rank },
       });
       return this.detail(a.id, actor, tx);
@@ -529,7 +535,7 @@ export class AuctionService {
 
   private async finalizeAward(tx: DbOrTx, req: ApprovalRequestRow, actor: Actor) {
     const a = await this.lock(tx, req.subjectId);
-    if (a.status !== 'awarding' || !a.awardSupplierId) throw invalidState('낙찰 결재 대기 상태가 아닙니다.');
+    if (a.status !== 'awarding' || !a.awardSupplierId) throw invalidState(t`낙찰 결재 대기 상태가 아닙니다.`);
     const now = new Date();
     await tx
       .update(auctions)
@@ -557,7 +563,7 @@ export class AuctionService {
           source: 'auction',
           rfxId: a.rfxId,
           auctionId: a.id,
-          reason: `${a.code} 역경매 낙찰`,
+          reason: t`${a.code} 역경매 낙찰`,
         },
         actor,
       );
@@ -568,10 +574,11 @@ export class AuctionService {
         tx,
         s.id,
         a,
-        won_ ? `[낙찰 안내] ${a.title}` : `[결과 안내] ${a.title}`,
-        won_
-          ? `${s.name} 담당자님,\n\n${a.code} "${a.title}" 역경매에서 낙찰되었습니다. 낙찰 합계 ${won(a.awardTotal!)} ${a.currency}.\n라인별 단가는 협력사 포털의 단가 메뉴에서 확인하세요.\n${this.portalLink(a.id)}`
-          : `${s.name} 담당자님,\n\n${a.code} "${a.title}" 역경매에 참여해 주셔서 감사합니다. 아쉽게도 이번에는 선정되지 않았습니다.`,
+        () => (won_ ? t`[낙찰 안내] ${a.title}` : t`[결과 안내] ${a.title}`),
+        () =>
+          won_
+            ? t`${s.name} 담당자님,\n\n${a.code} "${a.title}" 역경매에서 낙찰되었습니다. 낙찰 합계 ${won(a.awardTotal!)} ${a.currency}.\n라인별 단가는 협력사 포털의 단가 메뉴에서 확인하세요.\n${this.portalLink(a.id)}`
+            : t`${s.name} 담당자님,\n\n${a.code} "${a.title}" 역경매에 참여해 주셔서 감사합니다. 아쉽게도 이번에는 선정되지 않았습니다.`,
       );
     }
     await appendAudit(tx, {
@@ -579,7 +586,7 @@ export class AuctionService {
       action: 'auction.award',
       entityType: 'auction',
       entityId: a.id,
-      summary: `역경매 낙찰 확정 ${a.code} (${req.code} 승인)`,
+      summary: t`역경매 낙찰 확정 ${a.code} (${req.code} 승인)`,
     });
   }
 
@@ -601,7 +608,10 @@ export class AuctionService {
       action: 'auction.award_reopen',
       entityType: 'auction',
       entityId: a.id,
-      summary: `역경매 낙찰 결재 ${outcome === 'rejected' ? '반려' : '회수'} ${a.code}: 종료 상태로 되돌림`,
+      summary:
+        outcome === 'rejected'
+          ? t`역경매 낙찰 결재 반려 ${a.code}: 종료 상태로 되돌림`
+          : t`역경매 낙찰 결재 회수 ${a.code}: 종료 상태로 되돌림`,
     });
   }
 
@@ -750,7 +760,7 @@ export class AuctionService {
     return this.db.transaction(async (tx) => {
       const { a, as } = await this.portalAccess(tx, auctionId, supplierId);
       if (!['scheduled', 'running'].includes(effectiveStatus(a)))
-        throw invalidState('이미 종료된 역경매입니다.');
+        throw invalidState(t`이미 종료된 역경매입니다.`);
       if (!as.acceptedAt) {
         await tx
           .update(auctionSuppliers)
@@ -761,7 +771,7 @@ export class AuctionService {
           action: 'auction.accept_rules',
           entityType: 'auction',
           entityId: a.id,
-          summary: `역경매 규칙 동의 ${a.code}`,
+          summary: t`역경매 규칙 동의 ${a.code}`,
           data: { supplierId },
         });
       }
@@ -777,28 +787,28 @@ export class AuctionService {
       const { a, as } = await this.portalAccess(tx, auctionId, supplierId, true);
       const now = new Date();
       const status = effectiveStatus(a, now);
-      if (status === 'scheduled') throw invalidState(`아직 시작 전입니다. 시작: ${fmt(a.startsAt)}`);
-      if (status !== 'running') throw invalidState('역경매가 종료되었습니다.');
-      if (!as.acceptedAt) throw invalidState('입찰 규칙에 먼저 동의하세요.');
+      if (status === 'scheduled') throw invalidState(t`아직 시작 전입니다. 시작: ${fmt(a.startsAt)}`);
+      if (status !== 'running') throw invalidState(t`역경매가 종료되었습니다.`);
+      if (!as.acceptedAt) throw invalidState(t`입찰 규칙에 먼저 동의하세요.`);
       const [sup] = await tx
         .select({ status: suppliers.status })
         .from(suppliers)
         .where(eq(suppliers.id, supplierId));
-      if (sup?.status !== 'approved') throw forbidden('거래가 승인된 협력사만 입찰할 수 있습니다.');
+      if (sup?.status !== 'approved') throw forbidden(t`거래가 승인된 협력사만 입찰할 수 있습니다.`);
 
       const lines = await tx.select().from(auctionLines).where(eq(auctionLines.auctionId, a.id));
       const byId = new Map(input.lines.map((l) => [l.lineId, l.unitPrice]));
       if (byId.size !== input.lines.length)
-        throw new DomainError('VALIDATION', '같은 라인이 두 번 들어 있습니다.');
+        throw new DomainError('VALIDATION', t`같은 라인이 두 번 들어 있습니다.`);
       const missing = lines.filter((l) => !byId.has(l.id));
       if (missing.length || byId.size !== lines.length) {
-        throw new DomainError('VALIDATION', '모든 라인의 단가를 입력해야 합니다.');
+        throw new DomainError('VALIDATION', t`모든 라인의 단가를 입력해야 합니다.`);
       }
       const total = round2(lines.reduce((s, l) => s + byId.get(l.id)! * l.qty, 0));
       if (a.ceilingTotal !== null && total > a.ceilingTotal) {
         throw new DomainError(
           'VALIDATION',
-          `입찰 합계(${won(total)})가 시작가(${won(a.ceilingTotal)})보다 높습니다.`,
+          t`입찰 합계(${won(total)})가 시작가(${won(a.ceilingTotal)})보다 높습니다.`,
         );
       }
       const prev = await this.bestBid(tx, a.id, supplierId);
@@ -807,7 +817,7 @@ export class AuctionService {
         if (total > max) {
           throw new DomainError(
             'VALIDATION',
-            `직전 입찰(${won(prev.total)})보다 최소 ${decrementText(a.decrementType, a.decrementValue, a.currency)} 낮아야 합니다. 입찰 가능한 최고 합계: ${won(max)}`,
+            t`직전 입찰(${won(prev.total)})보다 최소 ${decrementText(a.decrementType, a.decrementValue, a.currency)} 낮아야 합니다. 입찰 가능한 최고 합계: ${won(max)}`,
           );
         }
       }
@@ -834,7 +844,7 @@ export class AuctionService {
         action: 'auction.bid',
         entityType: 'auction',
         entityId: a.id,
-        summary: `역경매 입찰 ${a.code}${extended ? ` (종료 ${a.extensionMinutes}분 연장)` : ''}`,
+        summary: t`역경매 입찰 ${a.code}${extended ? t` (종료 ${a.extensionMinutes}분 연장)` : ''}`,
         data: {
           supplierId,
           bidId: bid!.id,
@@ -1054,12 +1064,12 @@ export class AuctionService {
       ...ids.filter((id) => !rows.some((r) => r.id === id)),
       ...codes.filter((c) => !rows.some((r) => r.code === c)),
     ];
-    if (missing.length) throw notFound('협력사', missing.join(', '));
+    if (missing.length) throw notFound(t`협력사`, missing.join(', '));
     const bad = rows.filter((r) => r.status !== 'approved');
     if (bad.length) {
       throw new DomainError(
         'VALIDATION',
-        `역경매에는 승인된 협력사만 초대할 수 있습니다: ${bad.map((b) => b.name).join(', ')}`,
+        t`역경매에는 승인된 협력사만 초대할 수 있습니다: ${bad.map((b) => b.name).join(', ')}`,
       );
     }
     return rows;
@@ -1080,19 +1090,19 @@ export class AuctionService {
       .from(auctionSuppliers)
       .where(and(eq(auctionSuppliers.auctionId, auctionId), eq(auctionSuppliers.supplierId, supplierId)));
     // Not invited (or not yet announced) looks the same as not existing.
-    if (!as || !a.publishedAt) throw notFound('역경매', auctionId);
+    if (!as || !a.publishedAt) throw notFound(t`역경매`, auctionId);
     return { a, as };
   }
 
   private async row(db: DbOrTx, id: string): Promise<AuctionRow> {
     const [r] = await db.select().from(auctions).where(eq(auctions.id, id)).limit(1);
-    if (!r) throw notFound('역경매', id);
+    if (!r) throw notFound(t`역경매`, id);
     return r;
   }
 
   private async lock(db: DbOrTx, id: string): Promise<AuctionRow> {
     const [r] = await db.select().from(auctions).where(eq(auctions.id, id)).for('update').limit(1);
-    if (!r) throw notFound('역경매', id);
+    if (!r) throw notFound(t`역경매`, id);
     return r;
   }
 
@@ -1100,7 +1110,13 @@ export class AuctionService {
     return `${this.opts.portalUrl}/portal/?auction=${id}`;
   }
 
-  private async mailSupplier(tx: DbOrTx, supplierId: string, a: AuctionRow, subject: string, body: string) {
+  private async mailSupplier(
+    tx: DbOrTx,
+    supplierId: string,
+    a: AuctionRow,
+    subject: MailText,
+    body: MailText,
+  ) {
     const recipients = await tx
       .select({ email: users.email })
       .from(users)
@@ -1133,24 +1149,24 @@ function decrementText(type: AuctionDecrementType, value: number, currency: stri
 
 function portalStatusLabel(s: AuctionStatus) {
   // Suppliers do not need to know about internal approval.
-  return s === 'awarding' ? '결과 대기' : AUCTION_STATUS_LABELS[s];
+  return s === 'awarding' ? t`결과 대기` : AUCTION_STATUS_LABELS[s];
 }
 
 function requireSupplier(actor: Actor): string {
-  if (!actor.supplierId) throw forbidden('협력사 사용자만 이용할 수 있습니다.');
+  if (!actor.supplierId) throw forbidden(t`협력사 사용자만 이용할 수 있습니다.`);
   return actor.supplierId;
 }
 
 function futureDate(iso: string) {
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) throw new DomainError('VALIDATION', '시작 일시 형식이 올바르지 않습니다.');
+  if (Number.isNaN(d.getTime())) throw new DomainError('VALIDATION', t`시작 일시 형식이 올바르지 않습니다.`);
   if (d.getTime() <= Date.now() + 60_000)
-    throw new DomainError('VALIDATION', '시작 일시는 지금 이후여야 합니다.');
+    throw new DomainError('VALIDATION', t`시작 일시는 지금 이후여야 합니다.`);
   return d;
 }
 
-const won = (n: number) => n.toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+const won = (n: number) => n.toLocaleString(intlLocale(), { maximumFractionDigits: 2 });
 
 function fmt(d: Date) {
-  return d.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' });
+  return d.toLocaleString(intlLocale(), { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' });
 }

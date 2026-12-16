@@ -1,3 +1,4 @@
+import { t } from '@zaidentia/shared/i18n';
 import { useLoad } from '@zaidentia/ui';
 import { Check, Copy } from 'lucide-react';
 import { useState } from 'react';
@@ -37,16 +38,16 @@ export function ConnectionPage() {
   return (
     <>
       <PageHeader
-        title="MCP 연결 안내"
-        description="사용자에게 전달할 연결 방법입니다. 로그인은 사내 IdP(SSO)로 진행됩니다."
+        title={t`MCP 연결 안내`}
+        description={t`사용자에게 전달할 연결 방법입니다. 로그인은 사내 IdP(SSO)로 진행됩니다.`}
       />
       {error && <Notice tone="error">{error}</Notice>}
       {data && (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           <Card>
             <CardHeader>
-              <CardTitle>MCP 서버 주소</CardTitle>
-              <CardDescription>Claude·ChatGPT 커넥터에 등록할 주소입니다.</CardDescription>
+              <CardTitle>{t`MCP 서버 주소`}</CardTitle>
+              <CardDescription>{t`Claude·ChatGPT 커넥터에 등록할 주소입니다.`}</CardDescription>
             </CardHeader>
             <CardContent className="grid gap-6">
               <div className="flex items-center gap-2">
@@ -61,16 +62,16 @@ export function ConnectionPage() {
                   }}
                 >
                   {copied ? <Check /> : <Copy />}
-                  {copied ? '복사됨' : '복사'}
+                  {copied ? t`복사됨` : t`복사`}
                 </Button>
               </div>
               <div className="grid gap-3">
                 <h3 className="text-sm font-semibold">Claude</h3>
                 <Steps
                   items={[
-                    '조직 관리자: 설정 → 커넥터 → 사용자 지정 커넥터 추가에 위 주소를 등록합니다.',
-                    '사용자: 커넥터 목록에서 연결을 누르면 SSO 로그인 창이 열립니다.',
-                    '최초 로그인 시 OTP(MFA) 등록이 필요합니다.',
+                    t`조직 관리자: 설정 → 커넥터 → 사용자 지정 커넥터 추가에 위 주소를 등록합니다.`,
+                    t`사용자: 커넥터 목록에서 연결을 누르면 SSO 로그인 창이 열립니다.`,
+                    t`최초 로그인 시 OTP(MFA) 등록이 필요합니다.`,
                   ]}
                 />
               </div>
@@ -79,8 +80,8 @@ export function ConnectionPage() {
                 <h3 className="text-sm font-semibold">ChatGPT</h3>
                 <Steps
                   items={[
-                    '워크스페이스 관리자: 설정 → 커넥터(앱) → 개발자 모드에서 위 주소로 앱을 만듭니다.',
-                    '인증 방식은 OAuth를 선택합니다. 클라이언트는 동적 등록(DCR)으로 자동 생성됩니다.',
+                    t`워크스페이스 관리자: 설정 → 커넥터(앱) → 개발자 모드에서 위 주소로 앱을 만듭니다.`,
+                    t`인증 방식은 OAuth를 선택합니다. 클라이언트는 동적 등록(DCR)으로 자동 생성됩니다.`,
                   ]}
                 />
               </div>
@@ -88,16 +89,16 @@ export function ConnectionPage() {
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle>인증 설정</CardTitle>
-              <CardDescription>MCP 토큰 검증에 쓰이는 값입니다.</CardDescription>
+              <CardTitle>{t`인증 설정`}</CardTitle>
+              <CardDescription>{t`MCP 토큰 검증에 쓰이는 값입니다.`}</CardDescription>
             </CardHeader>
             <CardContent>
               <dl className="grid gap-4 text-sm">
                 {[
-                  ['인가 서버 (Issuer)', data.issuer],
-                  ['토큰 Audience', data.audience],
-                  ['필수 Scope', data.requiredScope ?? '(없음)'],
-                  ['IdP 계정 연동', data.idpAdmin],
+                  [t`인가 서버 (Issuer)`, data.issuer],
+                  [t`토큰 Audience`, data.audience],
+                  [t`필수 Scope`, data.requiredScope ?? t`(없음)`],
+                  [t`IdP 계정 연동`, data.idpAdmin],
                 ].map(([k, v]) => (
                   <div key={k} className="grid gap-1">
                     <dt className="text-muted-foreground text-xs">{k}</dt>
@@ -109,20 +110,13 @@ export function ConnectionPage() {
               </dl>
             </CardContent>
             <CardFooter>
-              <p className="text-muted-foreground text-xs">
-                SRM에 등록된 사용자만 접속할 수 있습니다. IdP 계정은 이메일(검증됨)로 SRM 사용자와 연결되며,
-                권한은 SRM 역할로 관리됩니다.
-              </p>
+              <p className="text-muted-foreground text-xs">{t`SRM에 등록된 사용자만 접속할 수 있습니다. IdP 계정은 이메일(검증됨)로 SRM 사용자와 연결되며, 권한은 SRM 역할로 관리됩니다.`}</p>
             </CardFooter>
           </Card>
           <Card className="xl:col-span-2">
             <CardHeader>
-              <CardTitle>개인 액세스 토큰(PAT)으로 연결</CardTitle>
-              <CardDescription>
-                OAuth 로그인 창을 띄울 수 없는 도구(Claude Code, Claude API, 자동화 스크립트)용입니다.
-                사용자는 이 콘솔의 '내 MCP 토큰'에서 직접 발급하고, 관리자는 'MCP → 개인 액세스 토큰'에서
-                정책과 폐기를 관리합니다. Claude·ChatGPT 앱의 커넥터는 위의 SSO(OAuth) 방식을 쓰세요.
-              </CardDescription>
+              <CardTitle>{t`개인 액세스 토큰(PAT)으로 연결`}</CardTitle>
+              <CardDescription>{t`OAuth 로그인 창을 띄울 수 없는 도구(Claude Code, Claude API, 자동화 스크립트)용입니다. 사용자는 이 콘솔의 '내 MCP 토큰'에서 직접 발급하고, 관리자는 'MCP → 개인 액세스 토큰'에서 정책과 폐기를 관리합니다. Claude·ChatGPT 앱의 커넥터는 위의 SSO(OAuth) 방식을 쓰세요.`}</CardDescription>
             </CardHeader>
             <CardContent>
               <PatUsage mcpUrl={data.mcpUrl} />

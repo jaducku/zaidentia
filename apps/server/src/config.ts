@@ -116,7 +116,7 @@ const envSchema = z.object({
   MAIL_FROM: z.string().default('Zaidentia SRM <no-reply@localhost>'),
 
   /** Legal name of the buying company: party "갑" in contracts and the sender in supplier mails. */
-  COMPANY_NAME: z.string().trim().min(1).default('(주)발주사'),
+  COMPANY_NAME: z.string().trim().min(1).default('(주)발주사'), // i18n-ignore: company legal name (installation data)
 
   /**
    * Language for new accounts, and for screens and mail when nobody's preference is known
@@ -128,7 +128,7 @@ const envSchema = z.object({
 
   /** Bootstrap: this email becomes system_admin on first boot (must exist at the IdP). */
   INITIAL_ADMIN_EMAIL: z.email().optional(),
-  INITIAL_ADMIN_NAME: z.string().default('시스템 관리자'),
+  INITIAL_ADMIN_NAME: z.string().default('시스템 관리자'), // i18n-ignore: stored user name (data)
 
   /** Directory holding built SPAs (console, portal) and MCP App views (mcp-ui). */
   STATIC_ROOT: z.string().optional(),
