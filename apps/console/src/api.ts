@@ -25,6 +25,8 @@ export interface UserRow {
   userType: 'internal' | 'supplier';
   status: 'active' | 'disabled';
   department: string | null;
+  /** Language of the account (ADR-0027). */
+  locale: Locale;
   supplierId: string | null;
   supplierName: string | null;
   linked: boolean;

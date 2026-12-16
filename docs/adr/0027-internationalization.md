@@ -23,6 +23,7 @@ The MCP connection belongs to one SRM account (OAuth or a personal access token)
   - in the MCP conversation: `srm_preferences_set` ("show this in English") — `srm_whoami` shows the current one;
   - in the admin console: the theme/language menu (`PUT /console/api/me/preferences`);
   - in the supplier portal: the language picker in the sidebar (`PUT /portal/api/account/preferences`). The sign-in page has one too; before sign-in the choice is kept in the `zsrm_locale` cookie.
+- Administrators (`admin:users`) can also set any account's language in the console's Users page (the Language column and the field in the add/edit dialog, `POST`/`PATCH /console/api/users`), for example for people who have not signed in yet.
 - The MCP server is built per request for the signed-in principal (ADR-0001), so each request already knows the language:
   - the server instructions, tool titles/descriptions and the JSON Schema of tool inputs are translated when tools are listed;
   - tool handlers run with the account's locale, so result text, labels and errors come out in it;

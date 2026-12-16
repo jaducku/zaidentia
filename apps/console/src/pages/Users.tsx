@@ -1,5 +1,5 @@
-import { t, tx } from '@zaidentia/shared/i18n';
-import { fmtDateTime, useLoad } from '@zaidentia/ui';
+import { currentLocale, LOCALE_NAMES, LOCALES, type Locale, t, tx } from '@zaidentia/shared/i18n';
+import { applyLocale, fmtDateTime, useLoad } from '@zaidentia/ui';
 import { Copy, KeyRound, Plus, Search, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { errorText } from '../App';
@@ -138,6 +138,7 @@ export function UsersPage({ me }: { me: Me }) {
                 <TableHead>{t`유형`}</TableHead>
                 <TableHead>{t`역할`}</TableHead>
                 <TableHead>{t`상태`}</TableHead>
+                <TableHead>{t`언어`}</TableHead>
                 <TableHead>{t`로그인 계정`}</TableHead>
                 <TableHead>{t`최근 로그인`}</TableHead>
                 <TableHead />
@@ -145,7 +146,7 @@ export function UsersPage({ me }: { me: Me }) {
             </TableHeader>
             <TableBody>
               {list.data && !list.data.items.length && (
-                <TableEmpty colSpan={7}>{t`사용자가 없습니다.`}</TableEmpty>
+                <TableEmpty colSpan={8}>{t`사용자가 없습니다.`}</TableEmpty>
               )}
               {list.data?.items.map((u) => (
                 <TableRow key={u.id}>
@@ -175,6 +176,9 @@ export function UsersPage({ me }: { me: Me }) {
                     ) : (
                       <Badge variant="destructive">{t`중지`}</Badge>
                     )}
+                  </TableCell>
+                  <TableCell className="text-sm whitespace-nowrap" lang={u.locale}>
+                    {LOCALE_NAMES[u.locale] ?? u.locale}
                   </TableCell>
                   <TableCell>
                     <AccountCell u={u} />
@@ -270,6 +274,8 @@ function UserDialog({
   const [name, setName] = useState(user?.name ?? '');
   const [userType, setUserType] = useState<'internal' | 'supplier'>(user?.userType ?? 'internal');
   const [department, setDepartment] = useState(user?.department ?? '');
+  // New accounts start in the console's language; the server falls back to DEFAULT_LOCALE.
+  const [locale, setLocale] = useState<Locale>(user?.locale ?? currentLocale());
   const [supplier, setSupplier] = useState<{ id: string; name: string } | null>(
     user?.supplierId ? { id: user.supplierId, name: user.supplierName ?? '' } : null,
   );
@@ -319,6 +325,7 @@ function UserDialog({
         name,
         userType,
         department: department || undefined,
+        locale,
         supplierId: userType === 'supplier' ? supplier?.id : undefined,
         loginId: userType === 'supplier' && loginId.trim() ? loginId.trim() : undefined,
         roleIds: [...roleIds],
@@ -347,7 +354,17 @@ function UserDialog({
 
   const update = () =>
     run(async () => {
-      await api.patch(`/users/${user!.id}`, { name, department: department || null, roleIds: [...roleIds] });
+      await api.patch(`/users/${user!.id}`, {
+        name,
+        department: department || null,
+        locale,
+        roleIds: [...roleIds],
+      });
+      // Your own language changed here: show the console in it straight away.
+      if (isSelf && applyLocale(locale)) {
+        window.location.reload();
+        return;
+      }
       onDone(t`${name} 사용자 정보를 저장했습니다.`);
     });
 
@@ -434,6 +451,20 @@ function UserDialog({
             </Field>
           ) : null}
         </div>
+        <Field label={t`언어`} htmlFor="user-locale">
+          <NativeSelect
+            id="user-locale"
+            className="sm:w-[calc(50%-0.5rem)]"
+            value={locale}
+            onChange={(e) => setLocale(e.target.value as Locale)}
+          >
+            {LOCALES.map((code) => (
+              <option key={code} value={code} lang={code}>
+                {LOCALE_NAMES[code]}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
         {userType === 'supplier' && !user && (
           <Field label={t`소속 협력사`} htmlFor="user-supplier-q">
             {supplier ? (

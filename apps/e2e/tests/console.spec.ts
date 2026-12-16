@@ -1,4 +1,5 @@
 // Admin console, signed in with a seeded session (the OIDC round trip itself is the IdP's job).
+import { randomUUID } from 'node:crypto';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { uniq } from './lib/data.js';
 import { BASE_URL } from './lib/env.js';
@@ -94,4 +95,28 @@ test('a personal access token issued in the console works for MCP', async ({ con
   const who = await client.callTool({ name: 'srm_whoami', arguments: {} });
   expect(who.structuredContent).toMatchObject({ email: 'e2e-admin@example.com' });
   await client.close();
+});
+
+test('an administrator sets another account’s language on the Users page', async ({
+  consolePage: page,
+  sql,
+}) => {
+  const email = `e2e-lang-${uniq()}@example.com`.toLowerCase();
+  const name = `E2E 언어 ${uniq()}`;
+  await sql`insert into users (id, email, name, user_type, locale)
+    values (${randomUUID()}, ${email}, ${name}, 'internal', 'ko')`;
+
+  await page.goto('/console/users');
+  await page.getByLabel('이름 또는 이메일').fill(email);
+  const row = page.getByRole('row', { name: new RegExp(email) });
+  await expect(row.getByRole('cell', { name: '한국어' })).toBeVisible();
+
+  await row.getByRole('button', { name: '편집' }).click();
+  await page.getByRole('dialog').getByLabel('언어').selectOption('en');
+  await page.getByRole('dialog').getByRole('button', { name: '저장' }).click();
+  await expect(row.getByRole('cell', { name: 'English' })).toBeVisible();
+  const [saved] = await sql<{ locale: string }[]>`select locale from users where email = ${email}`;
+  expect(saved?.locale).toBe('en');
+  // The administrator's own console stays in their language.
+  await expect(page.getByRole('heading', { name: '사용자', level: 1 })).toBeVisible();
 });

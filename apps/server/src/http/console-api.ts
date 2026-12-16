@@ -53,12 +53,15 @@ const userCreate = z.object({
     .regex(/^[A-Za-z0-9._@+-]+$/, '영문/숫자/._@+- 만 사용할 수 있습니다')
     .optional(),
   department: z.string().trim().max(100).optional(),
+  /** Language of the account (ADR-0027); defaults to DEFAULT_LOCALE. */
+  locale: z.enum(LOCALES).optional(),
   roleIds: z.array(z.uuid()).default([]),
 });
 const userUpdate = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   department: z.string().trim().max(100).nullable().optional(),
   status: z.enum(['active', 'disabled']).optional(),
+  locale: z.enum(LOCALES).optional(),
   roleIds: z.array(z.uuid()).optional(),
 });
 const roleInput = z.object({
@@ -230,6 +233,7 @@ export async function registerConsoleApi(
               userType: users.userType,
               status: users.status,
               department: users.department,
+              locale: users.locale,
               supplierId: users.supplierId,
               supplierName: suppliers.name,
               linked: sql<boolean>`${users.idpSubject} is not null`,
@@ -289,7 +293,7 @@ export async function registerConsoleApi(
                 userType: input.userType,
                 supplierId: input.userType === 'supplier' ? input.supplierId : null,
                 department: input.department,
-                locale: defaultLocale(),
+                locale: input.locale ?? defaultLocale(),
               })
               .returning({ id: users.id });
             if (input.roleIds.length) {
@@ -301,7 +305,11 @@ export async function registerConsoleApi(
               entityType: 'user',
               entityId: row!.id,
               summary: t`사용자 등록: ${input.name} <${input.email}>`,
-              data: { userType: input.userType, roleIds: input.roleIds },
+              data: {
+                userType: input.userType,
+                roleIds: input.roleIds,
+                locale: input.locale ?? defaultLocale(),
+              },
             });
             return row!;
           });
