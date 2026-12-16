@@ -1,3 +1,4 @@
+import { intlLocale, t } from '@zaidentia/shared/i18n';
 import { Badge, createApi, PageHead, useLoad } from '@zaidentia/ui';
 
 const api = createApi('portal');
@@ -30,7 +31,7 @@ const TONE = {
   cancelled: 'neutral',
 } as const;
 const num = (n: number | null | undefined) =>
-  n === null || n === undefined ? '-' : n.toLocaleString('ko-KR', { maximumFractionDigits: 4 });
+  n === null || n === undefined ? '-' : n.toLocaleString(intlLocale(), { maximumFractionDigits: 4 });
 
 /** Prices agreed with the buyer (from awards and contracts), current and of the last year. */
 export function PricesPage() {
@@ -39,20 +40,20 @@ export function PricesPage() {
   return (
     <>
       <PageHead
-        title="단가"
-        description="발주사와 합의된 품목별 단가입니다. 낙찰되면 자동으로 등록되며, 최근 1년 사이 만료된 단가도 함께 보여줍니다."
+        title={t`단가`}
+        description={t`발주사와 합의된 품목별 단가입니다. 낙찰되면 자동으로 등록되며, 최근 1년 사이 만료된 단가도 함께 보여줍니다.`}
       />
       {list.error && <div className="notice error">{list.error}</div>}
       <div className="card" style={{ overflow: 'auto' }}>
         <table>
           <thead>
             <tr>
-              <th>품목</th>
-              <th className="num">단가</th>
-              <th className="num">적용 수량</th>
-              <th>기간</th>
-              <th>상태</th>
-              <th>근거</th>
+              <th>{t`품목`}</th>
+              <th className="num">{t`단가`}</th>
+              <th className="num">{t`적용 수량`}</th>
+              <th>{t`기간`}</th>
+              <th>{t`상태`}</th>
+              <th>{t`근거`}</th>
             </tr>
           </thead>
           <tbody>
@@ -71,7 +72,7 @@ export function PricesPage() {
                     {p.currency}/{p.uom}
                   </span>
                 </td>
-                <td className="num small">{p.minQty ? `${num(p.minQty)} 이상` : '전체'}</td>
+                <td className="num small">{p.minQty ? t`${num(p.minQty)} 이상` : t`전체`}</td>
                 <td className="small mono">
                   {p.validFrom} ~ {p.validTo ?? ''}
                 </td>
@@ -79,7 +80,7 @@ export function PricesPage() {
                   <Badge tone={p.daysToExpiry !== null && p.daysToExpiry <= 30 ? 'warn' : TONE[p.state]}>
                     {p.stateLabel}
                     {p.daysToExpiry !== null && p.daysToExpiry <= 30
-                      ? ` · ${p.daysToExpiry === 0 ? '오늘 만료' : `${p.daysToExpiry}일 남음`}`
+                      ? ` · ${p.daysToExpiry === 0 ? t`오늘 만료` : t`${p.daysToExpiry}일 남음`}`
                       : ''}
                   </Badge>
                 </td>
@@ -92,7 +93,7 @@ export function PricesPage() {
             {!list.loading && rows.length === 0 && (
               <tr>
                 <td colSpan={6} className="muted">
-                  합의된 단가가 없습니다.
+                  {t`합의된 단가가 없습니다.`}
                 </td>
               </tr>
             )}

@@ -1,12 +1,13 @@
+import { intlLocale, t } from '@zaidentia/shared/i18n';
 import { ApiError, Badge, createApi, fmtDateTime, PageHead, useLoad } from '@zaidentia/ui';
 import { useEffect, useState } from 'react';
 
 const api = createApi('portal');
 type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
 
-const errorText = (err: unknown) => (err instanceof ApiError ? err.message : '요청을 처리하지 못했습니다.');
+const errorText = (err: unknown) => (err instanceof ApiError ? err.message : t`요청을 처리하지 못했습니다.`);
 const qty = (n: number | null | undefined) =>
-  n == null ? '-' : n.toLocaleString('ko-KR', { maximumFractionDigits: 4 });
+  n == null ? '-' : n.toLocaleString(intlLocale(), { maximumFractionDigits: 4 });
 const kb = (n: number) =>
   n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : `${Math.ceil(n / 1024)}KB`;
 
@@ -14,7 +15,7 @@ async function send<T>(method: 'POST' | 'DELETE', path: string, body?: FormData)
   const res = await fetch(`/portal/api${path}`, { method, credentials: 'same-origin', body });
   const data = await res.json().catch(() => ({}));
   if (!res.ok)
-    throw new ApiError(res.status, data.error ?? 'error', data.message ?? `요청 실패 (${res.status})`);
+    throw new ApiError(res.status, data.error ?? 'error', data.message ?? t`요청 실패 (${res.status})`);
   return data as T;
 }
 
@@ -120,21 +121,21 @@ function NcrList({ onOpen }: { onOpen: (id: string) => void }) {
   return (
     <>
       <PageHead
-        title="부적합 (NCR)"
-        description="발주사가 보낸 부적합 보고서입니다. 내용을 확인하고, 이견이 있으면 이의를 제기하세요. 8D 회신은 시정조치 메뉴에서 합니다."
+        title={t`부적합 (NCR)`}
+        description={t`발주사가 보낸 부적합 보고서입니다. 내용을 확인하고, 이견이 있으면 이의를 제기하세요. 8D 회신은 시정조치 메뉴에서 합니다.`}
       />
       {list.error && <div className="notice error">{list.error}</div>}
-      {waiting > 0 && <div className="notice">확인이 필요한 부적합 보고서가 {waiting}건 있습니다.</div>}
+      {waiting > 0 && <div className="notice">{t`확인이 필요한 부적합 보고서가 ${waiting}건 있습니다.`}</div>}
       <div className="card" style={{ overflow: 'auto' }}>
         <table>
           <thead>
             <tr>
-              <th>번호</th>
-              <th>내용</th>
-              <th>중요도</th>
-              <th>상태</th>
-              <th>처분</th>
-              <th>통보일</th>
+              <th>{t`번호`}</th>
+              <th>{t`내용`}</th>
+              <th>{t`중요도`}</th>
+              <th>{t`상태`}</th>
+              <th>{t`처분`}</th>
+              <th>{t`통보일`}</th>
             </tr>
           </thead>
           <tbody>
@@ -148,7 +149,7 @@ function NcrList({ onOpen }: { onOpen: (id: string) => void }) {
                   <div className="small muted">
                     {r.item ? `${r.item.code} ${r.item.name} · ` : ''}
                     {r.defectTypeLabel}
-                    {r.defectQty != null ? ` · 불량 ${qty(r.defectQty)}` : ''}
+                    {r.defectQty != null ? t` · 불량 ${qty(r.defectQty)}` : ''}
                     {r.car ? ` · 8D ${r.car.code}` : ''}
                   </div>
                 </td>
@@ -167,7 +168,7 @@ function NcrList({ onOpen }: { onOpen: (id: string) => void }) {
             {!list.loading && rows.length === 0 && (
               <tr>
                 <td colSpan={6} className="muted">
-                  받은 부적합 보고서가 없습니다.
+                  {t`받은 부적합 보고서가 없습니다.`}
                 </td>
               </tr>
             )}
@@ -200,7 +201,7 @@ function NcrView({
     if (first.data) setNcr(first.data);
   }, [first.data]);
   if (first.error) return <div className="notice error">{first.error}</div>;
-  if (!ncr) return <div className="muted">불러오는 중…</div>;
+  if (!ncr) return <div className="muted">{t`불러오는 중…`}</div>;
 
   async function ack() {
     setBusy(true);
@@ -212,7 +213,7 @@ function NcrView({
       });
       setNcr(next);
       setNotice(
-        disputed ? '이의를 제기했습니다. 발주사에 알렸습니다.' : '확인했습니다. 발주사에 알렸습니다.',
+        disputed ? t`이의를 제기했습니다. 발주사에 알렸습니다.` : t`확인했습니다. 발주사에 알렸습니다.`,
       );
     } catch (err) {
       setError(errorText(err));
@@ -222,12 +223,12 @@ function NcrView({
   }
   const chars: Characteristic[] = ncr.lot?.characteristics.length
     ? ncr.lot.characteristics
-    : [{ key: 'GENERAL', name: '일반 검사', kind: 'attribute' }];
+    : [{ key: 'GENERAL', name: t`일반 검사`, kind: 'attribute' }];
   return (
     <>
       <div className="row" style={{ marginBottom: 12 }}>
         <button type="button" className="btn sm" onClick={onBack}>
-          ← 부적합 목록
+          {t`← 부적합 목록`}
         </button>
       </div>
       <PageHead
@@ -246,28 +247,29 @@ function NcrView({
       {error && <div className="notice error">{error}</div>}
       {ncr.status === 'closed' && (
         <div className="notice success">
-          종결되었습니다{ncr.closedAt ? ` (${fmtDateTime(ncr.closedAt)})` : ''}. {ncr.closeComment ?? ''}
+          {t`종결되었습니다${ncr.closedAt ? ` (${fmtDateTime(ncr.closedAt)})` : ''}.`}{' '}
+          {ncr.closeComment ?? ''}
         </div>
       )}
       {ncr.car && (
         <div className="notice">
-          8D 시정조치 {ncr.car.code}({ncr.car.statusLabel})가 함께 발행되었습니다.{' '}
+          {t`8D 시정조치 ${ncr.car.code}(${ncr.car.statusLabel})가 함께 발행되었습니다.`}{' '}
           <button type="button" className="link" onClick={() => onOpenCar(ncr.car!.id)}>
-            시정조치 회신하기 →
+            {t`시정조치 회신하기 →`}
           </button>
         </div>
       )}
 
       <div className="card card-pad" style={{ marginBottom: 16 }}>
-        <h2 style={{ marginTop: 0 }}>부적합 내용</h2>
+        <h2 style={{ marginTop: 0 }}>{t`부적합 내용`}</h2>
         <dl className="kv">
-          <dt>품목</dt>
+          <dt>{t`품목`}</dt>
           <dd>{ncr.item ? `${ncr.item.code} ${ncr.item.name}` : '-'}</dd>
-          <dt>구분</dt>
+          <dt>{t`구분`}</dt>
           <dd>{ncr.defectTypeLabel}</dd>
           {ncr.po && (
             <>
-              <dt>발주</dt>
+              <dt>{t`발주`}</dt>
               <dd>
                 <button type="button" className="link" onClick={() => onOpenPo(ncr.po!.id)}>
                   {ncr.po.code}
@@ -277,17 +279,17 @@ function NcrView({
           )}
           <dt>LOT</dt>
           <dd>{ncr.lotNo ?? '-'}</dd>
-          <dt>대상 / 불량 수량</dt>
+          <dt>{t`대상 / 불량 수량`}</dt>
           <dd>
             {qty(ncr.affectedQty)} / {qty(ncr.defectQty)} {ncr.item?.uom ?? ''}
           </dd>
-          <dt>통보일</dt>
+          <dt>{t`통보일`}</dt>
           <dd>{ncr.issuedAt ? fmtDateTime(ncr.issuedAt) : '-'}</dd>
         </dl>
         <div style={{ whiteSpace: 'pre-wrap', marginTop: 12 }}>{ncr.description}</div>
         {ncr.attachments.length > 0 && (
           <div className="small" style={{ marginTop: 10 }}>
-            첨부:{' '}
+            {t`첨부:`}{' '}
             {ncr.attachments.map((a, i) => (
               <span key={a.id}>
                 {i > 0 && ', '}
@@ -304,24 +306,24 @@ function NcrView({
       {ncr.lot && (
         <div className="card" style={{ marginBottom: 16, overflow: 'auto' }}>
           <div className="card-pad" style={{ paddingBottom: 0 }}>
-            <h2 style={{ marginTop: 0 }}>수입검사 결과</h2>
+            <h2 style={{ marginTop: 0 }}>{t`수입검사 결과`}</h2>
             <p className="small muted">
-              {ncr.lot.code} · 로트 {qty(ncr.lot.lotQty)} · 샘플 {ncr.lot.sampling.sampleSize}개
+              {ncr.lot.code} · {t`로트 ${qty(ncr.lot.lotQty)}`} · {t`샘플 ${ncr.lot.sampling.sampleSize}개`}
               {ncr.lot.sampling.aql
                 ? ` (AQL ${Number.isInteger(ncr.lot.sampling.aql) ? ncr.lot.sampling.aql.toFixed(1) : ncr.lot.sampling.aql})`
                 : ''}{' '}
-              · 합격 판정 {ncr.lot.sampling.accept} / 불합격 판정 {ncr.lot.sampling.reject} · 불량{' '}
-              {ncr.lot.defects ?? '-'}
+              · {t`합격 판정 ${ncr.lot.sampling.accept}`} / {t`불합격 판정 ${ncr.lot.sampling.reject}`} ·{' '}
+              {t`불량 ${ncr.lot.defects ?? '-'}`}
             </p>
           </div>
           <table>
             <thead>
               <tr>
-                <th>검사 항목</th>
-                <th>규격</th>
-                <th>검사</th>
-                <th>불량</th>
-                <th>측정값</th>
+                <th>{t`검사 항목`}</th>
+                <th>{t`규격`}</th>
+                <th>{t`검사`}</th>
+                <th>{t`불량`}</th>
+                <th>{t`측정값`}</th>
               </tr>
             </thead>
             <tbody>
@@ -330,13 +332,13 @@ function NcrView({
                 return (
                   <tr key={c.key}>
                     <td>
-                      {c.name} {c.critical && <Badge tone="bad">치명</Badge>}
+                      {c.name} {c.critical && <Badge tone="bad">{t`치명`}</Badge>}
                       {r?.note && <div className="small muted">{r.note}</div>}
                     </td>
                     <td className="small">
                       {c.kind === 'measure'
                         ? `${c.lsl ?? ''} ~ ${c.usl ?? ''}${c.unit ? ` ${c.unit}` : ''}`
-                        : '계수'}
+                        : t`계수`}
                     </td>
                     <td>{r?.inspected ?? '-'}</td>
                     <td style={r?.defects ? { color: 'var(--bad-fg)' } : undefined}>{r?.defects ?? '-'}</td>
@@ -351,18 +353,18 @@ function NcrView({
 
       {(ncr.disposition || ncr.claimAmount != null) && (
         <div className="card card-pad" style={{ marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>처분</h2>
+          <h2 style={{ marginTop: 0 }}>{t`처분`}</h2>
           <dl className="kv">
             {ncr.disposition && (
               <>
-                <dt>처분</dt>
+                <dt>{t`처분`}</dt>
                 <dd>
                   {ncr.dispositionLabel}
-                  {ncr.rejectedQty ? ` · 불합격 처리 ${qty(ncr.rejectedQty)}` : ''}
+                  {ncr.rejectedQty ? t` · 불합격 처리 ${qty(ncr.rejectedQty)}` : ''}
                 </dd>
                 {ncr.dispositionNote && (
                   <>
-                    <dt>내용</dt>
+                    <dt>{t`내용`}</dt>
                     <dd style={{ whiteSpace: 'pre-wrap' }}>{ncr.dispositionNote}</dd>
                   </>
                 )}
@@ -370,7 +372,7 @@ function NcrView({
             )}
             {ncr.claimAmount != null && (
               <>
-                <dt>비용 청구</dt>
+                <dt>{t`비용 청구`}</dt>
                 <dd>
                   {qty(ncr.claimAmount)} {ncr.claimCurrency}
                   {ncr.claimNote ? ` · ${ncr.claimNote}` : ''}
@@ -383,18 +385,18 @@ function NcrView({
 
       {ncr.canAck ? (
         <div className="card card-pad">
-          <h2 style={{ marginTop: 0 }}>확인</h2>
+          <h2 style={{ marginTop: 0 }}>{t`확인`}</h2>
           <p className="small muted">
-            내용을 확인했다고 회신하세요. 판정이나 수량에 이견이 있으면 이의를 선택하고 근거를 적어 주세요.
+            {t`내용을 확인했다고 회신하세요. 판정이나 수량에 이견이 있으면 이의를 선택하고 근거를 적어 주세요.`}
           </p>
           <div className="row" style={{ gap: 16, marginBottom: 8 }}>
             <label className="row">
               <input type="radio" name="ncr-ack" checked={!disputed} onChange={() => setDisputed(false)} />{' '}
-              확인
+              {t`확인`}
             </label>
             <label className="row">
-              <input type="radio" name="ncr-ack" checked={disputed} onChange={() => setDisputed(true)} /> 이의
-              제기
+              <input type="radio" name="ncr-ack" checked={disputed} onChange={() => setDisputed(true)} />{' '}
+              {t`이의 제기`}
             </label>
           </div>
           <textarea
@@ -403,7 +405,7 @@ function NcrView({
             style={{ width: '100%' }}
             value={comment}
             onChange={(e) => setComment(e.target.value)}
-            placeholder={disputed ? '이의 사유 (5자 이상)' : '의견 (선택)'}
+            placeholder={disputed ? t`이의 사유 (5자 이상)` : t`의견 (선택)`}
           />
           <div className="row" style={{ marginTop: 8 }}>
             <button
@@ -412,16 +414,20 @@ function NcrView({
               disabled={busy || (disputed && comment.trim().length < 5)}
               onClick={() => void ack()}
             >
-              {disputed ? '이의 제기' : '확인 회신'}
+              {disputed ? t`이의 제기` : t`확인 회신`}
             </button>
           </div>
         </div>
       ) : (
         ncr.ack && (
           <div className="card card-pad">
-            <h2 style={{ marginTop: 0 }}>회신</h2>
+            <h2 style={{ marginTop: 0 }}>{t`회신`}</h2>
             <p>
-              {ncr.ack.disputed ? <Badge tone="bad">이의 제기</Badge> : <Badge tone="ok">확인</Badge>}{' '}
+              {ncr.ack.disputed ? (
+                <Badge tone="bad">{t`이의 제기`}</Badge>
+              ) : (
+                <Badge tone="ok">{t`확인`}</Badge>
+              )}{' '}
               <span className="small muted">
                 {fmtDateTime(ncr.ack.at)} {ncr.ack.by ?? ''}
               </span>
@@ -510,20 +516,20 @@ function PpapList({ onOpen }: { onOpen: (id: string) => void }) {
   return (
     <>
       <PageHead
-        title="초도품 승인 (PPAP)"
-        description="발주사가 요청한 PPAP입니다. 요소별 자료를 올리고 제출하세요. 승인되면 양산 납품을 시작할 수 있습니다."
+        title={t`초도품 승인 (PPAP)`}
+        description={t`발주사가 요청한 PPAP입니다. 요소별 자료를 올리고 제출하세요. 승인되면 양산 납품을 시작할 수 있습니다.`}
       />
       {list.error && <div className="notice error">{list.error}</div>}
-      {waiting > 0 && <div className="notice">제출이 필요한 PPAP가 {waiting}건 있습니다.</div>}
+      {waiting > 0 && <div className="notice">{t`제출이 필요한 PPAP가 ${waiting}건 있습니다.`}</div>}
       <div className="card" style={{ overflow: 'auto' }}>
         <table>
           <thead>
             <tr>
-              <th>번호</th>
-              <th>품목</th>
-              <th>상태</th>
-              <th>요소</th>
-              <th>기한</th>
+              <th>{t`번호`}</th>
+              <th>{t`품목`}</th>
+              <th>{t`상태`}</th>
+              <th>{t`요소`}</th>
+              <th>{t`기한`}</th>
             </tr>
           </thead>
           <tbody>
@@ -540,15 +546,13 @@ function PpapList({ onOpen }: { onOpen: (id: string) => void }) {
                 </td>
                 <td>
                   <Badge tone={r.actionNeeded ? 'warn' : PPAP_TONE[r.status]}>{r.statusLabel}</Badge>
-                  {r.round > 1 && <span className="small muted"> {r.round}차</span>}
+                  {r.round > 1 && <span className="small muted"> {t`${r.round}차`}</span>}
                 </td>
+                <td className="small">{t`${r.progress.accepted}/${r.progress.total} 승인`}</td>
                 <td className="small">
-                  {r.progress.accepted}/{r.progress.total} 승인
-                </td>
-                <td className="small">
-                  {r.status === 'interim' ? `임시 승인 ~${r.interimUntil}` : (r.dueDate ?? '-')}
+                  {r.status === 'interim' ? t`임시 승인 ~${r.interimUntil}` : (r.dueDate ?? '-')}
                   {r.overdueDays ? (
-                    <span style={{ color: 'var(--bad-fg)' }}> · {r.overdueDays}일 지남</span>
+                    <span style={{ color: 'var(--bad-fg)' }}> · {t`${r.overdueDays}일 지남`}</span>
                   ) : (
                     ''
                   )}
@@ -558,7 +562,7 @@ function PpapList({ onOpen }: { onOpen: (id: string) => void }) {
             {!list.loading && rows.length === 0 && (
               <tr>
                 <td colSpan={5} className="muted">
-                  받은 PPAP 요청이 없습니다.
+                  {t`받은 PPAP 요청이 없습니다.`}
                 </td>
               </tr>
             )}
@@ -580,7 +584,7 @@ function PpapView({ id, onBack }: { id: string; onBack: () => void }) {
     if (first.data) setP(first.data);
   }, [first.data]);
   if (first.error) return <div className="notice error">{first.error}</div>;
-  if (!p) return <div className="muted">불러오는 중…</div>;
+  if (!p) return <div className="muted">{t`불러오는 중…`}</div>;
 
   async function run(fn: () => Promise<Ppap>, done?: string) {
     setBusy(true);
@@ -607,16 +611,16 @@ function PpapView({ id, onBack }: { id: string; onBack: () => void }) {
     <>
       <div className="row" style={{ marginBottom: 12 }}>
         <button type="button" className="btn sm" onClick={onBack}>
-          ← PPAP 목록
+          {t`← PPAP 목록`}
         </button>
       </div>
       <PageHead
         title={`${p.item.code} ${p.item.name}`}
-        description={`${p.code} · ${p.buyerName} · ${p.levelLabel} · ${p.reasonLabel}${p.drawingRevision ? ` · 도면 Rev. ${p.drawingRevision}` : ''}`}
+        description={`${p.code} · ${p.buyerName} · ${p.levelLabel} · ${p.reasonLabel}${p.drawingRevision ? t` · 도면 Rev. ${p.drawingRevision}` : ''}`}
         actions={
           <>
             <Badge tone={PPAP_TONE[p.status]}>{p.statusLabel}</Badge>
-            {p.round > 1 && <span className="small muted"> {p.round}차</span>}
+            {p.round > 1 && <span className="small muted"> {t`${p.round}차`}</span>}
           </>
         }
       />
@@ -624,30 +628,29 @@ function PpapView({ id, onBack }: { id: string; onBack: () => void }) {
       {error && <div className="notice error">{error}</div>}
       {p.status === 'requested' && p.dueDate && (
         <div className={p.overdueDays ? 'notice error' : 'notice'}>
-          제출 기한: {p.dueDate}
-          {p.overdueDays ? ` (${p.overdueDays}일 지났습니다)` : ''}
-          {p.round > 1 ? ' · 보완 필요 요소만 다시 제출하면 됩니다.' : ''}
+          {t`제출 기한: ${p.dueDate}`}
+          {p.overdueDays ? t` (${p.overdueDays}일 지났습니다)` : ''}
+          {p.round > 1 ? t` · 보완 필요 요소만 다시 제출하면 됩니다.` : ''}
         </div>
       )}
       {p.status === 'submitted' && (
-        <div className="notice">제출했습니다. 발주사가 검토한 뒤 메일로 결과를 알려 드립니다.</div>
+        <div className="notice">{t`제출했습니다. 발주사가 검토한 뒤 메일로 결과를 알려 드립니다.`}</div>
       )}
       {p.status === 'interim' && (
         <div className="notice">
-          임시 승인 상태입니다. {p.interimUntil}까지 조건부로 납품할 수 있습니다. 그 전에 보완 요소를 다시
-          제출해 주세요.
+          {t`임시 승인 상태입니다. ${p.interimUntil}까지 조건부로 납품할 수 있습니다. 그 전에 보완 요소를 다시 제출해 주세요.`}
         </div>
       )}
       {p.status === 'approved' && (
-        <div className="notice success">승인되었습니다. 양산 납품을 시작할 수 있습니다.</div>
+        <div className="notice success">{t`승인되었습니다. 양산 납품을 시작할 수 있습니다.`}</div>
       )}
-      {p.status === 'cancelled' && <div className="notice">발주사가 요청을 취소했습니다.</div>}
+      {p.status === 'cancelled' && <div className="notice">{t`발주사가 요청을 취소했습니다.`}</div>}
       {p.decisionComment && p.status !== 'approved' && (
-        <div className="notice">발주사 의견: {p.decisionComment}</div>
+        <div className="notice">{t`발주사 의견: ${p.decisionComment}`}</div>
       )}
       {p.requestNote && (
         <div className="card card-pad" style={{ marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>요구사항</h2>
+          <h2 style={{ marginTop: 0 }}>{t`요구사항`}</h2>
           <div style={{ whiteSpace: 'pre-wrap' }}>{p.requestNote}</div>
         </div>
       )}
@@ -657,9 +660,9 @@ function PpapView({ id, onBack }: { id: string; onBack: () => void }) {
           <thead>
             <tr>
               <th>#</th>
-              <th>제출 요소</th>
-              <th>상태</th>
-              <th>자료</th>
+              <th>{t`제출 요소`}</th>
+              <th>{t`상태`}</th>
+              <th>{t`자료`}</th>
             </tr>
           </thead>
           <tbody>
@@ -670,16 +673,18 @@ function PpapView({ id, onBack }: { id: string; onBack: () => void }) {
                   <td>{e.element}</td>
                   <td>
                     {e.name}
-                    {e.physical && <div className="small muted">실물 — 발송 내역을 메모로 적어도 됩니다</div>}
+                    {e.physical && (
+                      <div className="small muted">{t`실물 — 발송 내역을 메모로 적어도 됩니다`}</div>
+                    )}
                     {e.comment && e.status === 'rejected' && (
                       <div className="small" style={{ color: 'var(--bad-fg)' }}>
-                        보완 요청: {e.comment}
+                        {t`보완 요청: ${e.comment}`}
                       </div>
                     )}
                   </td>
                   <td>
                     {editable && (e.files.some((f) => f.round === p.round) || (e.physical && e.note)) ? (
-                      <Badge tone="info">제출 준비</Badge>
+                      <Badge tone="info">{t`제출 준비`}</Badge>
                     ) : (
                       <Badge tone={EL_TONE[e.status]}>{e.statusLabel}</Badge>
                     )}
@@ -696,19 +701,19 @@ function PpapView({ id, onBack }: { id: string; onBack: () => void }) {
                         </a>{' '}
                         <span className="muted">
                           ({kb(f.size)}
-                          {f.round !== p.round ? `, ${f.round}차` : ''})
+                          {f.round !== p.round ? t`, ${f.round}차` : ''})
                         </span>
                         {editable && f.round === p.round && (
                           <button
                             type="button"
                             className="btn sm"
                             disabled={busy}
-                            aria-label={`${f.name} 삭제`}
+                            aria-label={t`${f.name} 삭제`}
                             onClick={() =>
                               void run(() => send<Ppap>('DELETE', `/ppap/${p.id}/files/${f.fileId}`))
                             }
                           >
-                            삭제
+                            {t`삭제`}
                           </button>
                         )}
                       </div>
@@ -716,12 +721,12 @@ function PpapView({ id, onBack }: { id: string; onBack: () => void }) {
                     {editable ? (
                       <>
                         <label className="btn sm" style={{ marginTop: 4, display: 'inline-block' }}>
-                          파일 올리기
+                          {t`파일 올리기`}
                           <input
                             type="file"
                             hidden
                             accept=".pdf,.png,.jpg,.jpeg,.xlsx"
-                            aria-label={`${e.element} 파일`}
+                            aria-label={t`${e.element} 파일`}
                             disabled={busy}
                             onChange={(ev) => {
                               const f = ev.target.files?.[0];
@@ -735,7 +740,7 @@ function PpapView({ id, onBack }: { id: string; onBack: () => void }) {
                             key={`${e.element}:${e.note ?? ''}`}
                             value={e.note}
                             busy={busy}
-                            label={`${e.element} 메모`}
+                            label={t`${e.element} 메모`}
                             onSave={(v) =>
                               run(() => api.put<Ppap>(`/ppap/${p.id}/elements/${e.element}`, { note: v }))
                             }
@@ -755,14 +760,14 @@ function PpapView({ id, onBack }: { id: string; onBack: () => void }) {
 
       {p.canSubmit && (
         <div className="card card-pad" style={{ marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>{p.round}차 제출</h2>
+          <h2 style={{ marginTop: 0 }}>{t`${p.round}차 제출`}</h2>
           {missing.length > 0 ? (
             <p className="small" style={{ color: 'var(--warn-fg)' }}>
-              자료가 없는 요소: {missing.map((e) => `${e.element}. ${e.name}`).join(', ')}
+              {t`자료가 없는 요소: ${missing.map((e) => `${e.element}. ${e.name}`).join(', ')}`}
             </p>
           ) : (
             <p className="small muted">
-              요소 {open.length}개를 제출합니다. 제출 후에는 검토가 끝날 때까지 고칠 수 없습니다.
+              {t`요소 ${open.length}개를 제출합니다. 제출 후에는 검토가 끝날 때까지 고칠 수 없습니다.`}
             </p>
           )}
           <textarea
@@ -771,7 +776,7 @@ function PpapView({ id, onBack }: { id: string; onBack: () => void }) {
             style={{ width: '100%' }}
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="발주사에 전할 말 (선택)"
+            placeholder={t`발주사에 전할 말 (선택)`}
           />
           <div className="row" style={{ marginTop: 8 }}>
             <button
@@ -781,11 +786,11 @@ function PpapView({ id, onBack }: { id: string; onBack: () => void }) {
               onClick={() =>
                 void run(
                   () => api.post<Ppap>(`/ppap/${p.id}/submit`, note.trim() ? { note: note.trim() } : {}),
-                  '제출했습니다. 발주사에 알렸습니다.',
+                  t`제출했습니다. 발주사에 알렸습니다.`,
                 )
               }
             >
-              제출
+              {t`제출`}
             </button>
           </div>
         </div>
@@ -793,11 +798,11 @@ function PpapView({ id, onBack }: { id: string; onBack: () => void }) {
 
       {p.reviews.length > 0 && (
         <div className="card card-pad">
-          <h2 style={{ marginTop: 0 }}>검토 결과</h2>
+          <h2 style={{ marginTop: 0 }}>{t`검토 결과`}</h2>
           {[...p.reviews].reverse().map((r) => (
             <div key={`${r.round}:${r.createdAt}`} className="qa">
               <div className="small muted">
-                {r.round}차 · {fmtDateTime(r.createdAt)}{' '}
+                {t`${r.round}차`} · {fmtDateTime(r.createdAt)}{' '}
                 <Badge tone={r.decision === 'approved' ? 'ok' : r.decision === 'interim' ? 'info' : 'bad'}>
                   {r.decisionLabel}
                 </Badge>
@@ -809,9 +814,7 @@ function PpapView({ id, onBack }: { id: string; onBack: () => void }) {
                   {r.elements
                     .filter((e) => e.status === 'rejected')
                     .map((e) => (
-                      <li key={e.element}>
-                        요소 {e.element}: {e.comment}
-                      </li>
+                      <li key={e.element}>{t`요소 ${e.element}: ${e.comment}`}</li>
                     ))}
                 </ul>
               )}
@@ -842,7 +845,7 @@ function ElementNote({
         className="input"
         style={{ minWidth: 180 }}
         aria-label={label}
-        placeholder="메모 (예: 샘플 발송 송장)"
+        placeholder={t`메모 (예: 샘플 발송 송장)`}
         value={text}
         onChange={(e) => setText(e.target.value)}
       />
@@ -853,7 +856,7 @@ function ElementNote({
           disabled={busy}
           onClick={() => void onSave(text.trim() || null)}
         >
-          저장
+          {t`저장`}
         </button>
       )}
     </div>

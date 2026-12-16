@@ -1,3 +1,4 @@
+import { t } from '@zaidentia/shared/i18n';
 import {
   DOC_STATUS_LABELS,
   type DocStatus,
@@ -42,7 +43,7 @@ async function upload(form: FormData): Promise<PortalDoc> {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok)
-    throw new ApiError(res.status, data.error ?? 'error', data.message ?? `업로드 실패 (${res.status})`);
+    throw new ApiError(res.status, data.error ?? 'error', data.message ?? t`업로드 실패 (${res.status})`);
   return data as PortalDoc;
 }
 
@@ -60,13 +61,13 @@ export function DocumentPanel({
 }) {
   const [form, setForm] = useState<{ docType: SupplierDocType; replacesId?: string } | null>(null);
   const missing = REQUIRED_ONBOARDING_DOCS.filter(
-    (t) => !docs.some((d) => d.docType === t && d.status !== 'rejected'),
+    (type) => !docs.some((d) => d.docType === type && d.status !== 'rejected'),
   );
   return (
     <div className="card" style={{ overflow: 'auto' }}>
       <div className="card-pad" style={{ paddingBottom: 8 }}>
         <div className="row">
-          <h2 style={{ margin: 0 }}>제출 서류</h2>
+          <h2 style={{ margin: 0 }}>{t`제출 서류`}</h2>
           <span className="spacer" />
           {!readOnly && !form && (
             <button
@@ -74,13 +75,13 @@ export function DocumentPanel({
               className="btn sm primary"
               onClick={() => setForm({ docType: missing[0] ?? 'iso9001' })}
             >
-              서류 올리기
+              {t`서류 올리기`}
             </button>
           )}
         </div>
         {highlightRequired && missing.length > 0 && (
           <p className="small" style={{ marginBottom: 0 }}>
-            필수 서류: {missing.map((t) => SUPPLIER_DOC_TYPE_LABELS[t]).join(', ')}
+            {t`필수 서류: ${missing.map((type) => SUPPLIER_DOC_TYPE_LABELS[type]).join(', ')}`}
           </p>
         )}
       </div>
@@ -97,10 +98,10 @@ export function DocumentPanel({
       <table>
         <thead>
           <tr>
-            <th>서류</th>
-            <th>상태</th>
-            <th>만료일</th>
-            <th>파일</th>
+            <th>{t`서류`}</th>
+            <th>{t`상태`}</th>
+            <th>{t`만료일`}</th>
+            <th>{t`파일`}</th>
             <th />
           </tr>
         </thead>
@@ -117,7 +118,7 @@ export function DocumentPanel({
                     className="small"
                     style={{ color: d.status === 'rejected' ? 'var(--bad-fg)' : undefined }}
                   >
-                    검토 의견: {d.reviewNote}
+                    {t`검토 의견: ${d.reviewNote}`}
                   </div>
                 )}
               </td>
@@ -129,7 +130,7 @@ export function DocumentPanel({
                   <>
                     <span className="mono">{d.expiresOn}</span>{' '}
                     {d.expiry === 'expired' ? (
-                      <Badge tone="bad">만료</Badge>
+                      <Badge tone="bad">{t`만료`}</Badge>
                     ) : d.expiry === 'expiring' ? (
                       <Badge tone="warn">D-{d.daysToExpiry}</Badge>
                     ) : null}
@@ -150,7 +151,7 @@ export function DocumentPanel({
                     className="btn sm"
                     onClick={() => setForm({ docType: d.docType, replacesId: d.id })}
                   >
-                    {d.status === 'rejected' ? '다시 올리기' : '갱신'}
+                    {d.status === 'rejected' ? t`다시 올리기` : t`갱신`}
                   </button>
                 )}
               </td>
@@ -158,7 +159,7 @@ export function DocumentPanel({
           ))}
         </tbody>
       </table>
-      {!docs.length && <div className="empty">아직 올린 서류가 없습니다.</div>}
+      {!docs.length && <div className="empty">{t`아직 올린 서류가 없습니다.`}</div>}
     </div>
   );
 }
@@ -188,7 +189,7 @@ function UploadForm({
     if (initial.replacesId && docType === initial.docType) body.append('replacesId', initial.replacesId);
     const file = fileRef.current?.files?.[0];
     if (!file) {
-      setError('파일을 선택하세요.');
+      setError(t`파일을 선택하세요.`);
       return;
     }
     body.append('file', file);
@@ -209,7 +210,7 @@ function UploadForm({
       {error && <div className="notice error">{error}</div>}
       <div className="form" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
         <label>
-          서류 종류
+          {t`서류 종류`}
           <select
             className="input"
             name="docType"
@@ -217,46 +218,46 @@ function UploadForm({
             disabled={Boolean(initial.replacesId)}
             onChange={(e) => setDocType(e.target.value as SupplierDocType)}
           >
-            {SUPPLIER_DOC_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {SUPPLIER_DOC_TYPE_LABELS[t]}
+            {SUPPLIER_DOC_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {SUPPLIER_DOC_TYPE_LABELS[type]}
               </option>
             ))}
           </select>
           {initial.replacesId && <input type="hidden" name="docType" value={docType} />}
         </label>
         <label>
-          서류명/비고
+          {t`서류명/비고`}
           <input className="input" name="title" maxLength={200} />
         </label>
         <label>
-          인증·증서 번호
+          {t`인증·증서 번호`}
           <input className="input" name="certNo" maxLength={100} />
         </label>
         <label>
-          발급 기관
+          {t`발급 기관`}
           <input className="input" name="issuer" maxLength={200} />
         </label>
         <label>
-          발급일
+          {t`발급일`}
           <input className="input" type="date" name="issuedOn" />
         </label>
         <label>
-          만료일{needsExpiry ? ' (필수)' : ''}
+          {needsExpiry ? t`만료일 (필수)` : t`만료일`}
           <input className="input" type="date" name="expiresOn" required={needsExpiry} />
         </label>
         <label style={{ gridColumn: '1 / -1' }}>
-          파일 (PDF, PNG, JPG)
+          {t`파일 (PDF, PNG, JPG)`}
           <input ref={fileRef} className="input" type="file" accept=".pdf,.png,.jpg,.jpeg" required />
         </label>
       </div>
       <div className="row" style={{ marginTop: 10 }}>
         <span className="spacer" />
         <button type="button" className="btn" onClick={onCancel}>
-          취소
+          {t`취소`}
         </button>
         <button type="submit" className="btn primary" disabled={busy}>
-          {busy ? '올리는 중…' : '올리기'}
+          {busy ? t`올리는 중…` : t`올리기`}
         </button>
       </div>
     </form>

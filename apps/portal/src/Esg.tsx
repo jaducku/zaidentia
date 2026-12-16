@@ -1,10 +1,11 @@
+import { msg, t, tr } from '@zaidentia/shared/i18n';
 import { ApiError, Badge, createApi, fmtDateTime, PageHead, useLoad } from '@zaidentia/ui';
 import { useEffect, useState } from 'react';
 
 const api = createApi('portal');
 type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
 
-const errorText = (err: unknown) => (err instanceof ApiError ? err.message : '요청을 처리하지 못했습니다.');
+const errorText = (err: unknown) => (err instanceof ApiError ? err.message : t`요청을 처리하지 못했습니다.`);
 const kb = (n: number) =>
   n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : `${Math.ceil(n / 1024)}KB`;
 
@@ -12,7 +13,7 @@ async function send<T>(method: 'POST' | 'DELETE', path: string, body?: FormData)
   const res = await fetch(`/portal/api${path}`, { method, credentials: 'same-origin', body });
   const data = await res.json().catch(() => ({}));
   if (!res.ok)
-    throw new ApiError(res.status, data.error ?? 'error', data.message ?? `요청 실패 (${res.status})`);
+    throw new ApiError(res.status, data.error ?? 'error', data.message ?? t`요청 실패 (${res.status})`);
   return data as T;
 }
 
@@ -27,19 +28,19 @@ const STATUS_TONE: Record<Status, Tone> = {
 };
 type Metal = 'tin' | 'tantalum' | 'tungsten' | 'gold' | 'cobalt' | 'mica';
 const METALS: Array<[Metal, string]> = [
-  ['tin', '주석 (Sn)'],
-  ['tantalum', '탄탈럼 (Ta)'],
-  ['tungsten', '텅스텐 (W)'],
-  ['gold', '금 (Au)'],
-  ['cobalt', '코발트 (Co)'],
-  ['mica', '운모 (Mica)'],
+  ['tin', msg('주석 (Sn)')],
+  ['tantalum', msg('탄탈럼 (Ta)')],
+  ['tungsten', msg('텅스텐 (W)')],
+  ['gold', msg('금 (Au)')],
+  ['cobalt', msg('코발트 (Co)')],
+  ['mica', msg('운모 (Mica)')],
 ];
 type SmelterStatus = 'conformant' | 'active' | 'non_conformant' | 'unknown';
 const SMELTER_STATUSES: Array<[SmelterStatus, string]> = [
-  ['conformant', 'RMAP 적합'],
-  ['active', 'RMAP 심사중'],
-  ['non_conformant', '미참여·부적합'],
-  ['unknown', '확인 불가'],
+  ['conformant', msg('RMAP 적합')],
+  ['active', msg('RMAP 심사중')],
+  ['non_conformant', msg('미참여·부적합')],
+  ['unknown', msg('확인 불가')],
 ];
 
 interface Row {
@@ -112,20 +113,20 @@ function EsgList({ onOpen }: { onOpen: (id: string) => void }) {
   return (
     <>
       <PageHead
-        title="ESG 자가진단"
-        description="발주사가 요청한 환경·사회·지배구조 자가진단과 분쟁광물 신고입니다. 답하고 증빙을 올린 뒤 제출하세요."
+        title={t`ESG 자가진단`}
+        description={t`발주사가 요청한 환경·사회·지배구조 자가진단과 분쟁광물 신고입니다. 답하고 증빙을 올린 뒤 제출하세요.`}
       />
       {list.error && <div className="notice error">{list.error}</div>}
-      {waiting > 0 && <div className="notice">응답이 필요한 자가진단이 {waiting}건 있습니다.</div>}
+      {waiting > 0 && <div className="notice">{t`응답이 필요한 자가진단이 ${waiting}건 있습니다.`}</div>}
       <div className="card" style={{ overflow: 'auto' }}>
         <table>
           <thead>
             <tr>
-              <th>번호</th>
-              <th>자가진단</th>
-              <th>상태</th>
-              <th>점수</th>
-              <th>기한</th>
+              <th>{t`번호`}</th>
+              <th>{t`자가진단`}</th>
+              <th>{t`상태`}</th>
+              <th>{t`점수`}</th>
+              <th>{t`기한`}</th>
             </tr>
           </thead>
           <tbody>
@@ -140,14 +141,14 @@ function EsgList({ onOpen }: { onOpen: (id: string) => void }) {
                 <td>
                   <Badge tone={r.actionNeeded ? 'warn' : STATUS_TONE[r.status]}>{r.statusLabel}</Badge>
                 </td>
-                <td className="small">{r.score !== null ? `${r.score}점 (${r.rating})` : '-'}</td>
+                <td className="small">{r.score !== null ? t`${r.score}점 (${r.rating})` : '-'}</td>
                 <td className="small">{r.campaign.dueDate ?? '-'}</td>
               </tr>
             ))}
             {!list.loading && rows.length === 0 && (
               <tr>
                 <td colSpan={5} className="muted">
-                  받은 자가진단 요청이 없습니다.
+                  {t`받은 자가진단 요청이 없습니다.`}
                 </td>
               </tr>
             )}
@@ -179,7 +180,7 @@ function EsgView({ id, onBack }: { id: string; onBack: () => void }) {
     }
   }, [first.data]);
   if (first.error) return <div className="notice error">{first.error}</div>;
-  if (!r) return <div className="muted">불러오는 중…</div>;
+  if (!r) return <div className="muted">{t`불러오는 중…`}</div>;
 
   async function run(fn: () => Promise<Response>, done?: string, reset = false) {
     setBusy(true);
@@ -208,14 +209,14 @@ function EsgView({ id, onBack }: { id: string; onBack: () => void }) {
     ),
     ...(r.questionnaire.includeMinerals && minerals ? { minerals } : {}),
   });
-  const save = () => run(() => api.put<Response>(`/esg/${r.id}`, body()), '임시 저장했습니다.', true);
+  const save = () => run(() => api.put<Response>(`/esg/${r.id}`, body()), t`임시 저장했습니다.`, true);
   const submit = () =>
     run(
       async () => {
         await api.put<Response>(`/esg/${r.id}`, body());
         return api.post<Response>(`/esg/${r.id}/submit`, {});
       },
-      '제출했습니다. 발주사가 검토한 뒤 메일로 알려 드립니다.',
+      t`제출했습니다. 발주사가 검토한 뒤 메일로 알려 드립니다.`,
       true,
     );
   const upload = (key: string, file: File) => {
@@ -237,36 +238,38 @@ function EsgView({ id, onBack }: { id: string; onBack: () => void }) {
     <>
       <div className="row" style={{ marginBottom: 12 }}>
         <button type="button" className="btn sm" onClick={onBack}>
-          ← 자가진단 목록
+          {t`← 자가진단 목록`}
         </button>
       </div>
       <PageHead
         title={r.campaign.name}
-        description={`${r.campaign.code} · ${r.buyerName} · ${r.questionnaire.name}${r.campaign.dueDate ? ` · 기한 ${r.campaign.dueDate}` : ''}`}
+        description={`${r.campaign.code} · ${r.buyerName} · ${r.questionnaire.name}${r.campaign.dueDate ? t` · 기한 ${r.campaign.dueDate}` : ''}`}
         actions={
           <>
             <Badge tone={STATUS_TONE[r.status]}>{r.statusLabel}</Badge>
-            {r.round > 1 && <span className="small muted"> {r.round}차</span>}
+            {r.round > 1 && <span className="small muted"> {t`${r.round}차`}</span>}
           </>
         }
       />
       {notice && <div className="notice success">{notice}</div>}
       {error && <div className="notice error">{error}</div>}
       {r.status === 'returned' && r.reviewComment && (
-        <div className="notice error">발주사 보완 요청: {r.reviewComment}</div>
+        <div className="notice error">{t`발주사 보완 요청: ${r.reviewComment}`}</div>
       )}
       {r.status === 'submitted' && (
-        <div className="notice">{fmtDateTime(r.submittedAt)}에 제출했습니다. 발주사가 검토 중입니다.</div>
+        <div className="notice">{t`${fmtDateTime(r.submittedAt)}에 제출했습니다. 발주사가 검토 중입니다.`}</div>
       )}
       {r.status === 'accepted' && (
         <div className="notice success">
-          확정되었습니다. 점수 {r.score}점 ({r.rating}등급)
+          {t`확정되었습니다. 점수 ${r.score}점 (${r.rating}등급)`}
           {r.sectionScores &&
             ` · ${r.sections.map((s) => `${s.label.split(' ')[0]} ${r.sectionScores?.[s.key] ?? '-'}`).join(' · ')}`}
-          {r.reviewComment ? ` · 의견: ${r.reviewComment}` : ''}
+          {r.reviewComment ? t` · 의견: ${r.reviewComment}` : ''}
         </div>
       )}
-      {r.status === 'expired' && <div className="notice">기한이 마감되어 더 이상 응답할 수 없습니다.</div>}
+      {r.status === 'expired' && (
+        <div className="notice">{t`기한이 마감되어 더 이상 응답할 수 없습니다.`}</div>
+      )}
       {r.campaign.message && editable && <div className="notice">{r.campaign.message}</div>}
 
       {r.sections.map((s) => {
@@ -289,8 +292,8 @@ function EsgView({ id, onBack }: { id: string; onBack: () => void }) {
                     {q.type === 'yes_no' && (
                       <div className="row">
                         {[
-                          [true, '예'],
-                          [false, '아니오'],
+                          [true, t`예`],
+                          [false, t`아니오`],
                         ].map(([v, label]) => (
                           <button
                             key={String(v)}
@@ -308,12 +311,12 @@ function EsgView({ id, onBack }: { id: string; onBack: () => void }) {
                     {q.type === 'choice' && (
                       <select
                         className="input"
-                        aria-label={`${q.key} 응답`}
+                        aria-label={t`${q.key} 응답`}
                         value={(a.value as string) ?? ''}
                         disabled={!editable || busy}
                         onChange={(e) => set(q.key, { value: e.target.value || null })}
                       >
-                        <option value="">선택하세요</option>
+                        <option value="">{t`선택하세요`}</option>
                         {q.options?.map((o) => (
                           <option key={o.value} value={o.value}>
                             {o.label}
@@ -325,7 +328,7 @@ function EsgView({ id, onBack }: { id: string; onBack: () => void }) {
                       <input
                         className="input"
                         type="number"
-                        aria-label={`${q.key} 응답`}
+                        aria-label={t`${q.key} 응답`}
                         value={a.value === null || a.value === undefined ? '' : String(a.value)}
                         disabled={!editable || busy}
                         onChange={(e) =>
@@ -338,7 +341,7 @@ function EsgView({ id, onBack }: { id: string; onBack: () => void }) {
                       <textarea
                         className="input"
                         rows={2}
-                        aria-label={`${q.key} 응답`}
+                        aria-label={t`${q.key} 응답`}
                         value={(a.value as string) ?? ''}
                         disabled={!editable || busy}
                         onChange={(e) => set(q.key, { value: e.target.value || null })}
@@ -348,8 +351,8 @@ function EsgView({ id, onBack }: { id: string; onBack: () => void }) {
                     {q.type !== 'text' && (
                       <input
                         className="input"
-                        aria-label={`${q.key} 의견`}
-                        placeholder="의견 (선택)"
+                        aria-label={t`${q.key} 의견`}
+                        placeholder={t`의견 (선택)`}
                         value={a.comment ?? ''}
                         disabled={!editable || busy}
                         onChange={(e) => set(q.key, { comment: e.target.value })}
@@ -357,9 +360,7 @@ function EsgView({ id, onBack }: { id: string; onBack: () => void }) {
                       />
                     )}
                     {r.status === 'accepted' && q.points > 0 && (
-                      <span className="small muted">
-                        {q.earned ?? 0}/{q.points}점
-                      </span>
+                      <span className="small muted">{t`${q.earned ?? 0}/${q.points}점`}</span>
                     )}
                   </div>
                   {q.evidence !== 'none' && (
@@ -376,24 +377,24 @@ function EsgView({ id, onBack }: { id: string; onBack: () => void }) {
                               className="btn sm"
                               style={{ marginLeft: 6 }}
                               disabled={busy}
-                              aria-label={`${f.name} 삭제`}
+                              aria-label={t`${f.name} 삭제`}
                               onClick={() =>
                                 void run(() => send<Response>('DELETE', `/esg/${r.id}/files/${f.id}`))
                               }
                             >
-                              삭제
+                              {t`삭제`}
                             </button>
                           )}
                         </div>
                       ))}
                       {editable && (
                         <label className="btn sm" style={{ marginTop: 4, display: 'inline-block' }}>
-                          증빙 올리기{needsFile ? ' (필수)' : ''}
+                          {needsFile ? t`증빙 올리기 (필수)` : t`증빙 올리기`}
                           <input
                             type="file"
                             hidden
                             accept=".pdf,.png,.jpg,.jpeg,.xlsx"
-                            aria-label={`${q.key} 증빙`}
+                            aria-label={t`${q.key} 증빙`}
                             disabled={busy}
                             onChange={(ev) => {
                               const f = ev.target.files?.[0];
@@ -405,7 +406,7 @@ function EsgView({ id, onBack }: { id: string; onBack: () => void }) {
                       )}
                       {editable && needsFile && q.files.length === 0 && (
                         <span className="small" style={{ color: 'var(--warn-fg)', marginLeft: 8 }}>
-                          증빙 파일이 필요합니다
+                          {t`증빙 파일이 필요합니다`}
                         </span>
                       )}
                     </div>
@@ -431,22 +432,22 @@ function EsgView({ id, onBack }: { id: string; onBack: () => void }) {
 
       {editable && (
         <div className="card card-pad" style={{ marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>제출</h2>
+          <h2 style={{ marginTop: 0 }}>{t`제출`}</h2>
           <p className="small muted">
-            {answered}/{r.questions.length}문항 응답
-            {dirty ? ' · 저장하지 않은 변경이 있습니다' : ''}
+            {t`${answered}/${r.questions.length}문항 응답`}
+            {dirty ? t` · 저장하지 않은 변경이 있습니다` : ''}
           </p>
           {r.missing.length > 0 && !dirty && (
             <p className="small" style={{ color: 'var(--warn-fg)' }}>
-              남은 항목: {r.missing.join(', ')}
+              {t`남은 항목: ${r.missing.join(', ')}`}
             </p>
           )}
           <div className="row">
             <button type="button" className="btn" disabled={busy || !dirty} onClick={() => void save()}>
-              임시 저장
+              {t`임시 저장`}
             </button>
             <button type="button" className="btn primary" disabled={busy} onClick={() => void submit()}>
-              제출
+              {t`제출`}
             </button>
           </div>
         </div>
@@ -478,14 +479,13 @@ function MineralsCard({
     const metals = m.metals.includes(metal) ? m.metals.filter((x) => x !== metal) : [...m.metals, metal];
     onChange({ ...m, metals, smelters: m.smelters.filter((s) => metals.includes(s.metal)) });
   };
-  const label = (metal: string) => METALS.find(([k]) => k === metal)?.[1] ?? metal;
-  const statusLabel = (s: string) => SMELTER_STATUSES.find(([k]) => k === s)?.[1] ?? s;
+  const label = (metal: string) => tr(METALS.find(([k]) => k === metal)?.[1] ?? metal);
+  const statusLabel = (s: string) => tr(SMELTER_STATUSES.find(([k]) => k === s)?.[1] ?? s);
   return (
     <div className="card card-pad" style={{ marginBottom: 16 }}>
-      <h2 style={{ marginTop: 0 }}>분쟁광물 신고</h2>
+      <h2 style={{ marginTop: 0 }}>{t`분쟁광물 신고`}</h2>
       <p className="small muted">
-        납품 제품에 들어가는 광물과, 그 광물을 정련한 제련소를 적어 주세요 (CMRT·EMRT 기준). 제련소를 모르면
-        “확인 불가”로 등록하세요.
+        {t`납품 제품에 들어가는 광물과, 그 광물을 정련한 제련소를 적어 주세요 (CMRT·EMRT 기준). 제련소를 모르면 “확인 불가”로 등록하세요.`}
       </p>
       <div className="row" style={{ flexWrap: 'wrap', gap: 12 }}>
         <label className="row small">
@@ -498,7 +498,7 @@ function MineralsCard({
               onChange({ metals: [], policy: m.policy ?? null, smelters: [], note: m.note ?? null })
             }
           />
-          사용하는 광물 없음
+          {t`사용하는 광물 없음`}
         </label>
         {METALS.map(([k, l]) => (
           <label key={k} className="row small">
@@ -508,15 +508,15 @@ function MineralsCard({
               disabled={!editable || busy}
               onChange={() => toggle(k)}
             />
-            {l}
+            {tr(l)}
           </label>
         ))}
       </div>
       <div className="row small" style={{ marginTop: 8 }}>
-        책임 있는 광물 조달 정책:
+        {t`책임 있는 광물 조달 정책:`}
         {[
-          [true, '있음'],
-          [false, '없음'],
+          [true, t`있음`],
+          [false, t`없음`],
         ].map(([v, l]) => (
           <button
             key={String(v)}
@@ -534,11 +534,11 @@ function MineralsCard({
         <table style={{ marginTop: 12 }}>
           <thead>
             <tr>
-              <th>광물</th>
-              <th>제련소</th>
-              <th>제련소 ID</th>
-              <th>국가</th>
-              <th>RMAP 상태</th>
+              <th>{t`광물`}</th>
+              <th>{t`제련소`}</th>
+              <th>{t`제련소 ID`}</th>
+              <th>{t`국가`}</th>
+              <th>{t`RMAP 상태`}</th>
               {editable && <th />}
             </tr>
           </thead>
@@ -556,10 +556,10 @@ function MineralsCard({
                       type="button"
                       className="btn sm"
                       disabled={busy}
-                      aria-label={`${s.name} 삭제`}
+                      aria-label={t`${s.name} 삭제`}
                       onClick={() => onChange({ ...m, smelters: m.smelters.filter((_, j) => j !== i) })}
                     >
-                      삭제
+                      {t`삭제`}
                     </button>
                   </td>
                 )}
@@ -570,7 +570,7 @@ function MineralsCard({
                 <td>
                   <select
                     className="input"
-                    aria-label="광물"
+                    aria-label={t`광물`}
                     value={draft.metal}
                     onChange={(e) => setDraft({ ...draft, metal: e.target.value as Metal })}
                   >
@@ -584,8 +584,8 @@ function MineralsCard({
                 <td>
                   <input
                     className="input"
-                    aria-label="제련소 이름"
-                    placeholder="제련소 이름"
+                    aria-label={t`제련소 이름`}
+                    placeholder={t`제련소 이름`}
                     value={draft.name}
                     onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                   />
@@ -593,7 +593,7 @@ function MineralsCard({
                 <td>
                   <input
                     className="input"
-                    aria-label="제련소 ID"
+                    aria-label={t`제련소 ID`}
                     placeholder="CID000000"
                     value={draft.smelterId ?? ''}
                     onChange={(e) => setDraft({ ...draft, smelterId: e.target.value })}
@@ -603,8 +603,8 @@ function MineralsCard({
                 <td>
                   <input
                     className="input"
-                    aria-label="국가"
-                    placeholder="국가"
+                    aria-label={t`국가`}
+                    placeholder={t`국가`}
                     value={draft.country ?? ''}
                     onChange={(e) => setDraft({ ...draft, country: e.target.value })}
                     style={{ width: 80 }}
@@ -613,13 +613,13 @@ function MineralsCard({
                 <td>
                   <select
                     className="input"
-                    aria-label="RMAP 상태"
+                    aria-label={t`RMAP 상태`}
                     value={draft.status}
                     onChange={(e) => setDraft({ ...draft, status: e.target.value as SmelterStatus })}
                   >
                     {SMELTER_STATUSES.map(([k, l]) => (
                       <option key={k} value={k}>
-                        {l}
+                        {tr(l)}
                       </option>
                     ))}
                   </select>
@@ -647,7 +647,7 @@ function MineralsCard({
                       setDraft({ ...draft, name: '', smelterId: '', country: '' });
                     }}
                   >
-                    추가
+                    {t`추가`}
                   </button>
                 </td>
               </tr>
@@ -659,8 +659,8 @@ function MineralsCard({
         className="input"
         rows={2}
         style={{ width: '100%', marginTop: 8 }}
-        aria-label="분쟁광물 비고"
-        placeholder="비고 (선택)"
+        aria-label={t`분쟁광물 비고`}
+        placeholder={t`비고 (선택)`}
         value={m.note ?? ''}
         disabled={!editable || busy}
         onChange={(e) => onChange({ ...m, note: e.target.value || null })}
