@@ -13,6 +13,7 @@
     "test": "turbo run test",
     "e2e": "pnpm --filter @zaidentia/e2e e2e",
     "lint": "biome check .",
+    "i18n:check": "node scripts/i18n.mjs check",
     "format": "biome format --write .",
     "db:generate": "pnpm --filter @zaidentia/db generate",
     "db:migrate": "pnpm --filter @zaidentia/server migrate",

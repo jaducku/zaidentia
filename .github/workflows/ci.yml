@@ -44,6 +44,8 @@ jobs:
         run: pnpm lint
       - name: Typecheck
         run: pnpm typecheck
+      - name: Translations (every Korean text marked, every message in English; ADR-0027)
+        run: pnpm i18n:check
       - name: Test (unit + PostgreSQL integration)
         run: pnpm test
       - name: Build

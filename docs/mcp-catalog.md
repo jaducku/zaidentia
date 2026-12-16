@@ -5,6 +5,7 @@ Tools are registered per user: a tool appears only if the user's roles grant its
 | Tool                             | Title                       | Permission                                                        | Kind                                                 | View          |
 | -------------------------------- | --------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------- | ------------- |
 | `srm_whoami`                     | 내 정보 및 권한             | masterdata:read                                                   | read                                                 | —             |
+| `srm_preferences_set`            | 언어 설정 변경              | masterdata:read                                                   | write (own account)                                  | —             |
 | `supplier_search`                | 협력사 검색                 | supplier:read                                                     | read                                                 | suppliers     |
 | `supplier_get`                   | 협력사 상세                 | supplier:read                                                     | read                                                 | suppliers     |
 | `supplier_check_duplicates`      | 협력사 중복 확인            | supplier:read                                                     | read                                                 | —             |

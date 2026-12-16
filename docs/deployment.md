@@ -62,6 +62,7 @@ Then:
 | `FILE_STORAGE` (`db`/`fs`), `FILE_STORAGE_DIR`, `FILE_MAX_MB` | Uploaded supplier documents (ADR-0007)                                 |
 | `SMTP_URL`, `MAIL_FROM`                                       | Outgoing mail; unset keeps mail in the outbox (ADR-0007)               |
 | `COMPANY_NAME`                                                | Legal name of the buying company: party "갑" in contracts (ADR-0012)   |
+| `DEFAULT_LOCALE`                                              | Language of new accounts and of screens before sign-in: `ko` or `en` (ADR-0027)|
 | `MCP_TRAFFIC_RETENTION_DAYS`                                  | Days of `/mcp` request log kept for the console (default 30; ADR-0020) |
 
 ## Using Okta

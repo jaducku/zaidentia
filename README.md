@@ -9,6 +9,7 @@ An AI-first Supplier Relationship Management (SRM) solution for manufacturers.
   - **Supplier portal** (`/portal/`): the company profile and, as later phases land, quotes, contracts and POs.
 - **Login through the customer's IdP.** Keycloak is bundled; Okta and other OIDC providers are supported. MCP clients use OAuth 2.1 with dynamic client registration. Web UIs use OIDC with PKCE through a BFF, and MFA is enforced at the IdP.
 - **Installed per customer** (on-prem or private cloud) from a single container image.
+- **Each person works in their own language** (Korean, English). The account's language drives MCP tool descriptions, results and views, the console, the supplier portal and mail; people change it with `srm_preferences_set` in the conversation, the console menu or the portal sidebar (ADR-0027).
 
 ## Repository layout
 
