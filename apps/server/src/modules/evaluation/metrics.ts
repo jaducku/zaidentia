@@ -18,6 +18,7 @@ import {
   supplierDocuments,
 } from '@zaidentia/db';
 import { PO_OTD_GRACE_DAYS, SUPPLIER_DOC_TYPE_LABELS, type SupplierDocType } from '@zaidentia/shared';
+import { intlLocale, t } from '@zaidentia/shared/i18n';
 import { and, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { addDays } from '../pricing/price.service.js';
 
@@ -59,7 +60,7 @@ export async function measureMetrics(
           or(isNull(supplierDocuments.expiresOn), gte(supplierDocuments.expiresOn, period.end)),
         ),
       );
-    const label = (t: string) => SUPPLIER_DOC_TYPE_LABELS[t as SupplierDocType]?.split(' (')[0] ?? t;
+    const label = (ty: string) => SUPPLIER_DOC_TYPE_LABELS[ty as SupplierDocType]?.split(' (')[0] ?? ty;
     for (const id of supplierIds) {
       const mine = docs.filter((d) => d.supplierId === id);
       if (sources.has('quality_cert')) {
@@ -67,8 +68,8 @@ export async function measureMetrics(
         set(id, 'quality_cert', {
           value: q.length ? 100 : 0,
           detail: q.length
-            ? `${q.map((d) => `${label(d.docType)}${d.expiresOn ? ` (~${d.expiresOn})` : ''}`).join(', ')} 유효`
-            : `${period.end} 기준 확인된 유효 인증서 없음`,
+            ? t`${q.map((d) => `${label(d.docType)}${d.expiresOn ? ` (~${d.expiresOn})` : ''}`).join(', ')} 유효`
+            : t`${period.end} 기준 확인된 유효 인증서 없음`,
         });
       }
       if (sources.has('esg_cert')) {
@@ -78,8 +79,8 @@ export async function measureMetrics(
         set(id, 'esg_cert', {
           value: (kinds.size / 2) * 100,
           detail: kinds.size
-            ? `${[...kinds].map(label).join(', ')} 보유 (${kinds.size}/2)`
-            : '보유 인증 없음 (0/2)',
+            ? t`${[...kinds].map(label).join(', ')} 보유 (${kinds.size}/2)`
+            : t`보유 인증 없음 (0/2)`,
         });
       }
     }
@@ -104,14 +105,14 @@ export async function measureMetrics(
     for (const id of supplierIds) {
       const kinds = new Set(rows.filter((r) => r.supplierId === id).map((r) => r.kind));
       const names = [
-        kinds.has('master') ? '기본거래계약' : null,
-        kinds.has('quality') ? '품질보증계약' : null,
+        kinds.has('master') ? t`기본거래계약` : null,
+        kinds.has('quality') ? t`품질보증계약` : null,
       ].filter(Boolean);
       set(id, 'contract_coverage', {
         value: (kinds.size / 2) * 100,
         detail: names.length
-          ? `${names.join(', ')} 체결 (${kinds.size}/2)`
-          : '유효한 기본거래·품질보증 계약 없음 (0/2)',
+          ? t`${names.join(', ')} 체결 (${kinds.size}/2)`
+          : t`유효한 기본거래·품질보증 계약 없음 (0/2)`,
       });
     }
   }
@@ -142,9 +143,9 @@ export async function measureMetrics(
         r && r.invited > 0
           ? {
               value: pct((r.quoted / r.invited) * 100),
-              detail: `RFx ${r.invited}건 초대, ${r.quoted}건 견적 제출`,
+              detail: t`RFx ${r.invited}건 초대, ${r.quoted}건 견적 제출`,
             }
-          : { value: null, detail: '평가 기간에 초대된 RFx 없음' },
+          : { value: null, detail: t`평가 기간에 초대된 RFx 없음` },
       );
     }
   }
@@ -206,9 +207,9 @@ export async function measureMetrics(
         ratios.length
           ? {
               value: pct((ratios.reduce((a, b) => a + b, 0) / ratios.length) * 100),
-              detail: `개찰된 RFx ${rfxs.size}건 ${ratios.length}개 품목 (최저가 ${ratios.filter((r) => r === 1).length}개)`,
+              detail: t`개찰된 RFx ${rfxs.size}건 ${ratios.length}개 품목 (최저가 ${ratios.filter((r) => r === 1).length}개)`,
             }
-          : { value: null, detail: '평가 기간에 개찰된 견적 없음' },
+          : { value: null, detail: t`평가 기간에 개찰된 견적 없음` },
       );
     }
   }
@@ -244,9 +245,9 @@ export async function measureMetrics(
         mine.length
           ? {
               value: pct((onTime.length / mine.length) * 100),
-              detail: `납기 라인 ${mine.length}개 중 ${onTime.length}개 정시 입고`,
+              detail: t`납기 라인 ${mine.length}개 중 ${onTime.length}개 정시 입고`,
             }
-          : { value: null, detail: '평가 기간에 납기인 발주 라인 없음' },
+          : { value: null, detail: t`평가 기간에 납기인 발주 라인 없음` },
       );
     }
   }
@@ -278,9 +279,9 @@ export async function measureMetrics(
         total > 0
           ? {
               value: Math.round((Number(r!.rejected) / total) * 1_000_000),
-              detail: `입고 ${r!.receipts}건, 수량 ${total.toLocaleString('ko-KR')} 중 불합격 ${Number(r!.rejected).toLocaleString('ko-KR')}`,
+              detail: t`입고 ${r!.receipts}건, 수량 ${total.toLocaleString(intlLocale())} 중 불합격 ${Number(r!.rejected).toLocaleString(intlLocale())}`,
             }
-          : { value: null, detail: '평가 기간 입고 없음' },
+          : { value: null, detail: t`평가 기간 입고 없음` },
       );
     }
   }
@@ -312,9 +313,9 @@ export async function measureMetrics(
         judged > 0
           ? {
               value: Math.round((Number(r!.accepted) / judged) * 1000) / 10,
-              detail: `수입검사 ${judged}로트 중 합격 ${r!.accepted}로트`,
+              detail: t`수입검사 ${judged}로트 중 합격 ${r!.accepted}로트`,
             }
-          : { value: null, detail: '평가 기간 수입검사 없음' },
+          : { value: null, detail: t`평가 기간 수입검사 없음` },
       );
     }
   }
@@ -347,9 +348,9 @@ export async function measureMetrics(
         latest
           ? {
               value: latest.score,
-              detail: `${latest.campaign} 자가진단 ${latest.score}점 (${latest.rating ?? '-'}등급)`,
+              detail: t`${latest.campaign} 자가진단 ${latest.score}점 (${latest.rating ?? '-'}등급)`,
             }
-          : { value: null, detail: '확정된 ESG 자가진단 없음' },
+          : { value: null, detail: t`확정된 ESG 자가진단 없음` },
       );
     }
   }

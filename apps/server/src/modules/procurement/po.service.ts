@@ -44,6 +44,7 @@ import {
   type PoStatus,
   type PoUpdateInput,
 } from '@zaidentia/shared';
+import { intlLocale, t } from '@zaidentia/shared/i18n';
 import {
   and,
   asc,
@@ -84,7 +85,7 @@ const LIVE: PoStatus[] = ['issued', 'confirmed'];
 
 const r6 = (n: number) => Math.round(n * 1e6) / 1e6;
 const r2 = (n: number) => Math.round(n * 100) / 100;
-const fmt = (n: number) => n.toLocaleString('ko-KR', { maximumFractionDigits: 4 });
+const fmt = (n: number) => n.toLocaleString(intlLocale(), { maximumFractionDigits: 4 });
 
 export interface PoLineView {
   id: string;
@@ -470,22 +471,22 @@ export class PoService {
   async getAsn(asnId: string, actor: Actor): Promise<AsnView> {
     requirePermission(actor, 'po:read');
     const [a] = await this.db.select().from(asns).where(eq(asns.id, asnId));
-    if (!a) throw notFound('출하 통지', asnId);
+    if (!a) throw notFound(t`출하 통지`, asnId);
     return (await this.asnViews(this.db, [a]))[0]!;
   }
 
   /** The packing list of a shipping notice (access-checked, without the content). */
   async packingFile(asnId: string, actor: Actor) {
     const [a] = await this.db.select().from(asns).where(eq(asns.id, asnId));
-    if (!a) throw notFound('출하 통지', asnId);
+    if (!a) throw notFound(t`출하 통지`, asnId);
     if (actor.supplierId) {
-      if (a.supplierId !== actor.supplierId) throw notFound('출하 통지', asnId);
+      if (a.supplierId !== actor.supplierId) throw notFound(t`출하 통지`, asnId);
     } else {
       requirePermission(actor, 'po:read');
     }
-    if (!a.packingFileId) throw notFound('포장 명세서', asnId);
+    if (!a.packingFileId) throw notFound(t`포장 명세서`, asnId);
     const [f] = await this.db.select().from(files).where(eq(files.id, a.packingFileId));
-    if (!f) throw notFound('포장 명세서', asnId);
+    if (!f) throw notFound(t`포장 명세서`, asnId);
     return f;
   }
 
@@ -511,7 +512,7 @@ export class PoService {
       if (input.fromRfxId) {
         const [rfx] = await tx.select().from(rfxEvents).where(eq(rfxEvents.id, input.fromRfxId));
         if (!rfx) throw notFound('RFx', input.fromRfxId);
-        if (rfx.status !== 'awarded') throw invalidState(`${rfx.code}는 아직 낙찰 확정 전입니다.`);
+        if (rfx.status !== 'awarded') throw invalidState(t`${rfx.code}는 아직 낙찰 확정 전입니다.`);
         const awarded = await tx
           .select({ award: rfxAwards, line: rfxLines })
           .from(rfxAwards)
@@ -522,7 +523,7 @@ export class PoService {
         if (input.supplier) {
           supplierId = (await this.supplierRow(tx, input.supplier)).id;
           if (!supplierIds.includes(supplierId))
-            throw new DomainError('VALIDATION', `${rfx.code}에서 이 협력사에 낙찰된 라인이 없습니다.`);
+            throw new DomainError('VALIDATION', t`${rfx.code}에서 이 협력사에 낙찰된 라인이 없습니다.`);
         } else if (supplierIds.length === 1) {
           supplierId = supplierIds[0]!;
         } else {
@@ -531,7 +532,7 @@ export class PoService {
           );
           throw new DomainError(
             'VALIDATION',
-            `${rfx.code}는 협력사 ${supplierIds.length}곳에 나눠 낙찰되었습니다. supplier를 지정하세요: ${names.join(', ')}`,
+            t`${rfx.code}는 협력사 ${supplierIds.length}곳에 나눠 낙찰되었습니다. supplier를 지정하세요: ${names.join(', ')}`,
           );
         }
         const mine = awarded.filter((a) => a.award.supplierId === supplierId);
@@ -553,20 +554,20 @@ export class PoService {
             note: line.note,
           });
         }
-        if (!lines.length) throw invalidState(`${rfx.code}의 낙찰 수량은 이미 모두 발주했습니다.`);
+        if (!lines.length) throw invalidState(t`${rfx.code}의 낙찰 수량은 이미 모두 발주했습니다.`);
         currency = mine[0]!.award.currency;
         source = 'rfx';
         rfxId = rfx.id;
       } else if (input.fromAuctionId) {
         const [auction] = await tx.select().from(auctions).where(eq(auctions.id, input.fromAuctionId));
-        if (!auction) throw notFound('역경매', input.fromAuctionId);
+        if (!auction) throw notFound(t`역경매`, input.fromAuctionId);
         if (auction.status !== 'awarded' || !auction.awardSupplierId)
-          throw invalidState(`${auction.code}는 아직 낙찰 확정 전입니다.`);
+          throw invalidState(t`${auction.code}는 아직 낙찰 확정 전입니다.`);
         const [dup] = await tx
           .select({ code: purchaseOrders.code })
           .from(purchaseOrders)
           .where(and(eq(purchaseOrders.auctionId, auction.id), ne(purchaseOrders.status, 'cancelled')));
-        if (dup) throw invalidState(`${auction.code}는 이미 ${dup.code}로 발주했습니다.`);
+        if (dup) throw invalidState(t`${auction.code}는 이미 ${dup.code}로 발주했습니다.`);
         const [bid] = await tx
           .select()
           .from(auctionBids)
@@ -575,7 +576,7 @@ export class PoService {
           )
           .orderBy(asc(auctionBids.total))
           .limit(1);
-        if (!bid) throw invalidState('낙찰 협력사의 입찰을 찾을 수 없습니다.');
+        if (!bid) throw invalidState(t`낙찰 협력사의 입찰을 찾을 수 없습니다.`);
         const aLines = await tx
           .select()
           .from(auctionLines)
@@ -583,7 +584,7 @@ export class PoService {
           .orderBy(asc(auctionLines.lineNo));
         for (const l of aLines) {
           const price = bid.lines.find((b) => b.lineId === l.id)?.unitPrice;
-          if (price === undefined) throw invalidState(`입찰에 라인 ${l.lineNo}의 단가가 없습니다.`);
+          if (price === undefined) throw invalidState(t`입찰에 라인 ${l.lineNo}의 단가가 없습니다.`);
           lines.push({
             itemId: l.itemId,
             qty: l.qty,
@@ -607,7 +608,7 @@ export class PoService {
 
       const supplier = await this.supplierById(tx, supplierId);
       if (supplier.status !== 'approved')
-        throw invalidState(`${supplier.name}은(는) 승인된 협력사가 아닙니다 (${supplier.status}).`);
+        throw invalidState(t`${supplier.name}은(는) 승인된 협력사가 아닙니다 (${supplier.status}).`);
       const code = await nextNumber(tx, 'po', {
         prefix: 'PO',
         period: String(new Date().getFullYear()),
@@ -636,7 +637,7 @@ export class PoService {
         action: 'po.create',
         entityType: 'purchase_order',
         entityId: po!.id,
-        summary: `발주 작성 ${code}: ${supplier.name}, ${lines.length}개 라인 (${PO_SOURCE_LABELS[source]})`,
+        summary: t`발주 작성 ${code}: ${supplier.name}, ${lines.length}개 라인 (${PO_SOURCE_LABELS[source]})`,
       });
       return this.detail(tx, po!);
     });
@@ -648,7 +649,7 @@ export class PoService {
       const po = await this.lock(tx, input.poId);
       if (po.status !== 'draft')
         throw invalidState(
-          `${PO_STATUS_LABELS[po.status]} 발주는 직접 고칠 수 없습니다. 변경 요청(po_change_request)을 쓰세요.`,
+          t`${PO_STATUS_LABELS[po.status]} 발주는 직접 고칠 수 없습니다. 변경 요청(po_change_request)을 쓰세요.`,
         );
       const header: Partial<PoRow> = {};
       for (const k of ['paymentTerms', 'deliveryTerms', 'shipTo', 'note'] as const) {
@@ -657,12 +658,12 @@ export class PoService {
       const lines = await this.lineRows(tx, po.id);
       for (const no of input.removeLines ?? []) {
         const l = lines.find((x) => x.lineNo === no);
-        if (!l) throw notFound('발주 라인', String(no));
+        if (!l) throw notFound(t`발주 라인`, String(no));
         await tx.delete(poLines).where(eq(poLines.id, l.id));
       }
       for (const u of input.updateLines ?? []) {
         const l = lines.find((x) => x.lineNo === u.lineNo);
-        if (!l || input.removeLines?.includes(u.lineNo)) throw notFound('발주 라인', String(u.lineNo));
+        if (!l || input.removeLines?.includes(u.lineNo)) throw notFound(t`발주 라인`, String(u.lineNo));
         const q = u.qty ?? l.qty;
         const p = u.unitPrice ?? l.unitPrice;
         await tx
@@ -683,7 +684,7 @@ export class PoService {
         await tx.insert(poLines).values({ ...v, poId: po.id, lineNo: ++no });
       }
       const total = await this.recomputeTotal(tx, po.id);
-      if (total.lines === 0) throw new DomainError('VALIDATION', '발주에는 라인이 하나 이상 있어야 합니다.');
+      if (total.lines === 0) throw new DomainError('VALIDATION', t`발주에는 라인이 하나 이상 있어야 합니다.`);
       await tx
         .update(purchaseOrders)
         .set({ ...header, totalAmount: total.amount, updatedAt: new Date() })
@@ -693,7 +694,7 @@ export class PoService {
         action: 'po.update',
         entityType: 'purchase_order',
         entityId: po.id,
-        summary: `발주 수정 ${po.code}`,
+        summary: t`발주 수정 ${po.code}`,
         data: {
           added: input.addLines?.length ?? 0,
           updated: input.updateLines?.length ?? 0,
@@ -712,21 +713,21 @@ export class PoService {
     requirePermission(actor, 'po:write');
     return this.db.transaction(async (tx) => {
       const po = await this.lock(tx, input.poId);
-      if (po.status !== 'draft') throw invalidState(`${PO_STATUS_LABELS[po.status]} 상태입니다.`);
+      if (po.status !== 'draft') throw invalidState(t`${PO_STATUS_LABELS[po.status]} 상태입니다.`);
       const lines = (await this.lineRows(tx, po.id)).filter((l) => l.status === 'open');
-      if (!lines.length) throw new DomainError('VALIDATION', '발주 라인이 없습니다.');
+      if (!lines.length) throw new DomainError('VALIDATION', t`발주 라인이 없습니다.`);
       const supplier = await this.supplierById(tx, po.supplierId);
       if (supplier.status !== 'approved')
-        throw invalidState(`${supplier.name}은(는) 승인된 협력사가 아닙니다.`);
+        throw invalidState(t`${supplier.name}은(는) 승인된 협력사가 아닙니다.`);
       if (!(await this.supplierRecipients(tx, po.supplierId)).length) {
         throw new DomainError(
           'VALIDATION',
-          `${supplier.name}에 활성 포털 계정이 없어 발주를 확인받을 수 없습니다. 먼저 협력사 포털 사용자를 등록하세요.`,
+          t`${supplier.name}에 활성 포털 계정이 없어 발주를 확인받을 수 없습니다. 먼저 협력사 포털 사용자를 등록하세요.`,
         );
       }
       const check = await this.priceCheck(tx, po, lines);
       if (check.coveredByAward) {
-        await this.issue(tx, po, actor, input.reason ?? '낙찰 결재로 갈음');
+        await this.issue(tx, po, actor, input.reason ?? t`낙찰 결재로 갈음`);
         return this.detail(tx, await this.row(tx, po.id));
       }
       const req = await this.approvals.submit(
@@ -734,7 +735,7 @@ export class PoService {
         {
           subjectType: PO_APPROVAL,
           subjectId: po.id,
-          title: `${po.code} ${supplier.name} 발주`,
+          title: t`${po.code} ${supplier.name} 발주`,
           snapshot: {
             poCode: po.code,
             supplier: `${supplier.code} ${supplier.name}`,
@@ -762,7 +763,7 @@ export class PoService {
         action: 'po.submit',
         entityType: 'purchase_order',
         entityId: po.id,
-        summary: `발주 결재 상신 ${po.code} (${fmt(po.totalAmount)} ${po.currency})`,
+        summary: t`발주 결재 상신 ${po.code} (${fmt(po.totalAmount)} ${po.currency})`,
         data: { reason: input.reason ?? null, approvalRequestId: req.id },
       });
       return this.detail(tx, await this.row(tx, po.id));
@@ -772,7 +773,7 @@ export class PoService {
   private async onApproved(tx: DbOrTx, req: ApprovalRequestRow, actor: Actor) {
     const po = await this.lock(tx, req.subjectId);
     if (po.status !== 'approving') return;
-    await this.issue(tx, po, actor, '결재 승인');
+    await this.issue(tx, po, actor, t`결재 승인`);
   }
 
   private async onApprovalClosed(
@@ -790,15 +791,18 @@ export class PoService {
     await this.mailOwner(
       tx,
       po,
-      `[발주 ${outcome === 'rejected' ? '반려' : '회수'}] ${po.code}`,
-      `${po.code} 결재가 ${outcome === 'rejected' ? '반려' : '회수'}되어 작성중으로 돌아왔습니다.`,
+      () => (outcome === 'rejected' ? t`[발주 반려] ${po.code}` : t`[발주 회수] ${po.code}`),
+      () =>
+        outcome === 'rejected'
+          ? t`${po.code} 결재가 반려되어 작성중으로 돌아왔습니다.`
+          : t`${po.code} 결재가 회수되어 작성중으로 돌아왔습니다.`,
     );
     await appendAudit(tx, {
       ...actor.audit,
       action: `po.approval.${outcome}`,
       entityType: 'purchase_order',
       entityId: po.id,
-      summary: `발주 결재 ${outcome === 'rejected' ? '반려' : '회수'} ${po.code}`,
+      summary: outcome === 'rejected' ? t`발주 결재 반려 ${po.code}` : t`발주 결재 회수 ${po.code}`,
     });
   }
 
@@ -813,20 +817,23 @@ export class PoService {
     await this.mailSupplier(
       tx,
       po,
-      `[발주] ${po.code} ${this.opts.companyName}`,
-      `${this.opts.companyName}에서 발주를 보냈습니다.\n\n${po.code} · ${lines.length}개 라인 · ${fmt(po.totalAmount)} ${po.currency}\n${lines
-        .slice(0, 20)
-        .map((l) => `${l.lineNo}. ${l.item.code} ${l.item.name} ${fmt(l.qty)} ${l.uom} · 납기 ${l.needDate}`)
-        .join(
-          '\n',
-        )}${lines.length > 20 ? `\n외 ${lines.length - 20}개` : ''}\n\n${koDate(ack)}까지 협력사 포털에서 납기를 확인(확약)해 주세요. 조건이 맞지 않으면 날짜·수량·단가 변경을 제안할 수 있습니다.\n${this.link(po.id)}`,
+      () => t`[발주] ${po.code} ${this.opts.companyName}`,
+      () =>
+        t`${this.opts.companyName}에서 발주를 보냈습니다.\n\n${po.code} · ${lines.length}개 라인 · ${fmt(po.totalAmount)} ${po.currency}\n${lines
+          .slice(0, 20)
+          .map(
+            (l) => t`${l.lineNo}. ${l.item.code} ${l.item.name} ${fmt(l.qty)} ${l.uom} · 납기 ${l.needDate}`,
+          )
+          .join(
+            '\n',
+          )}${lines.length > 20 ? t`\n외 ${lines.length - 20}개` : ''}\n\n${koDate(ack)}까지 협력사 포털에서 납기를 확인(확약)해 주세요. 조건이 맞지 않으면 날짜·수량·단가 변경을 제안할 수 있습니다.\n${this.link(po.id)}`,
     );
     await appendAudit(tx, {
       ...actor.audit,
       action: 'po.issue',
       entityType: 'purchase_order',
       entityId: po.id,
-      summary: `발주 발행 ${po.code} (${why})`,
+      summary: t`발주 발행 ${po.code} (${why})`,
     });
   }
 
@@ -834,30 +841,31 @@ export class PoService {
     requirePermission(actor, 'po:write');
     return this.db.transaction(async (tx) => {
       const po = await this.lock(tx, input.poId);
-      if (po.status === 'approving') throw invalidState('결재중인 발주입니다. 결재함에서 먼저 회수하세요.');
+      if (po.status === 'approving') throw invalidState(t`결재중인 발주입니다. 결재함에서 먼저 회수하세요.`);
       if (!['draft', 'issued', 'confirmed'].includes(po.status))
-        throw invalidState(`${PO_STATUS_LABELS[po.status]} 발주는 취소할 수 없습니다.`);
+        throw invalidState(t`${PO_STATUS_LABELS[po.status]} 발주는 취소할 수 없습니다.`);
       const lines = await this.lineRows(tx, po.id);
       if (lines.some((l) => l.receivedQty > 0 || l.rejectedQty > 0))
-        throw invalidState('입고된 라인이 있어 취소할 수 없습니다. 잔량은 완료 처리(po_close)하세요.');
+        throw invalidState(t`입고된 라인이 있어 취소할 수 없습니다. 잔량은 완료 처리(po_close)하세요.`);
       const [shipped] = await tx
         .select({ code: asns.code })
         .from(asns)
         .where(and(eq(asns.poId, po.id), eq(asns.status, 'shipped')))
         .limit(1);
-      if (shipped) throw invalidState(`출하된 통지(${shipped.code})가 있어 취소할 수 없습니다.`);
+      if (shipped) throw invalidState(t`출하된 통지(${shipped.code})가 있어 취소할 수 없습니다.`);
       const now = new Date();
       await tx
         .update(purchaseOrders)
         .set({ status: 'cancelled', cancelledAt: now, cancelReason: input.reason, updatedAt: now })
         .where(eq(purchaseOrders.id, po.id));
-      await this.closeOpenChanges(tx, po.id, '발주 취소');
+      await this.closeOpenChanges(tx, po.id, t`발주 취소`);
       if (po.status !== 'draft') {
         await this.mailSupplier(
           tx,
           po,
-          `[발주 취소] ${po.code}`,
-          `${this.opts.companyName}에서 ${po.code} 발주를 취소했습니다.\n사유: ${input.reason}\n${this.link(po.id)}`,
+          () => t`[발주 취소] ${po.code}`,
+          () =>
+            t`${this.opts.companyName}에서 ${po.code} 발주를 취소했습니다.\n사유: ${input.reason}\n${this.link(po.id)}`,
         );
       }
       await appendAudit(tx, {
@@ -865,7 +873,7 @@ export class PoService {
         action: 'po.cancel',
         entityType: 'purchase_order',
         entityId: po.id,
-        summary: `발주 취소 ${po.code}: ${input.reason}`,
+        summary: t`발주 취소 ${po.code}: ${input.reason}`,
       });
       return this.detail(tx, await this.row(tx, po.id));
     });
@@ -876,14 +884,14 @@ export class PoService {
     requirePermission(actor, 'po:write');
     return this.db.transaction(async (tx) => {
       const po = await this.lock(tx, input.poId);
-      if (!LIVE.includes(po.status)) throw invalidState(`${PO_STATUS_LABELS[po.status]} 상태입니다.`);
+      if (!LIVE.includes(po.status)) throw invalidState(t`${PO_STATUS_LABELS[po.status]} 상태입니다.`);
       const [shipped] = await tx
         .select({ code: asns.code })
         .from(asns)
         .where(and(eq(asns.poId, po.id), eq(asns.status, 'shipped')))
         .limit(1);
       if (shipped)
-        throw invalidState(`입고 처리되지 않은 출하 통지(${shipped.code})가 있습니다. 먼저 입고하세요.`);
+        throw invalidState(t`입고 처리되지 않은 출하 통지(${shipped.code})가 있습니다. 먼저 입고하세요.`);
       const held = await this.quality?.holdsClose(tx, po.id);
       if (held) throw invalidState(held);
       const now = new Date();
@@ -891,19 +899,20 @@ export class PoService {
         .update(purchaseOrders)
         .set({ status: 'closed', closedAt: now, closeReason: input.reason, updatedAt: now })
         .where(eq(purchaseOrders.id, po.id));
-      await this.closeOpenChanges(tx, po.id, '발주 완료 처리');
+      await this.closeOpenChanges(tx, po.id, t`발주 완료 처리`);
       await this.mailSupplier(
         tx,
         po,
-        `[발주 완료 처리] ${po.code}`,
-        `${this.opts.companyName}에서 ${po.code}의 남은 수량을 더 받지 않고 완료 처리했습니다.\n사유: ${input.reason}\n${this.link(po.id)}`,
+        () => t`[발주 완료 처리] ${po.code}`,
+        () =>
+          t`${this.opts.companyName}에서 ${po.code}의 남은 수량을 더 받지 않고 완료 처리했습니다.\n사유: ${input.reason}\n${this.link(po.id)}`,
       );
       await appendAudit(tx, {
         ...actor.audit,
         action: 'po.close',
         entityType: 'purchase_order',
         entityId: po.id,
-        summary: `발주 완료 처리(잔량 마감) ${po.code}: ${input.reason}`,
+        summary: t`발주 완료 처리(잔량 마감) ${po.code}: ${input.reason}`,
       });
       return this.detail(tx, await this.row(tx, po.id));
     });
@@ -919,7 +928,7 @@ export class PoService {
       const po = await this.lock(tx, input.poId);
       if (!LIVE.includes(po.status))
         throw invalidState(
-          `${PO_STATUS_LABELS[po.status]} 발주는 변경할 수 없습니다.${po.status === 'draft' ? ' 작성중에는 po_update를 쓰세요.' : ''}`,
+          t`${PO_STATUS_LABELS[po.status]} 발주는 변경할 수 없습니다.${po.status === 'draft' ? t` 작성중에는 po_update를 쓰세요.` : ''}`,
         );
       const changes: PoChange[] = [];
       for (const c of input.changes) {
@@ -953,7 +962,7 @@ export class PoService {
       const described = await this.describe(tx, lines, changes);
 
       if (po.status === 'issued') {
-        await this.closeOpenChanges(tx, po.id, '발주사가 발주를 변경해 제안이 철회되었습니다');
+        await this.closeOpenChanges(tx, po.id, t`발주사가 발주를 변경해 제안이 철회되었습니다`);
         const seq = await this.nextSeq(tx, po.id);
         await tx.insert(poChangeRequests).values({
           poId: po.id,
@@ -967,7 +976,7 @@ export class PoService {
           createdBy: actor.userId,
           decidedBy: actor.userId,
           decidedAt: new Date(),
-          response: '확인 전 발주 변경: 바로 반영',
+          response: t`확인 전 발주 변경: 바로 반영`,
         });
         await this.applyChanges(tx, po, changes, 'buyer');
         const ack = addDays(today(), PO_ACK_DAYS);
@@ -978,8 +987,9 @@ export class PoService {
         await this.mailSupplier(
           tx,
           po,
-          `[발주 변경] ${po.code}`,
-          `${this.opts.companyName}에서 확인 전인 ${po.code}를 변경했습니다 (${po.revision + 1}차).\n사유: ${input.reason}\n\n${described.join('\n')}\n\n${koDate(ack)}까지 변경된 발주를 확인해 주세요.\n${this.link(po.id)}`,
+          () => t`[발주 변경] ${po.code}`,
+          () =>
+            t`${this.opts.companyName}에서 확인 전인 ${po.code}를 변경했습니다 (${po.revision + 1}차).\n사유: ${input.reason}\n\n${described().join('\n')}\n\n${koDate(ack)}까지 변경된 발주를 확인해 주세요.\n${this.link(po.id)}`,
         );
       } else {
         await this.requireNoOpenChange(tx, po.id);
@@ -997,8 +1007,9 @@ export class PoService {
         await this.mailSupplier(
           tx,
           po,
-          `[발주 변경 요청] ${po.code}`,
-          `${this.opts.companyName}에서 ${po.code} 변경을 요청했습니다.\n사유: ${input.reason}\n\n${described.join('\n')}\n\n협력사 포털에서 수락 또는 거절해 주세요.\n${this.link(po.id)}`,
+          () => t`[발주 변경 요청] ${po.code}`,
+          () =>
+            t`${this.opts.companyName}에서 ${po.code} 변경을 요청했습니다.\n사유: ${input.reason}\n\n${described().join('\n')}\n\n협력사 포털에서 수락 또는 거절해 주세요.\n${this.link(po.id)}`,
         );
       }
       await appendAudit(tx, {
@@ -1006,7 +1017,10 @@ export class PoService {
         action: 'po.change.propose',
         entityType: 'purchase_order',
         entityId: po.id,
-        summary: `발주 변경 ${po.status === 'issued' ? '반영' : '요청'} ${po.code} (${supplier.name}): ${described.join('; ')}`,
+        summary:
+          po.status === 'issued'
+            ? t`발주 변경 반영 ${po.code} (${supplier.name}): ${described().join('; ')}`
+            : t`발주 변경 요청 ${po.code} (${supplier.name}): ${described().join('; ')}`,
         data: { reason: input.reason },
       });
       return this.detail(tx, await this.row(tx, po.id));
@@ -1020,11 +1034,11 @@ export class PoService {
       const cr = await this.changeRow(tx, input.changeId);
       const po = await this.lock(tx, cr.poId);
       if (cr.status !== 'open' || cr.initiator !== 'supplier')
-        throw invalidState('검토할 협력사 제안이 아닙니다.');
+        throw invalidState(t`검토할 협력사 제안이 아닙니다.`);
       if (input.decision === 'rejected' && !input.response?.trim())
-        throw new DomainError('VALIDATION', '거절 사유(response)를 적어 주세요.');
+        throw new DomainError('VALIDATION', t`거절 사유(response)를 적어 주세요.`);
       if (cr.baseRevision !== po.revision)
-        throw invalidState('발주가 그 사이 바뀌었습니다. 협력사에 다시 제안을 요청하세요.');
+        throw invalidState(t`발주가 그 사이 바뀌었습니다. 협력사에 다시 제안을 요청하세요.`);
       const lines = await this.lineRows(tx, po.id);
       const described = await this.describe(tx, lines, cr.changes);
       if (input.decision === 'accepted') {
@@ -1052,25 +1066,47 @@ export class PoService {
         })
         .where(eq(poChangeRequests.id, cr.id));
       await tx.update(purchaseOrders).set({ updatedAt: new Date() }).where(eq(purchaseOrders.id, po.id));
-      const what = cr.kind === 'confirmation' ? '납기 확인 제안' : '변경 요청';
+      const accepted = input.decision === 'accepted';
+      const confirmation = cr.kind === 'confirmation';
       await this.mailSupplier(
         tx,
         po,
-        `[${what} ${input.decision === 'accepted' ? '수락' : '거절'}] ${po.code}`,
-        `${this.opts.companyName}에서 ${po.code}에 대한 ${what}을(를) ${input.decision === 'accepted' ? '수락했습니다' : '거절했습니다'}.\n\n${described.join('\n')}${
-          input.response ? `\n\n의견: ${input.response}` : ''
-        }${
-          input.decision === 'rejected' && cr.kind === 'confirmation'
-            ? '\n\n원래 조건으로 확인하거나 다른 조건을 다시 제안해 주세요.'
-            : ''
-        }\n${this.link(po.id)}`,
+        () =>
+          confirmation
+            ? accepted
+              ? t`[납기 확인 제안 수락] ${po.code}`
+              : t`[납기 확인 제안 거절] ${po.code}`
+            : accepted
+              ? t`[변경 요청 수락] ${po.code}`
+              : t`[변경 요청 거절] ${po.code}`,
+        () =>
+          `${(() => {
+            const company = this.opts.companyName;
+            return confirmation
+              ? accepted
+                ? t`${company}에서 ${po.code}에 대한 납기 확인 제안을(를) 수락했습니다.`
+                : t`${company}에서 ${po.code}에 대한 납기 확인 제안을(를) 거절했습니다.`
+              : accepted
+                ? t`${company}에서 ${po.code}에 대한 변경 요청을(를) 수락했습니다.`
+                : t`${company}에서 ${po.code}에 대한 변경 요청을(를) 거절했습니다.`;
+          })()}\n\n${described().join('\n')}${input.response ? t`\n\n의견: ${input.response}` : ''}${
+            input.decision === 'rejected' && cr.kind === 'confirmation'
+              ? t`\n\n원래 조건으로 확인하거나 다른 조건을 다시 제안해 주세요.`
+              : ''
+          }\n${this.link(po.id)}`,
       );
       await appendAudit(tx, {
         ...actor.audit,
         action: `po.change.${input.decision}`,
         entityType: 'purchase_order',
         entityId: po.id,
-        summary: `협력사 ${what} ${input.decision === 'accepted' ? '수락' : '거절'} ${po.code}: ${described.join('; ')}`,
+        summary: confirmation
+          ? accepted
+            ? t`협력사 납기 확인 제안 수락 ${po.code}: ${described().join('; ')}`
+            : t`협력사 납기 확인 제안 거절 ${po.code}: ${described().join('; ')}`
+          : accepted
+            ? t`협력사 변경 요청 수락 ${po.code}: ${described().join('; ')}`
+            : t`협력사 변경 요청 거절 ${po.code}: ${described().join('; ')}`,
         data: { changeId: cr.id, response: input.response ?? null },
       });
       return this.detail(tx, await this.row(tx, po.id));
@@ -1083,17 +1119,17 @@ export class PoService {
     return this.db.transaction(async (tx) => {
       const po = await this.lock(tx, input.poId);
       if (!LIVE.includes(po.status))
-        throw invalidState(`${PO_STATUS_LABELS[po.status]} 발주는 입고할 수 없습니다.`);
+        throw invalidState(t`${PO_STATUS_LABELS[po.status]} 발주는 입고할 수 없습니다.`);
       const receivedOn = input.receivedOn ?? today();
-      if (receivedOn > today()) throw new DomainError('VALIDATION', '입고일이 미래일 수 없습니다.');
+      if (receivedOn > today()) throw new DomainError('VALIDATION', t`입고일이 미래일 수 없습니다.`);
       const lines = await this.lineRows(tx, po.id);
       let asn: AsnRow | null = null;
       let asnQty = new Map<string, { qty: number; lotNo: string | null }>();
       if (input.asnId) {
         [asn] = (await tx.select().from(asns).where(eq(asns.id, input.asnId)).for('update')) as [AsnRow];
-        if (!asn || asn.poId !== po.id) throw notFound('출하 통지', input.asnId);
+        if (!asn || asn.poId !== po.id) throw notFound(t`출하 통지`, input.asnId);
         if (asn.status !== 'shipped')
-          throw invalidState(`${asn.code}는 ${ASN_STATUS_LABELS[asn.status]} 상태입니다.`);
+          throw invalidState(t`${asn.code}는 ${ASN_STATUS_LABELS[asn.status]} 상태입니다.`);
         asnQty = new Map(
           (await tx.select().from(asnLines).where(eq(asnLines.asnId, asn.id))).map((a) => [
             a.poLineId,
@@ -1104,23 +1140,24 @@ export class PoService {
       const seen = new Set<number>();
       const rows: Array<typeof goodsReceiptLines.$inferInsert & { line: LineRow }> = [];
       for (const r of input.lines) {
-        if (seen.has(r.lineNo)) throw new DomainError('VALIDATION', `라인 ${r.lineNo}이(가) 두 번 있습니다.`);
+        if (seen.has(r.lineNo))
+          throw new DomainError('VALIDATION', t`라인 ${r.lineNo}이(가) 두 번 있습니다.`);
         seen.add(r.lineNo);
         const line = lines.find((l) => l.lineNo === r.lineNo);
-        if (!line) throw notFound('발주 라인', String(r.lineNo));
-        if (line.status !== 'open') throw invalidState(`라인 ${r.lineNo}은(는) 취소된 라인입니다.`);
+        if (!line) throw notFound(t`발주 라인`, String(r.lineNo));
+        if (line.status !== 'open') throw invalidState(t`라인 ${r.lineNo}은(는) 취소된 라인입니다.`);
         if (asn && !asnQty.has(line.id))
-          throw new DomainError('VALIDATION', `라인 ${r.lineNo}은(는) ${asn.code}에 없습니다.`);
+          throw new DomainError('VALIDATION', t`라인 ${r.lineNo}은(는) ${asn.code}에 없습니다.`);
         if (r.acceptedQty + r.rejectedQty <= 0)
-          throw new DomainError('VALIDATION', `라인 ${r.lineNo}의 입고 수량이 0입니다.`);
+          throw new DomainError('VALIDATION', t`라인 ${r.lineNo}의 입고 수량이 0입니다.`);
         const remaining = r6(line.qty - line.receivedQty);
         if (r.acceptedQty > remaining + 1e-9)
           throw new DomainError(
             'VALIDATION',
-            `라인 ${r.lineNo}: 합격 수량 ${fmt(r.acceptedQty)}이(가) 남은 발주 수량 ${fmt(remaining)}보다 많습니다.`,
+            t`라인 ${r.lineNo}: 합격 수량 ${fmt(r.acceptedQty)}이(가) 남은 발주 수량 ${fmt(remaining)}보다 많습니다.`,
           );
         if (r.rejectedQty > 0 && !r.rejectReason)
-          throw new DomainError('VALIDATION', `라인 ${r.lineNo}: 불합격 사유를 적어 주세요.`);
+          throw new DomainError('VALIDATION', t`라인 ${r.lineNo}: 불합격 사유를 적어 주세요.`);
         rows.push({
           receiptId: '',
           poLineId: line.id,
@@ -1189,7 +1226,7 @@ export class PoService {
           },
           actor,
         )) ?? [];
-      const done = await this.completeIfDone(tx, po.id, '전량 입고로 발주 완료');
+      const done = await this.completeIfDone(tx, po.id, t`전량 입고로 발주 완료`);
       if (!done) {
         await tx.update(purchaseOrders).set({ updatedAt: new Date() }).where(eq(purchaseOrders.id, po.id));
       }
@@ -1201,19 +1238,20 @@ export class PoService {
         await this.mailSupplier(
           tx,
           po,
-          `[입고 ${rejected.length ? '불합격' : '완료'}] ${po.code}`,
-          `${po.code} 입고 결과 (${code}, ${koDate(receivedOn)}${asn ? `, ${asn.code}` : ''})\n${rows
-            .map(
-              (r) =>
-                `${r.line.lineNo}. ${names.get(r.line.itemId) ?? ''} 합격 ${fmt(r.acceptedQty as number)}${
-                  (r.rejectedQty as number) > 0
-                    ? ` · 불합격 ${fmt(r.rejectedQty as number)} (${r.rejectReason})`
-                    : ''
-                }`,
-            )
-            .join('\n')}${rejected.length ? '\n\n불합격 수량은 대체 납품이 필요합니다.' : ''}${
-            done ? '\n\n모든 수량이 입고되어 발주가 완료되었습니다.' : ''
-          }\n${this.link(po.id)}`,
+          () => (rejected.length ? t`[입고 불합격] ${po.code}` : t`[입고 완료] ${po.code}`),
+          () =>
+            t`${po.code} 입고 결과 (${code}, ${koDate(receivedOn)}${asn ? `, ${asn.code}` : ''})\n${rows
+              .map(
+                (r) =>
+                  t`${r.line.lineNo}. ${names.get(r.line.itemId) ?? ''} 합격 ${fmt(r.acceptedQty as number)}${
+                    (r.rejectedQty as number) > 0
+                      ? t` · 불합격 ${fmt(r.rejectedQty as number)} (${r.rejectReason})`
+                      : ''
+                  }`,
+              )
+              .join('\n')}${rejected.length ? t`\n\n불합격 수량은 대체 납품이 필요합니다.` : ''}${
+              done ? t`\n\n모든 수량이 입고되어 발주가 완료되었습니다.` : ''
+            }\n${this.link(po.id)}`,
         );
       }
       await appendAudit(tx, {
@@ -1221,9 +1259,9 @@ export class PoService {
         action: 'po.receive',
         entityType: 'purchase_order',
         entityId: po.id,
-        summary: `입고 ${code} ${po.code}${asn ? ` (${asn.code})` : ''}: ${rows.length}개 라인${
-          rejected.length ? `, 불합격 ${rejected.length}개 라인` : ''
-        }${lots.length ? `, 수입검사 ${lots.join(', ')}` : ''}${done ? ', 발주 완료' : ''}`,
+        summary: t`입고 ${code} ${po.code}${asn ? ` (${asn.code})` : ''}: ${rows.length}개 라인${
+          rejected.length ? t`, 불합격 ${rejected.length}개 라인` : ''
+        }${lots.length ? t`, 수입검사 ${lots.join(', ')}` : ''}${done ? t`, 발주 완료` : ''}`,
       });
       return this.detail(tx, await this.row(tx, po.id));
     });
@@ -1263,10 +1301,10 @@ export class PoService {
       .from(goodsReceiptLines)
       .where(eq(goodsReceiptLines.id, receiptLineId))
       .for('update');
-    if (!rl) throw notFound('입고 라인', receiptLineId);
+    if (!rl) throw notFound(t`입고 라인`, receiptLineId);
     const move = r6(Math.min(qty, rl.acceptedQty));
     const [line] = await tx.select().from(poLines).where(eq(poLines.id, rl.poLineId)).for('update');
-    if (!line) throw notFound('발주 라인', rl.poLineId);
+    if (!line) throw notFound(t`발주 라인`, rl.poLineId);
     if (move > 0) {
       await tx
         .update(goodsReceiptLines)
@@ -1316,14 +1354,15 @@ export class PoService {
         await this.mailSupplier(
           tx,
           po,
-          `[발주 확인 요청] ${po.code}`,
-          `${po.code} 발주의 확인 기한(${koDate(po.ackDueDate!)})입니다. 협력사 포털에서 납기를 확인해 주세요.\n${this.link(po.id)}`,
+          () => t`[발주 확인 요청] ${po.code}`,
+          () =>
+            t`${po.code} 발주의 확인 기한(${koDate(po.ackDueDate!)})입니다. 협력사 포털에서 납기를 확인해 주세요.\n${this.link(po.id)}`,
         );
         await this.mailOwner(
           tx,
           po,
-          `[발주 미확인] ${po.code}`,
-          `${po.code}를 협력사가 아직 확인하지 않았습니다 (기한 ${koDate(po.ackDueDate!)}).`,
+          () => t`[발주 미확인] ${po.code}`,
+          () => t`${po.code}를 협력사가 아직 확인하지 않았습니다 (기한 ${koDate(po.ackDueDate!)}).`,
         );
         reminded++;
       });
@@ -1365,7 +1404,7 @@ export class PoService {
       ls
         .map(
           (l) =>
-            `${l.lineNo}. ${names.get(l.itemId) ?? ''} 잔량 ${fmt(r6(l.qty - l.receivedQty))} ${l.uom} · 납기 ${l.promisedDate ?? l.needDate}`,
+            t`${l.lineNo}. ${names.get(l.itemId) ?? ''} 잔량 ${fmt(r6(l.qty - l.receivedQty))} ${l.uom} · 납기 ${l.promisedDate ?? l.needDate}`,
         )
         .join('\n');
     for (const { po, soon: s, late } of byPo.values()) {
@@ -1384,8 +1423,9 @@ export class PoService {
           await this.mailSupplier(
             tx,
             po,
-            `[납기 임박] ${po.code}`,
-            `${po.code}에서 ${PO_DELIVERY_REMINDER_DAYS}일 안에 납기인데 아직 출하 통지가 없는 라인입니다.\n${text(s)}\n\n출하하면 협력사 포털에서 출하 통지(ASN)를 등록해 주세요.\n${this.link(po.id)}`,
+            () => t`[납기 임박] ${po.code}`,
+            () =>
+              t`${po.code}에서 ${PO_DELIVERY_REMINDER_DAYS}일 안에 납기인데 아직 출하 통지가 없는 라인입니다.\n${text(s)}\n\n출하하면 협력사 포털에서 출하 통지(ASN)를 등록해 주세요.\n${this.link(po.id)}`,
           );
         }
         if (late.length) {
@@ -1401,10 +1441,16 @@ export class PoService {
           await this.mailSupplier(
             tx,
             po,
-            `[납기 지연] ${po.code}`,
-            `${po.code}에서 납기가 지났는데 입고가 끝나지 않은 라인입니다.\n${text(late)}\n\n납품 일정을 포털에서 변경 요청으로 알려 주세요.\n${this.link(po.id)}`,
+            () => t`[납기 지연] ${po.code}`,
+            () =>
+              t`${po.code}에서 납기가 지났는데 입고가 끝나지 않은 라인입니다.\n${text(late)}\n\n납품 일정을 포털에서 변경 요청으로 알려 주세요.\n${this.link(po.id)}`,
           );
-          await this.mailOwner(tx, po, `[납기 지연] ${po.code}`, `${po.code} 납기 지연 라인:\n${text(late)}`);
+          await this.mailOwner(
+            tx,
+            po,
+            () => t`[납기 지연] ${po.code}`,
+            () => t`${po.code} 납기 지연 라인:\n${text(late)}`,
+          );
         }
         reminded++;
       });
@@ -1488,9 +1534,9 @@ export class PoService {
     const supplierId = requireSupplier(actor);
     return this.db.transaction(async (tx) => {
       const po = await this.portalRow(tx, poId, supplierId, true);
-      if (po.status !== 'issued') throw invalidState(`${PO_PORTAL_STATUS_LABELS[po.status]} 상태입니다.`);
+      if (po.status !== 'issued') throw invalidState(t`${PO_PORTAL_STATUS_LABELS[po.status]} 상태입니다.`);
       if (input.revision !== po.revision)
-        throw invalidState('발주가 그 사이 변경되었습니다. 화면을 새로 고쳐 변경된 내용을 확인하세요.');
+        throw invalidState(t`발주가 그 사이 변경되었습니다. 화면을 새로 고쳐 변경된 내용을 확인하세요.`);
       const [mine] = await tx
         .select({ id: poChangeRequests.id })
         .from(poChangeRequests)
@@ -1501,16 +1547,16 @@ export class PoService {
             eq(poChangeRequests.initiator, 'supplier'),
           ),
         );
-      if (mine) throw invalidState('보낸 제안을 발주사가 검토하고 있습니다.');
+      if (mine) throw invalidState(t`보낸 제안을 발주사가 검토하고 있습니다.`);
       const lines = (await this.lineRows(tx, po.id)).filter((l) => l.status === 'open');
       const given = new Map(input.lines.map((l) => [l.lineNo, l]));
       if (given.size !== input.lines.length)
-        throw new DomainError('VALIDATION', '같은 라인이 두 번 있습니다.');
+        throw new DomainError('VALIDATION', t`같은 라인이 두 번 있습니다.`);
       const missing = lines.filter((l) => !given.has(l.lineNo));
       if (missing.length)
         throw new DomainError(
           'VALIDATION',
-          `라인 ${missing.map((l) => l.lineNo).join(', ')}의 납기를 적어 주세요.`,
+          t`라인 ${missing.map((l) => l.lineNo).join(', ')}의 납기를 적어 주세요.`,
         );
       const changes: PoChange[] = [];
       let deviates = false;
@@ -1538,7 +1584,7 @@ export class PoService {
         changes.push(c);
       }
       for (const no of given.keys()) {
-        if (!lines.some((l) => l.lineNo === no)) throw notFound('발주 라인', String(no));
+        if (!lines.some((l) => l.lineNo === no)) throw notFound(t`발주 라인`, String(no));
       }
       const all = await this.lineRows(tx, po.id);
       validateChanges(
@@ -1567,15 +1613,16 @@ export class PoService {
         await this.mailOwner(
           tx,
           po,
-          `[발주 확인] ${po.code} ${supplier.name}`,
-          `${supplier.name}이(가) ${po.code}를 요청 조건대로 확인했습니다.${input.note ? `\n의견: ${input.note}` : ''}`,
+          () => t`[발주 확인] ${po.code} ${supplier.name}`,
+          () =>
+            t`${supplier.name}이(가) ${po.code}를 요청 조건대로 확인했습니다.${input.note ? t`\n의견: ${input.note}` : ''}`,
         );
         await appendAudit(tx, {
           ...actor.audit,
           action: 'po.confirm',
           entityType: 'purchase_order',
           entityId: po.id,
-          summary: `발주 확인 ${po.code} (요청 조건대로)`,
+          summary: t`발주 확인 ${po.code} (요청 조건대로)`,
         });
       } else {
         const described = await this.describe(
@@ -1597,17 +1644,18 @@ export class PoService {
         await this.mailOwner(
           tx,
           po,
-          `[발주 조건 변경 제안] ${po.code} ${supplier.name}`,
-          `${supplier.name}이(가) ${po.code}를 다음 조건으로 확인하겠다고 제안했습니다.\n${described.join('\n')}${
-            input.note ? `\n의견: ${input.note}` : ''
-          }\n\nClaude 또는 ChatGPT에서 "${po.code} 보여줘"라고 요청해 수락하거나 거절하세요.`,
+          () => t`[발주 조건 변경 제안] ${po.code} ${supplier.name}`,
+          () =>
+            t`${supplier.name}이(가) ${po.code}를 다음 조건으로 확인하겠다고 제안했습니다.\n${described().join('\n')}${
+              input.note ? t`\n의견: ${input.note}` : ''
+            }\n\nClaude 또는 ChatGPT에서 "${po.code} 보여줘"라고 요청해 수락하거나 거절하세요.`,
         );
         await appendAudit(tx, {
           ...actor.audit,
           action: 'po.confirm.propose',
           entityType: 'purchase_order',
           entityId: po.id,
-          summary: `발주 확인 조건 제안 ${po.code}: ${described.join('; ')}`,
+          summary: t`발주 확인 조건 제안 ${po.code}: ${described().join('; ')}`,
         });
       }
       return this.portalGet(po.id, actor, tx);
@@ -1619,9 +1667,9 @@ export class PoService {
     return this.db.transaction(async (tx) => {
       const po = await this.portalRow(tx, poId, supplierId, true);
       if (po.status !== 'confirmed')
-        throw invalidState(`${PO_PORTAL_STATUS_LABELS[po.status]} 상태에서는 변경을 요청할 수 없습니다.`);
+        throw invalidState(t`${PO_PORTAL_STATUS_LABELS[po.status]} 상태에서는 변경을 요청할 수 없습니다.`);
       if (input.revision !== po.revision)
-        throw invalidState('발주가 그 사이 변경되었습니다. 화면을 새로 고치세요.');
+        throw invalidState(t`발주가 그 사이 변경되었습니다. 화면을 새로 고치세요.`);
       await this.requireNoOpenChange(tx, po.id);
       const lines = await this.lineRows(tx, po.id);
       validateChanges(
@@ -1649,15 +1697,16 @@ export class PoService {
       await this.mailOwner(
         tx,
         po,
-        `[발주 변경 요청] ${po.code} ${supplier.name}`,
-        `${supplier.name}이(가) ${po.code} 변경을 요청했습니다.\n사유: ${input.reason}\n${described.join('\n')}\n\nClaude 또는 ChatGPT에서 "${po.code} 보여줘"라고 요청해 처리하세요.`,
+        () => t`[발주 변경 요청] ${po.code} ${supplier.name}`,
+        () =>
+          t`${supplier.name}이(가) ${po.code} 변경을 요청했습니다.\n사유: ${input.reason}\n${described().join('\n')}\n\nClaude 또는 ChatGPT에서 "${po.code} 보여줘"라고 요청해 처리하세요.`,
       );
       await appendAudit(tx, {
         ...actor.audit,
         action: 'po.change.propose',
         entityType: 'purchase_order',
         entityId: po.id,
-        summary: `협력사 발주 변경 요청 ${po.code}: ${described.join('; ')}`,
+        summary: t`협력사 발주 변경 요청 ${po.code}: ${described().join('; ')}`,
         data: { reason: input.reason },
       });
       return this.portalGet(po.id, actor, tx);
@@ -1676,9 +1725,9 @@ export class PoService {
       const po = await this.portalRow(tx, poId, supplierId, true);
       const cr = await this.changeRow(tx, changeId);
       if (cr.poId !== po.id || cr.status !== 'open' || cr.initiator !== 'buyer')
-        throw invalidState('응답할 변경 요청이 아닙니다.');
+        throw invalidState(t`응답할 변경 요청이 아닙니다.`);
       if (input.decision === 'rejected' && !input.response?.trim())
-        throw new DomainError('VALIDATION', '거절 사유를 적어 주세요.');
+        throw new DomainError('VALIDATION', t`거절 사유를 적어 주세요.`);
       const lines = await this.lineRows(tx, po.id);
       const described = await this.describe(tx, lines, cr.changes);
       if (input.decision === 'accepted') {
@@ -1707,17 +1756,26 @@ export class PoService {
       await this.mailOwner(
         tx,
         po,
-        `[발주 변경 ${input.decision === 'accepted' ? '수락' : '거절'}] ${po.code} ${supplier.name}`,
-        `${supplier.name}이(가) ${po.code} 변경 요청을 ${input.decision === 'accepted' ? '수락했습니다' : '거절했습니다'}.\n${described.join('\n')}${
-          input.response ? `\n의견: ${input.response}` : ''
-        }`,
+        () =>
+          input.decision === 'accepted'
+            ? t`[발주 변경 수락] ${po.code} ${supplier.name}`
+            : t`[발주 변경 거절] ${po.code} ${supplier.name}`,
+        () =>
+          `${
+            input.decision === 'accepted'
+              ? t`${supplier.name}이(가) ${po.code} 변경 요청을 수락했습니다.`
+              : t`${supplier.name}이(가) ${po.code} 변경 요청을 거절했습니다.`
+          }\n${described().join('\n')}${input.response ? t`\n의견: ${input.response}` : ''}`,
       );
       await appendAudit(tx, {
         ...actor.audit,
         action: `po.change.${input.decision}`,
         entityType: 'purchase_order',
         entityId: po.id,
-        summary: `발주사 변경 요청 ${input.decision === 'accepted' ? '수락' : '거절'} ${po.code} (협력사)`,
+        summary:
+          input.decision === 'accepted'
+            ? t`발주사 변경 요청 수락 ${po.code} (협력사)`
+            : t`발주사 변경 요청 거절 ${po.code} (협력사)`,
       });
       return this.portalGet(po.id, actor, tx);
     });
@@ -1729,7 +1787,7 @@ export class PoService {
       const po = await this.portalRow(tx, poId, supplierId, true);
       const cr = await this.changeRow(tx, changeId);
       if (cr.poId !== po.id || cr.status !== 'open' || cr.initiator !== 'supplier')
-        throw invalidState('철회할 제안이 아닙니다.');
+        throw invalidState(t`철회할 제안이 아닙니다.`);
       await tx
         .update(poChangeRequests)
         .set({ status: 'withdrawn', decidedBy: actor.userId, decidedAt: new Date() })
@@ -1739,7 +1797,7 @@ export class PoService {
         action: 'po.change.withdraw',
         entityType: 'purchase_order',
         entityId: po.id,
-        summary: `협력사 제안 철회 ${po.code}`,
+        summary: t`협력사 제안 철회 ${po.code}`,
       });
       return this.portalGet(po.id, actor, tx);
     });
@@ -1752,13 +1810,13 @@ export class PoService {
       if (po.status !== 'confirmed')
         throw invalidState(
           po.status === 'issued'
-            ? '발주를 먼저 확인(납기 확약)해 주세요.'
-            : `${PO_PORTAL_STATUS_LABELS[po.status]} 발주입니다.`,
+            ? t`발주를 먼저 확인(납기 확약)해 주세요.`
+            : t`${PO_PORTAL_STATUS_LABELS[po.status]} 발주입니다.`,
         );
       if (input.shipDate > addDays(today(), 30) || input.shipDate < addDays(today(), -30))
-        throw new DomainError('VALIDATION', '출하일은 오늘 기준 앞뒤 30일 안이어야 합니다.');
+        throw new DomainError('VALIDATION', t`출하일은 오늘 기준 앞뒤 30일 안이어야 합니다.`);
       if (input.eta && input.eta < input.shipDate)
-        throw new DomainError('VALIDATION', '도착 예정일이 출하일보다 빠릅니다.');
+        throw new DomainError('VALIDATION', t`도착 예정일이 출하일보다 빠릅니다.`);
       const lines = await this.lineRows(tx, po.id);
       const transit = await this.inTransit(
         tx,
@@ -1767,15 +1825,16 @@ export class PoService {
       const seen = new Set<number>();
       const values: Array<{ line: LineRow; qty: number; lotNo: string | null }> = [];
       for (const r of input.lines) {
-        if (seen.has(r.lineNo)) throw new DomainError('VALIDATION', `라인 ${r.lineNo}이(가) 두 번 있습니다.`);
+        if (seen.has(r.lineNo))
+          throw new DomainError('VALIDATION', t`라인 ${r.lineNo}이(가) 두 번 있습니다.`);
         seen.add(r.lineNo);
         const line = lines.find((l) => l.lineNo === r.lineNo);
-        if (line?.status !== 'open') throw notFound('발주 라인', String(r.lineNo));
+        if (line?.status !== 'open') throw notFound(t`발주 라인`, String(r.lineNo));
         const shippable = r6(line.qty - line.receivedQty - (transit.get(line.id) ?? 0));
         if (r.qty > shippable + 1e-9)
           throw new DomainError(
             'VALIDATION',
-            `라인 ${r.lineNo}: 출하 수량 ${fmt(r.qty)}이(가) 출하 가능 수량 ${fmt(Math.max(0, shippable))}보다 많습니다.`,
+            t`라인 ${r.lineNo}: 출하 수량 ${fmt(r.qty)}이(가) 출하 가능 수량 ${fmt(Math.max(0, shippable))}보다 많습니다.`,
           );
         values.push({ line, qty: r.qty, lotNo: r.lotNo ?? null });
       }
@@ -1815,22 +1874,23 @@ export class PoService {
       await this.mailOwner(
         tx,
         po,
-        `[출하 통지] ${code} ${supplier.name} (${po.code})`,
-        `${supplier.name}이(가) ${po.code}를 출하했습니다: ${code}\n출하 ${koDate(input.shipDate)}${input.eta ? ` · 도착 예정 ${koDate(input.eta)}` : ''}${
-          input.carrier ? ` · ${input.carrier}` : ''
-        }${input.trackingNo ? ` ${input.trackingNo}` : ''}\n${values
-          .map(
-            (v) =>
-              `${v.line.lineNo}. ${names.get(v.line.itemId) ?? ''} ${fmt(v.qty)} ${v.line.uom}${v.lotNo ? ` (LOT ${v.lotNo})` : ''}`,
-          )
-          .join('\n')}`,
+        () => t`[출하 통지] ${code} ${supplier.name} (${po.code})`,
+        () =>
+          t`${supplier.name}이(가) ${po.code}를 출하했습니다: ${code}\n출하 ${koDate(input.shipDate)}${input.eta ? t` · 도착 예정 ${koDate(input.eta)}` : ''}${
+            input.carrier ? ` · ${input.carrier}` : ''
+          }${input.trackingNo ? ` ${input.trackingNo}` : ''}\n${values
+            .map(
+              (v) =>
+                `${v.line.lineNo}. ${names.get(v.line.itemId) ?? ''} ${fmt(v.qty)} ${v.line.uom}${v.lotNo ? ` (LOT ${v.lotNo})` : ''}`,
+            )
+            .join('\n')}`,
       );
       await appendAudit(tx, {
         ...actor.audit,
         action: 'asn.create',
         entityType: 'purchase_order',
         entityId: po.id,
-        summary: `출하 통지 ${code} (${po.code}): ${values.length}개 라인`,
+        summary: t`출하 통지 ${code} (${po.code}): ${values.length}개 라인`,
       });
       return this.portalGet(po.id, actor, tx);
     });
@@ -1840,8 +1900,8 @@ export class PoService {
     const supplierId = requireSupplier(actor);
     return this.db.transaction(async (tx) => {
       const [asn] = await tx.select().from(asns).where(eq(asns.id, asnId)).for('update');
-      if (!asn || asn.supplierId !== supplierId) throw notFound('출하 통지', asnId);
-      if (asn.status !== 'shipped') throw invalidState(`${ASN_STATUS_LABELS[asn.status]} 상태입니다.`);
+      if (!asn || asn.supplierId !== supplierId) throw notFound(t`출하 통지`, asnId);
+      if (asn.status !== 'shipped') throw invalidState(t`${ASN_STATUS_LABELS[asn.status]} 상태입니다.`);
       const rows = await tx.select().from(asnLines).where(eq(asnLines.asnId, asn.id));
       for (const r of rows) {
         await tx
@@ -1857,15 +1917,15 @@ export class PoService {
       await this.mailOwner(
         tx,
         po,
-        `[출하 통지 취소] ${asn.code} (${po.code})`,
-        `협력사가 ${asn.code} 출하 통지를 취소했습니다.`,
+        () => t`[출하 통지 취소] ${asn.code} (${po.code})`,
+        () => t`협력사가 ${asn.code} 출하 통지를 취소했습니다.`,
       );
       await appendAudit(tx, {
         ...actor.audit,
         action: 'asn.cancel',
         entityType: 'purchase_order',
         entityId: po.id,
-        summary: `출하 통지 취소 ${asn.code}`,
+        summary: t`출하 통지 취소 ${asn.code}`,
       });
       return this.portalGet(po.id, actor, tx);
     });
@@ -1875,8 +1935,8 @@ export class PoService {
     const supplierId = requireSupplier(actor);
     return this.db.transaction(async (tx) => {
       const [asn] = await tx.select().from(asns).where(eq(asns.id, asnId)).for('update');
-      if (!asn || asn.supplierId !== supplierId) throw notFound('출하 통지', asnId);
-      if (asn.status !== 'shipped') throw invalidState(`${ASN_STATUS_LABELS[asn.status]} 상태입니다.`);
+      if (!asn || asn.supplierId !== supplierId) throw notFound(t`출하 통지`, asnId);
+      if (asn.status !== 'shipped') throw invalidState(t`${ASN_STATUS_LABELS[asn.status]} 상태입니다.`);
       const stored = await this.store.put(tx, {
         data: file.data,
         name: file.name,
@@ -1892,7 +1952,7 @@ export class PoService {
         action: 'asn.packing.upload',
         entityType: 'purchase_order',
         entityId: asn.poId,
-        summary: `포장 명세서 업로드 ${asn.code}: ${stored.originalName}`,
+        summary: t`포장 명세서 업로드 ${asn.code}: ${stored.originalName}`,
       });
       return this.portalGet(asn.poId, actor, tx);
     });
@@ -1914,13 +1974,13 @@ export class PoService {
   private async newLine(tx: DbOrTx, supplierId: string, currency: string, l: PoNewLine) {
     const item = await this.itemRow(tx, l.item);
     if (item.status !== 'active')
-      throw invalidState(`${item.code} ${item.name}은(는) 사용 중인 품목이 아닙니다.`);
+      throw invalidState(t`${item.code} ${item.name}은(는) 사용 중인 품목이 아닙니다.`);
     const master = await this.masterPrice(tx, item.id, supplierId, currency, l.qty);
     const unitPrice = l.unitPrice ?? master?.unitPrice;
     if (unitPrice === undefined) {
       throw new DomainError(
         'VALIDATION',
-        `${item.code} ${item.name}: 단가 마스터에 이 협력사의 유효한 ${currency} 단가가 없습니다. unitPrice를 지정하세요.`,
+        t`${item.code} ${item.name}: 단가 마스터에 이 협력사의 유효한 ${currency} 단가가 없습니다. unitPrice를 지정하세요.`,
       );
     }
     return {
@@ -2114,7 +2174,7 @@ export class PoService {
             needDate: l.needDate,
             priceRecordId: l.priceRecordId,
             rfxAwardId: l.rfxAwardId,
-            note: l.note ? `${l.note} (라인 ${l.lineNo} 분할)` : `라인 ${l.lineNo} 분할`,
+            note: l.note ? t`${l.note} (라인 ${l.lineNo} 분할)` : t`라인 ${l.lineNo} 분할`,
             ...setDate(p.date),
           });
         }
@@ -2146,7 +2206,8 @@ export class PoService {
       ...lines.map((l) => l.itemId),
       ...changes.flatMap((c) => (c.op === 'add' ? [c.itemId] : [])),
     ]);
-    return describeChanges(lines, changes, names);
+    // A function, so mail renders it in each recipient's language.
+    return () => describeChanges(lines, changes, names);
   }
 
   private async closeOpenChanges(tx: DbOrTx, poId: string, why: string) {
@@ -2164,8 +2225,8 @@ export class PoService {
     if (open)
       throw invalidState(
         open.initiator === 'supplier'
-          ? '협력사 제안이 검토를 기다리고 있습니다. 먼저 수락하거나 거절하세요.'
-          : '발주사 변경 요청이 응답을 기다리고 있습니다.',
+          ? t`협력사 제안이 검토를 기다리고 있습니다. 먼저 수락하거나 거절하세요.`
+          : t`발주사 변경 요청이 응답을 기다리고 있습니다.`,
       );
   }
 
@@ -2284,7 +2345,9 @@ export class PoService {
         late: !!l.promisedDate && l.promisedDate > l.needDate,
         status: l.status,
         state,
-        stateLabel: { open: '미입고', partial: '부분 입고', received: '입고 완료', cancelled: '취소' }[state],
+        stateLabel: { open: t`미입고`, partial: t`부분 입고`, received: t`입고 완료`, cancelled: t`취소` }[
+          state
+        ],
         receivedQty: l.receivedQty,
         rejectedQty: l.rejectedQty,
         inTransitQty: inT,
@@ -2318,9 +2381,9 @@ export class PoService {
       id: c.id,
       seq: c.seq,
       initiator: c.initiator,
-      initiatorLabel: c.initiator === 'buyer' ? '발주사' : '협력사',
+      initiatorLabel: c.initiator === 'buyer' ? t`발주사` : t`협력사`,
       kind: c.kind,
-      kindLabel: c.kind === 'confirmation' ? '납기 확인 제안' : '변경 요청',
+      kindLabel: c.kind === 'confirmation' ? t`납기 확인 제안` : t`변경 요청`,
       status: c.status,
       statusLabel: PO_CHANGE_STATUS_LABELS[c.status],
       reason: c.reason,
@@ -2355,14 +2418,14 @@ export class PoService {
       : [];
     const open = changes.find((c) => c.status === 'open');
     const warnings: string[] = [];
-    if (open?.initiator === 'supplier') warnings.push(`협력사가 보낸 ${open.kindLabel}을 검토해 주세요.`);
-    if (open?.initiator === 'buyer') warnings.push('보낸 변경 요청에 협력사 응답을 기다리고 있습니다.');
-    if (summary!.overdueLines) warnings.push(`납기가 지난 라인이 ${summary!.overdueLines}개 있습니다.`);
+    if (open?.initiator === 'supplier') warnings.push(t`협력사가 보낸 ${open.kindLabel}을 검토해 주세요.`);
+    if (open?.initiator === 'buyer') warnings.push(t`보낸 변경 요청에 협력사 응답을 기다리고 있습니다.`);
+    if (summary!.overdueLines) warnings.push(t`납기가 지난 라인이 ${summary!.overdueLines}개 있습니다.`);
     const lateLines = lines.filter((l) => l.late && l.status === 'open');
     if (lateLines.length)
-      warnings.push(`요청일보다 늦게 확약된 라인: ${lateLines.map((l) => l.lineNo).join(', ')}`);
+      warnings.push(t`요청일보다 늦게 확약된 라인: ${lateLines.map((l) => l.lineNo).join(', ')}`);
     if (po.status === 'issued' && po.ackDueDate && po.ackDueDate < today())
-      warnings.push(`확인 기한(${po.ackDueDate})이 지났습니다.`);
+      warnings.push(t`확인 기한(${po.ackDueDate})이 지났습니다.`);
     if (LIVE.includes(po.status)) {
       const held = await this.quality?.holdsClose(db, po.id);
       if (held) warnings.push(held);
@@ -2536,7 +2599,7 @@ export class PoService {
 
   private async row(db: DbOrTx, id: string) {
     const [r] = await db.select().from(purchaseOrders).where(eq(purchaseOrders.id, id)).limit(1);
-    if (!r) throw notFound('발주', id);
+    if (!r) throw notFound(t`발주`, id);
     return r;
   }
 
@@ -2547,7 +2610,7 @@ export class PoService {
       .where(eq(purchaseOrders.id, id))
       .for('update')
       .limit(1);
-    if (!r) throw notFound('발주', id);
+    if (!r) throw notFound(t`발주`, id);
     return r;
   }
 
@@ -2564,13 +2627,13 @@ export class PoService {
       )
       .limit(1);
     const [r] = lock ? await q.for('update') : await q;
-    if (!r) throw notFound('발주', id);
+    if (!r) throw notFound(t`발주`, id);
     return r;
   }
 
   private async changeRow(db: DbOrTx, id: string) {
     const [r] = await db.select().from(poChangeRequests).where(eq(poChangeRequests.id, id)).limit(1);
-    if (!r) throw notFound('변경 요청', id);
+    if (!r) throw notFound(t`변경 요청`, id);
     return r;
   }
 
@@ -2581,13 +2644,13 @@ export class PoService {
       .from(suppliers)
       .where(isUuid ? eq(suppliers.id, ref) : eq(suppliers.code, ref.toUpperCase()))
       .limit(1);
-    if (!s) throw notFound('협력사', ref);
+    if (!s) throw notFound(t`협력사`, ref);
     return s;
   }
 
   private async supplierById(db: DbOrTx, id: string) {
     const [s] = await db.select().from(suppliers).where(eq(suppliers.id, id)).limit(1);
-    if (!s) throw notFound('협력사', id);
+    if (!s) throw notFound(t`협력사`, id);
     return s;
   }
 
@@ -2598,7 +2661,7 @@ export class PoService {
       .from(items)
       .where(isUuid ? eq(items.id, ref) : eq(items.code, ref))
       .limit(1);
-    if (!i) throw notFound('품목', ref);
+    if (!i) throw notFound(t`품목`, ref);
     return i;
   }
 
@@ -2616,13 +2679,13 @@ export class PoService {
     return rows.map((r) => r.email);
   }
 
-  private async mailSupplier(tx: DbOrTx, po: PoRow, subject: string, body: string) {
+  private async mailSupplier(tx: DbOrTx, po: PoRow, subject: () => string, body: () => string) {
     for (const to of await this.supplierRecipients(tx, po.supplierId)) {
       await queueMail(tx, { to, subject, body, relatedType: 'purchase_order', relatedId: po.id });
     }
   }
 
-  private async mailOwner(tx: DbOrTx, po: PoRow, subject: string, body: string) {
+  private async mailOwner(tx: DbOrTx, po: PoRow, subject: () => string, body: () => string) {
     if (!po.ownerId) return;
     const [owner] = await tx
       .select({ email: users.email, status: users.status })
@@ -2656,31 +2719,32 @@ export function validateChanges(
   let cancelled = 0;
   for (const c of changes) {
     if (c.op === 'add') {
-      if (by !== 'buyer') throw new DomainError('VALIDATION', '라인 추가는 발주사만 할 수 있습니다.');
+      if (by !== 'buyer') throw new DomainError('VALIDATION', t`라인 추가는 발주사만 할 수 있습니다.`);
       continue;
     }
     const l = lines.find((x) => x.lineNo === c.lineNo);
-    if (!l) throw new DomainError('VALIDATION', `라인 ${c.lineNo}이(가) 없습니다.`);
-    if (l.status !== 'open') throw new DomainError('VALIDATION', `라인 ${c.lineNo}은(는) 취소된 라인입니다.`);
+    if (!l) throw new DomainError('VALIDATION', t`라인 ${c.lineNo}이(가) 없습니다.`);
+    if (l.status !== 'open')
+      throw new DomainError('VALIDATION', t`라인 ${c.lineNo}은(는) 취소된 라인입니다.`);
     if (touched.has(c.lineNo))
-      throw new DomainError('VALIDATION', `라인 ${c.lineNo}에 변경이 두 번 있습니다.`);
+      throw new DomainError('VALIDATION', t`라인 ${c.lineNo}에 변경이 두 번 있습니다.`);
     touched.add(c.lineNo);
     const moving = l.receivedQty + l.rejectedQty + (transit.get(l.id) ?? 0) > 0;
     if (c.op === 'cancel') {
       if (moving)
         throw new DomainError(
           'VALIDATION',
-          `라인 ${c.lineNo}은(는) 이미 출하·입고되어 취소할 수 없습니다. 수량을 줄이세요.`,
+          t`라인 ${c.lineNo}은(는) 이미 출하·입고되어 취소할 수 없습니다. 수량을 줄이세요.`,
         );
       cancelled++;
     } else if (c.op === 'split') {
       if (moving)
-        throw new DomainError('VALIDATION', `라인 ${c.lineNo}은(는) 이미 출하·입고되어 분할할 수 없습니다.`);
+        throw new DomainError('VALIDATION', t`라인 ${c.lineNo}은(는) 이미 출하·입고되어 분할할 수 없습니다.`);
       const sum = r6(c.parts.reduce((a, p) => a + p.qty, 0));
       if (Math.abs(sum - l.qty) > 1e-6)
         throw new DomainError(
           'VALIDATION',
-          `라인 ${c.lineNo} 분할 수량 합계 ${fmt(sum)}이(가) 발주 수량 ${fmt(l.qty)}과 다릅니다.`,
+          t`라인 ${c.lineNo} 분할 수량 합계 ${fmt(sum)}이(가) 발주 수량 ${fmt(l.qty)}과 다릅니다.`,
         );
     } else {
       if (c.qty !== undefined) {
@@ -2688,55 +2752,55 @@ export function validateChanges(
         if (c.qty < floor - 1e-9)
           throw new DomainError(
             'VALIDATION',
-            `라인 ${c.lineNo}: 수량은 입고·출하된 ${fmt(floor)}보다 적을 수 없습니다.`,
+            t`라인 ${c.lineNo}: 수량은 입고·출하된 ${fmt(floor)}보다 적을 수 없습니다.`,
           );
       }
       if (by === 'supplier' && c.needDate !== undefined)
         throw new DomainError(
           'VALIDATION',
-          '요청 납기일은 발주사만 바꿀 수 있습니다. 확약일(promisedDate)을 제안하세요.',
+          t`요청 납기일은 발주사만 바꿀 수 있습니다. 확약일(promisedDate)을 제안하세요.`,
         );
       if (by === 'buyer' && c.promisedDate !== undefined)
-        throw new DomainError('VALIDATION', '확약일은 협력사가 정합니다. 요청 납기일(needDate)을 바꾸세요.');
+        throw new DomainError('VALIDATION', t`확약일은 협력사가 정합니다. 요청 납기일(needDate)을 바꾸세요.`);
       if (
         c.qty === undefined &&
         c.unitPrice === undefined &&
         c.needDate === undefined &&
         c.promisedDate === undefined
       )
-        throw new DomainError('VALIDATION', `라인 ${c.lineNo}에 바꿀 내용이 없습니다.`);
+        throw new DomainError('VALIDATION', t`라인 ${c.lineNo}에 바꿀 내용이 없습니다.`);
     }
   }
   const open = lines.filter((l) => l.status === 'open').length;
   const added = changes.filter((c) => c.op === 'add').length;
   if (open - cancelled + added <= 0)
-    throw new DomainError('VALIDATION', '모든 라인을 취소할 수는 없습니다. 발주 취소(po_cancel)를 쓰세요.');
+    throw new DomainError('VALIDATION', t`모든 라인을 취소할 수는 없습니다. 발주 취소(po_cancel)를 쓰세요.`);
 }
 
 export function describeChanges(lines: LineRow[], changes: PoChange[], names: Map<string, string>): string[] {
   return changes.map((c) => {
     if (c.op === 'add')
-      return `추가: ${names.get(c.itemId) ?? c.itemId} ${fmt(c.qty)} × ${fmt(c.unitPrice)} · 납기 ${c.needDate}`;
+      return t`추가: ${names.get(c.itemId) ?? c.itemId} ${fmt(c.qty)} × ${fmt(c.unitPrice)} · 납기 ${c.needDate}`;
     const l = lines.find((x) => x.lineNo === c.lineNo);
-    const head = `라인 ${c.lineNo}${l ? ` ${names.get(l.itemId) ?? ''}` : ''}`;
-    if (c.op === 'cancel') return `${head}: 취소`;
+    const head = t`라인 ${c.lineNo}${l ? ` ${names.get(l.itemId) ?? ''}` : ''}`;
+    if (c.op === 'cancel') return t`${head}: 취소`;
     if (c.op === 'split')
-      return `${head}: 분할 ${c.parts.map((p) => `${fmt(p.qty)} @ ${p.date}`).join(' / ')}`;
+      return t`${head}: 분할 ${c.parts.map((p) => `${fmt(p.qty)} @ ${p.date}`).join(' / ')}`;
     const parts: string[] = [];
-    if (c.qty !== undefined) parts.push(`수량 ${l ? fmt(l.qty) : '?'} → ${fmt(c.qty)}`);
-    if (c.unitPrice !== undefined) parts.push(`단가 ${l ? fmt(l.unitPrice) : '?'} → ${fmt(c.unitPrice)}`);
-    if (c.needDate !== undefined) parts.push(`납기 ${l?.needDate ?? '?'} → ${c.needDate}`);
+    if (c.qty !== undefined) parts.push(t`수량 ${l ? fmt(l.qty) : '?'} → ${fmt(c.qty)}`);
+    if (c.unitPrice !== undefined) parts.push(t`단가 ${l ? fmt(l.unitPrice) : '?'} → ${fmt(c.unitPrice)}`);
+    if (c.needDate !== undefined) parts.push(t`납기 ${l?.needDate ?? '?'} → ${c.needDate}`);
     if (c.promisedDate !== undefined)
       parts.push(
         l && c.promisedDate !== l.needDate
-          ? `확약 ${c.promisedDate} (요청 ${l.needDate})`
-          : `확약 ${c.promisedDate}`,
+          ? t`확약 ${c.promisedDate} (요청 ${l.needDate})`
+          : t`확약 ${c.promisedDate}`,
       );
     return `${head}: ${parts.join(', ')}`;
   });
 }
 
 function requireSupplier(actor: Actor): string {
-  if (!actor.supplierId) throw forbidden('협력사 사용자만 이용할 수 있습니다.');
+  if (!actor.supplierId) throw forbidden(t`협력사 사용자만 이용할 수 있습니다.`);
   return actor.supplierId;
 }

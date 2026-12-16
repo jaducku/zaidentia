@@ -1,17 +1,24 @@
 import { createHash } from 'node:crypto';
 import type { ContractClauseContent, ContractVersionContent } from '@zaidentia/db';
 import { CONTRACT_KIND_LABELS, type ContractKind } from '@zaidentia/shared';
+import { intlLocale, localized, t } from '@zaidentia/shared/i18n';
 
 const PLACEHOLDER = /\{\{\s*([A-Za-z0-9_.\-가-힣]+)\s*\}\}/g;
 
 type Header = ContractVersionContent['header'];
 
+/** A date as people read it in the current locale (`2026년 1월 5일`, `January 5, 2026`). */
 export function koDate(iso: string) {
   const [y, m, d] = iso.split('-').map(Number);
-  return `${y}년 ${m}월 ${d}일`;
+  return new Date(Date.UTC(y!, m! - 1, d!)).toLocaleDateString(intlLocale(), {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
 }
 
-const money = (n: number) => n.toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+const money = (n: number) => n.toLocaleString(intlLocale(), { maximumFractionDigits: 2 });
 
 /** Values the `{{...}}` placeholders resolve to. Missing or empty values stay unresolved. */
 export function placeholderValues(h: Header, variables: Record<string, string>, code: string) {
@@ -24,7 +31,7 @@ export function placeholderValues(h: Header, variables: Record<string, string>, 
     'contract.title': h.title,
     'contract.kind': CONTRACT_KIND_LABELS[h.kind as ContractKind] ?? h.kind,
     'contract.startDate': koDate(h.startDate),
-    'contract.endDate': h.endDate ? koDate(h.endDate) : '해지 시',
+    'contract.endDate': h.endDate ? koDate(h.endDate) : t`해지 시`,
     'contract.amount': h.amount !== null ? `${money(h.amount)} ${h.currency}` : null,
     'contract.currency': h.currency,
     'contract.paymentTerms': h.paymentTerms,
@@ -33,10 +40,10 @@ export function placeholderValues(h: Header, variables: Record<string, string>, 
     'contract.renewalMonths': h.renewalMonths !== null ? String(h.renewalMonths) : null,
     'contract.renewalText':
       h.endDate === null
-        ? '어느 당사자든 상대방에게 서면으로 통지하여 본 계약을 끝낼 수 있다.'
+        ? t`어느 당사자든 상대방에게 서면으로 통지하여 본 계약을 끝낼 수 있다.`
         : h.autoRenew && h.renewalMonths
-          ? `기간 만료 ${h.noticeDays}일 전까지 어느 당사자도 서면으로 갱신 거절을 통지하지 않으면 본 계약은 같은 조건으로 ${h.renewalMonths}개월씩 연장된다.`
-          : '기간이 끝나면 본 계약은 종료되며, 갱신하려면 새로 계약을 맺는다.',
+          ? t`기간 만료 ${h.noticeDays}일 전까지 어느 당사자도 서면으로 갱신 거절을 통지하지 않으면 본 계약은 같은 조건으로 ${h.renewalMonths}개월씩 연장된다.`
+          : t`기간이 끝나면 본 계약은 종료되며, 갱신하려면 새로 계약을 맺는다.`,
   };
   for (const [k, v] of Object.entries(variables)) values[`var.${k}`] = v;
   return values;
@@ -87,7 +94,7 @@ export function contentHash(content: ContractVersionContent) {
   return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
 }
 
-export const HEADER_LABELS: Record<keyof Header, string> = {
+export const HEADER_LABELS: Record<keyof Header, string> = localized({
   title: '계약명',
   kind: '계약 유형',
   buyerName: '발주사',
@@ -103,7 +110,7 @@ export const HEADER_LABELS: Record<keyof Header, string> = {
   currency: '통화',
   paymentTerms: '지급 조건',
   deliveryTerms: '납품 조건',
-};
+});
 
 export type LineDiff = Array<{ op: 'same' | 'add' | 'del'; text: string }>;
 
@@ -113,10 +120,10 @@ export function lineDiff(a: string, b: string): LineDiff {
   const y = b.split('\n');
   const n = x.length;
   const m = y.length;
-  const t: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  const tbl: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
   for (let i = n - 1; i >= 0; i--) {
     for (let j = m - 1; j >= 0; j--) {
-      t[i]![j] = x[i] === y[j] ? t[i + 1]![j + 1]! + 1 : Math.max(t[i + 1]![j]!, t[i]![j + 1]!);
+      tbl[i]![j] = x[i] === y[j] ? tbl[i + 1]![j + 1]! + 1 : Math.max(tbl[i + 1]![j]!, tbl[i]![j + 1]!);
     }
   }
   const out: LineDiff = [];
@@ -127,7 +134,7 @@ export function lineDiff(a: string, b: string): LineDiff {
       out.push({ op: 'same', text: x[i]! });
       i++;
       j++;
-    } else if (t[i + 1]![j]! >= t[i]![j + 1]!) {
+    } else if (tbl[i + 1]![j]! >= tbl[i]![j + 1]!) {
       out.push({ op: 'del', text: x[i++]! });
     } else {
       out.push({ op: 'add', text: y[j++]! });

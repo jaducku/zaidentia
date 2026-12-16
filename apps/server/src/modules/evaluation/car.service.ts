@@ -30,6 +30,7 @@ import {
   type PortalCarCompletionInput,
   type PortalCarPlanInput,
 } from '@zaidentia/shared';
+import { t } from '@zaidentia/shared/i18n';
 import { and, asc, count, desc, eq, inArray, isNull, lt, ne, or, type SQL } from 'drizzle-orm';
 import { appendAudit } from '../../platform/audit.js';
 import { DomainError, forbidden, invalidState, notFound } from '../../platform/errors.js';
@@ -192,10 +193,10 @@ export class CarService {
           .innerJoin(evaluationCycles, eq(evaluationCycles.id, evaluationScorecards.cycleId))
           .where(eq(evaluationScorecards.id, input.scorecardId))
           .limit(1);
-        if (!sc) throw notFound('평가 결과', input.scorecardId);
+        if (!sc) throw notFound(t`평가 결과`, input.scorecardId);
         supplierId = sc.sc.supplierId;
         if (!['published', 'review', 'approving'].includes(sc.cycle.status)) {
-          throw invalidState('점수가 확정된(검토 이후) 평가 결과에서만 만들 수 있습니다.');
+          throw invalidState(t`점수가 확정된(검토 이후) 평가 결과에서만 만들 수 있습니다.`);
         }
         const weak = input.findings ? [] : ((await this.weakCriteria?.(tx, sc.sc.id)) ?? []);
         prefill = evaluationPrefill(
@@ -206,13 +207,13 @@ export class CarService {
         );
       } else {
         if (!input.supplier)
-          throw new DomainError('VALIDATION', '협력사(supplier)나 scorecardId가 필요합니다.');
+          throw new DomainError('VALIDATION', t`협력사(supplier)나 scorecardId가 필요합니다.`);
         supplierId = (await this.supplierRow(tx, input.supplier)).id;
       }
       const title = input.title ?? prefill?.title;
       const description = input.description ?? prefill?.description;
       if (!title || !description) {
-        throw new DomainError('VALIDATION', '제목(title)과 문제·요구 내용(description)을 주세요.');
+        throw new DomainError('VALIDATION', t`제목(title)과 문제·요구 내용(description)을 주세요.`);
       }
       return this.detail(
         tx,
@@ -280,7 +281,7 @@ export class CarService {
       action: 'car.create',
       entityType: 'car',
       entityId: row!.id,
-      summary: `시정조치 요구 작성 ${code}: ${v.title}`,
+      summary: t`시정조치 요구 작성 ${code}: ${v.title}`,
       data: { source: v.source, scorecardId: v.scorecardId },
     });
     return row!;
@@ -301,22 +302,22 @@ export class CarService {
         if (input.completionDueDate !== undefined) set.completionDueDate = input.completionDueDate;
       } else {
         if (content.some((k) => input[k] !== undefined)) {
-          throw invalidState('발행한 시정조치 요구의 내용은 바꿀 수 없습니다. 기한만 조정할 수 있습니다.');
+          throw invalidState(t`발행한 시정조치 요구의 내용은 바꿀 수 없습니다. 기한만 조정할 수 있습니다.`);
         }
         if (!CAR_OPEN.includes(car.status))
-          throw invalidState(`${CAR_STATUS_LABELS[car.status]} 상태입니다.`);
+          throw invalidState(t`${CAR_STATUS_LABELS[car.status]} 상태입니다.`);
         if (input.responseDueDate !== undefined) {
           if (car.status !== 'issued')
-            throw invalidState('계획 회신 기한은 계획 회신 대기 중에만 바꿀 수 있습니다.');
+            throw invalidState(t`계획 회신 기한은 계획 회신 대기 중에만 바꿀 수 있습니다.`);
           if (!input.responseDueDate)
-            throw new DomainError('VALIDATION', '발행된 요구에는 회신 기한이 필요합니다.');
+            throw new DomainError('VALIDATION', t`발행된 요구에는 회신 기한이 필요합니다.`);
           set.responseDueDate = input.responseDueDate;
         }
         if (input.completionDueDate !== undefined) {
           if (!['in_progress', 'completion_submitted'].includes(car.status)) {
-            throw invalidState('완료 기한은 개선 진행 중에만 바꿀 수 있습니다.');
+            throw invalidState(t`완료 기한은 개선 진행 중에만 바꿀 수 있습니다.`);
           }
-          if (!input.completionDueDate) throw new DomainError('VALIDATION', '완료 기한이 필요합니다.');
+          if (!input.completionDueDate) throw new DomainError('VALIDATION', t`완료 기한이 필요합니다.`);
           set.completionDueDate = input.completionDueDate;
         }
       }
@@ -328,15 +329,15 @@ export class CarService {
         .where(eq(correctiveActions.id, car.id))
         .returning();
       if (car.status !== 'draft') {
-        const what =
+        const what = () =>
           set.responseDueDate !== undefined
-            ? `개선 계획 회신 기한: ${koDate(set.responseDueDate!)}`
-            : `개선 완료 기한: ${koDate(set.completionDueDate!)}`;
+            ? t`개선 계획 회신 기한: ${koDate(set.responseDueDate!)}`
+            : t`개선 완료 기한: ${koDate(set.completionDueDate!)}`;
         await this.mailSupplier(
           tx,
           car,
-          `[시정조치 기한 변경] ${car.title}`,
-          `${car.code} "${car.title}"\n${what}\n${this.link(car.id)}`,
+          () => t`[시정조치 기한 변경] ${car.title}`,
+          () => `${car.code} "${car.title}"\n${what()}\n${this.link(car.id)}`,
         );
       }
       await appendAudit(tx, {
@@ -344,7 +345,7 @@ export class CarService {
         action: 'car.update',
         entityType: 'car',
         entityId: car.id,
-        summary: `시정조치 요구 수정 ${car.code}`,
+        summary: t`시정조치 요구 수정 ${car.code}`,
         data: { fields: Object.keys(set) },
       });
       return this.detail(tx, next!);
@@ -392,14 +393,14 @@ export class CarService {
   ): Promise<CarRow> {
     {
       if (car.status !== 'draft')
-        throw invalidState(`${CAR_STATUS_LABELS[car.status]} 상태에서는 발행할 수 없습니다.`);
+        throw invalidState(t`${CAR_STATUS_LABELS[car.status]} 상태에서는 발행할 수 없습니다.`);
       const due = input.responseDueDate ?? car.responseDueDate ?? addDays(today(), DEFAULT_PLAN_DAYS);
-      if (due < today()) throw new DomainError('VALIDATION', '회신 기한이 이미 지났습니다.');
+      if (due < today()) throw new DomainError('VALIDATION', t`회신 기한이 이미 지났습니다.`);
       const supplier = await this.supplierById(tx, car.supplierId);
       if (!(await this.supplierRecipients(tx, car.supplierId)).length) {
         throw new DomainError(
           'VALIDATION',
-          `${supplier.name}에 활성 포털 계정이 없어 회신을 받을 수 없습니다. 먼저 협력사 포털 사용자를 등록하세요.`,
+          t`${supplier.name}에 활성 포털 계정이 없어 회신을 받을 수 없습니다. 먼저 협력사 포털 사용자를 등록하세요.`,
         );
       }
       const now = new Date();
@@ -411,19 +412,20 @@ export class CarService {
       await this.mailSupplier(
         tx,
         car,
-        `[시정조치 요구] ${car.title}`,
-        `${car.code} "${car.title}" (${CAR_SEVERITY_LABELS[car.severity]})\n\n${car.description}\n${
-          car.findings.length
-            ? `\n지적 사항:\n${car.findings.map((f, i) => `${i + 1}. ${f.title}${f.detail ? ` — ${f.detail}` : ''}`).join('\n')}\n`
-            : ''
-        }\n${koDate(due)}까지 협력사 포털에서 개선 계획(원인 분석, 시정·재발 방지 대책, 완료 목표일)을 제출해 주세요.\n${this.link(car.id)}`,
+        () => t`[시정조치 요구] ${car.title}`,
+        () =>
+          t`${car.code} "${car.title}" (${CAR_SEVERITY_LABELS[car.severity]})\n\n${car.description}\n${
+            car.findings.length
+              ? t`\n지적 사항:\n${car.findings.map((f, i) => `${i + 1}. ${f.title}${f.detail ? ` — ${f.detail}` : ''}`).join('\n')}\n`
+              : ''
+          }\n${koDate(due)}까지 협력사 포털에서 개선 계획(원인 분석, 시정·재발 방지 대책, 완료 목표일)을 제출해 주세요.\n${this.link(car.id)}`,
       );
       await appendAudit(tx, {
         ...actor.audit,
         action: 'car.issue',
         entityType: 'car',
         entityId: car.id,
-        summary: `시정조치 요구 발행 ${car.code} → ${supplier.name} (회신 기한 ${due})`,
+        summary: t`시정조치 요구 발행 ${car.code} → ${supplier.name} (회신 기한 ${due})`,
         data: { reason: input.reason ?? null },
       });
       return next!;
@@ -435,7 +437,7 @@ export class CarService {
     return this.db.transaction(async (tx) => {
       const car = await this.lock(tx, input.carId);
       if (car.status !== 'plan_submitted' && car.status !== 'completion_submitted') {
-        throw invalidState(`검토할 회신이 없습니다 (현재: ${CAR_STATUS_LABELS[car.status]}).`);
+        throw invalidState(t`검토할 회신이 없습니다 (현재: ${CAR_STATUS_LABELS[car.status]}).`);
       }
       const kind = car.status === 'plan_submitted' ? 'plan' : 'completion';
       const [resp] = await tx
@@ -446,7 +448,7 @@ export class CarService {
         )
         .orderBy(desc(carResponses.round))
         .limit(1);
-      if (!resp) throw invalidState('검토할 회신이 없습니다.');
+      if (!resp) throw invalidState(t`검토할 회신이 없습니다.`);
       const now = new Date();
       await tx
         .update(carResponses)
@@ -460,24 +462,25 @@ export class CarService {
       const day = today();
       const grace = addDays(day, RETURN_GRACE_DAYS);
       let set: Partial<typeof correctiveActions.$inferInsert>;
-      let mail: string;
+      let mail: () => string;
       if (kind === 'plan' && input.decision === 'accepted') {
         const due = input.completionDueDate ?? resp.content.targetDate ?? grace;
         if (due < day)
-          throw new DomainError('VALIDATION', '완료 기한이 이미 지났습니다. completionDueDate를 주세요.');
+          throw new DomainError('VALIDATION', t`완료 기한이 이미 지났습니다. completionDueDate를 주세요.`);
         set = { status: 'in_progress', completionDueDate: due };
-        mail = `개선 계획이 승인되었습니다. ${koDate(due)}까지 개선을 마치고 협력사 포털에서 완료 보고(증빙 첨부)를 제출해 주세요.`;
+        mail = () =>
+          t`개선 계획이 승인되었습니다. ${koDate(due)}까지 개선을 마치고 협력사 포털에서 완료 보고(증빙 첨부)를 제출해 주세요.`;
       } else if (kind === 'plan') {
         const due = !car.responseDueDate || car.responseDueDate < grace ? grace : car.responseDueDate;
         set = { status: 'issued', responseDueDate: due };
-        mail = `개선 계획이 반려되었습니다. 검토 의견을 반영해 ${koDate(due)}까지 다시 제출해 주세요.`;
+        mail = () => t`개선 계획이 반려되었습니다. 검토 의견을 반영해 ${koDate(due)}까지 다시 제출해 주세요.`;
       } else if (input.decision === 'accepted') {
         set = { status: 'closed', closedAt: now, closeComment: input.comment };
-        mail = '개선 완료가 확인되어 시정조치 요구를 종결합니다. 협조에 감사드립니다.';
+        mail = () => t`개선 완료가 확인되어 시정조치 요구를 종결합니다. 협조에 감사드립니다.`;
       } else {
         const due = !car.completionDueDate || car.completionDueDate < grace ? grace : car.completionDueDate;
         set = { status: 'in_progress', completionDueDate: due };
-        mail = `완료 보고가 반려되었습니다. 검토 의견을 반영해 ${koDate(due)}까지 다시 보고해 주세요.`;
+        mail = () => t`완료 보고가 반려되었습니다. 검토 의견을 반영해 ${koDate(due)}까지 다시 보고해 주세요.`;
       }
       const [next] = await tx
         .update(correctiveActions)
@@ -487,15 +490,27 @@ export class CarService {
       await this.mailSupplier(
         tx,
         car,
-        `[시정조치 ${input.decision === 'accepted' ? (kind === 'plan' ? '계획 승인' : '종결') : '반려'}] ${car.title}`,
-        `${car.code} "${car.title}"\n${mail}\n\n검토 의견: ${input.comment}\n${this.link(car.id)}`,
+        () =>
+          input.decision !== 'accepted'
+            ? t`[시정조치 반려] ${car.title}`
+            : kind === 'plan'
+              ? t`[시정조치 계획 승인] ${car.title}`
+              : t`[시정조치 종결] ${car.title}`,
+        () => t`${car.code} "${car.title}"\n${mail()}\n\n검토 의견: ${input.comment}\n${this.link(car.id)}`,
       );
       await appendAudit(tx, {
         ...actor.audit,
         action: `car.${kind}.${input.decision === 'accepted' ? 'accept' : 'reject'}`,
         entityType: 'car',
         entityId: car.id,
-        summary: `시정조치 ${kind === 'plan' ? '계획' : '완료 보고'} ${input.decision === 'accepted' ? '승인' : '반려'} ${car.code} (${resp.round}차)`,
+        summary:
+          kind === 'plan'
+            ? input.decision === 'accepted'
+              ? t`시정조치 계획 승인 ${car.code} (${resp.round}차)`
+              : t`시정조치 계획 반려 ${car.code} (${resp.round}차)`
+            : input.decision === 'accepted'
+              ? t`시정조치 완료 보고 승인 ${car.code} (${resp.round}차)`
+              : t`시정조치 완료 보고 반려 ${car.code} (${resp.round}차)`,
         data: { comment: input.comment },
       });
       return this.detail(tx, next!);
@@ -507,7 +522,7 @@ export class CarService {
     return this.db.transaction(async (tx) => {
       const car = await this.lock(tx, input.carId);
       if (car.status === 'closed' || car.status === 'cancelled') {
-        throw invalidState(`${CAR_STATUS_LABELS[car.status]} 상태입니다.`);
+        throw invalidState(t`${CAR_STATUS_LABELS[car.status]} 상태입니다.`);
       }
       const now = new Date();
       const [next] = await tx
@@ -519,8 +534,8 @@ export class CarService {
         await this.mailSupplier(
           tx,
           car,
-          `[시정조치 요구 취소] ${car.title}`,
-          `${car.code} "${car.title}" 요구를 취소합니다.\n사유: ${input.reason}`,
+          () => t`[시정조치 요구 취소] ${car.title}`,
+          () => t`${car.code} "${car.title}" 요구를 취소합니다.\n사유: ${input.reason}`,
         );
       }
       await appendAudit(tx, {
@@ -528,7 +543,7 @@ export class CarService {
         action: 'car.cancel',
         entityType: 'car',
         entityId: car.id,
-        summary: `시정조치 요구 취소 ${car.code}`,
+        summary: t`시정조치 요구 취소 ${car.code}`,
         data: { reason: input.reason },
       });
       return this.detail(tx, next!);
@@ -559,26 +574,34 @@ export class CarService {
           .update(correctiveActions)
           .set({ reminderStage: stage })
           .where(eq(correctiveActions.id, car.id));
-        const what = plan ? '개선 계획 제출' : '개선 완료 보고';
         if (left < 0) {
           await this.mailSupplier(
             tx,
             car,
-            `[시정조치 기한 초과] ${car.title}`,
-            `${car.code} "${car.title}"의 ${what} 기한(${koDate(due)})이 ${-left}일 지났습니다. 즉시 제출해 주세요.\n${this.link(car.id)}`,
+            () => t`[시정조치 기한 초과] ${car.title}`,
+            () =>
+              plan
+                ? t`${car.code} "${car.title}"의 개선 계획 제출 기한(${koDate(due)})이 ${-left}일 지났습니다. 즉시 제출해 주세요.\n${this.link(car.id)}`
+                : t`${car.code} "${car.title}"의 개선 완료 보고 기한(${koDate(due)})이 ${-left}일 지났습니다. 즉시 제출해 주세요.\n${this.link(car.id)}`,
           );
           await this.mailOwner(
             tx,
             car,
-            `[시정조치 기한 초과] ${car.title}`,
-            `${car.code} "${car.title}": 협력사의 ${what}이 기한(${koDate(due)})을 ${-left}일 넘겼습니다.`,
+            () => t`[시정조치 기한 초과] ${car.title}`,
+            () =>
+              plan
+                ? t`${car.code} "${car.title}": 협력사의 개선 계획 제출이 기한(${koDate(due)})을 ${-left}일 넘겼습니다.`
+                : t`${car.code} "${car.title}": 협력사의 개선 완료 보고이 기한(${koDate(due)})을 ${-left}일 넘겼습니다.`,
           );
         } else {
           await this.mailSupplier(
             tx,
             car,
-            `[시정조치 기한 ${left}일 전] ${car.title}`,
-            `${car.code} "${car.title}"의 ${what} 기한은 ${koDate(due)}입니다.\n${this.link(car.id)}`,
+            () => t`[시정조치 기한 ${left}일 전] ${car.title}`,
+            () =>
+              plan
+                ? t`${car.code} "${car.title}"의 개선 계획 제출 기한은 ${koDate(due)}입니다.\n${this.link(car.id)}`
+                : t`${car.code} "${car.title}"의 개선 완료 보고 기한은 ${koDate(due)}입니다.\n${this.link(car.id)}`,
           );
         }
         reminded++;
@@ -641,7 +664,7 @@ export class CarService {
       responses: d.responses.map((r) => ({
         ...r,
         submittedBy: r.submittedBy,
-        reviewedBy: r.reviewedBy ? '구매 담당' : null,
+        reviewedBy: r.reviewedBy ? t`구매 담당` : null,
       })),
       /** Files uploaded but not yet sent with a response. */
       drafts: (await this.attachments(db, car.id)).filter((a) => a.party === 'supplier' && !a.responseId),
@@ -655,13 +678,13 @@ export class CarService {
     return this.db.transaction(async (tx) => {
       const car = await this.portalRow(tx, carId, supplierId, true);
       if (car.status !== 'issued' && car.status !== 'in_progress') {
-        throw invalidState('지금은 파일을 올릴 수 없습니다.');
+        throw invalidState(t`지금은 파일을 올릴 수 없습니다.`);
       }
       const [n] = await tx
         .select({ n: count() })
         .from(carAttachments)
         .where(and(eq(carAttachments.carId, car.id), isNull(carAttachments.responseId)));
-      if ((n?.n ?? 0) >= 20) throw new DomainError('VALIDATION', '제출 전 첨부는 20개까지입니다.');
+      if ((n?.n ?? 0) >= 20) throw new DomainError('VALIDATION', t`제출 전 첨부는 20개까지입니다.`);
       const stored = await this.store.put(tx, { data: file.data, name: file.name, uploadedBy: actor.userId });
       const [a] = await tx
         .insert(carAttachments)
@@ -672,7 +695,7 @@ export class CarService {
         action: 'car.attachment.upload',
         entityType: 'car',
         entityId: car.id,
-        summary: `시정조치 증빙 업로드 ${car.code}: ${stored.originalName}`,
+        summary: t`시정조치 증빙 업로드 ${car.code}: ${stored.originalName}`,
       });
       return attachmentView(a!, stored);
     });
@@ -686,7 +709,7 @@ export class CarService {
         .select()
         .from(carAttachments)
         .where(and(eq(carAttachments.id, attachmentId), eq(carAttachments.carId, car.id)));
-      if (!a || a.responseId || a.party !== 'supplier') throw notFound('첨부', attachmentId);
+      if (!a || a.responseId || a.party !== 'supplier') throw notFound(t`첨부`, attachmentId);
       await tx.delete(carAttachments).where(eq(carAttachments.id, a.id));
       return { ok: true };
     });
@@ -709,14 +732,14 @@ export class CarService {
       .select({ id: carAttachments.id })
       .from(carAttachments)
       .where(and(eq(carAttachments.carId, carId), eq(carAttachments.fileId, fileId)));
-    if (!a) throw notFound('첨부', fileId);
+    if (!a) throw notFound(t`첨부`, fileId);
     const [f] = await this.db.select().from(files).where(eq(files.id, fileId));
-    if (!f) throw notFound('첨부', fileId);
+    if (!f) throw notFound(t`첨부`, fileId);
     return f;
   }
 
   async portalSubmitPlan(carId: string, input: PortalCarPlanInput, actor: Actor) {
-    if (input.targetDate < today()) throw new DomainError('VALIDATION', '완료 목표일이 이미 지났습니다.');
+    if (input.targetDate < today()) throw new DomainError('VALIDATION', t`완료 목표일이 이미 지났습니다.`);
     return this.portalRespond(
       carId,
       'plan',
@@ -761,7 +784,9 @@ export class CarService {
       const car = await this.portalRow(tx, carId, supplierId, true);
       if (car.status !== from) {
         throw invalidState(
-          `지금은 ${kind === 'plan' ? '개선 계획' : '완료 보고'}을 제출할 수 없습니다 (${CAR_PORTAL_STATUS_LABELS[car.status]}).`,
+          kind === 'plan'
+            ? t`지금은 개선 계획을 제출할 수 없습니다 (${CAR_PORTAL_STATUS_LABELS[car.status]}).`
+            : t`지금은 완료 보고을 제출할 수 없습니다 (${CAR_PORTAL_STATUS_LABELS[car.status]}).`,
         );
       }
       const [last] = await tx
@@ -788,7 +813,7 @@ export class CarService {
             ),
           );
         if (rows.length !== new Set(attachmentIds).size)
-          throw new DomainError('VALIDATION', '첨부 파일을 찾을 수 없습니다.');
+          throw new DomainError('VALIDATION', t`첨부 파일을 찾을 수 없습니다.`);
         await tx
           .update(carAttachments)
           .set({ responseId: resp!.id })
@@ -803,17 +828,26 @@ export class CarService {
       await this.mailOwner(
         tx,
         car,
-        `[시정조치 ${kind === 'plan' ? '계획 회신' : '완료 보고'}] ${supplier.name} ${car.title}`,
-        `${car.code} "${car.title}"에 ${supplier.name}이(가) ${kind === 'plan' ? '개선 계획' : '완료 보고'}(${round}차)를 제출했습니다.${
-          content.targetDate ? `\n완료 목표일: ${koDate(content.targetDate)}` : ''
-        }\nClaude 또는 ChatGPT에서 "${car.code} 보여줘"라고 요청해 검토하세요.`,
+        () =>
+          kind === 'plan'
+            ? t`[시정조치 계획 회신] ${supplier.name} ${car.title}`
+            : t`[시정조치 완료 보고] ${supplier.name} ${car.title}`,
+        () => {
+          const target = content.targetDate ? t`\n완료 목표일: ${koDate(content.targetDate)}` : '';
+          return kind === 'plan'
+            ? t`${car.code} "${car.title}"에 ${supplier.name}이(가) 개선 계획(${round}차)를 제출했습니다.${target}\nClaude 또는 ChatGPT에서 "${car.code} 보여줘"라고 요청해 검토하세요.`
+            : t`${car.code} "${car.title}"에 ${supplier.name}이(가) 완료 보고(${round}차)를 제출했습니다.${target}\nClaude 또는 ChatGPT에서 "${car.code} 보여줘"라고 요청해 검토하세요.`;
+        },
       );
       await appendAudit(tx, {
         ...actor.audit,
         action: `car.${kind}.submit`,
         entityType: 'car',
         entityId: car.id,
-        summary: `시정조치 ${kind === 'plan' ? '계획' : '완료 보고'} 제출 ${car.code} (${round}차, 첨부 ${attachmentIds.length})`,
+        summary:
+          kind === 'plan'
+            ? t`시정조치 계획 제출 ${car.code} (${round}차, 첨부 ${attachmentIds.length})`
+            : t`시정조치 완료 보고 제출 ${car.code} (${round}차, 첨부 ${attachmentIds.length})`,
       });
       return this.portalGet(next!.id, actor, tx);
     });
@@ -924,19 +958,19 @@ export class CarService {
       .from(suppliers)
       .where(isUuid ? eq(suppliers.id, ref) : eq(suppliers.code, ref.toUpperCase()))
       .limit(1);
-    if (!s) throw notFound('협력사', ref);
+    if (!s) throw notFound(t`협력사`, ref);
     return s;
   }
 
   private async supplierById(db: DbOrTx, id: string) {
     const [s] = await db.select().from(suppliers).where(eq(suppliers.id, id)).limit(1);
-    if (!s) throw notFound('협력사', id);
+    if (!s) throw notFound(t`협력사`, id);
     return s;
   }
 
   private async row(db: DbOrTx, id: string) {
     const [r] = await db.select().from(correctiveActions).where(eq(correctiveActions.id, id)).limit(1);
-    if (!r) throw notFound('시정조치 요구', id);
+    if (!r) throw notFound(t`시정조치 요구`, id);
     return r;
   }
 
@@ -947,14 +981,14 @@ export class CarService {
       .where(eq(correctiveActions.id, id))
       .for('update')
       .limit(1);
-    if (!r) throw notFound('시정조치 요구', id);
+    if (!r) throw notFound(t`시정조치 요구`, id);
     return r;
   }
 
   private async portalRow(db: DbOrTx, id: string, supplierId: string, lock = false) {
     const r = lock ? await this.lock(db, id) : await this.row(db, id);
     // Another supplier's CAR, or a draft, looks the same as one that does not exist.
-    if (r.supplierId !== supplierId || r.status === 'draft') throw notFound('시정조치 요구', id);
+    if (r.supplierId !== supplierId || r.status === 'draft') throw notFound(t`시정조치 요구`, id);
     return r;
   }
 
@@ -972,13 +1006,13 @@ export class CarService {
     return rows.map((r) => r.email);
   }
 
-  private async mailSupplier(tx: DbOrTx, car: CarRow, subject: string, body: string) {
+  private async mailSupplier(tx: DbOrTx, car: CarRow, subject: () => string, body: () => string) {
     for (const to of await this.supplierRecipients(tx, car.supplierId)) {
       await queueMail(tx, { to, subject, body, relatedType: 'car', relatedId: car.id });
     }
   }
 
-  private async mailOwner(tx: DbOrTx, car: CarRow, subject: string, body: string) {
+  private async mailOwner(tx: DbOrTx, car: CarRow, subject: () => string, body: () => string) {
     if (!car.ownerId) return;
     const [owner] = await tx
       .select({ email: users.email, status: users.status })
@@ -1032,7 +1066,7 @@ function responseView(
   return {
     id: r.id,
     kind: r.kind,
-    kindLabel: r.kind === 'plan' ? '개선 계획' : '완료 보고',
+    kindLabel: r.kind === 'plan' ? t`개선 계획` : t`완료 보고`,
     round: r.round,
     content: r.content,
     submittedBy: by,
@@ -1054,15 +1088,16 @@ export function evaluationPrefill(
 ) {
   const band = cycle.grades.find((g) => g.grade === sc.grade);
   return {
-    title: `[평가 개선] ${cycle.name}${sc.grade ? ` ${sc.grade}등급` : ''}`,
+    title: t`[평가 개선] ${cycle.name}${sc.grade ? t` ${sc.grade}등급` : ''}`,
     description:
-      `${cycle.name}(${cycle.periodStart} ~ ${cycle.periodEnd}) 결과 ${sc.totalScore ?? '-'}점` +
-      `${sc.grade ? `, ${sc.grade}등급(${band?.label ?? ''})` : ''}입니다.\n` +
-      '아래 약점 항목의 원인을 분석하고 시정·재발 방지 대책과 완료 목표일을 담은 개선 계획을 제출해 주세요.',
+      t`${cycle.name}(${cycle.periodStart} ~ ${cycle.periodEnd}) 결과 ${sc.totalScore ?? '-'}점${
+        sc.grade ? t`, ${sc.grade}등급(${band?.label ?? ''})` : ''
+      }입니다.\n` +
+      t`아래 약점 항목의 원인을 분석하고 시정·재발 방지 대책과 완료 목표일을 담은 개선 계획을 제출해 주세요.`,
     findings:
       findings ??
       weak.map((w) => ({
-        title: `${w.name}: ${w.score ?? '-'}점`,
+        title: t`${w.name}: ${w.score ?? '-'}점`,
         detail: w.detail,
         criterionKey: w.key,
       })),
@@ -1070,6 +1105,6 @@ export function evaluationPrefill(
 }
 
 function requireSupplier(actor: Actor): string {
-  if (!actor.supplierId) throw forbidden('협력사 사용자만 이용할 수 있습니다.');
+  if (!actor.supplierId) throw forbidden(t`협력사 사용자만 이용할 수 있습니다.`);
   return actor.supplierId;
 }

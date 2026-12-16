@@ -1,3 +1,4 @@
+import { t } from '@zaidentia/shared/i18n';
 import { DomainError } from '../../platform/errors.js';
 import { today } from '../pricing/price.service.js';
 
@@ -17,9 +18,9 @@ export const won = (n: number) => Math.round(n);
 export function resolvePeriod(input: { from?: string; to?: string }, now = today()): Period {
   const to = input.to ?? now;
   const from = input.from ?? `${to.slice(0, 4)}-01-01`;
-  if (from > to) throw new DomainError('VALIDATION', `시작일(${from})이 종료일(${to})보다 늦습니다.`);
+  if (from > to) throw new DomainError('VALIDATION', t`시작일(${from})이 종료일(${to})보다 늦습니다.`);
   const days = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
-  if (days > MAX_DAYS) throw new DomainError('VALIDATION', '분석 기간은 3년 이내로 지정하세요.');
+  if (days > MAX_DAYS) throw new DomainError('VALIDATION', t`분석 기간은 3년 이내로 지정하세요.`);
   return { from, to };
 }
 

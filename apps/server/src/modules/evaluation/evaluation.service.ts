@@ -35,6 +35,7 @@ import {
   OBJECTION_STATUS_LABELS,
   type Page,
 } from '@zaidentia/shared';
+import { t } from '@zaidentia/shared/i18n';
 import { and, asc, count, desc, eq, inArray, lt, ne, type SQL, sql } from 'drizzle-orm';
 import { appendAudit } from '../../platform/audit.js';
 import { DomainError, forbidden, invalidState, notFound } from '../../platform/errors.js';
@@ -275,13 +276,13 @@ export class EvaluationService {
       const prev = input.templateId ? await this.templateRow(tx, { templateId: input.templateId }) : null;
       if (!prev) {
         if (!input.code || !input.name || !input.criteria || !input.grades) {
-          throw new DomainError('VALIDATION', '새 평가표에는 code, name, criteria, grades가 필요합니다.');
+          throw new DomainError('VALIDATION', t`새 평가표에는 code, name, criteria, grades가 필요합니다.`);
         }
         const [dup] = await tx
           .select({ id: evaluationTemplates.id })
           .from(evaluationTemplates)
           .where(eq(evaluationTemplates.code, input.code.toUpperCase()));
-        if (dup) throw new DomainError('CONFLICT', `이미 있는 평가표 코드입니다: ${input.code}`);
+        if (dup) throw new DomainError('CONFLICT', t`이미 있는 평가표 코드입니다: ${input.code}`);
       }
       const criteria = input.criteria?.map(normCriterion) ?? prev!.criteria;
       const grades = input.grades?.map((g) => ({ ...g, consequence: g.consequence ?? null })) ?? prev!.grades;
@@ -314,7 +315,9 @@ export class EvaluationService {
         action: prev ? 'evaluation.template.update' : 'evaluation.template.create',
         entityType: 'evaluation_template',
         entityId: row.id,
-        summary: `평가표 ${prev ? '수정' : '등록'} ${row.code} r${row.revision} (항목 ${criteria.length}개)`,
+        summary: prev
+          ? t`평가표 수정 ${row.code} r${row.revision} (항목 ${criteria.length}개)`
+          : t`평가표 등록 ${row.code} r${row.revision} (항목 ${criteria.length}개)`,
       });
       return templateView(row);
     });
@@ -415,7 +418,7 @@ export class EvaluationService {
         };
       })
       .sort((a, b) => (b.total ?? -1) - (a.total ?? -1) || a.supplier.name.localeCompare(b.supplier.name));
-    const scoredTotals = scorecards.map((s) => s.total).filter((t): t is number => t !== null);
+    const scoredTotals = scorecards.map((s) => s.total).filter((tpl): tpl is number => tpl !== null);
     const gradeCounts: Record<string, number> = {};
     for (const g of cycle.grades) gradeCounts[g.grade] = 0;
     for (const s of scorecards) if (s.grade) gradeCounts[s.grade] = (gradeCounts[s.grade] ?? 0) + 1;
@@ -423,16 +426,16 @@ export class EvaluationService {
     const warnings: string[] = [];
     const missingAreas = [...humanAreas].filter((a) => !evaluators.some((e) => e.area === a));
     if (missingAreas.length && ['draft', 'scoring'].includes(cycle.status)) {
-      warnings.push(`평가자가 없는 영역: ${missingAreas.map((a) => EVALUATION_AREA_LABELS[a]).join(', ')}`);
+      warnings.push(t`평가자가 없는 영역: ${missingAreas.map((a) => EVALUATION_AREA_LABELS[a]).join(', ')}`);
     }
-    if (cycle.status === 'draft' && !cards.length) warnings.push('대상 협력사가 없습니다.');
+    if (cycle.status === 'draft' && !cards.length) warnings.push(t`대상 협력사가 없습니다.`);
     if (['scoring', 'review'].includes(cycle.status)) {
       const incomplete = scorecards.filter((s) => !s.complete).length;
       if (incomplete) {
         warnings.push(
           cycle.status === 'scoring'
-            ? `점수가 빠진 협력사 ${incomplete}곳 (평가자 입력 대기)`
-            : `점수가 빠진 협력사 ${incomplete}곳: 항목을 조정(점수 입력 또는 해당 없음)해야 결재를 올릴 수 있습니다.`,
+            ? t`점수가 빠진 협력사 ${incomplete}곳 (평가자 입력 대기)`
+            : t`점수가 빠진 협력사 ${incomplete}곳: 항목을 조정(점수 입력 또는 해당 없음)해야 결재를 올릴 수 있습니다.`,
         );
       }
     }
@@ -490,7 +493,7 @@ export class EvaluationService {
     checkDates(input.periodStart, input.periodEnd, input.dueDate);
     return this.db.transaction(async (tx) => {
       const template = await this.templateRow(tx, { templateId: input.templateId, code: input.templateCode });
-      if (!template.active) throw invalidState(`사용 중지된 평가표입니다: ${template.code}`);
+      if (!template.active) throw invalidState(t`사용 중지된 평가표입니다: ${template.code}`);
       const supplierIds = await this.resolveSuppliers(tx, input);
       const code = await nextNumber(tx, 'evaluation', {
         prefix: 'EVC',
@@ -526,7 +529,7 @@ export class EvaluationService {
         action: 'evaluation.cycle.create',
         entityType: 'evaluation_cycle',
         entityId: cycle!.id,
-        summary: `평가 회차 작성 ${code}: ${input.name} (${template.code}, 협력사 ${supplierIds.length}곳)`,
+        summary: t`평가 회차 작성 ${code}: ${input.name} (${template.code}, 협력사 ${supplierIds.length}곳)`,
       });
       return this.getCycle(cycle!.id, actor, tx);
     });
@@ -537,7 +540,7 @@ export class EvaluationService {
     return this.db.transaction(async (tx) => {
       const cycle = await this.lockCycle(tx, input.cycleId);
       if (cycle.status !== 'draft' && cycle.status !== 'scoring') {
-        throw invalidState(`${EVALUATION_CYCLE_STATUS_LABELS[cycle.status]} 상태에서는 바꿀 수 없습니다.`);
+        throw invalidState(t`${EVALUATION_CYCLE_STATUS_LABELS[cycle.status]} 상태에서는 바꿀 수 없습니다.`);
       }
       const draft = cycle.status === 'draft';
       const draftOnly = [
@@ -549,7 +552,7 @@ export class EvaluationService {
         'removeSuppliers',
       ] as const;
       if (!draft && draftOnly.some((k) => input[k] !== undefined)) {
-        throw invalidState('평가가 시작된 뒤에는 마감일과 평가자만 바꿀 수 있습니다.');
+        throw invalidState(t`평가가 시작된 뒤에는 마감일과 평가자만 바꿀 수 있습니다.`);
       }
       const set: Partial<typeof evaluationCycles.$inferInsert> = {};
       if (input.name !== undefined) set.name = input.name;
@@ -578,7 +581,7 @@ export class EvaluationService {
           .insert(evaluationScorecards)
           .values(ids.map((supplierId) => ({ cycleId: cycle.id, supplierId })))
           .onConflictDoNothing();
-        changes.push(`협력사 추가 ${ids.length}`);
+        changes.push(t`협력사 추가 ${ids.length}`);
       }
       if (input.removeSuppliers?.length) {
         const ids = await Promise.all(
@@ -589,11 +592,11 @@ export class EvaluationService {
           .where(
             and(eq(evaluationScorecards.cycleId, cycle.id), inArray(evaluationScorecards.supplierId, ids)),
           );
-        changes.push(`협력사 제외 ${ids.length}`);
+        changes.push(t`협력사 제외 ${ids.length}`);
       }
       for (const e of input.setEvaluators ?? []) {
         const added = await this.setEvaluators(tx, cycle, e.area, e.users);
-        changes.push(`${EVALUATION_AREA_LABELS[e.area]} 평가자 ${e.users.length}명`);
+        changes.push(t`${EVALUATION_AREA_LABELS[e.area]} 평가자 ${e.users.length}명`);
         if (!draft && added.length) await this.mailEvaluators(tx, cycle, added);
       }
       await appendAudit(tx, {
@@ -601,7 +604,7 @@ export class EvaluationService {
         action: 'evaluation.cycle.update',
         entityType: 'evaluation_cycle',
         entityId: cycle.id,
-        summary: `평가 회차 수정 ${cycle.code}: ${changes.join(', ') || '변경 없음'}`,
+        summary: t`평가 회차 수정 ${cycle.code}: ${changes.join(', ') || t`변경 없음`}`,
       });
       return this.getCycle(cycle.id, actor, tx);
     });
@@ -612,10 +615,10 @@ export class EvaluationService {
     return this.db.transaction(async (tx) => {
       const cycle = await this.lockCycle(tx, input.cycleId);
       if (cycle.status !== 'draft')
-        throw invalidState(`${EVALUATION_CYCLE_STATUS_LABELS[cycle.status]} 상태입니다.`);
+        throw invalidState(t`${EVALUATION_CYCLE_STATUS_LABELS[cycle.status]} 상태입니다.`);
       const cards = await this.scorecardRows(tx, cycle.id);
-      if (!cards.length) throw new DomainError('VALIDATION', '대상 협력사가 없습니다.');
-      if (cycle.dueDate < today()) throw new DomainError('VALIDATION', '평가 마감일이 이미 지났습니다.');
+      if (!cards.length) throw new DomainError('VALIDATION', t`대상 협력사가 없습니다.`);
+      if (cycle.dueDate < today()) throw new DomainError('VALIDATION', t`평가 마감일이 이미 지났습니다.`);
       const evaluators = await this.evaluatorRows(tx, cycle.id);
       const missing = [...new Set(cycle.criteria.filter(needsEvaluator).map((c) => c.area))].filter(
         (a) => !evaluators.some((e) => e.area === a),
@@ -623,7 +626,7 @@ export class EvaluationService {
       if (missing.length) {
         throw new DomainError(
           'VALIDATION',
-          `평가자를 지정하지 않은 영역이 있습니다: ${missing.map((a) => EVALUATION_AREA_LABELS[a]).join(', ')}`,
+          t`평가자를 지정하지 않은 영역이 있습니다: ${missing.map((a) => EVALUATION_AREA_LABELS[a]).join(', ')}`,
         );
       }
       await this.refreshMetrics(tx, cycle, cards);
@@ -638,7 +641,7 @@ export class EvaluationService {
         action: 'evaluation.cycle.start',
         entityType: 'evaluation_cycle',
         entityId: cycle.id,
-        summary: `평가 시작 ${cycle.code}: 협력사 ${cards.length}곳, 평가자 ${new Set(evaluators.map((e) => e.userId)).size}명 (마감 ${cycle.dueDate})`,
+        summary: t`평가 시작 ${cycle.code}: 협력사 ${cards.length}곳, 평가자 ${new Set(evaluators.map((e) => e.userId)).size}명 (마감 ${cycle.dueDate})`,
         data: { reason: input.reason ?? null },
       });
       return this.getCycle(cycle.id, actor, tx);
@@ -650,7 +653,7 @@ export class EvaluationService {
     return this.db.transaction(async (tx) => {
       const cycle = await this.lockCycle(tx, input.cycleId);
       if (cycle.status !== 'scoring')
-        throw invalidState(`${EVALUATION_CYCLE_STATUS_LABELS[cycle.status]} 상태입니다.`);
+        throw invalidState(t`${EVALUATION_CYCLE_STATUS_LABELS[cycle.status]} 상태입니다.`);
       const cards = await this.scorecardRows(tx, cycle.id);
       await this.refreshMetrics(tx, cycle, cards);
       const now = new Date();
@@ -664,7 +667,7 @@ export class EvaluationService {
         action: 'evaluation.cycle.close',
         entityType: 'evaluation_cycle',
         entityId: cycle.id,
-        summary: `평가 입력 마감 ${cycle.code}: 검토 단계 (점수 누락 ${stats.incomplete}곳)`,
+        summary: t`평가 입력 마감 ${cycle.code}: 검토 단계 (점수 누락 ${stats.incomplete}곳)`,
         data: { reason: input.reason ?? null },
       });
       return this.getCycle(cycle.id, actor, tx);
@@ -676,12 +679,12 @@ export class EvaluationService {
     return this.db.transaction(async (tx) => {
       const cycle = await this.lockCycle(tx, input.cycleId);
       if (cycle.status !== 'review')
-        throw invalidState(`${EVALUATION_CYCLE_STATUS_LABELS[cycle.status]} 상태입니다.`);
+        throw invalidState(t`${EVALUATION_CYCLE_STATUS_LABELS[cycle.status]} 상태입니다.`);
       const stats = await this.persistTotals(tx, cycle);
       if (stats.incomplete) {
         throw new DomainError(
           'VALIDATION',
-          `점수가 빠진 협력사가 ${stats.incomplete}곳 있습니다. 빠진 항목을 조정(점수 입력 또는 해당 없음)한 뒤 올리세요.`,
+          t`점수가 빠진 협력사가 ${stats.incomplete}곳 있습니다. 빠진 항목을 조정(점수 입력 또는 해당 없음)한 뒤 올리세요.`,
         );
       }
       const detail = await this.getCycle(cycle.id, actor, tx);
@@ -701,7 +704,7 @@ export class EvaluationService {
         {
           subjectType: EVALUATION_APPROVAL,
           subjectId: cycle.id,
-          title: `${cycle.code} ${cycle.name} 결과`,
+          title: t`${cycle.code} ${cycle.name} 결과`,
           snapshot: {
             cycleCode: cycle.code,
             name: cycle.name,
@@ -742,7 +745,7 @@ export class EvaluationService {
         action: 'evaluation.cycle.submit',
         entityType: 'evaluation_cycle',
         entityId: cycle.id,
-        summary: `평가 결과 결재 상신 ${cycle.code} (결재 ${req.code})`,
+        summary: t`평가 결과 결재 상신 ${cycle.code} (결재 ${req.code})`,
       });
       return this.getCycle(cycle.id, actor, tx);
     });
@@ -750,7 +753,7 @@ export class EvaluationService {
 
   private async onApproved(tx: DbOrTx, req: ApprovalRequestRow, actor: Actor) {
     const cycle = await this.lockCycle(tx, req.subjectId);
-    if (cycle.status !== 'approving') throw invalidState('평가 결과 결재 대기 상태가 아닙니다.');
+    if (cycle.status !== 'approving') throw invalidState(t`평가 결과 결재 대기 상태가 아닙니다.`);
     const now = new Date();
     const published = { ...cycle, status: 'published' as const, publishedAt: now };
     await tx
@@ -776,14 +779,15 @@ export class EvaluationService {
       await this.mailSupplier(
         tx,
         c.supplierId,
-        `[협력사 평가 결과] ${cycle.name}`,
-        `${cycle.name}(${cycle.periodStart} ~ ${cycle.periodEnd}) 평가 결과를 알려 드립니다.\n종합 ${c.totalScore}점, ${c.grade}등급(${band?.label ?? ''})${
-          band?.consequence ? `\n${band.consequence}` : ''
-        }\n\n협력사 포털에서 항목별 점수를 확인하세요.${
-          cycle.objectionDays
-            ? ` 이의가 있으면 ${koDate(objectionUntil)}까지 포털에서 신청할 수 있습니다.`
-            : ''
-        }\n${this.link(c.id)}`,
+        () => t`[협력사 평가 결과] ${cycle.name}`,
+        () =>
+          t`${cycle.name}(${cycle.periodStart} ~ ${cycle.periodEnd}) 평가 결과를 알려 드립니다.\n종합 ${c.totalScore}점, ${c.grade}등급(${band?.label ?? ''})${
+            band?.consequence ? `\n${band.consequence}` : ''
+          }\n\n협력사 포털에서 항목별 점수를 확인하세요.${
+            cycle.objectionDays
+              ? t` 이의가 있으면 ${koDate(objectionUntil)}까지 포털에서 신청할 수 있습니다.`
+              : ''
+          }\n${this.link(c.id)}`,
         c.id,
       );
       if (c.grade && cycle.carGrades.includes(c.grade)) {
@@ -808,19 +812,20 @@ export class EvaluationService {
     await this.mailOwner(
       tx,
       cycle,
-      `[평가 결과 공개] ${cycle.name}`,
-      `${cycle.code} ${cycle.name} 결과가 결재(${req.code})를 마치고 협력사에 공개되었습니다 (${cards.length}곳).${
-        drafted.length
-          ? `\n\n시정조치 요구(CAR) 초안 ${drafted.length}건을 만들었습니다. 내용을 확인해 발행하세요:\n${drafted.map((d) => `- ${d}`).join('\n')}`
-          : ''
-      }`,
+      () => t`[평가 결과 공개] ${cycle.name}`,
+      () =>
+        t`${cycle.code} ${cycle.name} 결과가 결재(${req.code})를 마치고 협력사에 공개되었습니다 (${cards.length}곳).${
+          drafted.length
+            ? t`\n\n시정조치 요구(CAR) 초안 ${drafted.length}건을 만들었습니다. 내용을 확인해 발행하세요:\n${drafted.map((d) => `- ${d}`).join('\n')}`
+            : ''
+        }`,
     );
     await appendAudit(tx, {
       ...actor.audit,
       action: 'evaluation.cycle.publish',
       entityType: 'evaluation_cycle',
       entityId: cycle.id,
-      summary: `평가 결과 공개 ${cycle.code}: ${cards.length}곳, CAR 초안 ${drafted.length}건 (${req.code})`,
+      summary: t`평가 결과 공개 ${cycle.code}: ${cards.length}곳, CAR 초안 ${drafted.length}건 (${req.code})`,
     });
   }
 
@@ -842,7 +847,10 @@ export class EvaluationService {
       action: 'evaluation.cycle.approval_closed',
       entityType: 'evaluation_cycle',
       entityId: cycle.id,
-      summary: `평가 결과 결재 ${outcome === 'rejected' ? '반려' : '회수'} ${cycle.code}: 검토 단계로 되돌림`,
+      summary:
+        outcome === 'rejected'
+          ? t`평가 결과 결재 반려 ${cycle.code}: 검토 단계로 되돌림`
+          : t`평가 결과 결재 회수 ${cycle.code}: 검토 단계로 되돌림`,
     });
   }
 
@@ -853,8 +861,8 @@ export class EvaluationService {
       if (!['draft', 'scoring', 'review'].includes(cycle.status)) {
         throw invalidState(
           cycle.status === 'approving'
-            ? '결재 중입니다. 결재를 먼저 회수하세요.'
-            : `${EVALUATION_CYCLE_STATUS_LABELS[cycle.status]} 상태에서는 취소할 수 없습니다.`,
+            ? t`결재 중입니다. 결재를 먼저 회수하세요.`
+            : t`${EVALUATION_CYCLE_STATUS_LABELS[cycle.status]} 상태에서는 취소할 수 없습니다.`,
         );
       }
       const now = new Date();
@@ -867,7 +875,7 @@ export class EvaluationService {
         action: 'evaluation.cycle.cancel',
         entityType: 'evaluation_cycle',
         entityId: cycle.id,
-        summary: `평가 회차 취소 ${cycle.code}`,
+        summary: t`평가 회차 취소 ${cycle.code}`,
         data: { reason: input.reason },
       });
       return this.getCycle(cycle.id, actor, tx);
@@ -886,9 +894,9 @@ export class EvaluationService {
     const mine = (await this.evaluatorRows(db, cycle.id))
       .filter((e) => e.userId === actor.userId)
       .map((e) => e.area);
-    if (!mine.length) throw forbidden('이 평가 회차의 평가자로 지정되지 않았습니다.');
+    if (!mine.length) throw forbidden(t`이 평가 회차의 평가자로 지정되지 않았습니다.`);
     if (input.area && !mine.includes(input.area)) {
-      throw forbidden(`${EVALUATION_AREA_LABELS[input.area]} 영역의 평가자가 아닙니다.`);
+      throw forbidden(t`${EVALUATION_AREA_LABELS[input.area]} 영역의 평가자가 아닙니다.`);
     }
     const areas = input.area ? [input.area] : [...new Set(mine)];
     const criteria = cycle.criteria.filter((c) => areas.includes(c.area) && needsEvaluator(c));
@@ -944,13 +952,13 @@ export class EvaluationService {
       const cycle = await this.cycleRow(tx, input.cycleId);
       if (cycle.status !== 'scoring') {
         throw invalidState(
-          `평가중인 회차에만 점수를 입력할 수 있습니다 (현재: ${EVALUATION_CYCLE_STATUS_LABELS[cycle.status]}).`,
+          t`평가중인 회차에만 점수를 입력할 수 있습니다 (현재: ${EVALUATION_CYCLE_STATUS_LABELS[cycle.status]}).`,
         );
       }
       const mine = new Set(
         (await this.evaluatorRows(tx, cycle.id)).filter((e) => e.userId === actor.userId).map((e) => e.area),
       );
-      if (!mine.size) throw forbidden('이 평가 회차의 평가자로 지정되지 않았습니다.');
+      if (!mine.size) throw forbidden(t`이 평가 회차의 평가자로 지정되지 않았습니다.`);
       const cards = await this.scorecardRows(tx, cycle.id);
       const supplierMap = await this.suppliersOf(
         tx,
@@ -967,13 +975,13 @@ export class EvaluationService {
       for (const e of input.entries) {
         const card = cardBySupplier.get(e.supplier) ?? cardBySupplier.get(e.supplier.toUpperCase());
         if (!card)
-          throw new DomainError('VALIDATION', `이 회차의 평가 대상이 아닌 협력사입니다: ${e.supplier}`);
+          throw new DomainError('VALIDATION', t`이 회차의 평가 대상이 아닌 협력사입니다: ${e.supplier}`);
         const c = cycle.criteria.find((x) => x.key === e.criterionKey);
-        if (!c) throw new DomainError('VALIDATION', `평가 항목이 없습니다: ${e.criterionKey}`);
+        if (!c) throw new DomainError('VALIDATION', t`평가 항목이 없습니다: ${e.criterionKey}`);
         if (!needsEvaluator(c))
-          throw new DomainError('VALIDATION', `${c.key} ${c.name}은(는) 자동 측정 항목입니다.`);
+          throw new DomainError('VALIDATION', t`${c.key} ${c.name}은(는) 자동 측정 항목입니다.`);
         if (!mine.has(c.area))
-          throw forbidden(`${EVALUATION_AREA_LABELS[c.area]} 영역의 평가자가 아닙니다 (${c.key}).`);
+          throw forbidden(t`${EVALUATION_AREA_LABELS[c.area]} 영역의 평가자가 아닙니다 (${c.key}).`);
         const where = and(
           eq(evaluationScores.scorecardId, card.id),
           eq(evaluationScores.criterionKey, c.key),
@@ -990,13 +998,13 @@ export class EvaluationService {
         if (!na && c.method === 'rating' && rating === null) {
           throw new DomainError(
             'VALIDATION',
-            `${c.key} ${c.name}: 1~5점(rating)이나 해당 없음(na)을 주세요.`,
+            t`${c.key} ${c.name}: 1~5점(rating)이나 해당 없음(na)을 주세요.`,
           );
         }
         if (!na && c.method === 'metric' && value === null) {
           throw new DomainError(
             'VALIDATION',
-            `${c.key} ${c.name}: 측정값(value${c.unit ? `, ${c.unit}` : ''})이나 해당 없음(na)을 주세요.`,
+            t`${c.key} ${c.name}: 측정값(value${c.unit ? `, ${c.unit}` : ''})이나 해당 없음(na)을 주세요.`,
           );
         }
         await tx
@@ -1031,7 +1039,7 @@ export class EvaluationService {
         action: 'evaluation.score.save',
         entityType: 'evaluation_cycle',
         entityId: cycle.id,
-        summary: `평가 점수 입력 ${cycle.code}: ${saved}건${cleared ? `, 삭제 ${cleared}건` : ''}`,
+        summary: t`평가 점수 입력 ${cycle.code}: ${saved}건${cleared ? t`, 삭제 ${cleared}건` : ''}`,
       });
       return this.sheet({ cycleId: cycle.id }, actor, tx);
     });
@@ -1064,10 +1072,10 @@ export class EvaluationService {
         )
         .orderBy(desc(evaluationCycles.periodEnd), desc(evaluationCycles.createdAt))
         .limit(1);
-      if (!row) throw notFound('평가 결과', ref.supplier);
+      if (!row) throw notFound(t`평가 결과`, ref.supplier);
       sc = row.sc;
     } else {
-      throw new DomainError('VALIDATION', 'scorecardId나 supplier를 주세요.');
+      throw new DomainError('VALIDATION', t`scorecardId나 supplier를 주세요.`);
     }
     const cycle = await this.cycleRow(db, sc.cycleId);
     const result = (await this.results(db, cycle, [sc])).get(sc.id)!;
@@ -1150,7 +1158,7 @@ export class EvaluationService {
       const sc = await this.scorecardRow(tx, input.scorecardId, true);
       const cycle = await this.cycleRow(tx, sc.cycleId);
       if (!['draft', 'scoring', 'review'].includes(cycle.status)) {
-        throw invalidState('결재에 올린 뒤에는 의견을 바꿀 수 없습니다.');
+        throw invalidState(t`결재에 올린 뒤에는 의견을 바꿀 수 없습니다.`);
       }
       await tx
         .update(evaluationScorecards)
@@ -1161,7 +1169,7 @@ export class EvaluationService {
         action: 'evaluation.feedback',
         entityType: 'evaluation_scorecard',
         entityId: sc.id,
-        summary: `평가 종합 의견 ${input.feedback ? '작성' : '삭제'} ${cycle.code}`,
+        summary: input.feedback ? t`평가 종합 의견 작성 ${cycle.code}` : t`평가 종합 의견 삭제 ${cycle.code}`,
       });
       return this.scorecard({ scorecardId: sc.id }, actor, tx);
     });
@@ -1173,7 +1181,7 @@ export class EvaluationService {
       const sc = await this.scorecardRow(tx, input.scorecardId, true);
       const cycle = await this.lockCycle(tx, sc.cycleId);
       if (cycle.status !== 'review') {
-        throw invalidState('점수 조정은 검토 단계에서만 할 수 있습니다 (공개 후에는 이의신청 처리로).');
+        throw invalidState(t`점수 조정은 검토 단계에서만 할 수 있습니다 (공개 후에는 이의신청 처리로).`);
       }
       await this.applyAdjustment(tx, cycle, sc, input, actor);
       await this.persistTotals(tx, cycle);
@@ -1189,16 +1197,16 @@ export class EvaluationService {
     actor: Actor,
   ) {
     const c = cycle.criteria.find((x) => x.key === input.criterionKey);
-    if (!c) throw new DomainError('VALIDATION', `평가 항목이 없습니다: ${input.criterionKey}`);
+    if (!c) throw new DomainError('VALIDATION', t`평가 항목이 없습니다: ${input.criterionKey}`);
     const adjustments = { ...sc.adjustments };
     const before = (await this.results(tx, cycle, [sc])).get(sc.id)!.criteria.find((r) => r.key === c.key)!;
     if (input.revert) {
-      if (!adjustments[c.key]) throw invalidState(`${c.key}에는 조정이 없습니다.`);
+      if (!adjustments[c.key]) throw invalidState(t`${c.key}에는 조정이 없습니다.`);
       delete adjustments[c.key];
     } else {
       const na = input.na ?? false;
       if (!na && (input.score === undefined || input.score === null)) {
-        throw new DomainError('VALIDATION', '조정 점수(score, 0~100)나 해당 없음(na)을 주세요.');
+        throw new DomainError('VALIDATION', t`조정 점수(score, 0~100)나 해당 없음(na)을 주세요.`);
       }
       adjustments[c.key] = {
         score: na ? null : input.score!,
@@ -1221,8 +1229,8 @@ export class EvaluationService {
       entityType: 'evaluation_scorecard',
       entityId: sc.id,
       summary: input.revert
-        ? `평가 점수 조정 취소 ${cycle.code} ${s?.name} ${c.key}`
-        : `평가 점수 조정 ${cycle.code} ${s?.name} ${c.key}: ${before.score ?? '-'} → ${input.na ? '해당 없음' : input.score}`,
+        ? t`평가 점수 조정 취소 ${cycle.code} ${s?.name} ${c.key}`
+        : t`평가 점수 조정 ${cycle.code} ${s?.name} ${c.key}: ${before.score ?? '-'} → ${input.na ? t`해당 없음` : input.score}`,
       data: { reason: input.reason, criterionKey: c.key },
     });
   }
@@ -1235,14 +1243,14 @@ export class EvaluationService {
         .from(evaluationObjections)
         .where(eq(evaluationObjections.id, input.objectionId))
         .for('update');
-      if (!o) throw notFound('이의신청', input.objectionId);
-      if (o.status !== 'open') throw invalidState('이미 처리한 이의신청입니다.');
+      if (!o) throw notFound(t`이의신청`, input.objectionId);
+      if (o.status !== 'open') throw invalidState(t`이미 처리한 이의신청입니다.`);
       if (input.adjust && input.decision !== 'accepted') {
-        throw new DomainError('VALIDATION', '점수 조정은 이의를 수용할 때만 할 수 있습니다.');
+        throw new DomainError('VALIDATION', t`점수 조정은 이의를 수용할 때만 할 수 있습니다.`);
       }
       const sc = await this.scorecardRow(tx, o.scorecardId, true);
       const cycle = await this.lockCycle(tx, sc.cycleId);
-      if (cycle.status !== 'published') throw invalidState('공개된 평가 결과가 아닙니다.');
+      if (cycle.status !== 'published') throw invalidState(t`공개된 평가 결과가 아닙니다.`);
       const now = new Date();
       await tx
         .update(evaluationObjections)
@@ -1253,14 +1261,14 @@ export class EvaluationService {
           respondedAt: now,
         })
         .where(eq(evaluationObjections.id, o.id));
-      let change = '';
+      let change = () => '';
       if (input.adjust) {
         const before = { total: sc.totalScore, grade: sc.grade };
         await this.applyAdjustment(
           tx,
           cycle,
           sc,
-          { ...input.adjust, reason: `이의신청 수용: ${input.response}` },
+          { ...input.adjust, reason: t`이의신청 수용: ${input.response}` },
           actor,
         );
         await this.persistTotals(tx, cycle);
@@ -1269,13 +1277,20 @@ export class EvaluationService {
           .update(suppliers)
           .set({ grade: after.grade, updatedAt: now })
           .where(eq(suppliers.id, sc.supplierId));
-        change = `\n점수 변경: ${before.total}점 ${before.grade}등급 → ${after.totalScore}점 ${after.grade}등급`;
+        change = () =>
+          t`\n점수 변경: ${before.total}점 ${before.grade}등급 → ${after.totalScore}점 ${after.grade}등급`;
       }
       await this.mailSupplier(
         tx,
         sc.supplierId,
-        `[평가 이의신청 ${input.decision === 'accepted' ? '수용' : '기각'}] ${cycle.name}`,
-        `${cycle.name} 평가 결과에 대한 이의신청을 ${input.decision === 'accepted' ? '수용' : '기각'}했습니다.\n답변: ${input.response}${change}\n${this.link(sc.id)}`,
+        () =>
+          input.decision === 'accepted'
+            ? t`[평가 이의신청 수용] ${cycle.name}`
+            : t`[평가 이의신청 기각] ${cycle.name}`,
+        () =>
+          input.decision === 'accepted'
+            ? t`${cycle.name} 평가 결과에 대한 이의신청을 수용했습니다.\n답변: ${input.response}${change()}\n${this.link(sc.id)}`
+            : t`${cycle.name} 평가 결과에 대한 이의신청을 기각했습니다.\n답변: ${input.response}${change()}\n${this.link(sc.id)}`,
         sc.id,
       );
       await appendAudit(tx, {
@@ -1283,7 +1298,10 @@ export class EvaluationService {
         action: `evaluation.objection.${input.decision === 'accepted' ? 'accept' : 'reject'}`,
         entityType: 'evaluation_scorecard',
         entityId: sc.id,
-        summary: `평가 이의신청 ${input.decision === 'accepted' ? '수용' : '기각'} ${cycle.code}${change.replace('\n', ' ')}`,
+        summary:
+          input.decision === 'accepted'
+            ? t`평가 이의신청 수용 ${cycle.code}${change().replace('\n', ' ')}`
+            : t`평가 이의신청 기각 ${cycle.code}${change().replace('\n', ' ')}`,
         data: { objectionId: o.id },
       });
       return this.scorecard({ scorecardId: sc.id }, actor, tx);
@@ -1323,11 +1341,12 @@ export class EvaluationService {
         for (const email of new Set(late.map((e) => e.email))) {
           await queueMail(tx, {
             to: email,
-            subject:
+            subject: () =>
               left < 0
-                ? `[협력사 평가 마감 지남] ${cycle.name}`
-                : `[협력사 평가 마감 ${left}일 전] ${cycle.name}`,
-            body: `${cycle.code} ${cycle.name}의 평가 입력 마감일은 ${koDate(cycle.dueDate)}입니다. 아직 입력하지 않은 항목이 있습니다.\nClaude 또는 ChatGPT에서 "내 평가표 보여줘"라고 요청해 입력하세요.`,
+                ? t`[협력사 평가 마감 지남] ${cycle.name}`
+                : t`[협력사 평가 마감 ${left}일 전] ${cycle.name}`,
+            body: () =>
+              t`${cycle.code} ${cycle.name}의 평가 입력 마감일은 ${koDate(cycle.dueDate)}입니다. 아직 입력하지 않은 항목이 있습니다.\nClaude 또는 ChatGPT에서 "내 평가표 보여줘"라고 요청해 입력하세요.`,
             relatedType: 'evaluation_cycle',
             relatedId: cycle.id,
           });
@@ -1337,8 +1356,9 @@ export class EvaluationService {
           await this.mailOwner(
             tx,
             cycle,
-            `[협력사 평가 마감 지남] ${cycle.name}`,
-            `${cycle.code} 입력 마감(${koDate(cycle.dueDate)})이 지났습니다. 미입력 평가자: ${[...new Set(late.map((e) => e.name))].join(', ')}\n마감을 연장하거나 입력을 마감하고 검토 단계에서 조정하세요.`,
+            () => t`[협력사 평가 마감 지남] ${cycle.name}`,
+            () =>
+              t`${cycle.code} 입력 마감(${koDate(cycle.dueDate)})이 지났습니다. 미입력 평가자: ${[...new Set(late.map((e) => e.name))].join(', ')}\n마감을 연장하거나 입력을 마감하고 검토 단계에서 조정하세요.`,
           );
         }
       });
@@ -1464,7 +1484,7 @@ export class EvaluationService {
           action: 'evaluation.acknowledge',
           entityType: 'evaluation_scorecard',
           entityId: sc.id,
-          summary: `협력사 평가 결과 확인 ${cycle.code}`,
+          summary: t`협력사 평가 결과 확인 ${cycle.code}`,
         });
       }
       return this.portalGet(sc.id, actor, tx);
@@ -1480,15 +1500,15 @@ export class EvaluationService {
     return this.db.transaction(async (tx) => {
       const { sc, cycle } = await this.portalRow(tx, scorecardId, supplierId);
       const until = addDays(dayOf(cycle.publishedAt!), cycle.objectionDays);
-      if (!cycle.objectionDays || today() > until) throw invalidState('이의신청 기간이 지났습니다.');
+      if (!cycle.objectionDays || today() > until) throw invalidState(t`이의신청 기간이 지났습니다.`);
       const [open] = await tx
         .select({ id: evaluationObjections.id })
         .from(evaluationObjections)
         .where(and(eq(evaluationObjections.scorecardId, sc.id), eq(evaluationObjections.status, 'open')))
         .for('update');
-      if (open) throw invalidState('검토 중인 이의신청이 있습니다. 답변을 받은 뒤 다시 신청하세요.');
+      if (open) throw invalidState(t`검토 중인 이의신청이 있습니다. 답변을 받은 뒤 다시 신청하세요.`);
       const c = input.criterionKey ? cycle.criteria.find((x) => x.key === input.criterionKey) : null;
-      if (input.criterionKey && !c) throw new DomainError('VALIDATION', '평가 항목을 찾을 수 없습니다.');
+      if (input.criterionKey && !c) throw new DomainError('VALIDATION', t`평가 항목을 찾을 수 없습니다.`);
       await tx.insert(evaluationObjections).values({
         scorecardId: sc.id,
         criterionKey: c?.key ?? null,
@@ -1499,15 +1519,16 @@ export class EvaluationService {
       await this.mailOwner(
         tx,
         cycle,
-        `[평가 이의신청] ${s?.name} ${cycle.name}`,
-        `${s?.name}이(가) ${cycle.code} ${cycle.name} 결과에 이의를 신청했습니다${c ? ` (${c.key} ${c.name})` : ''}.\n\n${input.body}\n\nClaude 또는 ChatGPT에서 "${s?.name} 평가 결과 보여줘"라고 요청해 처리하세요.`,
+        () => t`[평가 이의신청] ${s?.name} ${cycle.name}`,
+        () =>
+          t`${s?.name}이(가) ${cycle.code} ${cycle.name} 결과에 이의를 신청했습니다${c ? ` (${c.key} ${c.name})` : ''}.\n\n${input.body}\n\nClaude 또는 ChatGPT에서 "${s?.name} 평가 결과 보여줘"라고 요청해 처리하세요.`,
       );
       await appendAudit(tx, {
         ...actor.audit,
         action: 'evaluation.objection.submit',
         entityType: 'evaluation_scorecard',
         entityId: sc.id,
-        summary: `평가 이의신청 ${cycle.code}${c ? ` ${c.key}` : ''}`,
+        summary: t`평가 이의신청 ${cycle.code}${c ? ` ${c.key}` : ''}`,
       });
       return this.portalGet(sc.id, actor, tx);
     });
@@ -1718,7 +1739,7 @@ export class EvaluationService {
         .where(isUuid ? eq(users.id, ref) : sql`lower(${users.email}) = ${ref.toLowerCase()}`)
         .limit(1);
       if (u?.userType !== 'internal' || u.status !== 'active') {
-        throw new DomainError('VALIDATION', `평가자로 지정할 수 없는 사용자입니다: ${ref}`);
+        throw new DomainError('VALIDATION', t`평가자로 지정할 수 없는 사용자입니다: ${ref}`);
       }
       const perms = await tx
         .select({ permissions: roles.permissions })
@@ -1728,7 +1749,7 @@ export class EvaluationService {
       if (!perms.some((p) => p.permissions.includes('evaluation:write'))) {
         throw new DomainError(
           'VALIDATION',
-          `${u.name}(${u.email})에게 평가 점수 입력 권한(evaluation:write)이 없습니다.`,
+          t`${u.name}(${u.email})에게 평가 점수 입력 권한(evaluation:write)이 없습니다.`,
         );
       }
       ids.push({ userId: u.id, name: u.name, email: u.email, area });
@@ -1767,7 +1788,7 @@ export class EvaluationService {
       for (const ref of input.suppliers) {
         const s = await this.supplierRef(tx, ref);
         if (s.status === 'prospect' || s.status === 'blocked') {
-          throw new DomainError('VALIDATION', `평가할 수 없는 협력사입니다: ${s.name} (${s.status})`);
+          throw new DomainError('VALIDATION', t`평가할 수 없는 협력사입니다: ${s.name} (${s.status})`);
         }
         if (!ids.includes(s.id)) ids.push(s.id);
       }
@@ -1780,7 +1801,7 @@ export class EvaluationService {
         .select({ id: itemCategories.id })
         .from(itemCategories)
         .where(eq(itemCategories.code, input.categoryCode.toUpperCase()));
-      if (!cat) throw notFound('품목군', input.categoryCode);
+      if (!cat) throw notFound(t`품목군`, input.categoryCode);
       filters.push(
         sql`exists (select 1 from ${supplierCategories} sc join ${itemCategories} ic on ic.id = sc.category_id
           where sc.supplier_id = ${suppliers.id} and (ic.id = ${cat.id} or ic.parent_id = ${cat.id}))`,
@@ -1800,7 +1821,7 @@ export class EvaluationService {
       .from(suppliers)
       .where(isUuid ? eq(suppliers.id, ref) : eq(suppliers.code, ref.toUpperCase()))
       .limit(1);
-    if (!s) throw notFound('협력사', ref);
+    if (!s) throw notFound(t`협력사`, ref);
     return s;
   }
 
@@ -1817,8 +1838,8 @@ export class EvaluationService {
 
   private async templateRow(db: DbOrTx, ref: { templateId?: string; code?: string }) {
     if (!ref.templateId && !ref.code)
-      throw new DomainError('VALIDATION', '평가표(templateId 또는 templateCode)를 주세요.');
-    const [t] = await db
+      throw new DomainError('VALIDATION', t`평가표(templateId 또는 templateCode)를 주세요.`);
+    const [tpl] = await db
       .select()
       .from(evaluationTemplates)
       .where(
@@ -1827,8 +1848,8 @@ export class EvaluationService {
           : eq(evaluationTemplates.code, ref.code!.toUpperCase()),
       )
       .limit(1);
-    if (!t) throw notFound('평가표', ref.templateId ?? ref.code!);
-    return t;
+    if (!tpl) throw notFound(t`평가표`, ref.templateId ?? ref.code!);
+    return tpl;
   }
 
   private async scorecardRows(db: DbOrTx, cycleId: string) {
@@ -1838,13 +1859,13 @@ export class EvaluationService {
   private async scorecardRow(db: DbOrTx, id: string, lock = false) {
     const q = db.select().from(evaluationScorecards).where(eq(evaluationScorecards.id, id)).limit(1);
     const [r] = lock ? await q.for('update') : await q;
-    if (!r) throw notFound('평가 결과', id);
+    if (!r) throw notFound(t`평가 결과`, id);
     return r;
   }
 
   private async cycleRow(db: DbOrTx, id: string) {
     const [r] = await db.select().from(evaluationCycles).where(eq(evaluationCycles.id, id)).limit(1);
-    if (!r) throw notFound('평가 회차', id);
+    if (!r) throw notFound(t`평가 회차`, id);
     return r;
   }
 
@@ -1855,7 +1876,7 @@ export class EvaluationService {
       .where(eq(evaluationCycles.id, id))
       .for('update')
       .limit(1);
-    if (!r) throw notFound('평가 회차', id);
+    if (!r) throw notFound(t`평가 회차`, id);
     return r;
   }
 
@@ -1873,7 +1894,7 @@ export class EvaluationService {
       row.cycle.status !== 'published' ||
       !row.cycle.publishedAt
     ) {
-      throw notFound('평가 결과', scorecardId);
+      throw notFound(t`평가 결과`, scorecardId);
     }
     return row;
   }
@@ -1892,8 +1913,9 @@ export class EvaluationService {
     for (const [to, areas] of byEmail) {
       await queueMail(tx, {
         to,
-        subject: `[협력사 평가 요청] ${cycle.name}`,
-        body: `${cycle.code} ${cycle.name}의 평가자로 지정되었습니다.\n평가 영역: ${[...areas].map((a) => EVALUATION_AREA_LABELS[a]).join(', ')}\n평가 기간: ${cycle.periodStart} ~ ${cycle.periodEnd}\n입력 마감: ${koDate(cycle.dueDate)}\n\nClaude 또는 ChatGPT에서 "내 평가표 보여줘"라고 요청해 점수를 입력하세요.`,
+        subject: () => t`[협력사 평가 요청] ${cycle.name}`,
+        body: () =>
+          t`${cycle.code} ${cycle.name}의 평가자로 지정되었습니다.\n평가 영역: ${[...areas].map((a) => EVALUATION_AREA_LABELS[a]).join(', ')}\n평가 기간: ${cycle.periodStart} ~ ${cycle.periodEnd}\n입력 마감: ${koDate(cycle.dueDate)}\n\nClaude 또는 ChatGPT에서 "내 평가표 보여줘"라고 요청해 점수를 입력하세요.`,
         relatedType: 'evaluation_cycle',
         relatedId: cycle.id,
       });
@@ -1903,8 +1925,8 @@ export class EvaluationService {
   private async mailSupplier(
     tx: DbOrTx,
     supplierId: string,
-    subject: string,
-    body: string,
+    subject: () => string,
+    body: () => string,
     scorecardId: string,
   ) {
     const rows = await tx
@@ -1924,7 +1946,7 @@ export class EvaluationService {
     }
   }
 
-  private async mailOwner(tx: DbOrTx, cycle: CycleRow, subject: string, body: string) {
+  private async mailOwner(tx: DbOrTx, cycle: CycleRow, subject: () => string, body: () => string) {
     if (!cycle.ownerId) return;
     const [owner] = await tx
       .select({ email: users.email, status: users.status })
@@ -1951,9 +1973,9 @@ export function weakOf(r: ScorecardResult) {
     score: c.score,
     detail:
       c.method === 'metric'
-        ? `측정값 ${c.value ?? '-'}${c.unit ?? ''}${c.valueDetail ? ` (${c.valueDetail})` : ''}`
+        ? t`측정값 ${c.value ?? '-'}${c.unit ?? ''}${c.valueDetail ? ` (${c.valueDetail})` : ''}`
         : c.rating !== null
-          ? `평가 ${c.rating}/5`
+          ? t`평가 ${c.rating}/5`
           : null,
   }));
 }
@@ -1971,24 +1993,24 @@ function criterionView(c: EvaluationCriterion): CriterionView {
   };
 }
 
-function templateView(t: TemplateRow): EvaluationTemplateView {
-  const areas = [...new Set(t.criteria.map((c) => c.area))].map((area) => ({
+function templateView(tpl: TemplateRow): EvaluationTemplateView {
+  const areas = [...new Set(tpl.criteria.map((c) => c.area))].map((area) => ({
     area,
     label: EVALUATION_AREA_LABELS[area],
-    weight: t.criteria.filter((c) => c.area === area).reduce((a, c) => a + c.weight, 0),
+    weight: tpl.criteria.filter((c) => c.area === area).reduce((a, c) => a + c.weight, 0),
   }));
   return {
-    id: t.id,
-    code: t.code,
-    name: t.name,
-    description: t.description,
-    criteria: t.criteria.map(criterionView),
+    id: tpl.id,
+    code: tpl.code,
+    name: tpl.name,
+    description: tpl.description,
+    criteria: tpl.criteria.map(criterionView),
     areas,
-    grades: t.grades,
-    carGrades: t.carGrades,
-    active: t.active,
-    revision: t.revision,
-    updatedAt: t.updatedAt.toISOString(),
+    grades: tpl.grades,
+    carGrades: tpl.carGrades,
+    active: tpl.active,
+    revision: tpl.revision,
+    updatedAt: tpl.updatedAt.toISOString(),
   };
 }
 
@@ -2025,8 +2047,8 @@ function objectionView(o: typeof evaluationObjections.$inferSelect, criteria: Ev
 }
 
 function checkDates(start: string, end: string, due: string) {
-  if (end < start) throw new DomainError('VALIDATION', '평가 기간의 끝이 시작보다 앞설 수 없습니다.');
-  if (due < start) throw new DomainError('VALIDATION', '입력 마감일이 평가 기간 시작보다 앞설 수 없습니다.');
+  if (end < start) throw new DomainError('VALIDATION', t`평가 기간의 끝이 시작보다 앞설 수 없습니다.`);
+  if (due < start) throw new DomainError('VALIDATION', t`입력 마감일이 평가 기간 시작보다 앞설 수 없습니다.`);
 }
 
 /** Calendar day (Asia/Seoul) of a timestamp. */
@@ -2035,6 +2057,6 @@ function dayOf(at: Date) {
 }
 
 function requireSupplier(actor: Actor): string {
-  if (!actor.supplierId) throw forbidden('협력사 사용자만 이용할 수 있습니다.');
+  if (!actor.supplierId) throw forbidden(t`협력사 사용자만 이용할 수 있습니다.`);
   return actor.supplierId;
 }

@@ -47,6 +47,7 @@ import {
   type SpendBasis,
   type SpendDimension,
 } from '@zaidentia/shared';
+import { intlLocale, t, tr } from '@zaidentia/shared/i18n';
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { appendAudit } from '../../platform/audit.js';
@@ -369,7 +370,7 @@ export class AnalyticsService {
       return {
         key: 'other',
         code: null,
-        name: `기타 ${rest.length}개`,
+        name: t`기타 ${rest.length}개`,
         amount,
         prior,
         change: change(amount, prior),
@@ -477,7 +478,7 @@ export class AnalyticsService {
       events: [...events.values()]
         .map((es) => {
           const first = es[0]!;
-          const t = savingsTotals(es);
+          const tot = savingsTotals(es);
           return {
             event: first.event,
             eventId: first.eventId,
@@ -486,19 +487,19 @@ export class AnalyticsService {
             awardedOn: first.awardedOn,
             suppliers: [...new Set(es.map((e) => e.supplier.name))],
             lines: es.length,
-            awarded: t.awarded,
-            baselineAmount: t.baselineAmount,
-            hard: t.hard,
-            soft: t.soft,
-            total: t.total,
-            pct: t.pct,
-            noBaseline: t.noBaseline,
+            awarded: tot.awarded,
+            baselineAmount: tot.baselineAmount,
+            hard: tot.hard,
+            soft: tot.soft,
+            total: tot.total,
+            pct: tot.pct,
+            noBaseline: tot.noBaseline,
           };
         })
         .sort((a, b) => b.total - a.total),
       months: monthsOf(p).map((m) => {
-        const t = savingsTotals(entries.filter((e) => e.awardedOn.startsWith(m)));
-        return { month: m, hard: t.hard, soft: t.soft, total: t.total };
+        const tot = savingsTotals(entries.filter((e) => e.awardedOn.startsWith(m)));
+        return { month: m, hard: tot.hard, soft: tot.soft, total: tot.total };
       }),
       suppliers: [...bySupplier.values()]
         .map((es) => ({ supplier: es[0]!.supplier, ...savingsTotals(es) }))
@@ -1107,7 +1108,7 @@ export class AnalyticsService {
 
   /** The supplier's own delivery and quality KPIs (no amounts). */
   async portalKpi(months: number, actor: Actor) {
-    if (!actor.supplierId) throw new DomainError('FORBIDDEN', '협력사 사용자만 이용할 수 있습니다.');
+    if (!actor.supplierId) throw new DomainError('FORBIDDEN', t`협력사 사용자만 이용할 수 있습니다.`);
     const now = today();
     const p: Period = { from: monthStart(now, months - 1), to: now };
     const f: Filters = { supplierId: actor.supplierId, refs: {} };
@@ -1179,6 +1180,7 @@ export class AnalyticsService {
         const latest = rows.find((r) => r.currency === c.code) ?? null;
         return {
           ...c,
+          name: tr(c.name),
           latest: latest ? { validFrom: latest.validFrom, rate: latest.rate } : null,
           usedInOrders: usedSet.has(c.code),
           missing: usedSet.has(c.code) && !latest,
@@ -1190,10 +1192,10 @@ export class AnalyticsService {
   async setRate(input: FxRateSetInput, actor: Actor) {
     requirePermission(actor, 'masterdata:write');
     if (input.currency === BASE_CURRENCY)
-      throw new DomainError('VALIDATION', `${BASE_CURRENCY}는 기준 통화라 환율이 필요 없습니다.`);
+      throw new DomainError('VALIDATION', t`${BASE_CURRENCY}는 기준 통화라 환율이 필요 없습니다.`);
     return this.db.transaction(async (tx) => {
       const [c] = await tx.select().from(currencies).where(eq(currencies.code, input.currency)).limit(1);
-      if (!c) throw notFound('통화', input.currency);
+      if (!c) throw notFound(t`통화`, input.currency);
       const [row] = await tx
         .insert(exchangeRates)
         .values({
@@ -1218,7 +1220,7 @@ export class AnalyticsService {
         action: 'fx.rate.set',
         entityType: 'exchange_rate',
         entityId: row!.id,
-        summary: `환율 ${input.currency} ${input.validFrom}부터 ${input.rate.toLocaleString('ko-KR')}원`,
+        summary: t`환율 ${input.currency} ${input.validFrom}부터 ${input.rate.toLocaleString(intlLocale())}원`,
       });
       return { id: row!.id, currency: row!.currency, validFrom: row!.validFrom, rate: row!.rate };
     });
@@ -1228,13 +1230,13 @@ export class AnalyticsService {
     requirePermission(actor, 'masterdata:write');
     return this.db.transaction(async (tx) => {
       const [row] = await tx.delete(exchangeRates).where(eq(exchangeRates.id, id)).returning();
-      if (!row) throw notFound('환율', id);
+      if (!row) throw notFound(t`환율`, id);
       await appendAudit(tx, {
         ...actor.audit,
         action: 'fx.rate.delete',
         entityType: 'exchange_rate',
         entityId: id,
-        summary: `환율 삭제 ${row.currency} ${row.validFrom} (${row.rate.toLocaleString('ko-KR')}원)`,
+        summary: t`환율 삭제 ${row.currency} ${row.validFrom} (${row.rate.toLocaleString(intlLocale())}원)`,
       });
       return { id, currency: row.currency, validFrom: row.validFrom };
     });
@@ -1267,7 +1269,7 @@ export class AnalyticsService {
         .from(items)
         .where(isUuid ? eq(items.id, input.item) : eq(items.code, input.item.toUpperCase()))
         .limit(1);
-      if (!it) throw notFound('품목', input.item);
+      if (!it) throw notFound(t`품목`, input.item);
       f.itemId = it.id;
       f.refs.item = it;
     }
@@ -1275,7 +1277,7 @@ export class AnalyticsService {
       const cats = await this.categories(db);
       const ref = input.category;
       const c = [...cats.values()].find((x) => x.id === ref || x.code.toUpperCase() === ref.toUpperCase());
-      if (!c) throw notFound('품목 분류', ref);
+      if (!c) throw notFound(t`품목 분류`, ref);
       const ids = new Set([c.id]);
       // Include every descendant (categories nest a few levels at most).
       for (let grew = true; grew; ) {
@@ -1301,7 +1303,7 @@ export class AnalyticsService {
         isUuid ? eq(suppliers.id, ref) : or(eq(suppliers.code, ref.toUpperCase()), eq(suppliers.name, ref)),
       )
       .limit(1);
-    if (!s) throw notFound('협력사', ref);
+    if (!s) throw notFound(t`협력사`, ref);
     return s;
   }
 
@@ -1314,7 +1316,7 @@ export class AnalyticsService {
         parentId: itemCategories.parentId,
       })
       .from(itemCategories);
-    return new Map(rows.map((r) => [r.id, r]));
+    return new Map(rows.map((r) => [r.id, { ...r, name: tr(r.name) }]));
   }
 
   private lookups(db: DbOrTx, facts: Fact[]) {
@@ -1462,17 +1464,17 @@ function labelOf(dim: Dimension, key: string, lk: Lookups): { code: string | nul
     }
     case 'item': {
       const it = lk.items.get(key);
-      return { code: it?.code ?? null, name: it?.name ?? (key === '-' ? '품목 미지정' : key) };
+      return { code: it?.code ?? null, name: it?.name ?? (key === '-' ? t`품목 미지정` : key) };
     }
     case 'category':
     case 'subcategory': {
       const c = lk.categories.get(key);
-      return c ? { code: c.code, name: c.name } : { code: null, name: '미분류' };
+      return c ? { code: c.code, name: c.name } : { code: null, name: t`미분류` };
     }
     case 'month':
       return { code: null, name: key };
     case 'buyer':
-      return { code: null, name: lk.users.get(key) ?? '담당 미지정' };
+      return { code: null, name: lk.users.get(key) ?? t`담당 미지정` };
     case 'source':
       return { code: null, name: PO_SOURCE_LABELS[key as keyof typeof PO_SOURCE_LABELS] ?? key };
   }

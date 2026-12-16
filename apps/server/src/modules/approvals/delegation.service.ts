@@ -17,6 +17,7 @@ import {
   type DelegationStatus,
   type Page,
 } from '@zaidentia/shared';
+import { t } from '@zaidentia/shared/i18n';
 import {
   and,
   count,
@@ -201,7 +202,7 @@ export interface MyDelegations {
 }
 
 const scopeLabel = (types: string[] | null) =>
-  types?.length ? types.map((t) => APPROVAL_SUBJECT_LABELS[t] ?? t).join(', ') : '모든 결재';
+  types?.length ? types.map((ty) => APPROVAL_SUBJECT_LABELS[ty] ?? ty).join(', ') : t`모든 결재`;
 
 const fmtPeriod = (d: { startsOn: string; endsOn: string }) =>
   d.startsOn === d.endsOn ? d.startsOn : `${d.startsOn} ~ ${d.endsOn}`;
@@ -279,7 +280,7 @@ export class DelegationService {
 
   async get(id: string, actor: Actor, db: DbOrTx = this.db): Promise<DelegationView> {
     const [row] = await this.baseQuery(db).where(eq(approvalDelegations.id, id)).limit(1);
-    if (!row) throw notFound('결재 위임', id);
+    if (!row) throw notFound(t`결재 위임`, id);
     return this.toView(row, actor, new Date());
   }
 
@@ -371,30 +372,30 @@ export class DelegationService {
 
   async create(input: DelegationCreateInput, actor: Actor, now = new Date()): Promise<DelegationView> {
     const delegatorId = input.delegatorId ?? actor.userId;
-    if (!delegatorId) throw forbidden('위임할 결재자를 알 수 없습니다.');
+    if (!delegatorId) throw forbidden(t`위임할 결재자를 알 수 없습니다.`);
     const onBehalf = delegatorId !== actor.userId;
     if (onBehalf && !actor.permissions.has('admin:users')) {
-      throw forbidden('다른 사람의 결재 권한은 관리자만 위임할 수 있습니다.');
+      throw forbidden(t`다른 사람의 결재 권한은 관리자만 위임할 수 있습니다.`);
     }
     if (!onBehalf && !actor.permissions.has('approval:act')) {
-      throw forbidden('결재 권한이 있는 사용자만 위임할 수 있습니다.');
+      throw forbidden(t`결재 권한이 있는 사용자만 위임할 수 있습니다.`);
     }
     if (delegatorId === input.delegateId)
-      throw new DomainError('VALIDATION', '본인에게는 위임할 수 없습니다.');
+      throw new DomainError('VALIDATION', t`본인에게는 위임할 수 없습니다.`);
 
     const today = kstToday(now);
-    if (input.startsOn < today) throw new DomainError('VALIDATION', '시작일은 오늘 이후여야 합니다.');
-    if (input.endsOn < input.startsOn) throw new DomainError('VALIDATION', '종료일이 시작일보다 빠릅니다.');
+    if (input.startsOn < today) throw new DomainError('VALIDATION', t`시작일은 오늘 이후여야 합니다.`);
+    if (input.endsOn < input.startsOn) throw new DomainError('VALIDATION', t`종료일이 시작일보다 빠릅니다.`);
     const days = daysBetween(input.startsOn, input.endsOn) + 1;
     if (days > DELEGATION_MAX_DAYS) {
-      throw new DomainError('VALIDATION', `위임 기간은 최대 ${DELEGATION_MAX_DAYS}일입니다.`);
+      throw new DomainError('VALIDATION', t`위임 기간은 최대 ${DELEGATION_MAX_DAYS}일입니다.`);
     }
     if (daysBetween(today, input.startsOn) > MAX_LEAD_DAYS) {
-      throw new DomainError('VALIDATION', `시작일은 ${MAX_LEAD_DAYS}일 이내로 정하세요.`);
+      throw new DomainError('VALIDATION', t`시작일은 ${MAX_LEAD_DAYS}일 이내로 정하세요.`);
     }
     const types = [...new Set(input.subjectTypes ?? [])];
-    const unknown = types.filter((t) => !APPROVAL_SUBJECT_LABELS[t]);
-    if (unknown.length) throw new DomainError('VALIDATION', `알 수 없는 결재 유형: ${unknown.join(', ')}`);
+    const unknown = types.filter((ty) => !APPROVAL_SUBJECT_LABELS[ty]);
+    if (unknown.length) throw new DomainError('VALIDATION', t`알 수 없는 결재 유형: ${unknown.join(', ')}`);
 
     return this.db.transaction(async (tx) => {
       // One delegation per approver at a time: serialize concurrent registrations.
@@ -412,14 +413,14 @@ export class DelegationService {
       const delegator = people.find((p) => p.id === delegatorId);
       const delegate = people.find((p) => p.id === input.delegateId);
       if (delegator?.status !== 'active' || delegator.type !== 'internal') {
-        throw notFound('결재자', delegatorId);
+        throw notFound(t`결재자`, delegatorId);
       }
       if (delegate?.status !== 'active' || delegate.type !== 'internal') {
-        throw new DomainError('VALIDATION', '대결자는 활성 상태의 사내 사용자여야 합니다.');
+        throw new DomainError('VALIDATION', t`대결자는 활성 상태의 사내 사용자여야 합니다.`);
       }
       const delegatorRoles = (await approverRolesOf(tx, [delegatorId])).get(delegatorId);
       if (!delegatorRoles?.size)
-        throw invalidState(`${delegator.name}님은 결재 권한이 없어 위임할 수 없습니다.`);
+        throw invalidState(t`${delegator.name}님은 결재 권한이 없어 위임할 수 없습니다.`);
       const [delegateCan] = await tx
         .select({ n: count() })
         .from(userRoles)
@@ -428,7 +429,7 @@ export class DelegationService {
       if (!delegateCan?.n) {
         throw new DomainError(
           'VALIDATION',
-          `${delegate.name}님은 결재 화면을 쓸 권한(RFx 조회)이 없어 대결자가 될 수 없습니다.`,
+          t`${delegate.name}님은 결재 화면을 쓸 권한(RFx 조회)이 없어 대결자가 될 수 없습니다.`,
         );
       }
 
@@ -452,7 +453,7 @@ export class DelegationService {
         .limit(1);
       if (overlap) {
         throw conflict(
-          `기간이 겹치는 위임이 이미 있습니다 (${kstDayOf(overlap.startsAt)} ~ ${kstDayOf(new Date(overlap.endsAt.getTime() - 1))}). 먼저 취소하세요.`,
+          t`기간이 겹치는 위임이 이미 있습니다 (${kstDayOf(overlap.startsAt)} ~ ${kstDayOf(new Date(overlap.endsAt.getTime() - 1))}). 먼저 취소하세요.`,
         );
       }
 
@@ -475,7 +476,7 @@ export class DelegationService {
         action: 'approval.delegation.create',
         entityType: 'approval_delegation',
         entityId: row!.id,
-        summary: `결재 위임 ${delegator.name} → ${delegate.name} (${fmtPeriod(period)}, ${scope})${onBehalf ? ' · 관리자 등록' : ''}`,
+        summary: t`결재 위임 ${delegator.name} → ${delegate.name} (${fmtPeriod(period)}, ${scope})${onBehalf ? t` · 관리자 등록` : ''}`,
         data: {
           delegatorId,
           delegateId: input.delegateId,
@@ -488,21 +489,23 @@ export class DelegationService {
       const pending = await this.pendingCount(tx, delegatorRoles, types, delegatorId);
       await queueMail(tx, {
         to: delegate.email,
-        subject: `[결재 위임] ${delegator.name}님의 결재를 대신 처리합니다 (${fmtPeriod(period)})`,
-        body:
-          `${delegator.name}님이 ${fmtPeriod(period)} 동안 결재를 위임했습니다${onBehalf ? ` (등록: ${actor.name})` : ''}.\n` +
-          `범위: ${scope}\n사유: ${input.reason}\n` +
-          (pending ? `지금 결재를 기다리는 문서: ${pending}건\n` : '') +
-          '\n기간 중에는 결재함에 대결할 문서가 함께 보입니다. 대결한 결재는 결재선에 위임자와 함께 기록되고 위임자에게 알려집니다.\n' +
-          'Claude 또는 ChatGPT에서 "결재함 보여줘"라고 요청하세요.',
+        subject: () => t`[결재 위임] ${delegator.name}님의 결재를 대신 처리합니다 (${fmtPeriod(period)})`,
+        body: () =>
+          t`${delegator.name}님이 ${fmtPeriod(period)} 동안 결재를 위임했습니다${onBehalf ? t` (등록: ${actor.name})` : ''}.\n` +
+          t`범위: ${scopeLabel(types.length ? types : null)}\n사유: ${input.reason}\n` +
+          (pending ? t`지금 결재를 기다리는 문서: ${pending}건\n` : '') +
+          t`\n기간 중에는 결재함에 대결할 문서가 함께 보입니다. 대결한 결재는 결재선에 위임자와 함께 기록되고 위임자에게 알려집니다.\n` +
+          t`Claude 또는 ChatGPT에서 "결재함 보여줘"라고 요청하세요.`,
         relatedType: 'approval_delegation',
         relatedId: row!.id,
       });
       if (onBehalf) {
         await queueMail(tx, {
           to: delegator.email,
-          subject: `[결재 위임] ${actor.name}님이 ${delegate.name}님에게 결재를 위임했습니다 (${fmtPeriod(period)})`,
-          body: `범위: ${scope}\n사유: ${input.reason}\n\n위임 중에도 직접 결재할 수 있습니다. 위임을 끝내려면 결재함의 [결재 위임]에서 취소하세요.`,
+          subject: () =>
+            t`[결재 위임] ${actor.name}님이 ${delegate.name}님에게 결재를 위임했습니다 (${fmtPeriod(period)})`,
+          body: () =>
+            t`범위: ${scopeLabel(types.length ? types : null)}\n사유: ${input.reason}\n\n위임 중에도 직접 결재할 수 있습니다. 위임을 끝내려면 결재함의 [결재 위임]에서 취소하세요.`,
           relatedType: 'approval_delegation',
           relatedId: row!.id,
         });
@@ -536,13 +539,13 @@ export class DelegationService {
         .where(eq(approvalDelegations.id, id))
         .for('update')
         .limit(1);
-      if (!d) throw notFound('결재 위임', id);
+      if (!d) throw notFound(t`결재 위임`, id);
       const isParty = d.delegatorId === actor.userId || d.delegateId === actor.userId;
       if (!isParty && !actor.permissions.has('admin:users'))
-        throw forbidden('이 위임을 취소할 권한이 없습니다.');
+        throw forbidden(t`이 위임을 취소할 권한이 없습니다.`);
       const status = delegationStatus(d, now);
       if (status === 'revoked' || status === 'ended') {
-        throw invalidState(`이미 ${DELEGATION_STATUS_LABELS[status]}된 위임입니다.`);
+        throw invalidState(t`이미 ${DELEGATION_STATUS_LABELS[status]}된 위임입니다.`);
       }
       await tx
         .update(approvalDelegations)
@@ -554,15 +557,24 @@ export class DelegationService {
         action: 'approval.delegation.revoke',
         entityType: 'approval_delegation',
         entityId: id,
-        summary: `결재 위임 ${status === 'scheduled' ? '취소' : '종료'} ${view.delegator.name} → ${view.delegate.name} (${fmtPeriod(view)})`,
+        summary:
+          status === 'scheduled'
+            ? t`결재 위임 취소 ${view.delegator.name} → ${view.delegate.name} (${fmtPeriod(view)})`
+            : t`결재 위임 종료 ${view.delegator.name} → ${view.delegate.name} (${fmtPeriod(view)})`,
         data: { status, decided: view.decided },
       });
       const others = [view.delegator, view.delegate].filter((p) => p.id !== actor.userId);
       for (const p of others) {
         await queueMail(tx, {
           to: p.email,
-          subject: `[결재 위임 ${status === 'scheduled' ? '취소' : '종료'}] ${view.delegator.name} → ${view.delegate.name} (${fmtPeriod(view)})`,
-          body: `${actor.name}님이 위임을 ${status === 'scheduled' ? '취소' : '종료'}했습니다. 이 위임으로 처리된 결재 ${view.decided}건은 그대로 유효합니다.`,
+          subject: () =>
+            status === 'scheduled'
+              ? t`[결재 위임 취소] ${view.delegator.name} → ${view.delegate.name} (${fmtPeriod(view)})`
+              : t`[결재 위임 종료] ${view.delegator.name} → ${view.delegate.name} (${fmtPeriod(view)})`,
+          body: () =>
+            status === 'scheduled'
+              ? t`${actor.name}님이 위임을 취소했습니다. 이 위임으로 처리된 결재 ${view.decided}건은 그대로 유효합니다.`
+              : t`${actor.name}님이 위임을 종료했습니다. 이 위임으로 처리된 결재 ${view.decided}건은 그대로 유효합니다.`,
           relatedType: 'approval_delegation',
           relatedId: id,
         });
@@ -577,7 +589,7 @@ export class DelegationService {
     actor: Actor,
     now = new Date(),
   ): Promise<Page<DelegationView>> {
-    if (!actor.permissions.has('admin:users')) throw forbidden('권한이 없습니다 (admin:users)');
+    if (!actor.permissions.has('admin:users')) throw forbidden(t`권한이 없습니다 (admin:users)`);
     const a = this.delegatorUser;
     const b = this.delegateUser;
     const filters: SQL[] = [];

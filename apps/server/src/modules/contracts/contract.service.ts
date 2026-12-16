@@ -34,6 +34,7 @@ import {
   type TemplateListInput,
   type TemplateSaveInput,
 } from '@zaidentia/shared';
+import { t } from '@zaidentia/shared/i18n';
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, lte, ne, or, type SQL } from 'drizzle-orm';
 import { appendAudit } from '../../platform/audit.js';
 import { DomainError, forbidden, invalidState, notFound } from '../../platform/errors.js';
@@ -268,9 +269,9 @@ export class ContractService {
           .from(contractClauses)
           .where(eq(contractClauses.id, input.clauseId))
           .for('update');
-        if (!cur) throw notFound('조항', input.clauseId);
+        if (!cur) throw notFound(t`조항`, input.clauseId);
         if (input.code && input.code !== cur.code) {
-          throw new DomainError('VALIDATION', '조항 코드는 바꿀 수 없습니다.');
+          throw new DomainError('VALIDATION', t`조항 코드는 바꿀 수 없습니다.`);
         }
         const textChanged =
           (input.title !== undefined && input.title !== cur.title) ||
@@ -291,13 +292,13 @@ export class ContractService {
           .returning()) as [ClauseRow];
       } else {
         if (!input.code || !input.title || !input.body) {
-          throw new DomainError('VALIDATION', '새 조항에는 code, title, body가 필요합니다.');
+          throw new DomainError('VALIDATION', t`새 조항에는 code, title, body가 필요합니다.`);
         }
         const [dup] = await tx
           .select({ id: contractClauses.id })
           .from(contractClauses)
           .where(eq(contractClauses.code, input.code));
-        if (dup) throw new DomainError('CONFLICT', `이미 있는 조항 코드입니다: ${input.code}`);
+        if (dup) throw new DomainError('CONFLICT', t`이미 있는 조항 코드입니다: ${input.code}`);
         [row] = (await tx
           .insert(contractClauses)
           .values({
@@ -316,7 +317,9 @@ export class ContractService {
         action: input.clauseId ? 'contract.clause_update' : 'contract.clause_create',
         entityType: 'contract_clause',
         entityId: row.id,
-        summary: `계약 조항 ${input.clauseId ? '수정' : '등록'} ${row.code} ${row.title} (rev ${row.revision})`,
+        summary: input.clauseId
+          ? t`계약 조항 수정 ${row.code} ${row.title} (rev ${row.revision})`
+          : t`계약 조항 등록 ${row.code} ${row.title} (rev ${row.revision})`,
       });
       const templates = await tx
         .select({ code: contractTemplates.code, clauseIds: contractTemplates.clauseIds })
@@ -339,7 +342,7 @@ export class ContractService {
       .from(contractTemplates)
       .where(filters.length ? and(...filters) : undefined)
       .orderBy(asc(contractTemplates.code));
-    return Promise.all(rows.map((t) => this.templateView(this.db, t)));
+    return Promise.all(rows.map((tpl) => this.templateView(this.db, tpl)));
   }
 
   async getTemplate(ref: { templateId?: string; code?: string }, actor: Actor, db: DbOrTx = this.db) {
@@ -357,16 +360,16 @@ export class ContractService {
           .from(contractClauses)
           .where(inArray(contractClauses.code, input.clauseCodes));
         const missing = input.clauseCodes.filter((c) => !rows.some((r) => r.code === c));
-        if (missing.length) throw notFound('조항', missing.join(', '));
+        if (missing.length) throw notFound(t`조항`, missing.join(', '));
         const inactive = rows.filter((r) => !r.active);
         if (inactive.length) {
           throw new DomainError(
             'VALIDATION',
-            `사용 중지된 조항입니다: ${inactive.map((r) => r.code).join(', ')}`,
+            t`사용 중지된 조항입니다: ${inactive.map((r) => r.code).join(', ')}`,
           );
         }
         if (new Set(input.clauseCodes).size !== input.clauseCodes.length) {
-          throw new DomainError('VALIDATION', '같은 조항이 두 번 들어 있습니다.');
+          throw new DomainError('VALIDATION', t`같은 조항이 두 번 들어 있습니다.`);
         }
         clauseIds = input.clauseCodes.map((c) => rows.find((r) => r.code === c)!.id);
       }
@@ -374,7 +377,7 @@ export class ContractService {
       if (input.templateId) {
         const cur = await this.templateRow(tx, { templateId: input.templateId });
         if (input.code && input.code !== cur.code) {
-          throw new DomainError('VALIDATION', '템플릿 코드는 바꿀 수 없습니다.');
+          throw new DomainError('VALIDATION', t`템플릿 코드는 바꿀 수 없습니다.`);
         }
         [row] = (await tx
           .update(contractTemplates)
@@ -393,13 +396,13 @@ export class ContractService {
           .returning()) as [TemplateRow];
       } else {
         if (!input.code || !input.name || !input.kind || !clauseIds) {
-          throw new DomainError('VALIDATION', '새 템플릿에는 code, name, kind, clauseCodes가 필요합니다.');
+          throw new DomainError('VALIDATION', t`새 템플릿에는 code, name, kind, clauseCodes가 필요합니다.`);
         }
         const [dup] = await tx
           .select({ id: contractTemplates.id })
           .from(contractTemplates)
           .where(eq(contractTemplates.code, input.code));
-        if (dup) throw new DomainError('CONFLICT', `이미 있는 템플릿 코드입니다: ${input.code}`);
+        if (dup) throw new DomainError('CONFLICT', t`이미 있는 템플릿 코드입니다: ${input.code}`);
         [row] = (await tx
           .insert(contractTemplates)
           .values({
@@ -420,7 +423,9 @@ export class ContractService {
         action: input.templateId ? 'contract.template_update' : 'contract.template_create',
         entityType: 'contract_template',
         entityId: row.id,
-        summary: `계약 템플릿 ${input.templateId ? '수정' : '등록'} ${row.code} ${row.name} (조항 ${row.clauseIds.length}개)`,
+        summary: input.templateId
+          ? t`계약 템플릿 수정 ${row.code} ${row.name} (조항 ${row.clauseIds.length}개)`
+          : t`계약 템플릿 등록 ${row.code} ${row.name} (조항 ${row.clauseIds.length}개)`,
       });
       return this.templateView(tx, row);
     });
@@ -435,14 +440,14 @@ export class ContractService {
       if (!['approved', 'pending'].includes(supplier.status)) {
         throw new DomainError(
           'VALIDATION',
-          `등록 심사중이거나 승인된 협력사와만 계약할 수 있습니다 (현재: ${supplier.status}).`,
+          t`등록 심사중이거나 승인된 협력사와만 계약할 수 있습니다 (현재: ${supplier.status}).`,
         );
       }
       let template: TemplateRow | null = null;
       let working: WorkingClause[];
       if (input.templateId || input.templateCode) {
         template = await this.templateRow(tx, { templateId: input.templateId, code: input.templateCode });
-        if (!template.active) throw invalidState(`사용 중지된 템플릿입니다: ${template.code}`);
+        if (!template.active) throw invalidState(t`사용 중지된 템플릿입니다: ${template.code}`);
         const rows = await this.clausesByIds(tx, template.clauseIds);
         working = template.clauseIds.map((id, i) => fromLibrary(rows.get(id)!, `c${i + 1}`));
       } else {
@@ -487,13 +492,13 @@ export class ContractService {
           currentVersion: 0,
         })
         .returning();
-      await this.writeVersion(tx, c!, working, '최초 작성', actor);
+      await this.writeVersion(tx, c!, working, t`최초 작성`, actor);
       await appendAudit(tx, {
         ...actor.audit,
         action: 'contract.create',
         entityType: 'contract',
         entityId: c!.id,
-        summary: `계약 작성 ${code}: ${c!.title} (${supplier.name}, 조항 ${working.length}개)`,
+        summary: t`계약 작성 ${code}: ${c!.title} (${supplier.name}, 조항 ${working.length}개)`,
         data: { templateId: template?.id ?? null },
       });
       return this.detail(c!.id, actor, tx);
@@ -507,8 +512,8 @@ export class ContractService {
       if (!EDITABLE.includes(c.status)) {
         throw invalidState(
           c.status === 'approving'
-            ? '결재 중인 계약은 고칠 수 없습니다. 결재를 회수한 뒤 고치세요.'
-            : `${CONTRACT_STATUS_LABELS[c.status]} 상태의 계약은 고칠 수 없습니다.`,
+            ? t`결재 중인 계약은 고칠 수 없습니다. 결재를 회수한 뒤 고치세요.`
+            : t`${CONTRACT_STATUS_LABELS[c.status]} 상태의 계약은 고칠 수 없습니다.`,
         );
       }
       const set: Partial<typeof contracts.$inferInsert> = {};
@@ -555,8 +560,8 @@ export class ContractService {
         entityType: 'contract',
         entityId: c.id,
         summary: version
-          ? `계약 수정 ${c.code}: v${version.versionNo}${input.note ? ` (${input.note})` : ''}`
-          : `계약 정보 수정 ${c.code} (본문 변화 없음)`,
+          ? t`계약 수정 ${c.code}: v${version.versionNo}${input.note ? ` (${input.note})` : ''}`
+          : t`계약 정보 수정 ${c.code} (본문 변화 없음)`,
         data: {
           fields: Object.keys(set),
           clauseEdits: input.clauseEdits?.map((e) => `${e.op}${'key' in e ? `:${e.key}` : ''}`) ?? [],
@@ -573,10 +578,10 @@ export class ContractService {
     requirePermission(actor, 'contract:write');
     return this.db.transaction(async (tx) => {
       const c = await this.lock(tx, input.contractId);
-      if (c.status === 'cancelled') throw invalidState('취소된 계약입니다.');
+      if (c.status === 'cancelled') throw invalidState(t`취소된 계약입니다.`);
       const v = await this.versionRow(tx, c.id, c.currentVersion);
       const clause = input.clauseKey ? v.content.clauses.find((x) => x.key === input.clauseKey) : null;
-      if (input.clauseKey && !clause) throw notFound('조항', input.clauseKey);
+      if (input.clauseKey && !clause) throw notFound(t`조항`, input.clauseKey);
       await tx.insert(contractComments).values({
         contractId: c.id,
         versionNo: c.currentVersion,
@@ -590,8 +595,9 @@ export class ContractService {
         await this.mailSupplier(
           tx,
           c,
-          `[계약 의견] ${c.title}`,
-          `${c.code} "${c.title}"에 구매 담당자 의견이 등록되었습니다.\n${clause ? `조항: ${clause.title}\n` : ''}\n${input.body}\n\n${this.portalLink(c.id)}`,
+          () => t`[계약 의견] ${c.title}`,
+          () =>
+            t`${c.code} "${c.title}"에 구매 담당자 의견이 등록되었습니다.\n${clause ? t`조항: ${clause.title}\n` : ''}\n${input.body}\n\n${this.portalLink(c.id)}`,
         );
       }
       await appendAudit(tx, {
@@ -599,7 +605,7 @@ export class ContractService {
         action: 'contract.comment',
         entityType: 'contract',
         entityId: c.id,
-        summary: `계약 의견 ${c.code}${clause ? ` (${clause.title})` : ''}`,
+        summary: t`계약 의견 ${c.code}${clause ? ` (${clause.title})` : ''}`,
       });
       return this.detail(c.id, actor, tx);
     });
@@ -610,25 +616,25 @@ export class ContractService {
     return this.db.transaction(async (tx) => {
       const c = await this.lock(tx, input.contractId);
       if (!EDITABLE.includes(c.status)) {
-        throw invalidState(`${CONTRACT_STATUS_LABELS[c.status]} 상태에서는 결재를 올릴 수 없습니다.`);
+        throw invalidState(t`${CONTRACT_STATUS_LABELS[c.status]} 상태에서는 결재를 올릴 수 없습니다.`);
       }
       const v = await this.versionRow(tx, c.id, c.currentVersion);
       const missing = unresolved(v.content);
       if (missing.length) {
         throw new DomainError(
           'VALIDATION',
-          `값이 없는 자리표시자가 있습니다: ${missing.map((m) => `{{${m}}}`).join(', ')}. 계약 정보나 변수(variables)를 채우거나 조항을 고치세요.`,
+          t`값이 없는 자리표시자가 있습니다: ${missing.map((m) => `{{${m}}}`).join(', ')}. 계약 정보나 변수(variables)를 채우거나 조항을 고치세요.`,
         );
       }
-      if (!v.content.clauses.length) throw new DomainError('VALIDATION', '조항이 없습니다.');
+      if (!v.content.clauses.length) throw new DomainError('VALIDATION', t`조항이 없습니다.`);
       const supplier = await this.supplierRow(tx, c.supplierId);
       if (!['approved', 'pending'].includes(supplier.status)) {
-        throw new DomainError('VALIDATION', `거래할 수 없는 협력사입니다 (현재: ${supplier.status}).`);
+        throw new DomainError('VALIDATION', t`거래할 수 없는 협력사입니다 (현재: ${supplier.status}).`);
       }
       if (!(await this.supplierRecipients(tx, c.supplierId)).length) {
         throw new DomainError(
           'VALIDATION',
-          `${supplier.name}에 활성 포털 계정이 없어 서명을 받을 수 없습니다. 먼저 협력사 포털 사용자를 등록하세요.`,
+          t`${supplier.name}에 활성 포털 계정이 없어 서명을 받을 수 없습니다. 먼저 협력사 포털 사용자를 등록하세요.`,
         );
       }
       const detail = await this.detail(c.id, actor, tx);
@@ -650,7 +656,7 @@ export class ContractService {
             supplier: supplier.name,
             versionNo: v.versionNo,
             sha256: v.sha256,
-            period: `${c.startDate} ~ ${c.endDate ?? '기간 없음'}`,
+            period: `${c.startDate} ~ ${c.endDate ?? t`기간 없음`}`,
             autoRenew: c.autoRenew,
             renewalMonths: c.renewalMonths,
             noticeDays: c.noticeDays,
@@ -693,7 +699,7 @@ export class ContractService {
         action: 'contract.submit',
         entityType: 'contract',
         entityId: c.id,
-        summary: `계약 결재 상신 ${c.code} v${v.versionNo} (결재 ${req.code})`,
+        summary: t`계약 결재 상신 ${c.code} v${v.versionNo} (결재 ${req.code})`,
         data: { sha256: v.sha256, reason: input.reason },
       });
       return this.detail(c.id, actor, tx);
@@ -702,10 +708,10 @@ export class ContractService {
 
   private async onApproved(tx: DbOrTx, req: ApprovalRequestRow, actor: Actor) {
     const c = await this.lock(tx, req.subjectId);
-    if (c.status !== 'approving') throw invalidState('계약 결재 대기 상태가 아닙니다.');
+    if (c.status !== 'approving') throw invalidState(t`계약 결재 대기 상태가 아닙니다.`);
     const v = await this.versionRow(tx, c.id, c.currentVersion);
     if (v.sha256 !== (req.snapshot as { sha256?: string }).sha256) {
-      throw invalidState('결재 후 계약 본문이 바뀌었습니다. 다시 상신하세요.');
+      throw invalidState(t`결재 후 계약 본문이 바뀌었습니다. 다시 상신하세요.`);
     }
     const now = new Date();
     await tx
@@ -721,7 +727,7 @@ export class ContractService {
         party: 'buyer',
         method: 'approval',
         signerName: actor.name,
-        signerTitle: `${this.opts.companyName} (결재 ${req.code})`,
+        signerTitle: t`${this.opts.companyName} (결재 ${req.code})`,
         userId: actor.userId,
         sha256: v.sha256,
         signedAt: now,
@@ -730,15 +736,16 @@ export class ContractService {
     await this.mailSupplier(
       tx,
       c,
-      `[계약 서명 요청] ${c.title}`,
-      `${this.opts.companyName}에서 ${c.code} "${c.title}" 계약서(v${v.versionNo})의 서명을 요청했습니다.\n계약 기간: ${koDate(c.startDate)} ~ ${c.endDate ? koDate(c.endDate) : '기간 없음'}\n\n협력사 포털에서 본문을 검토한 뒤 서명하거나 수정을 요청해 주세요.\n${this.portalLink(c.id)}`,
+      () => t`[계약 서명 요청] ${c.title}`,
+      () =>
+        t`${this.opts.companyName}에서 ${c.code} "${c.title}" 계약서(v${v.versionNo})의 서명을 요청했습니다.\n계약 기간: ${koDate(c.startDate)} ~ ${c.endDate ? koDate(c.endDate) : t`기간 없음`}\n\n협력사 포털에서 본문을 검토한 뒤 서명하거나 수정을 요청해 주세요.\n${this.portalLink(c.id)}`,
     );
     await appendAudit(tx, {
       ...actor.audit,
       action: 'contract.approve',
       entityType: 'contract',
       entityId: c.id,
-      summary: `계약 결재 완료 ${c.code} v${v.versionNo}: 협력사 서명 요청 (${req.code})`,
+      summary: t`계약 결재 완료 ${c.code} v${v.versionNo}: 협력사 서명 요청 (${req.code})`,
       data: { sha256: v.sha256 },
     });
   }
@@ -761,7 +768,10 @@ export class ContractService {
       action: 'contract.approval_closed',
       entityType: 'contract',
       entityId: c.id,
-      summary: `계약 결재 ${outcome === 'rejected' ? '반려' : '회수'} ${c.code}: 작성중으로 되돌림`,
+      summary:
+        outcome === 'rejected'
+          ? t`계약 결재 반려 ${c.code}: 작성중으로 되돌림`
+          : t`계약 결재 회수 ${c.code}: 작성중으로 되돌림`,
     });
   }
 
@@ -770,11 +780,11 @@ export class ContractService {
     return this.db.transaction(async (tx) => {
       const c = await this.lock(tx, input.contractId);
       if (c.status === 'approving') {
-        throw invalidState('결재 중입니다. 결재를 회수한 뒤 취소하세요.');
+        throw invalidState(t`결재 중입니다. 결재를 회수한 뒤 취소하세요.`);
       }
       if (!['draft', 'changes_requested', 'signing'].includes(c.status)) {
         throw invalidState(
-          `${CONTRACT_STATUS_LABELS[c.status]} 상태의 계약은 취소할 수 없습니다.${c.status === 'active' ? ' 체결된 계약은 해지하세요.' : ''}`,
+          t`${CONTRACT_STATUS_LABELS[c.status]} 상태의 계약은 취소할 수 없습니다.${c.status === 'active' ? t` 체결된 계약은 해지하세요.` : ''}`,
         );
       }
       const now = new Date();
@@ -786,8 +796,8 @@ export class ContractService {
         await this.mailSupplier(
           tx,
           c,
-          `[계약 취소] ${c.title}`,
-          `${c.code} "${c.title}" 계약 진행이 취소되었습니다.\n사유: ${input.reason}`,
+          () => t`[계약 취소] ${c.title}`,
+          () => t`${c.code} "${c.title}" 계약 진행이 취소되었습니다.\n사유: ${input.reason}`,
         );
       }
       await appendAudit(tx, {
@@ -795,7 +805,7 @@ export class ContractService {
         action: 'contract.cancel',
         entityType: 'contract',
         entityId: c.id,
-        summary: `계약 취소 ${c.code}`,
+        summary: t`계약 취소 ${c.code}`,
         data: { reason: input.reason },
       });
       return this.detail(c.id, actor, tx);
@@ -810,10 +820,10 @@ export class ContractService {
     return this.db.transaction(async (tx) => {
       const c = await this.lock(tx, input.contractId);
       if (c.status !== 'active') {
-        throw invalidState(`체결된 계약만 해지할 수 있습니다 (현재: ${CONTRACT_STATUS_LABELS[c.status]}).`);
+        throw invalidState(t`체결된 계약만 해지할 수 있습니다 (현재: ${CONTRACT_STATUS_LABELS[c.status]}).`);
       }
       if (input.terminationDate < c.startDate) {
-        throw new DomainError('VALIDATION', '해지일은 계약 시작일 이후여야 합니다.');
+        throw new DomainError('VALIDATION', t`해지일은 계약 시작일 이후여야 합니다.`);
       }
       const now = new Date();
       await tx
@@ -830,15 +840,16 @@ export class ContractService {
       await this.mailSupplier(
         tx,
         c,
-        `[계약 해지 통지] ${c.title}`,
-        `${this.opts.companyName}은(는) ${c.code} "${c.title}" 계약을 ${koDate(input.terminationDate)}자로 해지합니다.\n사유: ${input.reason}\n\n${this.portalLink(c.id)}`,
+        () => t`[계약 해지 통지] ${c.title}`,
+        () =>
+          t`${this.opts.companyName}은(는) ${c.code} "${c.title}" 계약을 ${koDate(input.terminationDate)}자로 해지합니다.\n사유: ${input.reason}\n\n${this.portalLink(c.id)}`,
       );
       await appendAudit(tx, {
         ...actor.audit,
         action: 'contract.terminate',
         entityType: 'contract',
         entityId: c.id,
-        summary: `계약 해지 ${c.code}: ${input.terminationDate} 효력`,
+        summary: t`계약 해지 ${c.code}: ${input.terminationDate} 효력`,
         data: { reason: input.reason },
       });
       return this.detail(c.id, actor, tx);
@@ -857,20 +868,22 @@ export class ContractService {
       const allowed: ContractStatus[] = relation === 'renewal' ? ['active', 'expired'] : ['active'];
       if (!allowed.includes(prev.status)) {
         throw invalidState(
-          `${CONTRACT_STATUS_LABELS[prev.status]} 상태의 계약은 ${relation === 'renewal' ? '갱신' : '변경'}할 수 없습니다.`,
+          relation === 'renewal'
+            ? t`${CONTRACT_STATUS_LABELS[prev.status]} 상태의 계약은 갱신할 수 없습니다.`
+            : t`${CONTRACT_STATUS_LABELS[prev.status]} 상태의 계약은 변경할 수 없습니다.`,
         );
       }
       const [open] = await tx
         .select({ code: contracts.code })
         .from(contracts)
         .where(and(eq(contracts.previousContractId, prev.id), inArray(contracts.status, OPEN)));
-      if (open) throw invalidState(`이 계약에서 이어지는 계약이 이미 진행 중입니다: ${open.code}`);
+      if (open) throw invalidState(t`이 계약에서 이어지는 계약이 이미 진행 중입니다: ${open.code}`);
       const base = await this.versionRow(tx, prev.id, prev.signedVersion ?? prev.currentVersion);
       let startDate: string;
       let endDate: string | null;
       if (relation === 'renewal') {
         if (!input.startDate && !prev.endDate) {
-          throw new DomainError('VALIDATION', '기간이 없는 계약입니다. 갱신 시작일(startDate)을 주세요.');
+          throw new DomainError('VALIDATION', t`기간이 없는 계약입니다. 갱신 시작일(startDate)을 주세요.`);
         }
         startDate = input.startDate ?? addDays(prev.endDate!, 1);
         endDate =
@@ -893,7 +906,7 @@ export class ContractService {
         .insert(contracts)
         .values({
           code,
-          title: input.title ?? `${prev.title} (${relation === 'renewal' ? '갱신' : '변경'})`,
+          title: input.title ?? (relation === 'renewal' ? t`${prev.title} (갱신)` : t`${prev.title} (변경)`),
           kind: prev.kind,
           supplierId: prev.supplierId,
           templateId: prev.templateId,
@@ -918,7 +931,9 @@ export class ContractService {
         tx,
         c!,
         working,
-        `${prev.code} v${base.versionNo}에서 ${relation === 'renewal' ? '갱신' : '변경계약'} 작성`,
+        relation === 'renewal'
+          ? t`${prev.code} v${base.versionNo}에서 갱신 작성`
+          : t`${prev.code} v${base.versionNo}에서 변경계약 작성`,
         actor,
       );
       await appendAudit(tx, {
@@ -926,7 +941,10 @@ export class ContractService {
         action: relation === 'renewal' ? 'contract.renew' : 'contract.amend',
         entityType: 'contract',
         entityId: c!.id,
-        summary: `${relation === 'renewal' ? '갱신' : '변경'} 계약 작성 ${code} ← ${prev.code}`,
+        summary:
+          relation === 'renewal'
+            ? t`갱신 계약 작성 ${code} ← ${prev.code}`
+            : t`변경 계약 작성 ${code} ← ${prev.code}`,
       });
       return this.detail(c!.id, actor, tx);
     });
@@ -1024,7 +1042,7 @@ export class ContractService {
         .orderBy(asc(contracts.createdAt)),
     ]);
     const shown = versions.find((x) => x.v.versionNo === shownNo);
-    if (!shown) throw notFound('계약 버전', `${c.code} v${shownNo}`);
+    if (!shown) throw notFound(t`계약 버전`, `${c.code} v${shownNo}`);
     const library = await this.clausesByIds(
       db,
       shown.v.content.clauses.map((x) => x.clauseId).filter((x): x is string => !!x),
@@ -1074,7 +1092,7 @@ export class ContractService {
       signedAt: c.signedAt?.toISOString() ?? null,
       signatures: sigs.map((s) => ({
         party: s.party,
-        partyLabel: s.party === 'buyer' ? '발주사' : '협력사',
+        partyLabel: s.party === 'buyer' ? t`발주사` : t`협력사`,
         method: s.method,
         signerName: s.signerName,
         signerTitle: s.signerTitle,
@@ -1161,6 +1179,7 @@ export class ContractService {
       await this.db.transaction(async (tx) => {
         const c = await this.lock(tx, id);
         if (c.status !== 'active' || !c.endDate) return;
+        const endDate = c.endDate;
         if (c.endDate < day) {
           if (c.autoRenew && c.renewalMonths) {
             let end = c.endDate;
@@ -1178,13 +1197,14 @@ export class ContractService {
                 updatedAt: new Date(),
               })
               .where(eq(contracts.id, c.id));
-            const text = `${c.code} "${c.title}" 계약이 ${koDate(c.endDate)} 만료 후 자동 갱신되어 ${koDate(end)}까지 연장되었습니다.`;
-            await this.mailOwner(tx, c, `[계약 자동 갱신] ${c.title}`, text);
+            const text = () =>
+              t`${c.code} "${c.title}" 계약이 ${koDate(endDate)} 만료 후 자동 갱신되어 ${koDate(end)}까지 연장되었습니다.`;
+            await this.mailOwner(tx, c, () => t`[계약 자동 갱신] ${c.title}`, text);
             await this.mailSupplier(
               tx,
               c,
-              `[계약 자동 갱신] ${c.title}`,
-              `${text}\n${this.portalLink(c.id)}`,
+              () => t`[계약 자동 갱신] ${c.title}`,
+              () => `${text()}\n${this.portalLink(c.id)}`,
             );
             await appendAudit(tx, {
               channel: 'system',
@@ -1192,7 +1212,7 @@ export class ContractService {
               action: 'contract.auto_renew',
               entityType: 'contract',
               entityId: c.id,
-              summary: `계약 자동 갱신 ${c.code}: ${c.endDate} → ${end}`,
+              summary: t`계약 자동 갱신 ${c.code}: ${c.endDate} → ${end}`,
             });
             renewed++;
           } else {
@@ -1203,8 +1223,9 @@ export class ContractService {
             await this.mailOwner(
               tx,
               c,
-              `[계약 만료] ${c.title}`,
-              `${c.code} "${c.title}" 계약이 ${koDate(c.endDate)}에 만료되었습니다.\n거래를 이어가려면 SRM에서 갱신 계약을 작성하세요.`,
+              () => t`[계약 만료] ${c.title}`,
+              () =>
+                t`${c.code} "${c.title}" 계약이 ${koDate(endDate)}에 만료되었습니다.\n거래를 이어가려면 SRM에서 갱신 계약을 작성하세요.`,
             );
             await appendAudit(tx, {
               channel: 'system',
@@ -1212,7 +1233,7 @@ export class ContractService {
               action: 'contract.expire',
               entityType: 'contract',
               entityId: c.id,
-              summary: `계약 만료 ${c.code} (${c.endDate})`,
+              summary: t`계약 만료 ${c.code} (${c.endDate})`,
             });
             expired++;
           }
@@ -1232,10 +1253,14 @@ export class ContractService {
         await this.mailOwner(
           tx,
           c,
-          renews ? `[계약 갱신 통지 기한 ${days}일 전] ${c.title}` : `[계약 만료 ${days}일 전] ${c.title}`,
-          renews
-            ? `${c.code} "${c.title}" 계약은 ${koDate(c.endDate)}에 끝나며, 통지가 없으면 ${c.renewalMonths}개월 자동 갱신됩니다.\n갱신을 원하지 않거나 조건을 바꾸려면 ${koDate(due)}까지 협력사에 서면으로 통지하세요 (SRM에서 해지 또는 변경 계약).`
-            : `${c.code} "${c.title}" 계약이 ${koDate(c.endDate)}에 만료됩니다 (${days}일 남음).\n거래를 이어가려면 SRM에서 갱신 계약을 작성해 결재와 서명을 받으세요.`,
+          () =>
+            renews
+              ? t`[계약 갱신 통지 기한 ${days}일 전] ${c.title}`
+              : t`[계약 만료 ${days}일 전] ${c.title}`,
+          () =>
+            renews
+              ? t`${c.code} "${c.title}" 계약은 ${koDate(endDate)}에 끝나며, 통지가 없으면 ${c.renewalMonths}개월 자동 갱신됩니다.\n갱신을 원하지 않거나 조건을 바꾸려면 ${koDate(due)}까지 협력사에 서면으로 통지하세요 (SRM에서 해지 또는 변경 계약).`
+              : t`${c.code} "${c.title}" 계약이 ${koDate(endDate)}에 만료됩니다 (${days}일 남음).\n거래를 이어가려면 SRM에서 갱신 계약을 작성해 결재와 서명을 받으세요.`,
         );
         reminded++;
       });
@@ -1313,7 +1338,7 @@ export class ContractService {
       clauses: v.content.clauses.map((x, i) => ({ key: x.key, no: i + 1, title: x.title, text: x.text })),
       signatures: sigs.map((s) => ({
         party: s.party,
-        partyLabel: s.party === 'buyer' ? '발주사' : '협력사',
+        partyLabel: s.party === 'buyer' ? t`발주사` : t`협력사`,
         signerName: s.signerName,
         signerTitle: s.signerTitle,
         signedAt: s.signedAt.toISOString(),
@@ -1344,10 +1369,10 @@ export class ContractService {
     const supplierId = requireSupplier(actor);
     return this.db.transaction(async (tx) => {
       const c = await this.portalRow(tx, contractId, supplierId, true);
-      if (c.status !== 'signing') throw invalidState('서명할 수 있는 상태가 아닙니다.');
+      if (c.status !== 'signing') throw invalidState(t`서명할 수 있는 상태가 아닙니다.`);
       const v = await this.versionRow(tx, c.id, c.approvedVersion!);
       if (input.versionNo !== v.versionNo || input.sha256 !== v.sha256) {
-        throw invalidState('계약서 내용이 바뀌었습니다. 화면을 새로 고쳐 최신 본문을 확인한 뒤 서명하세요.');
+        throw invalidState(t`계약서 내용이 바뀌었습니다. 화면을 새로 고쳐 최신 본문을 확인한 뒤 서명하세요.`);
       }
       const now = new Date();
       await tx.insert(contractSignatures).values({
@@ -1392,15 +1417,16 @@ export class ContractService {
       await this.mailOwner(
         tx,
         c,
-        `[계약 체결] ${c.title}`,
-        `${c.code} "${c.title}" 계약서(v${v.versionNo})에 협력사가 서명하여 체결되었습니다.\n서명자: ${input.signerName}${input.signerTitle ? ` (${input.signerTitle})` : ''}`,
+        () => t`[계약 체결] ${c.title}`,
+        () =>
+          t`${c.code} "${c.title}" 계약서(v${v.versionNo})에 협력사가 서명하여 체결되었습니다.\n서명자: ${input.signerName}${input.signerTitle ? ` (${input.signerTitle})` : ''}`,
       );
       await appendAudit(tx, {
         ...actor.audit,
         action: 'contract.sign',
         entityType: 'contract',
         entityId: c.id,
-        summary: `계약 서명 ${c.code} v${v.versionNo}: ${input.signerName}`,
+        summary: t`계약 서명 ${c.code} v${v.versionNo}: ${input.signerName}`,
         data: { supplierId, sha256: v.sha256, signerTitle: input.signerTitle ?? null },
       });
       return this.portalGet(c.id, actor, tx);
@@ -1411,14 +1437,14 @@ export class ContractService {
     const supplierId = requireSupplier(actor);
     return this.db.transaction(async (tx) => {
       const c = await this.portalRow(tx, contractId, supplierId, true);
-      if (c.status !== 'signing') throw invalidState('수정을 요청할 수 있는 상태가 아닙니다.');
+      if (c.status !== 'signing') throw invalidState(t`수정을 요청할 수 있는 상태가 아닙니다.`);
       if (input.versionNo !== c.approvedVersion) {
-        throw invalidState('계약서 내용이 바뀌었습니다. 화면을 새로 고치세요.');
+        throw invalidState(t`계약서 내용이 바뀌었습니다. 화면을 새로 고치세요.`);
       }
       const v = await this.versionRow(tx, c.id, c.approvedVersion);
       const keys = new Set(v.content.clauses.map((x) => x.key));
       for (const m of input.comments) {
-        if (m.clauseKey && !keys.has(m.clauseKey)) throw notFound('조항', m.clauseKey);
+        if (m.clauseKey && !keys.has(m.clauseKey)) throw notFound(t`조항`, m.clauseKey);
       }
       await tx.insert(contractComments).values(
         input.comments.map((m) => ({
@@ -1434,21 +1460,25 @@ export class ContractService {
         .update(contracts)
         .set({ status: 'changes_requested', updatedAt: new Date() })
         .where(eq(contracts.id, c.id));
-      const titleOf = new Map(v.content.clauses.map((x, i) => [x.key, `제${i + 1}조 ${x.title}`]));
+      const titleOf = (key: string) => {
+        const i = v.content.clauses.findIndex((x) => x.key === key);
+        return i < 0 ? undefined : t`제${i + 1}조 ${v.content.clauses[i]!.title}`;
+      };
       await this.mailOwner(
         tx,
         c,
-        `[계약 수정 요청] ${c.title}`,
-        `${c.code} "${c.title}" 계약서(v${v.versionNo})에 협력사가 수정을 요청했습니다.\n\n${input.comments
-          .map((m) => `- ${m.clauseKey ? `${titleOf.get(m.clauseKey)}: ` : ''}${m.body}`)
-          .join('\n')}\n\nSRM에서 본문을 고친 뒤 다시 결재를 올리세요.`,
+        () => t`[계약 수정 요청] ${c.title}`,
+        () =>
+          t`${c.code} "${c.title}" 계약서(v${v.versionNo})에 협력사가 수정을 요청했습니다.\n\n${input.comments
+            .map((m) => `- ${m.clauseKey ? `${titleOf(m.clauseKey)}: ` : ''}${m.body}`)
+            .join('\n')}\n\nSRM에서 본문을 고친 뒤 다시 결재를 올리세요.`,
       );
       await appendAudit(tx, {
         ...actor.audit,
         action: 'contract.request_changes',
         entityType: 'contract',
         entityId: c.id,
-        summary: `계약 수정 요청 ${c.code} v${v.versionNo}: 의견 ${input.comments.length}건`,
+        summary: t`계약 수정 요청 ${c.code} v${v.versionNo}: 의견 ${input.comments.length}건`,
         data: { supplierId },
       });
       return this.portalGet(c.id, actor, tx);
@@ -1518,7 +1548,7 @@ export class ContractService {
     }
     const at = (key: string) => {
       const i = list.findIndex((x) => x.key === key);
-      if (i < 0) throw notFound('조항', key);
+      if (i < 0) throw notFound(t`조항`, key);
       return i;
     };
     const insertAfter = (item: WorkingClause, afterKey: string | null | undefined) => {
@@ -1533,7 +1563,7 @@ export class ContractService {
       } else if (op.op === 'remove') {
         const i = at(op.key);
         if (list[i]!.mandatory) {
-          throw new DomainError('VALIDATION', `필수 조항은 뺄 수 없습니다: ${list[i]!.title}`);
+          throw new DomainError('VALIDATION', t`필수 조항은 뺄 수 없습니다: ${list[i]!.title}`);
         }
         list.splice(i, 1);
       } else if (op.op === 'move') {
@@ -1544,7 +1574,7 @@ export class ContractService {
         if (op.clauseCode) {
           const [row] = await this.clausesByCodes(tx, [op.clauseCode]);
           if (list.some((x) => x.clauseId === row!.id)) {
-            throw new DomainError('VALIDATION', `이미 들어 있는 조항입니다: ${row!.code}`);
+            throw new DomainError('VALIDATION', t`이미 들어 있는 조항입니다: ${row!.code}`);
           }
           insertAfter(
             {
@@ -1556,7 +1586,7 @@ export class ContractService {
           );
         } else {
           if (!op.title || !op.body) {
-            throw new DomainError('VALIDATION', '조항을 새로 쓰려면 title과 body가 필요합니다.');
+            throw new DomainError('VALIDATION', t`조항을 새로 쓰려면 title과 body가 필요합니다.`);
           }
           insertAfter(
             {
@@ -1573,7 +1603,7 @@ export class ContractService {
         }
       }
     }
-    if (!list.length) throw new DomainError('VALIDATION', '조항이 하나 이상 있어야 합니다.');
+    if (!list.length) throw new DomainError('VALIDATION', t`조항이 하나 이상 있어야 합니다.`);
     return list;
   }
 
@@ -1596,7 +1626,7 @@ export class ContractService {
       kindLabel: CONTRACT_KIND_LABELS[c.kind],
       status,
       statusLabel:
-        status === 'active' && c.startDate > today() ? '체결 (발효 예정)' : CONTRACT_STATUS_LABELS[status],
+        status === 'active' && c.startDate > today() ? t`체결 (발효 예정)` : CONTRACT_STATUS_LABELS[status],
       relation: c.relation,
       relationLabel: CONTRACT_RELATION_LABELS[c.relation],
       supplier: s!,
@@ -1612,20 +1642,20 @@ export class ContractService {
     };
   }
 
-  private async templateView(db: DbOrTx, t: TemplateRow): Promise<TemplateView> {
-    const rows = await this.clausesByIds(db, t.clauseIds);
+  private async templateView(db: DbOrTx, tpl: TemplateRow): Promise<TemplateView> {
+    const rows = await this.clausesByIds(db, tpl.clauseIds);
     return {
-      id: t.id,
-      code: t.code,
-      name: t.name,
-      kind: t.kind,
-      kindLabel: CONTRACT_KIND_LABELS[t.kind],
-      description: t.description,
-      defaultTermMonths: t.defaultTermMonths,
-      defaultAutoRenew: t.defaultAutoRenew,
-      variables: t.variables,
-      active: t.active,
-      clauses: t.clauseIds
+      id: tpl.id,
+      code: tpl.code,
+      name: tpl.name,
+      kind: tpl.kind,
+      kindLabel: CONTRACT_KIND_LABELS[tpl.kind],
+      description: tpl.description,
+      defaultTermMonths: tpl.defaultTermMonths,
+      defaultAutoRenew: tpl.defaultAutoRenew,
+      variables: tpl.variables,
+      active: tpl.active,
+      clauses: tpl.clauseIds
         .map((id) => rows.get(id))
         .filter((r): r is ClauseRow => !!r)
         .map((r, i) => ({
@@ -1642,7 +1672,7 @@ export class ContractService {
   }
 
   private async templateRow(db: DbOrTx, ref: { templateId?: string; code?: string }) {
-    const [t] = await db
+    const [tpl] = await db
       .select()
       .from(contractTemplates)
       .where(
@@ -1651,8 +1681,8 @@ export class ContractService {
           : eq(contractTemplates.code, ref.code ?? ''),
       )
       .limit(1);
-    if (!t) throw notFound('계약 템플릿', ref.templateId ?? ref.code ?? '');
-    return t;
+    if (!tpl) throw notFound(t`계약 템플릿`, ref.templateId ?? ref.code ?? '');
+    return tpl;
   }
 
   private async clausesByIds(db: DbOrTx, ids: string[]) {
@@ -1665,12 +1695,12 @@ export class ContractService {
     if (!codes.length) return [];
     const rows = await db.select().from(contractClauses).where(inArray(contractClauses.code, codes));
     const missing = codes.filter((c) => !rows.some((r) => r.code === c));
-    if (missing.length) throw notFound('조항', missing.join(', '));
+    if (missing.length) throw notFound(t`조항`, missing.join(', '));
     const inactive = rows.filter((r) => !r.active);
     if (inactive.length) {
       throw new DomainError(
         'VALIDATION',
-        `사용 중지된 조항입니다: ${inactive.map((r) => r.code).join(', ')}`,
+        t`사용 중지된 조항입니다: ${inactive.map((r) => r.code).join(', ')}`,
       );
     }
     return codes.map((code) => rows.find((r) => r.code === code)!);
@@ -1682,7 +1712,7 @@ export class ContractService {
       .from(suppliers)
       .where(id ? eq(suppliers.id, id) : eq(suppliers.code, code ?? ''))
       .limit(1);
-    if (!s) throw notFound('협력사', id ?? code ?? '');
+    if (!s) throw notFound(t`협력사`, id ?? code ?? '');
     return s;
   }
 
@@ -1692,26 +1722,26 @@ export class ContractService {
       .from(contractVersions)
       .where(and(eq(contractVersions.contractId, contractId), eq(contractVersions.versionNo, versionNo)))
       .limit(1);
-    if (!v) throw notFound('계약 버전', `v${versionNo}`);
+    if (!v) throw notFound(t`계약 버전`, `v${versionNo}`);
     return v;
   }
 
   private async portalRow(db: DbOrTx, contractId: string, supplierId: string, lock = false) {
     const c = lock ? await this.lock(db, contractId) : await this.row(db, contractId);
     // Another supplier's contract, or one never sent, looks the same as one that does not exist.
-    if (c.supplierId !== supplierId || !c.sentAt || !c.approvedVersion) throw notFound('계약', contractId);
+    if (c.supplierId !== supplierId || !c.sentAt || !c.approvedVersion) throw notFound(t`계약`, contractId);
     return c;
   }
 
   private async row(db: DbOrTx, id: string): Promise<ContractRow> {
     const [r] = await db.select().from(contracts).where(eq(contracts.id, id)).limit(1);
-    if (!r) throw notFound('계약', id);
+    if (!r) throw notFound(t`계약`, id);
     return r;
   }
 
   private async lock(db: DbOrTx, id: string): Promise<ContractRow> {
     const [r] = await db.select().from(contracts).where(eq(contracts.id, id)).for('update').limit(1);
-    if (!r) throw notFound('계약', id);
+    if (!r) throw notFound(t`계약`, id);
     return r;
   }
 
@@ -1729,13 +1759,13 @@ export class ContractService {
     return rows.map((r) => r.email);
   }
 
-  private async mailSupplier(tx: DbOrTx, c: ContractRow, subject: string, body: string) {
+  private async mailSupplier(tx: DbOrTx, c: ContractRow, subject: () => string, body: () => string) {
     for (const to of await this.supplierRecipients(tx, c.supplierId)) {
       await queueMail(tx, { to, subject, body, relatedType: 'contract', relatedId: c.id });
     }
   }
 
-  private async mailOwner(tx: DbOrTx, c: ContractRow, subject: string, body: string) {
+  private async mailOwner(tx: DbOrTx, c: ContractRow, subject: () => string, body: () => string) {
     if (!c.ownerId) return;
     const [owner] = await tx
       .select({ email: users.email, status: users.status })
@@ -1757,7 +1787,7 @@ function clauseView(r: ClauseRow, templates: Array<{ code: string; clauseIds: st
     mandatory: r.mandatory,
     active: r.active,
     revision: r.revision,
-    usedBy: templates.filter((t) => t.clauseIds.includes(r.id)).map((t) => t.code),
+    usedBy: templates.filter((tpl) => tpl.clauseIds.includes(r.id)).map((tpl) => tpl.code),
     updatedAt: r.updatedAt.toISOString(),
   };
 }
@@ -1784,19 +1814,19 @@ export function effectiveStatus(c: ContractRow, day = today()): ContractStatus {
 }
 
 function portalStatusLabel(c: ContractRow, status: ContractStatus) {
-  if (status === 'active' && c.startDate > today()) return '체결 (발효 예정)';
+  if (status === 'active' && c.startDate > today()) return t`체결 (발효 예정)`;
   return CONTRACT_PORTAL_STATUS_LABELS[status];
 }
 
 function checkPeriod(start: string, end: string | null, autoRenew: boolean, renewalMonths: number | null) {
   if (end !== null && end < start) {
-    throw new DomainError('VALIDATION', '종료일이 시작일보다 앞설 수 없습니다.');
+    throw new DomainError('VALIDATION', t`종료일이 시작일보다 앞설 수 없습니다.`);
   }
   if (autoRenew && end === null) {
-    throw new DomainError('VALIDATION', '기간이 없는 계약은 자동 갱신을 쓸 수 없습니다.');
+    throw new DomainError('VALIDATION', t`기간이 없는 계약은 자동 갱신을 쓸 수 없습니다.`);
   }
   if (autoRenew && !renewalMonths) {
-    throw new DomainError('VALIDATION', '자동 갱신에는 갱신 기간(renewalMonths)이 필요합니다.');
+    throw new DomainError('VALIDATION', t`자동 갱신에는 갱신 기간(renewalMonths)이 필요합니다.`);
   }
 }
 
@@ -1811,6 +1841,6 @@ export function addMonths(isoDate: string, months: number) {
 }
 
 function requireSupplier(actor: Actor): string {
-  if (!actor.supplierId) throw forbidden('협력사 사용자만 이용할 수 있습니다.');
+  if (!actor.supplierId) throw forbidden(t`협력사 사용자만 이용할 수 있습니다.`);
   return actor.supplierId;
 }

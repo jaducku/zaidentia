@@ -6,6 +6,7 @@ import type {
   EvaluationMetricValue,
 } from '@zaidentia/db';
 import { EVALUATION_AREA_LABELS, EVALUATION_AREAS } from '@zaidentia/shared';
+import { t } from '@zaidentia/shared/i18n';
 import { DomainError } from '../../platform/errors.js';
 
 /** A criterion an evaluator fills in (the rest are measured by the server). */
@@ -189,29 +190,29 @@ export function validateSheet(
   };
   const keys = new Set<string>();
   for (const c of criteria) {
-    if (keys.has(c.key)) fail(`평가 항목 키가 중복됩니다: ${c.key}`);
+    if (keys.has(c.key)) fail(t`평가 항목 키가 중복됩니다: ${c.key}`);
     keys.add(c.key);
-    if (c.method === 'rating' && c.source) fail(`${c.key}: 5점 척도 항목에는 source를 쓰지 않습니다`);
+    if (c.method === 'rating' && c.source) fail(t`${c.key}: 5점 척도 항목에는 source를 쓰지 않습니다`);
   }
   const sum = criteria.reduce((a, c) => a + c.weight, 0);
-  if (Math.abs(sum - 100) > 0.01) fail(`배점 합계가 100이어야 합니다 (현재 ${round2(sum)})`);
+  if (Math.abs(sum - 100) > 0.01) fail(t`배점 합계가 100이어야 합니다 (현재 ${round2(sum)})`);
   const names = new Set<string>();
   for (const g of grades) {
-    if (names.has(g.grade)) fail(`등급이 중복됩니다: ${g.grade}`);
+    if (names.has(g.grade)) fail(t`등급이 중복됩니다: ${g.grade}`);
     names.add(g.grade);
   }
-  if (!grades.some((g) => g.min === 0)) fail('0점부터 시작하는 가장 낮은 등급이 필요합니다');
-  if (new Set(grades.map((g) => g.min)).size !== grades.length) fail('등급 하한 점수가 겹칩니다');
-  for (const g of carGrades) if (!names.has(g)) fail(`CAR 대상 등급이 등급표에 없습니다: ${g}`);
+  if (!grades.some((g) => g.min === 0)) fail(t`0점부터 시작하는 가장 낮은 등급이 필요합니다`);
+  if (new Set(grades.map((g) => g.min)).size !== grades.length) fail(t`등급 하한 점수가 겹칩니다`);
+  for (const g of carGrades) if (!names.has(g)) fail(t`CAR 대상 등급이 등급표에 없습니다: ${g}`);
 }
 
 /** Sorted best-first; equal totals share a rank (1, 2, 2, 4). */
 export function ranks(totals: Array<{ id: string; total: number | null }>): Map<string, number> {
-  const sorted = totals.filter((t) => t.total !== null).sort((a, b) => b.total! - a.total!);
+  const sorted = totals.filter((x) => x.total !== null).sort((a, b) => b.total! - a.total!);
   const out = new Map<string, number>();
-  sorted.forEach((t, i) => {
+  sorted.forEach((x, i) => {
     const prev = sorted[i - 1];
-    out.set(t.id, prev && prev.total === t.total ? out.get(prev.id)! : i + 1);
+    out.set(x.id, prev && prev.total === x.total ? out.get(prev.id)! : i + 1);
   });
   return out;
 }

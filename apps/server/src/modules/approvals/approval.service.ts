@@ -16,6 +16,7 @@ import {
   type ApprovalStatus,
   type Page,
 } from '@zaidentia/shared';
+import { intlLocale, msg, t, tr } from '@zaidentia/shared/i18n';
 import { and, asc, count, desc, eq, inArray, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { appendAudit } from '../../platform/audit.js';
@@ -81,83 +82,83 @@ export interface ApprovalView {
 export const DEFAULT_APPROVAL_POLICIES = [
   {
     subjectType: 'rfx_award',
-    name: 'RFx 낙찰 (1억 원 미만)',
+    name: msg('RFx 낙찰 (1억 원 미만)'),
     currency: 'KRW',
     minAmount: 0,
-    steps: [{ roleCode: 'purchasing_manager', label: '구매 팀장' }],
+    steps: [{ roleCode: 'purchasing_manager', label: msg('구매 팀장') }],
   },
   {
     subjectType: 'rfx_award',
-    name: 'RFx 낙찰 (1억 원 이상)',
+    name: msg('RFx 낙찰 (1억 원 이상)'),
     currency: 'KRW',
     minAmount: 100_000_000,
     steps: [
-      { roleCode: 'purchasing_manager', label: '구매 팀장' },
-      { roleCode: 'executive', label: '임원' },
+      { roleCode: 'purchasing_manager', label: msg('구매 팀장') },
+      { roleCode: 'executive', label: msg('임원') },
     ],
   },
   {
     subjectType: 'auction_award',
-    name: '역경매 낙찰 (1억 원 미만)',
+    name: msg('역경매 낙찰 (1억 원 미만)'),
     currency: 'KRW',
     minAmount: 0,
-    steps: [{ roleCode: 'purchasing_manager', label: '구매 팀장' }],
+    steps: [{ roleCode: 'purchasing_manager', label: msg('구매 팀장') }],
   },
   {
     subjectType: 'auction_award',
-    name: '역경매 낙찰 (1억 원 이상)',
+    name: msg('역경매 낙찰 (1억 원 이상)'),
     currency: 'KRW',
     minAmount: 100_000_000,
     steps: [
-      { roleCode: 'purchasing_manager', label: '구매 팀장' },
-      { roleCode: 'executive', label: '임원' },
+      { roleCode: 'purchasing_manager', label: msg('구매 팀장') },
+      { roleCode: 'executive', label: msg('임원') },
     ],
   },
   // Contracts without an amount (e.g. master agreements) take the strictest line.
   {
     subjectType: 'contract',
-    name: '계약 체결 (1억 원 미만)',
+    name: msg('계약 체결 (1억 원 미만)'),
     currency: 'KRW',
     minAmount: 0,
-    steps: [{ roleCode: 'purchasing_manager', label: '구매 팀장' }],
+    steps: [{ roleCode: 'purchasing_manager', label: msg('구매 팀장') }],
   },
   {
     subjectType: 'contract',
-    name: '계약 체결 (1억 원 이상·금액 없음)',
+    name: msg('계약 체결 (1억 원 이상·금액 없음)'),
     currency: 'KRW',
     minAmount: 100_000_000,
     steps: [
-      { roleCode: 'purchasing_manager', label: '구매 팀장' },
-      { roleCode: 'executive', label: '임원' },
+      { roleCode: 'purchasing_manager', label: msg('구매 팀장') },
+      { roleCode: 'executive', label: msg('임원') },
     ],
   },
   // Publishing evaluation results changes supplier grades (and triggers CARs).
   {
     subjectType: 'evaluation',
-    name: '협력사 평가 결과 확정',
+    name: msg('협력사 평가 결과 확정'),
     currency: 'KRW',
     minAmount: 0,
     steps: [
-      { roleCode: 'purchasing_manager', label: '구매 팀장' },
-      { roleCode: 'executive', label: '임원' },
+      { roleCode: 'purchasing_manager', label: msg('구매 팀장') },
+      { roleCode: 'executive', label: msg('임원') },
     ],
   },
   // Orders that do not just repeat an approved award (ADR-0014).
   {
     subjectType: 'purchase_order',
-    name: '발주 (1억 원 미만)',
+    name: msg('발주 (1억 원 미만)'),
     currency: 'KRW',
     minAmount: 0,
-    steps: [{ roleCode: 'purchasing_manager', label: '구매 팀장' }],
+    steps: [{ roleCode: 'purchasing_manager', label: msg('구매 팀장') }],
   },
   {
     subjectType: 'purchase_order',
-    name: '발주 (1억 원 이상)',
+    name: msg('발주 (1억 원 이상)'),
     currency: 'KRW',
     minAmount: 100_000_000,
     steps: [
-      { roleCode: 'purchasing_manager', label: '구매 팀장' },
-      { roleCode: 'executive', label: '임원' },
+      { roleCode: 'purchasing_manager', label: msg('구매 팀장') },
+      { roleCode: 'executive', label: msg('임원') },
     ],
   },
 ];
@@ -178,7 +179,7 @@ export class ApprovalService {
 
   private handler(subjectType: string) {
     const h = this.handlers.get(subjectType);
-    if (!h) throw new DomainError('INVALID_STATE', `결재 대상 유형을 처리할 수 없습니다: ${subjectType}`);
+    if (!h) throw new DomainError('INVALID_STATE', t`결재 대상 유형을 처리할 수 없습니다: ${subjectType}`);
     return h;
   }
 
@@ -230,7 +231,7 @@ export class ApprovalService {
       action: 'approval.submit',
       entityType: 'approval',
       entityId: req!.id,
-      summary: `결재 요청 ${code}: ${input.title} (${policy.name})`,
+      summary: t`결재 요청 ${code}: ${input.title} (${tr(policy.name)})`,
       data: {
         subjectType: input.subjectType,
         subjectId: input.subjectId,
@@ -249,7 +250,7 @@ export class ApprovalService {
       .orderBy(asc(approvalPolicies.minAmount));
     if (!all.length) {
       throw invalidState(
-        `'${APPROVAL_SUBJECT_LABELS[subjectType] ?? subjectType}' 결재선이 설정되지 않았습니다. 관리자에게 문의하세요.`,
+        t`'${APPROVAL_SUBJECT_LABELS[subjectType] ?? subjectType}' 결재선이 설정되지 않았습니다. 관리자에게 문의하세요.`,
       );
     }
     const sameCurrency = all.filter((p) => p.currency === currency);
@@ -278,18 +279,20 @@ export class ApprovalService {
     requesterId: string | null,
   ) {
     const approvers = await this.approvers(tx, roleCode, requesterId);
-    const body =
+    const body = () =>
       `${req.code} ${req.title}\n` +
-      (req.amount !== null ? `금액: ${req.amount.toLocaleString('ko-KR')} ${req.currency ?? ''}\n` : '') +
-      `${req.reason ? `사유: ${req.reason}\n` : ''}\n` +
-      'Claude 또는 ChatGPT에서 "결재함 보여줘"라고 요청해 확인·결재하세요.';
+      (req.amount !== null
+        ? t`금액: ${req.amount.toLocaleString(intlLocale())} ${req.currency ?? ''}\n`
+        : '') +
+      `${req.reason ? t`사유: ${req.reason}\n` : ''}\n` +
+      t`Claude 또는 ChatGPT에서 "결재함 보여줘"라고 요청해 확인·결재하세요.`;
     const sent = new Set<string>();
     for (const a of approvers) {
       if (sent.has(a.email)) continue;
       sent.add(a.email);
       await queueMail(tx, {
         to: a.email,
-        subject: `[결재 요청] ${req.title}`,
+        subject: () => t`[결재 요청] ${req.title}`,
         body,
         relatedType: 'approval',
         relatedId: req.id,
@@ -307,8 +310,8 @@ export class ApprovalService {
     for (const { email, principals } of byDelegate.values()) {
       await queueMail(tx, {
         to: email,
-        subject: `[결재 요청·대결] ${req.title}`,
-        body: `${principals.join(', ')}님의 위임으로 대신 결재할 수 있는 문서입니다.\n\n${body}`,
+        subject: () => t`[결재 요청·대결] ${req.title}`,
+        body: () => t`${principals.join(', ')}님의 위임으로 대신 결재할 수 있는 문서입니다.\n\n${body()}`,
         relatedType: 'approval',
         relatedId: req.id,
       });
@@ -340,16 +343,16 @@ export class ApprovalService {
     delegations: ActingDelegation[],
   ): { ok: true; principal: ActingDelegation | null } | { ok: false; reason: string } {
     if (req.status !== 'pending')
-      return { ok: false, reason: `이미 ${APPROVAL_STATUS_LABELS[req.status]}된 문서입니다.` };
+      return { ok: false, reason: t`이미 ${APPROVAL_STATUS_LABELS[req.status]}된 문서입니다.` };
     const step = steps.find((s) => s.status === 'pending');
-    if (!step) return { ok: false, reason: '결재할 단계가 없습니다.' };
+    if (!step) return { ok: false, reason: t`결재할 단계가 없습니다.` };
     if (req.requestedBy === actor.userId)
-      return { ok: false, reason: '본인이 올린 결재는 결재할 수 없습니다.' };
+      return { ok: false, reason: t`본인이 올린 결재는 결재할 수 없습니다.` };
     const used = new Set(steps.flatMap((s) => [s.decidedBy, s.onBehalfOf]).filter((v): v is string => !!v));
     if (actor.userId && used.has(actor.userId)) {
       return {
         ok: false,
-        reason: '이미 이 문서의 다른 단계를 결재했습니다. 다음 단계는 다른 결재자가 해야 합니다.',
+        reason: t`이미 이 문서의 다른 단계를 결재했습니다. 다음 단계는 다른 결재자가 해야 합니다.`,
       };
     }
     if (actor.permissions.has('approval:act') && myRoles.has(step.roleCode))
@@ -361,7 +364,7 @@ export class ApprovalService {
         !used.has(d.principalId),
     );
     if (principal) return { ok: true, principal };
-    return { ok: false, reason: `${step.label} 단계의 결재 권한이 없습니다.` };
+    return { ok: false, reason: t`${tr(step.label)} 단계의 결재 권한이 없습니다.` };
   }
 
   // ---------------------------------------------------------------- reading
@@ -423,7 +426,7 @@ export class ApprovalService {
       .leftJoin(users, eq(users.id, approvalRequests.requestedBy))
       .where(eq(approvalRequests.id, id))
       .limit(1);
-    if (!row) throw notFound('결재 문서', id);
+    if (!row) throw notFound(t`결재 문서`, id);
     const r = row.r;
     const principal = alias(users, 'principal');
     const steps = await db
@@ -440,7 +443,7 @@ export class ApprovalService {
       !actor.permissions.has('approval:act') &&
       !delegations.some((d) => steps.some(({ s }) => covers(d, r.subjectType, s.roleCode)))
     ) {
-      throw forbidden('이 결재 문서를 볼 권한이 없습니다.');
+      throw forbidden(t`이 결재 문서를 볼 권한이 없습니다.`);
     }
     const myRoles = await this.roleCodesOf(db, actor.userId);
     const auth = this.authority(
@@ -470,7 +473,7 @@ export class ApprovalService {
       steps: steps.map(({ s, decider, principal: onBehalfOf }) => ({
         stepNo: s.stepNo,
         roleCode: s.roleCode,
-        label: s.label,
+        label: tr(s.label),
         status: s.status,
         decidedBy: decider,
         onBehalfOf: s.onBehalfOf ? (onBehalfOf ?? '-') : null,
@@ -498,19 +501,19 @@ export class ApprovalService {
 
   async decide(input: ApprovalDecideInput, actor: Actor): Promise<ApprovalView> {
     if (input.decision === 'reject' && !input.comment?.trim()) {
-      throw new DomainError('VALIDATION', '반려 사유를 입력하세요.');
+      throw new DomainError('VALIDATION', t`반려 사유를 입력하세요.`);
     }
     return this.db.transaction(async (tx) => {
       const req = await this.lock(tx, input.requestId);
       if (req.status !== 'pending')
-        throw invalidState(`이미 ${APPROVAL_STATUS_LABELS[req.status]}된 문서입니다.`);
+        throw invalidState(t`이미 ${APPROVAL_STATUS_LABELS[req.status]}된 문서입니다.`);
       const steps = await tx
         .select()
         .from(approvalSteps)
         .where(eq(approvalSteps.requestId, req.id))
         .orderBy(asc(approvalSteps.stepNo));
       const step = steps.find((s) => s.status === 'pending');
-      if (!step) throw invalidState('결재할 단계가 없습니다.');
+      if (!step) throw invalidState(t`결재할 단계가 없습니다.`);
       const delegations = await activeDelegationsFor(tx, actor.userId);
       if (!actor.permissions.has('approval:act') && !delegations.length)
         requirePermission(actor, 'approval:act');
@@ -570,9 +573,14 @@ export class ApprovalService {
         action: `approval.${input.decision}`,
         entityType: 'approval',
         entityId: req.id,
-        summary: `결재 ${input.decision === 'approve' ? '승인' : '반려'} ${req.code} ${step.label}${
-          principal ? ` (대결: ${principal.principalName})` : ''
-        }${outcome === 'approved' ? ' (최종 승인)' : outcome === 'next' ? ' → 다음 단계' : ''}`,
+        summary: (() => {
+          const suffix = `${principal ? t` (대결: ${principal.principalName})` : ''}${
+            outcome === 'approved' ? t` (최종 승인)` : outcome === 'next' ? t` → 다음 단계` : ''
+          }`;
+          return input.decision === 'approve'
+            ? t`결재 승인 ${req.code} ${tr(step.label)}${suffix}`
+            : t`결재 반려 ${req.code} ${tr(step.label)}${suffix}`;
+        })(),
         data: {
           step: step.stepNo,
           comment: input.comment ?? null,
@@ -586,9 +594,9 @@ export class ApprovalService {
   async withdraw(requestId: string, actor: Actor): Promise<ApprovalView> {
     return this.db.transaction(async (tx) => {
       const req = await this.lock(tx, requestId);
-      if (req.requestedBy !== actor.userId) throw forbidden('본인이 올린 결재만 회수할 수 있습니다.');
+      if (req.requestedBy !== actor.userId) throw forbidden(t`본인이 올린 결재만 회수할 수 있습니다.`);
       if (req.status !== 'pending')
-        throw invalidState(`이미 ${APPROVAL_STATUS_LABELS[req.status]}된 문서입니다.`);
+        throw invalidState(t`이미 ${APPROVAL_STATUS_LABELS[req.status]}된 문서입니다.`);
       const now = new Date();
       await tx
         .update(approvalSteps)
@@ -607,7 +615,7 @@ export class ApprovalService {
         action: 'approval.withdraw',
         entityType: 'approval',
         entityId: req.id,
-        summary: `결재 회수 ${req.code}`,
+        summary: t`결재 회수 ${req.code}`,
       });
       return this.get(req.id, actor, tx);
     });
@@ -620,7 +628,7 @@ export class ApprovalService {
       .where(eq(approvalRequests.id, id))
       .for('update')
       .limit(1);
-    if (!req) throw notFound('결재 문서', id);
+    if (!req) throw notFound(t`결재 문서`, id);
     return req;
   }
 
@@ -639,13 +647,15 @@ export class ApprovalService {
       .from(users)
       .where(eq(users.id, principal.principalId));
     if (!u) return;
-    const verb = decision === 'approve' ? '승인' : '반려';
     await queueMail(tx, {
       to: u.email,
-      subject: `[대결 ${verb}] ${req.title}`,
-      body: `${req.code} ${req.title}\n${actor.name}님이 위임에 따라 ${stepLabel} 단계를 대신 ${verb}했습니다.${
-        comment ? `\n의견: ${comment}` : ''
-      }`,
+      subject: () => (decision === 'approve' ? t`[대결 승인] ${req.title}` : t`[대결 반려] ${req.title}`),
+      body: () => {
+        const note = comment ? t`\n의견: ${comment}` : '';
+        return decision === 'approve'
+          ? t`${req.code} ${req.title}\n${actor.name}님이 위임에 따라 ${tr(stepLabel)} 단계를 대신 승인했습니다.${note}`
+          : t`${req.code} ${req.title}\n${actor.name}님이 위임에 따라 ${tr(stepLabel)} 단계를 대신 반려했습니다.${note}`;
+      },
       relatedType: 'approval',
       relatedId: req.id,
     });
@@ -664,10 +674,20 @@ export class ApprovalService {
     if (!u) return;
     await queueMail(tx, {
       to: u.email,
-      subject: `[결재 ${outcome === 'approved' ? '승인' : '반려'}] ${req.title}`,
-      body: `${req.code} ${req.title}\n${actor.name}님이${principal ? ` ${principal.principalName}님 대신(대결)` : ''} ${outcome === 'approved' ? '최종 승인' : '반려'}했습니다.${
-        comment ? `\n의견: ${comment}` : ''
-      }`,
+      subject: () => (outcome === 'approved' ? t`[결재 승인] ${req.title}` : t`[결재 반려] ${req.title}`),
+      body: () => {
+        const note = comment ? t`\n의견: ${comment}` : '';
+        const head = `${req.code} ${req.title}\n`;
+        if (principal) {
+          const p = principal.principalName;
+          return outcome === 'approved'
+            ? head + t`${actor.name}님이 ${p}님 대신(대결) 최종 승인했습니다.${note}`
+            : head + t`${actor.name}님이 ${p}님 대신(대결) 반려했습니다.${note}`;
+        }
+        return outcome === 'approved'
+          ? head + t`${actor.name}님이 최종 승인했습니다.${note}`
+          : head + t`${actor.name}님이 반려했습니다.${note}`;
+      },
       relatedType: 'approval',
       relatedId: req.id,
     });
