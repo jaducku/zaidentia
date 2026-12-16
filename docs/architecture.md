@@ -38,7 +38,7 @@ Because console and portal are separate processes, an installation can keep the 
 ## Identity and authorization
 
 - **Internal users authenticate at an OIDC IdP** (ADR-0003); **supplier users sign in to the portal with SRM-managed credentials** (ADR-0006). Keycloak is bundled and auto-configured (`KEYCLOAK_SETUP_ON_START`). The setup:
-  - creates the realm with a password policy, brute-force protection and mandatory TOTP enrollment;
+  - creates the realm with a password policy, brute-force protection and optional TOTP (asked only from users who enrolled an authenticator; ADR-0028);
   - adds an `srm` client scope that puts the MCP URL in the token audience;
   - allows anonymous dynamic client registration restricted to trusted redirect hosts (`claude.ai`, `claude.com`, `chatgpt.com`);
   - creates the confidential console client and a service account used to provision internal users.
@@ -46,7 +46,7 @@ Because console and portal are separate processes, an installation can keep the 
 - **MCP personal access tokens:** clients that can only send a fixed header (Claude Code, the Claude API, scripts) use `zsrm_pat_` bearer tokens. Users issue them for themselves in the console. The endpoint routes them by prefix to a DB-backed verifier. A token authenticates as its owner with the owner's current roles, and is re-checked on every request: revoked or expired token, disabled user, missing `mcp:pat` permission, or the global policy switch. Only the SHA-256 of a token is stored (ADR-0021).
 - **Login theme:** Keycloak runs from `infra/keycloak/Dockerfile`, which adds the `zaidentia` login theme. The theme extends `keycloak.v2` with CSS and a split-layout `template.ftl`; Korean and English messages are included. The realm uses it when `KEYCLOAK_LOGIN_THEME` is set (ADR-0022).
 - **Console:** BFF pattern. The authorization code flow with PKCE runs server-side. The browser holds only a signed, httpOnly, path-scoped session cookie. Logout ends the IdP session.
-- **Portal:** its own ID/password login (`portal_credentials`): scrypt hashes, a password policy with a 5-entry history, lockout after repeated failures, and TOTP (RFC 6238) enrolled at first login and required on every login (`PORTAL_MFA_REQUIRED`). The steps (password → OTP → forced password change → OTP enrollment) are JSON calls whose state sits in Redis behind an httpOnly cookie; only the last step creates the session. Administrators issue temporary passwords, reset OTP and unlock accounts from the console. The IdP never accepts supplier users.
+- **Portal:** its own ID/password login (`portal_credentials`): scrypt hashes, a password policy with a 5-entry history, lockout after repeated failures, and optional TOTP (RFC 6238) that users enroll in Account security; `PORTAL_MFA_REQUIRED=true` makes it mandatory again (ADR-0028). The steps (password → OTP → forced password change → OTP enrollment) are JSON calls whose state sits in Redis behind an httpOnly cookie; only the last step creates the session. Administrators issue temporary passwords, reset OTP and unlock accounts from the console. The IdP never accepts supplier users.
 - **Authorization lives in SRM**, not the IdP. Roles map to permissions (`packages/shared/src/permissions.ts`). At connect time, the MCP server registers only the tools the user's permissions allow, minus those an administrator disabled.
 - **Supplier users** are a separate user type bound to one supplier. They can use only the portal, and every portal query is scoped to their own supplier.
 

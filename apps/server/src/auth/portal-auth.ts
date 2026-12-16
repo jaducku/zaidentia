@@ -141,21 +141,52 @@ export class PortalAuthService {
 
   async confirmTotpSetup(pending: PendingLogin, code: string): Promise<boolean> {
     if (!pending.setupSecret) return false;
-    const step = verifyTotp(pending.setupSecret, code.trim());
+    if (!(await this.enrollTotp(pending.userId, pending.setupSecret, code))) return false;
+    delete pending.setupSecret;
+    pending.totpVerified = true;
+    return true;
+  }
+
+  // ---------- self-service second factor (account settings) ----------
+
+  /**
+   * Authenticator enrollment for a signed-in user: a fresh secret, or the one already offered.
+   * Saved only once a code is confirmed with `enrollTotp`.
+   */
+  totpEnrollment(loginId: string, secret = generateTotpSecret()): { secret: string; otpauthUri: string } {
+    return { secret, otpauthUri: otpauthUri(secret, loginId, this.opts.totpIssuer) };
+  }
+
+  /** Saves `secret` as the user's authenticator once `code` proves the app holds it. */
+  async enrollTotp(userId: string, secret: string, code: string): Promise<boolean> {
+    const step = verifyTotp(secret, code.trim());
     if (step === null) return false;
     const [updated] = await this.db
       .update(portalCredentials)
       .set({
-        totpSecretEnc: encryptField(this.opts.totpKey, pending.setupSecret),
+        totpSecretEnc: encryptField(this.opts.totpKey, secret),
         totpEnabledAt: new Date(),
         totpLastStep: step,
       })
-      .where(and(eq(portalCredentials.userId, pending.userId), isNull(portalCredentials.totpEnabledAt)))
+      .where(and(eq(portalCredentials.userId, userId), isNull(portalCredentials.totpEnabledAt)))
       .returning({ userId: portalCredentials.userId });
-    if (!updated) return false;
-    delete pending.setupSecret;
-    pending.totpVerified = true;
-    return true;
+    return !!updated;
+  }
+
+  /**
+   * Turns the second factor off at the user's own request, proven with a current code.
+   * Not allowed while the installation requires MFA for every supplier.
+   */
+  async disableTotp(userId: string, code: string): Promise<'ok' | 'invalid' | 'locked' | 'required'> {
+    if (this.opts.mfaRequired) return 'required';
+    const cred = await this.credential(userId);
+    if (!cred?.totpSecretEnc) return 'invalid';
+    if (cred.lockedUntil && cred.lockedUntil > new Date()) return 'locked';
+    const secret = decryptField(this.opts.totpKey, cred.totpSecretEnc);
+    const step = verifyTotp(secret, code.trim(), { lastStep: cred.totpLastStep });
+    if (step === null) return (await this.registerFailure(userId)) ? 'locked' : 'invalid';
+    await this.resetTotp(userId);
+    return 'ok';
   }
 
   /**

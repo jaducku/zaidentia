@@ -436,8 +436,8 @@ export const en: Catalog = {
   휴대전화: 'Mobile phone',
   '로그인 아이디': 'User ID',
   '비밀번호 확인': 'Confirm password',
-  '비밀번호는 12자 이상으로, 영문 대·소문자·숫자·특수문자 중 3종류 이상을 섞어 주세요. 첫 로그인 때 인증 앱(OTP) 등록을 안내합니다.':
-    'Use at least 12 characters, mixing at least 3 of: uppercase letters, lowercase letters, digits and special characters. You will be guided to set up an authenticator app (OTP) at first sign-in.',
+  '비밀번호는 12자 이상으로, 영문 대·소문자·숫자·특수문자 중 3종류 이상을 섞어 주세요. 로그인 후 계정 보안에서 인증 앱(OTP)을 등록해 2단계 인증을 켤 수 있습니다.':
+    'Use at least 12 characters, mixing at least 3 of: uppercase letters, lowercase letters, digits and special characters. After signing in, you can turn on two-factor authentication by setting up an authenticator app (OTP) in Account security.',
   가입하기: 'Sign up',
   'nav\u0004계약': 'Contracts',
   'nav\u0004발주': 'Purchase orders',

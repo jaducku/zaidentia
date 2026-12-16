@@ -30,7 +30,7 @@ The `srm-mcp` service:
 2. creates the reference data, system roles and the initial administrator;
 3. configures the Keycloak realm `zaidentia`.
 
-The initial administrator gets the temporary password `KEYCLOAK_INITIAL_ADMIN_PASSWORD` and must change it and enroll OTP on first login.
+The initial administrator gets the temporary password `KEYCLOAK_INITIAL_ADMIN_PASSWORD` and must change it on first login. Enrolling an authenticator app (OTP) is optional and done from the console's My account → Sign-in security (ADR-0028).
 
 Then:
 
@@ -53,7 +53,8 @@ Then:
 | `MCP_TOKEN_AUDIENCE`                                          | Defaults to `${PUBLIC_URL}/mcp`                                                                                                    |
 | `MCP_REQUIRED_SCOPE`                                          | Optional scope every MCP token must carry                                                                                          |
 | `CONSOLE_OIDC_CLIENT_SECRET`                                  | Console confidential client secret                                                                                                 |
-| `PORTAL_MFA_REQUIRED`, `PORTAL_LOCKOUT_THRESHOLD`/`_MINUTES`  | Supplier portal login policy (portal has its own ID/password + OTP)                                                                |
+| `KEYCLOAK_MFA_REQUIRED`                                       | `true` makes every internal user enroll an authenticator app at Keycloak (default `false`: optional, ADR-0028)                     |
+| `PORTAL_MFA_REQUIRED`, `PORTAL_LOCKOUT_THRESHOLD`/`_MINUTES`  | Supplier portal login policy (own ID/password; OTP optional unless `PORTAL_MFA_REQUIRED=true`, default `false`)                    |
 | `IDP_ADMIN` (`keycloak`/`none`), `IDP_ADMIN_CLIENT_SECRET`    | User provisioning at the IdP                                                                                                       |
 | `KEYCLOAK_SETUP_ON_START`, `KEYCLOAK_URL`, `KEYCLOAK_ADMIN_*` | Idempotent realm setup                                                                                                             |
 | `KEYCLOAK_TRUSTED_HOSTS`                                      | DCR redirect hosts (default `claude.ai,claude.com,chatgpt.com`)                                                                    |

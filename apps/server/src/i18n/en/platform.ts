@@ -144,4 +144,12 @@ export const en: Catalog = {
   열처리: 'Heat treatment',
   'MRO/소모품': 'MRO/consumables',
   포장재: 'Packaging materials',
+  '이미 인증 앱이 등록되어 있습니다.': 'An authenticator app is already set up.',
+  '등록 시간이 지났습니다. 처음부터 다시 등록하세요.': 'The setup timed out. Please start again.',
+  '이 포털은 2단계 인증이 필수라 해제할 수 없습니다.':
+    'Two-factor authentication is required on this portal and cannot be turned off.',
+  '인증 실패가 반복되어 계정이 잠겼습니다. 잠시 후 다시 시도하세요.':
+    'Your account was locked after repeated failed attempts. Please try again later.',
+  '포털 OTP 해제': 'Portal OTP turned off',
+  '{0} OTP 등록': '{0} OTP set up',
 };

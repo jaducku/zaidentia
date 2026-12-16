@@ -483,4 +483,23 @@ export const en: Catalog = {
   '잠금 해제': 'Unlock',
   등록: 'Create',
   'verb\u0004취소': 'Cancel',
+  '로그인 보안': 'Sign-in security',
+  '2단계 인증이 설정되지 않았습니다': 'Two-factor authentication is not set up',
+  '인증 앱을 등록하면 비밀번호가 유출되어도 계정을 보호할 수 있습니다. 내 계정 › 로그인 보안에서 등록하세요.':
+    'An authenticator app keeps your account safe even if your password leaks. Set one up in My account › Sign-in security.',
+  나중에: 'Later',
+  '지금 등록': 'Set up now',
+  '조직 계정(이메일)으로 로그인합니다. 인증 앱을 등록하면 로그인할 때 6자리 코드를 한 번 더 확인합니다(2단계 인증, 선택).':
+    'You sign in with your organization account (email). If you set up an authenticator app, a 6-digit code is also checked at sign-in (two-factor authentication, optional).',
+  '인증 앱을 등록했습니다.': 'Authenticator app set up.',
+  '2단계 인증 (인증 앱)': 'Two-factor authentication (authenticator app)',
+  미등록: 'Not set up',
+  '로그인할 때 비밀번호와 함께 인증 앱의 코드를 확인합니다. 휴대폰을 바꿨거나 인증 앱을 해제하려면 계정 관리에서 변경하세요.':
+    'At sign-in, a code from your authenticator app is checked along with your password. If you changed phones or want to remove it, use Manage account.',
+  'Google Authenticator, Microsoft Authenticator 같은 인증 앱을 등록하면 비밀번호가 유출되어도 계정을 보호할 수 있습니다.':
+    'Set up an authenticator app such as Google Authenticator or Microsoft Authenticator to keep your account safe even if your password leaks.',
+  '인증 앱 등록': 'Set up authenticator app',
+  '계정 관리 열기': 'Open Manage account',
+  '인증 앱은 조직의 로그인(SSO) 서비스에서 등록합니다. 방법은 관리자에게 문의하세요.':
+    "Authenticator apps are set up at your organization's sign-in (SSO) service. Ask your administrator how.",
 };

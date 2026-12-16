@@ -1,5 +1,5 @@
 import { currentLocale, LOCALE_NAMES, LOCALES, type Locale, msg, t, tr } from '@zaidentia/shared/i18n';
-import { ApiError, applyLocale, LOGIN_ERRORS, useLoad, usePath } from '@zaidentia/ui';
+import { ApiError, applyLocale, LOGIN_ERRORS, useLoad, useMfaNotice, usePath } from '@zaidentia/ui';
 import {
   Activity,
   ArrowRightLeft,
@@ -8,6 +8,7 @@ import {
   KeyRound,
   KeySquare,
   LayoutDashboard,
+  LockKeyhole,
   LogOut,
   Mail,
   Monitor,
@@ -21,6 +22,7 @@ import {
   Ticket,
   Users,
   Wrench,
+  X,
 } from 'lucide-react';
 import {
   Component,
@@ -55,6 +57,7 @@ import { AuditPage } from './pages/Audit';
 import { ConnectionPage } from './pages/Connection';
 import { DelegationsPage } from './pages/Delegations';
 import { MailPage } from './pages/Mail';
+import { MySecurityPage } from './pages/MySecurity';
 import { MyTokensPage } from './pages/MyTokens';
 import { RolesPage } from './pages/Roles';
 import { SystemPage } from './pages/System';
@@ -186,6 +189,13 @@ const NAV: { section: string; items: NavEntry[] }[] = [
         perm: 'mcp:pat',
         self: true,
         render: () => <MyTokensPage />,
+      },
+      {
+        path: '/me/security',
+        label: msg('로그인 보안'),
+        icon: LockKeyhole,
+        self: true,
+        render: () => <MySecurityPage />,
       },
     ],
   },
@@ -460,6 +470,7 @@ function Shell({ me }: { me: Me }) {
   })).filter((s) => s.items.length);
   const current = nav.flatMap((s) => s.items).find((i) => i.path === path) ?? nav[0]!.items[0]!;
   const section = nav.find((s) => s.items.includes(current))?.section;
+  const [mfaNotice, dismissMfaNotice] = useMfaNotice('console');
 
   // One toggle: collapses the rail on desktop, opens the drawer on small screens.
   const toggle = useCallback(() => {
@@ -532,6 +543,47 @@ function Shell({ me }: { me: Me }) {
             <Suspense fallback={<PageFallback />}>{current.render(me, go)}</Suspense>
           </PageErrorBoundary>
         </main>
+      </div>
+      {mfaNotice && current.path !== '/me/security' && (
+        <MfaToast
+          onSetup={() => {
+            dismissMfaNotice();
+            go('/me/security');
+          }}
+          onClose={dismissMfaNotice}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Shown after every sign-in while the user has no second factor (MFA is optional). */
+function MfaToast({ onSetup, onClose }: { onSetup: () => void; onClose: () => void }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="bg-popover text-popover-foreground animate-in fade-in slide-in-from-bottom-2 fixed right-4 bottom-4 z-50 grid w-[min(380px,calc(100vw-2rem))] gap-2 rounded-lg border border-l-4 border-l-amber-500 p-4 shadow-lg"
+    >
+      <div className="flex items-start gap-2">
+        <LockKeyhole className="text-warning mt-0.5 size-4 shrink-0" />
+        <div className="grid flex-1 gap-1">
+          <p className="text-sm font-medium">{t`2단계 인증이 설정되지 않았습니다`}</p>
+          <p className="text-muted-foreground text-xs">
+            {t`인증 앱을 등록하면 비밀번호가 유출되어도 계정을 보호할 수 있습니다. 내 계정 › 로그인 보안에서 등록하세요.`}
+          </p>
+        </div>
+        <Button variant="ghost" size="icon-sm" className="-mt-1 -mr-2" onClick={onClose} aria-label={t`닫기`}>
+          <X />
+        </Button>
+      </div>
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" size="sm" onClick={onClose}>
+          {t`나중에`}
+        </Button>
+        <Button size="sm" onClick={onSetup}>
+          {t`지금 등록`}
+        </Button>
       </div>
     </div>
   );

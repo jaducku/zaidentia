@@ -106,6 +106,7 @@ export async function registerConsoleApi(
       clientId: ctx.config.CONSOLE_OIDC_CLIENT_ID,
       clientSecret: ctx.config.CONSOLE_OIDC_CLIENT_SECRET,
       baseUrl: ctx.config.consoleUrl,
+      otpEnrolled: (email) => deps.idpAdmin.otpEnrolled(email),
     },
   });
 
@@ -128,6 +129,24 @@ export async function registerConsoleApi(
         await new AccountService(db).setLocale(actorFrom(request, 'console'), input.locale);
         deps.invalidateMcp?.();
         return { ok: true, locale: input.locale };
+      });
+
+      // Sign-in security: MFA is optional and enrolled by the user at the IdP.
+      api.get('/me/security', async (request) => {
+        const otpEnrolled = await deps.idpAdmin
+          .otpEnrolled(request.principal!.email)
+          .catch((err: unknown) => {
+            request.log.warn({ err }, 'could not read MFA enrollment from the IdP');
+            return null;
+          });
+        const keycloak = /\/realms\/[^/]+$/.test(ctx.config.OIDC_ISSUER);
+        return {
+          otpEnrolled,
+          /** Starts authenticator enrollment at the IdP (Keycloak application-initiated action). */
+          setupUrl: keycloak ? '/console/auth/login?action=setup_otp&returnTo=/console/me/security' : null,
+          /** The IdP's own account page, where enrolled authenticators are replaced or removed. */
+          manageUrl: keycloak ? `${ctx.config.OIDC_ISSUER}/account/account-security/signing-in` : null,
+        };
       });
 
       // Personal access tokens: self-service (ADR-0021).
