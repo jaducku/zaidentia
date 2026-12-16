@@ -1,8 +1,10 @@
+import { localized, msg } from './i18n/index.js';
+
 /**
  * Permission catalogue. Every MCP tool, portal API and console API declares the
  * permission it needs; roles are bags of permissions managed in the admin console.
  */
-export const PERMISSIONS = {
+export const PERMISSIONS = localized({
   // master data
   'masterdata:read': '기준정보 조회',
   'masterdata:write': '기준정보 등록/수정',
@@ -47,7 +49,7 @@ export const PERMISSIONS = {
   'mcp:pat': 'MCP 개인 액세스 토큰(PAT) 발급',
   // supplier portal
   'portal:access': '협력사 포털 사용',
-} as const;
+});
 
 export type Permission = keyof typeof PERMISSIONS;
 
@@ -57,7 +59,8 @@ export function isPermission(value: string): value is Permission {
   return Object.hasOwn(PERMISSIONS, value);
 }
 
-/** System roles seeded on first install. Customers can add their own in the console. */
+/** System roles seeded on first install. Customers can add their own in the console.
+ * `name`/`description` are message ids: show them with `tr()`. */
 export const SYSTEM_ROLES: ReadonlyArray<{
   code: string;
   name: string;
@@ -66,8 +69,8 @@ export const SYSTEM_ROLES: ReadonlyArray<{
 }> = [
   {
     code: 'system_admin',
-    name: '시스템 관리자',
-    description: '관리 콘솔 전체 권한',
+    name: msg('시스템 관리자'),
+    description: msg('관리 콘솔 전체 권한'),
     permissions: [
       'mcp:pat',
       'admin:users',
@@ -80,8 +83,8 @@ export const SYSTEM_ROLES: ReadonlyArray<{
   },
   {
     code: 'buyer',
-    name: '구매 담당자',
-    description: '소싱/RFx/단가/계약 업무 수행',
+    name: msg('구매 담당자'),
+    description: msg('소싱/RFx/단가/계약 업무 수행'),
     permissions: [
       'mcp:pat',
       'masterdata:read',
@@ -111,8 +114,8 @@ export const SYSTEM_ROLES: ReadonlyArray<{
   },
   {
     code: 'purchasing_manager',
-    name: '구매 팀장',
-    description: '구매 담당자 권한 + 개찰/낙찰/협력사 승인/결재',
+    name: msg('구매 팀장'),
+    description: msg('구매 담당자 권한 + 개찰/낙찰/협력사 승인/결재'),
     permissions: [
       'mcp:pat',
       'masterdata:read',
@@ -148,8 +151,8 @@ export const SYSTEM_ROLES: ReadonlyArray<{
   },
   {
     code: 'engineer',
-    name: '개발/설계 담당자',
-    description: 'BOM 및 품목 관리',
+    name: msg('개발/설계 담당자'),
+    description: msg('BOM 및 품목 관리'),
     permissions: [
       'mcp:pat',
       'masterdata:read',
@@ -163,8 +166,8 @@ export const SYSTEM_ROLES: ReadonlyArray<{
   },
   {
     code: 'quality',
-    name: '품질 담당자',
-    description: '품질 협업 및 협력사 평가',
+    name: msg('품질 담당자'),
+    description: msg('품질 협업 및 협력사 평가'),
     permissions: [
       'mcp:pat',
       'masterdata:read',
@@ -184,8 +187,8 @@ export const SYSTEM_ROLES: ReadonlyArray<{
   },
   {
     code: 'executive',
-    name: '임원',
-    description: '고액 결재 및 현황 조회',
+    name: msg('임원'),
+    description: msg('고액 결재 및 현황 조회'),
     permissions: [
       'mcp:pat',
       'masterdata:read',
@@ -206,8 +209,8 @@ export const SYSTEM_ROLES: ReadonlyArray<{
   },
   {
     code: 'supplier_user',
-    name: '협력사 사용자',
-    description: '협력사 포털 사용',
+    name: msg('협력사 사용자'),
+    description: msg('협력사 포털 사용'),
     permissions: ['portal:access'],
   },
 ];

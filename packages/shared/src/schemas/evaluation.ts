@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { t } from '../i18n/index.js';
 import {
   CAR_SEVERITIES,
   CAR_SOURCES,
@@ -61,10 +62,10 @@ export const evaluationCriterionInput = z
   })
   .superRefine((c, ctx) => {
     if (c.method === 'metric' && !c.source) {
-      ctx.addIssue({ code: 'custom', message: `${c.key}: metric 항목에는 source가 필요합니다` });
+      ctx.addIssue({ code: 'custom', message: t`${c.key}: metric 항목에는 source가 필요합니다` });
     }
     if (c.method === 'metric' && !c.bands.length) {
-      ctx.addIssue({ code: 'custom', message: `${c.key}: metric 항목에는 구간표(bands)가 필요합니다` });
+      ctx.addIssue({ code: 'custom', message: t`${c.key}: metric 항목에는 구간표(bands)가 필요합니다` });
     }
   });
 export type EvaluationCriterionInput = z.infer<typeof evaluationCriterionInput>;

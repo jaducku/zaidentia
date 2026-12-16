@@ -15,9 +15,7 @@ const clauseBody = z
   .min(2)
   .max(20_000)
   .describe(
-    '조항 본문. {{supplier.name}}, {{supplier.bizRegNo}}, {{supplier.ceo}}, {{buyer.name}}, {{contract.startDate}}, ' +
-      '{{contract.endDate}}, {{contract.amount}}, {{contract.currency}}, {{contract.paymentTerms}}, ' +
-      '{{contract.deliveryTerms}}, {{contract.noticeDays}}, {{var.이름}} 자리표시자를 쓸 수 있음',
+    '조항 본문. {{supplier.name}}, {{supplier.bizRegNo}}, {{supplier.ceo}}, {{buyer.name}}, {{contract.startDate}}, {{contract.endDate}}, {{contract.amount}}, {{contract.currency}}, {{contract.paymentTerms}}, {{contract.deliveryTerms}}, {{contract.noticeDays}}, {{var.이름}} 자리표시자를 쓸 수 있음',
   );
 const page = {
   page: z.number().int().min(1).default(1),

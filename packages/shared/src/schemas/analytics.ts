@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { PERFORMANCE_DIMENSIONS, SPEND_BASES, SPEND_DIMENSIONS } from '../labels.js';
 
 const isoDate = z.iso.date().describe('YYYY-MM-DD');
-const ref = (what: string) => z.string().trim().min(1).max(60).describe(`${what} id(uuid) 또는 코드`);
+const ref = () => z.string().trim().min(1).max(60);
 
 /** Reporting period; both ends inclusive. Defaults to the year to date. */
 const period = {
@@ -10,9 +10,9 @@ const period = {
   to: isoDate.optional().describe('종료일 (생략하면 오늘)'),
 };
 const filters = {
-  supplier: ref('협력사').optional(),
-  category: ref('품목 분류').optional().describe('품목 분류 id 또는 코드 (하위 분류 포함)'),
-  item: ref('품목').optional(),
+  supplier: ref().describe('협력사 id(uuid) 또는 코드').optional(),
+  category: ref().optional().describe('품목 분류 id 또는 코드 (하위 분류 포함)'),
+  item: ref().describe('품목 id(uuid) 또는 코드').optional(),
 };
 
 export const analyticsOverviewInput = z.object({ ...period });
@@ -50,7 +50,7 @@ export const analyticsQualityInput = analyticsDeliveryInput;
 export type AnalyticsQualityInput = AnalyticsDeliveryInput;
 
 export const analyticsSupplierInput = z.object({
-  supplier: ref('협력사'),
+  supplier: ref().describe('협력사 id(uuid) 또는 코드'),
   ...period,
 });
 export type AnalyticsSupplierInput = z.infer<typeof analyticsSupplierInput>;

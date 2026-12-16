@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { t } from '../i18n/index.js';
 import {
   CAR_SEVERITIES,
   INSPECTION_AQLS,
@@ -25,7 +26,7 @@ const count = z.number().min(0).max(1e12);
 const aql = z
   .number()
   .refine((v) => INSPECTION_AQLS.some((a) => Math.abs(a - v) < 1e-9), {
-    message: `AQL은 ${INSPECTION_AQLS.join(', ')} 중 하나입니다.`,
+    error: () => t`AQL은 ${INSPECTION_AQLS.join(', ')} 중 하나입니다.`,
   })
   .describe(`AQL (%): ${INSPECTION_AQLS.join(', ')}`);
 
@@ -76,25 +77,25 @@ export const inspectionPlanSaveInput = z
   })
   .superRefine((v, ctx) => {
     if (v.mode === 'aql' && v.aql === undefined)
-      ctx.addIssue({ code: 'custom', path: ['aql'], message: 'AQL 샘플링에는 aql이 필요합니다.' });
+      ctx.addIssue({ code: 'custom', path: ['aql'], message: t`AQL 샘플링에는 aql이 필요합니다.` });
     if (v.mode === 'fixed' && (v.sampleSize === undefined || v.acceptNo === undefined))
       ctx.addIssue({
         code: 'custom',
         path: ['sampleSize'],
-        message: '고정 샘플에는 sampleSize와 acceptNo가 필요합니다.',
+        message: t`고정 샘플에는 sampleSize와 acceptNo가 필요합니다.`,
       });
     for (const [i, c] of (v.characteristics ?? []).entries()) {
       if (c.lsl != null && c.usl != null && c.lsl > c.usl)
         ctx.addIssue({
           code: 'custom',
           path: ['characteristics', i],
-          message: `${c.name}: 하한이 상한보다 큽니다.`,
+          message: t`${c.name}: 하한이 상한보다 큽니다.`,
         });
       if (c.kind === 'measure' && c.lsl == null && c.usl == null)
         ctx.addIssue({
           code: 'custom',
           path: ['characteristics', i],
-          message: `${c.name}: 측정 항목에는 상한이나 하한이 필요합니다.`,
+          message: t`${c.name}: 측정 항목에는 상한이나 하한이 필요합니다.`,
         });
     }
   });

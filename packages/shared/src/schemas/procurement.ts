@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { t } from '../i18n/index.js';
 import { PO_STATUSES } from '../labels.js';
 
 const isoDate = z.iso.date().describe('YYYY-MM-DD');
@@ -52,9 +53,9 @@ export const poCreateInput = z
   .superRefine((v, ctx) => {
     const sources = [v.fromRfxId, v.fromAuctionId, v.lines?.length ? 1 : undefined].filter(Boolean).length;
     if (sources !== 1)
-      ctx.addIssue({ code: 'custom', message: 'lines, fromRfxId, fromAuctionId 중 하나만 주세요' });
+      ctx.addIssue({ code: 'custom', message: t`lines, fromRfxId, fromAuctionId 중 하나만 주세요` });
     if (v.lines?.length && !v.supplier)
-      ctx.addIssue({ code: 'custom', path: ['supplier'], message: '협력사를 지정하세요' });
+      ctx.addIssue({ code: 'custom', path: ['supplier'], message: t`협력사를 지정하세요` });
   });
 export type PoCreateInput = z.infer<typeof poCreateInput>;
 

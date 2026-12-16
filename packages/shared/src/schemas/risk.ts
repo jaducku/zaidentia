@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { t } from '../i18n/index.js';
 import {
   CREDIT_RATINGS,
   ESG_CAMPAIGN_STATUSES,
@@ -140,32 +141,32 @@ const question = z
   .superRefine((q, ctx) => {
     if (q.type === 'choice') {
       if (!q.options || q.options.length < 2)
-        ctx.addIssue({ code: 'custom', message: `${q.key}: 보기를 2개 이상 주세요.`, path: ['options'] });
+        ctx.addIssue({ code: 'custom', message: t`${q.key}: 보기를 2개 이상 주세요.`, path: ['options'] });
       else if (new Set(q.options.map((o) => o.value)).size !== q.options.length)
-        ctx.addIssue({ code: 'custom', message: `${q.key}: 보기 값이 겹칩니다.`, path: ['options'] });
+        ctx.addIssue({ code: 'custom', message: t`${q.key}: 보기 값이 겹칩니다.`, path: ['options'] });
       else if (q.options.some((o) => o.points > q.points))
         ctx.addIssue({
           code: 'custom',
-          message: `${q.key}: 보기 점수가 배점보다 큽니다.`,
+          message: t`${q.key}: 보기 점수가 배점보다 큽니다.`,
           path: ['options'],
         });
     } else if (q.options?.length) {
       ctx.addIssue({
         code: 'custom',
-        message: `${q.key}: 보기는 choice 문항에만 씁니다.`,
+        message: t`${q.key}: 보기는 choice 문항에만 씁니다.`,
         path: ['options'],
       });
     }
     if ((q.type === 'number' || q.type === 'text') && q.points > 0)
       ctx.addIssue({
         code: 'custom',
-        message: `${q.key}: 숫자·서술 문항은 점수가 없습니다.`,
+        message: t`${q.key}: 숫자·서술 문항은 점수가 없습니다.`,
         path: ['points'],
       });
     if (q.evidence === 'on_yes' && q.type !== 'yes_no')
       ctx.addIssue({
         code: 'custom',
-        message: `${q.key}: on_yes 증빙은 yes_no 문항에만 씁니다.`,
+        message: t`${q.key}: on_yes 증빙은 yes_no 문항에만 씁니다.`,
         path: ['evidence'],
       });
   });
@@ -193,11 +194,11 @@ export const esgQuestionnaireSaveInput = z
     const keys = v.questions.map((q) => q.key);
     const dup = keys.find((k, i) => keys.indexOf(k) !== i);
     if (dup)
-      ctx.addIssue({ code: 'custom', message: `문항 키 ${dup}가 두 번 있습니다.`, path: ['questions'] });
+      ctx.addIssue({ code: 'custom', message: t`문항 키 ${dup}가 두 번 있습니다.`, path: ['questions'] });
     if (!v.questions.some((q) => q.points > 0))
       ctx.addIssue({
         code: 'custom',
-        message: '점수가 있는 문항이 하나 이상 필요합니다.',
+        message: t`점수가 있는 문항이 하나 이상 필요합니다.`,
         path: ['questions'],
       });
   });
