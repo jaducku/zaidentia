@@ -9,6 +9,7 @@ import {
   bomRefInput,
   bomReviseInput,
 } from '@zaidentia/shared';
+import { t, tr } from '@zaidentia/shared/i18n';
 import { z } from 'zod';
 import type { Principal } from '../../auth/principal.js';
 import { requirePermission } from '../../modules/actor.js';
@@ -40,12 +41,12 @@ function bomText(prefix: string, bom: BomDetail) {
     .map(
       (l) =>
         `  ${l.lineNo} ${l.component.code} ${l.component.name} × ${l.qty} ${l.uom}` +
-        `${l.scrapPct ? ` (손실 ${l.scrapPct}%)` : ''} [${l.procurementLabel}]${l.hasBom ? ' ▸하위BOM' : ''}`,
+        `${l.scrapPct ? t` (손실 ${l.scrapPct}%)` : ''} [${l.procurementLabel}]${l.hasBom ? t` ▸하위BOM` : ''}`,
     );
   return [
-    `${prefix}${h.item.code} ${h.item.name} · ${h.bomTypeLabel} 리비전 ${h.revision} (${h.statusLabel}) · 기준수량 ${h.baseQty} · bomId=${h.id}`,
+    t`${prefix}${h.item.code} ${h.item.name} · ${h.bomTypeLabel} 리비전 ${h.revision} (${h.statusLabel}) · 기준수량 ${h.baseQty} · bomId=${h.id}`,
     ...lines,
-    bom.lines.length > 30 ? `  … 외 ${bom.lines.length - 30}개 라인` : '',
+    bom.lines.length > 30 ? t`  … 외 ${bom.lines.length - 30}개 라인` : '',
   ]
     .filter(Boolean)
     .join('\n');
@@ -83,8 +84,8 @@ export const bomTools = [
         .map((m) => `  ${m.component.code} ${m.component.name}: ${m.totalQty} ${m.uom} [${m.procurement}]`);
       return {
         text: [
-          `${ex.root.item.code} ${ex.root.item.name} ${ex.qty}${ex.root.item.uom} 정전개 (리비전 ${ex.root.revision}): ${ex.rows.length}개 행, 구매 자재 ${ex.materials.length}종${ex.truncated ? ' (일부 생략)' : ''}`,
-          '구매 자재 총소요량:',
+          t`${ex.root.item.code} ${ex.root.item.name} ${ex.qty}${ex.root.item.uom} 정전개 (리비전 ${ex.root.revision}): ${ex.rows.length}개 행, 구매 자재 ${ex.materials.length}종${ex.truncated ? t` (일부 생략)` : ''}`,
+          t`구매 자재 총소요량:`,
           ...materials,
         ].join('\n'),
         data: {
@@ -112,12 +113,12 @@ export const bomTools = [
         .slice(0, 30)
         .map(
           (u) =>
-            `  ${'  '.repeat(u.depth - 1)}L${u.depth} ${u.parent.code} ${u.parent.name} 리비전 ${u.revision} (${u.statusLabel}) × ${u.qty} ${u.uom}`,
+            t`  ${'  '.repeat(u.depth - 1)}L${u.depth} ${u.parent.code} ${u.parent.name} 리비전 ${u.revision} (${u.statusLabel}) × ${u.qty} ${u.uom}`,
         );
       return {
         text: wu.usages.length
-          ? [`${wu.item.code} ${wu.item.name} 사용처 ${wu.usages.length}건:`, ...lines].join('\n')
-          : `${wu.item.code} ${wu.item.name}을(를) 사용하는 BOM이 없습니다.`,
+          ? [t`${wu.item.code} ${wu.item.name} 사용처 ${wu.usages.length}건:`, ...lines].join('\n')
+          : t`${wu.item.code} ${wu.item.name}을(를) 사용하는 BOM이 없습니다.`,
         data: { kind: 'bom_where_used', ...wu },
       };
     },
@@ -147,7 +148,7 @@ export const bomTools = [
       ];
       return {
         text: [
-          `${diff.item.code} 리비전 ${diff.from.revision} → ${diff.to.revision}: 추가 ${diff.added.length}, 삭제 ${diff.removed.length}, 변경 ${diff.changed.length}, 동일 ${diff.unchanged}`,
+          t`${diff.item.code} 리비전 ${diff.from.revision} → ${diff.to.revision}: 추가 ${diff.added.length}, 삭제 ${diff.removed.length}, 변경 ${diff.changed.length}, 동일 ${diff.unchanged}`,
           ...lines,
         ].join('\n'),
         data: { kind: 'bom_compare', diff },
@@ -174,9 +175,9 @@ export const bomTools = [
       const fmt = (r: (typeof rows)[number]) => `${r.component.code} ${r.component.name}`;
       return {
         text: [
-          `${ex.root.item.code} 리비전 ${ex.root.revision} 구매 자재 ${rows.length}종: 공급처 없음 ${none.length}, 단일 공급처 ${single.length}, 복수 공급처 ${rows.length - none.length - single.length}`,
-          none.length ? `공급처 없음: ${none.map(fmt).join(', ')}` : '',
-          single.length ? `단일 공급처: ${single.map(fmt).join(', ')}` : '',
+          t`${ex.root.item.code} 리비전 ${ex.root.revision} 구매 자재 ${rows.length}종: 공급처 없음 ${none.length}, 단일 공급처 ${single.length}, 복수 공급처 ${rows.length - none.length - single.length}`,
+          none.length ? t`공급처 없음: ${none.map(fmt).join(', ')}` : '',
+          single.length ? t`단일 공급처: ${single.map(fmt).join(', ')}` : '',
         ]
           .filter(Boolean)
           .join('\n'),
@@ -196,7 +197,7 @@ export const bomTools = [
     ui: { view: 'bom' },
     handler: async (args, { services, actor, principal }) => {
       const bom = await services.bom.create(args, actor);
-      return { text: bomText('BOM을 작성했습니다 (작성중): ', bom), data: bomData(bom, principal) };
+      return { text: bomText(t`BOM을 작성했습니다 (작성중): `, bom), data: bomData(bom, principal) };
     },
   }),
 
@@ -211,7 +212,7 @@ export const bomTools = [
     ui: { view: 'bom' },
     handler: async (args, { services, actor, principal }) => {
       const bom = await services.bom.editLines(args, actor);
-      return { text: bomText('BOM 라인을 수정했습니다: ', bom), data: bomData(bom, principal) };
+      return { text: bomText(t`BOM 라인을 수정했습니다: `, bom), data: bomData(bom, principal) };
     },
   }),
 
@@ -226,7 +227,7 @@ export const bomTools = [
     ui: { view: 'bom' },
     handler: async (args, { services, actor, principal }) => {
       const bom = await services.bom.revise(args, actor);
-      return { text: bomText('새 리비전을 만들었습니다: ', bom), data: bomData(bom, principal) };
+      return { text: bomText(t`새 리비전을 만들었습니다: `, bom), data: bomData(bom, principal) };
     },
   }),
 
@@ -241,7 +242,7 @@ export const bomTools = [
     ui: { view: 'bom', visibility: ['app'] },
     handler: async ({ bomId, reason }, { services, actor, principal }) => {
       const bom = await services.bom.release(bomId, reason, actor);
-      return { text: bomText('BOM을 확정했습니다: ', bom), data: bomData(bom, principal) };
+      return { text: bomText(t`BOM을 확정했습니다: `, bom), data: bomData(bom, principal) };
     },
   }),
 
@@ -255,7 +256,7 @@ export const bomTools = [
     ui: { view: 'bom', visibility: ['app'] },
     handler: async ({ bomId }, { services, actor }) => {
       await services.bom.discardDraft(bomId, actor);
-      return { text: '작성중 BOM을 삭제했습니다.', data: { kind: 'bom_discarded', bomId } };
+      return { text: t`작성중 BOM을 삭제했습니다.`, data: { kind: 'bom_discarded', bomId } };
     },
   }),
 ];
@@ -276,12 +277,12 @@ export const avlTools = [
         .slice(0, 30)
         .map(
           (e) =>
-            `- ${e.supplier.name} (${e.supplier.code}) → ${e.item?.code ?? e.category?.name} · ${e.statusLabel}${e.usable ? ' ✓사용가능' : ''} · 우선순위 ${e.priority}${e.sharePct != null ? ` · ${e.sharePct}%` : ''}${e.scope === 'category' ? ' (품목군)' : ''} id=${e.id}`,
+            t`- ${e.supplier.name} (${e.supplier.code}) → ${e.item?.code ?? tr(e.category?.name)} · ${e.statusLabel}${e.usable ? t` ✓사용가능` : ''} · 우선순위 ${e.priority}${e.sharePct != null ? ` · ${e.sharePct}%` : ''}${e.scope === 'category' ? t` (품목군)` : ''} id=${e.id}`,
         );
       return {
         text: res.entries.length
-          ? [`AVL ${res.entries.length}건:`, ...lines].join('\n')
-          : '등록된 AVL이 없습니다.',
+          ? [t`AVL ${res.entries.length}건:`, ...lines].join('\n')
+          : t`등록된 AVL이 없습니다.`,
         data: {
           kind: 'avl_list',
           query: args,
@@ -305,7 +306,7 @@ export const avlTools = [
     handler: async (args, { services, actor }) => {
       const entry = await services.avl.upsert(args, actor);
       return {
-        text: `AVL 저장: ${entry.supplier.name} → ${entry.item?.code ?? entry.category?.name} (${entry.statusLabel}) id=${entry.id}`,
+        text: t`AVL 저장: ${entry.supplier.name} → ${entry.item?.code ?? tr(entry.category?.name)} (${entry.statusLabel}) id=${entry.id}`,
         data: { kind: 'avl_entry', entry },
       };
     },
@@ -322,7 +323,7 @@ export const avlTools = [
     handler: async ({ id, status, reason }, { services, actor }) => {
       const entry = await services.avl.changeStatus(id, status, reason, actor);
       return {
-        text: `AVL 상태를 ${AVL_STATUS_LABELS[status]}(으)로 변경했습니다: ${entry.supplier.name} → ${entry.item?.code ?? entry.category?.name}`,
+        text: t`AVL 상태를 ${AVL_STATUS_LABELS[status]}(으)로 변경했습니다: ${entry.supplier.name} → ${entry.item?.code ?? tr(entry.category?.name)}`,
         data: { kind: 'avl_entry', entry },
       };
     },

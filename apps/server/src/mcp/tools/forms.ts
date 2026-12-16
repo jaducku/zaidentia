@@ -1,4 +1,4 @@
-import { translateJsonSchema } from '@zaidentia/shared/i18n';
+import { localized, t, tr, translateJsonSchema } from '@zaidentia/shared/i18n';
 import { z } from 'zod';
 import { DomainError } from '../../platform/errors.js';
 import { defineTool, type ToolDefinition } from '../types.js';
@@ -53,7 +53,7 @@ export const FORM_TOOLS = [
 export type FormTool = (typeof FORM_TOOLS)[number];
 
 /** Short Korean field labels. Schema descriptions become the help text under each field. */
-export const FIELD_LABELS: Record<string, string> = {
+export const FIELD_LABELS: Record<string, string> = localized({
   acceptNo: '합격 판정 개수(Ac)',
   active: '사용',
   addLines: '추가할 라인',
@@ -263,35 +263,39 @@ export const FIELD_LABELS: Record<string, string> = {
   website: '웹사이트',
   weight: '배점',
   yesIsGood: '예가 좋은 답',
-};
+});
 
 /** Labels for a field inside a specific parent group or row (`parent.field`). */
-const NESTED_LABELS: Record<string, string> = {
+const NESTED_LABELS: Record<string, string> = localized({
   'contacts.title': '직책',
   'contacts.name': '이름',
   'contacts.email': '이메일',
   'questions.text': '문항 내용',
   'criteria.name': '항목명',
-};
+});
 
 /** Per-tool label overrides where the generic label reads wrong. */
 const TOOL_LABELS: Partial<Record<FormTool, Record<string, string>>> = {
-  supplier_create: { name: '협력사명', email: '대표 이메일' },
-  supplier_update: { id: '협력사', name: '협력사명', email: '대표 이메일' },
-  onboarding_invite: { email: '담당자 이메일', supplierId: '기존 협력사' },
-  item_create: { name: '품목명', code: '품목 코드' },
-  item_update: { id: '품목', name: '품목명' },
-  bom_create: { itemId: '모품목', itemCode: '모품목 코드' },
-  contract_clause_save: { title: '조항 제목', category: '조항 분류' },
-  contract_template_save: { name: '템플릿 이름' },
-  evaluation_template_save: { name: '평가표 이름' },
-  evaluation_cycle_create: { name: '회차 이름', templateId: '평가표', templateCode: '평가표 코드' },
-  evaluation_cycle_update: { name: '회차 이름' },
-  esg_questionnaire_save: { name: '설문지 이름' },
-  esg_campaign_create: { name: '캠페인 이름' },
-  esg_campaign_update: { name: '캠페인 이름' },
-  risk_event_create: { category: '리스크 분류' },
-  should_cost_set: { category: '원가 요소' },
+  supplier_create: localized({ name: '협력사명', email: '대표 이메일' }),
+  supplier_update: localized({ id: '협력사', name: '협력사명', email: '대표 이메일' }),
+  onboarding_invite: localized({ email: '담당자 이메일', supplierId: '기존 협력사' }),
+  item_create: localized({ name: '품목명', code: '품목 코드' }),
+  item_update: localized({ id: '품목', name: '품목명' }),
+  bom_create: localized({ itemId: '모품목', itemCode: '모품목 코드' }),
+  contract_clause_save: localized({ title: '조항 제목', category: '조항 분류' }),
+  contract_template_save: localized({ name: '템플릿 이름' }),
+  evaluation_template_save: localized({ name: '평가표 이름' }),
+  evaluation_cycle_create: localized({
+    name: '회차 이름',
+    templateId: '평가표',
+    templateCode: '평가표 코드',
+  }),
+  evaluation_cycle_update: localized({ name: '회차 이름' }),
+  esg_questionnaire_save: localized({ name: '설문지 이름' }),
+  esg_campaign_create: localized({ name: '캠페인 이름' }),
+  esg_campaign_update: localized({ name: '캠페인 이름' }),
+  risk_event_create: localized({ category: '리스크 분류' }),
+  should_cost_set: localized({ category: '원가 요소' }),
 };
 
 /**
@@ -435,19 +439,20 @@ export function formMeta(tool: FormTool, schema: Record<string, unknown>) {
  * The form submits by calling the target tool itself, under the same permission.
  */
 export function formTools(catalog: ReadonlyArray<ToolDefinition>) {
-  const byName = new Map(catalog.map((t) => [t.name, t]));
-  const missing = FORM_TOOLS.filter((t) => !byName.has(t));
+  const byName = new Map(catalog.map((def) => [def.name, def]));
+  const missing = FORM_TOOLS.filter((name) => !byName.has(name));
   if (missing.length) throw new Error(`form tools missing from catalog: ${missing.join(', ')}`);
-  const listing = FORM_TOOLS.map((t) => `${t}(${byName.get(t)!.title})`).join(', ');
+  // Titles in the current locale: the description is read when tools are listed.
+  const listing = () => FORM_TOOLS.map((name) => `${name}(${tr(byName.get(name)!.title)})`).join(', ');
 
   return [
     defineTool({
       name: 'form_open',
       title: '입력 화면 열기',
-      description:
-        `등록·수정 업무의 입력 화면(폼)을 엽니다. 사용자가 "협력사 등록 화면", "발주 입력 폼"처럼 직접 입력할 화면을 원할 때 호출하세요. ` +
-        `수정 화면은 먼저 조회 도구로 현재 값을 확인해 prefill로 넘기면 채워진 상태로 열립니다. 사용자가 화면에서 저장하면 해당 도구가 실행됩니다. ` +
-        `대상: ${listing}`,
+      // A getter: the listing embeds tool titles, so the whole text is translated when read.
+      get description() {
+        return t`등록·수정 업무의 입력 화면(폼)을 엽니다. 사용자가 "협력사 등록 화면", "발주 입력 폼"처럼 직접 입력할 화면을 원할 때 호출하세요. 수정 화면은 먼저 조회 도구로 현재 값을 확인해 prefill로 넘기면 채워진 상태로 열립니다. 사용자가 화면에서 저장하면 해당 도구가 실행됩니다. 대상: ${listing()}`;
+      },
       permission: 'masterdata:read',
       input: z.object({
         tool: z.enum(FORM_TOOLS).describe('입력 화면을 열 도구 이름'),
@@ -461,21 +466,21 @@ export function formTools(catalog: ReadonlyArray<ToolDefinition>) {
       handler: async ({ tool, prefill }, { principal, isAvailable }) => {
         const target = byName.get(tool)!;
         const allowed = isAvailable ? isAvailable(tool) : principal.permissions.has(target.permission);
-        if (!allowed)
-          throw new DomainError('FORBIDDEN', `'${target.title}' 권한이 없거나 관리자가 끈 업무입니다.`);
+        const title = tr(target.title);
+        if (!allowed) throw new DomainError('FORBIDDEN', t`'${title}' 권한이 없거나 관리자가 끈 업무입니다.`);
         const schema = formSchema(target);
         const { labels, topLabels, pickers } = formMeta(tool, schema);
         const loader = FORM_LOADERS[tool];
         return {
-          text: `'${target.title}' 입력 화면을 열었습니다. 사용자가 화면에서 값을 입력하고 저장합니다.`,
+          text: t`'${title}' 입력 화면을 열었습니다. 사용자가 화면에서 값을 입력하고 저장합니다.`,
           data: {
             kind: 'tool_form',
             tool,
-            title: target.title,
+            title,
             prefill: prefill ?? {},
           },
           viewOnly: {
-            description: target.description,
+            description: tr(target.description),
             schema,
             labels: { ...labels },
             topLabels,

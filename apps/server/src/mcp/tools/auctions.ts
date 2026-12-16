@@ -7,6 +7,7 @@ import {
   auctionRefInput,
   auctionUpdateInput,
 } from '@zaidentia/shared';
+import { intlLocale, t } from '@zaidentia/shared/i18n';
 import type { AuctionDetail } from '../../modules/sourcing/auction.service.js';
 import { defineTool } from '../types.js';
 
@@ -25,24 +26,28 @@ const OUTWARD = {
 } as const;
 
 const won = (n: number | null | undefined) =>
-  n === null || n === undefined ? '-' : n.toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+  n === null || n === undefined ? '-' : n.toLocaleString(intlLocale(), { maximumFractionDigits: 2 });
 const kst = (iso: string) =>
-  new Date(iso).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'short' });
+  new Date(iso).toLocaleString(intlLocale(), {
+    timeZone: 'Asia/Seoul',
+    dateStyle: 'short',
+    timeStyle: 'short',
+  });
 
 function detailText(prefix: string, d: AuctionDetail) {
-  const rule = `${d.visibilityLabel}, 최소 인하 ${d.decrementType === 'percent' ? `${d.decrementValue}%` : won(d.decrementValue)}, 마감 ${d.extensionMinutes}분 전 입찰 시 연장(최대 ${d.maxExtensions}회, ${d.extensionCount}회 사용)`;
+  const rule = t`${d.visibilityLabel}, 최소 인하 ${d.decrementType === 'percent' ? `${d.decrementValue}%` : won(d.decrementValue)}, 마감 ${d.extensionMinutes}분 전 입찰 시 연장(최대 ${d.maxExtensions}회, ${d.extensionCount}회 사용)`;
   const head = `${prefix}${d.code} ${d.title} — ${d.statusLabel}, ${kst(d.startsAt)} ~ ${kst(d.endsAt)} · auctionId=${d.id}`;
-  const money = `시작가 ${won(d.ceilingTotal)} · 기준 ${won(d.baselineTotal)}${d.rfx ? ` (${d.rfx.code})` : ''} ${d.currency}`;
+  const money = t`시작가 ${won(d.ceilingTotal)} · 기준 ${won(d.baselineTotal)}${d.rfx ? ` (${d.rfx.code})` : ''} ${d.currency}`;
   const lines = d.lines.map((l) => `  ${l.lineNo} ${l.item.code} ${l.item.name} ${won(l.qty)} ${l.uom}`);
   const ranking = d.ranking.map(
     (r) =>
-      `  ${r.rank ? `${r.rank}위` : '-'} ${r.name}: ${r.bestTotal !== null ? `${won(r.bestTotal)} (입찰 ${r.bidCount}회${r.savingPct !== null ? `, 기준 대비 -${r.savingPct}%` : ''})` : r.accepted ? '규칙 동의, 입찰 없음' : '미참여'} · supplierId=${r.supplierId}`,
+      `  ${r.rank ? t`${r.rank}위` : '-'} ${r.name}: ${r.bestTotal !== null ? t`${won(r.bestTotal)} (입찰 ${r.bidCount}회${r.savingPct !== null ? t`, 기준 대비 -${r.savingPct}%` : ''})` : r.accepted ? t`규칙 동의, 입찰 없음` : t`미참여`} · supplierId=${r.supplierId}`,
   );
   const next: string[] = [];
-  if (d.status === 'draft') next.push('공지는 사용자가 화면에서 [공지]를 눌러야 합니다.');
-  if (d.status === 'closed') next.push('낙찰은 사용자가 화면에서 협력사를 골라 결재를 올립니다.');
-  if (d.approval) next.push(`낙찰 결재 ${d.approval.code}: ${d.approval.statusLabel}`);
-  return [head, `규칙: ${rule}`, money, '라인:', ...lines, '순위:', ...ranking, ...next].join('\n');
+  if (d.status === 'draft') next.push(t`공지는 사용자가 화면에서 [공지]를 눌러야 합니다.`);
+  if (d.status === 'closed') next.push(t`낙찰은 사용자가 화면에서 협력사를 골라 결재를 올립니다.`);
+  if (d.approval) next.push(t`낙찰 결재 ${d.approval.code}: ${d.approval.statusLabel}`);
+  return [head, t`규칙: ${rule}`, money, t`라인:`, ...lines, t`순위:`, ...ranking, ...next].join('\n');
 }
 
 const out = (prefix: string, d: AuctionDetail) => ({
@@ -63,13 +68,13 @@ export const auctionTools = [
       const page = await services.auctions.list(input, actor);
       return {
         text: page.items.length
-          ? `역경매 ${page.total}건:\n${page.items
+          ? t`역경매 ${page.total}건:\n${page.items
               .map(
                 (a) =>
-                  `  ${a.code} ${a.title} — ${a.statusLabel}, ${kst(a.startsAt)} ~ ${kst(a.endsAt)}, 입찰 ${a.bidderCount}/${a.supplierCount}곳${a.bestTotal !== null ? `, 최저 ${won(a.bestTotal)}` : ''} · auctionId=${a.id}`,
+                  t`  ${a.code} ${a.title} — ${a.statusLabel}, ${kst(a.startsAt)} ~ ${kst(a.endsAt)}, 입찰 ${a.bidderCount}/${a.supplierCount}곳${a.bestTotal !== null ? t`, 최저 ${won(a.bestTotal)}` : ''} · auctionId=${a.id}`,
               )
               .join('\n')}`
-          : '역경매가 없습니다.',
+          : t`역경매가 없습니다.`,
         data: { kind: 'auction_list', page, query: input },
       };
     },
@@ -91,15 +96,13 @@ export const auctionTools = [
     name: 'auction_create',
     title: '역경매 작성',
     description:
-      '역경매(로트 단위)를 작성중 상태로 만듭니다. 협력사는 모든 라인의 단가를 입력하고 합계로 순위가 정해집니다. ' +
-      'fromRfxId를 주면 개찰된 RFQ의 라인과 전 라인 응찰 협력사를 가져오고, 최저 견적 합계를 기준·시작가로 씁니다. ' +
-      '시작 일시는 시간대를 포함한 ISO 8601로 주세요. 공지는 사용자가 화면에서 확인 후 합니다.',
+      '역경매(로트 단위)를 작성중 상태로 만듭니다. 협력사는 모든 라인의 단가를 입력하고 합계로 순위가 정해집니다. fromRfxId를 주면 개찰된 RFQ의 라인과 전 라인 응찰 협력사를 가져오고, 최저 견적 합계를 기준·시작가로 씁니다. 시작 일시는 시간대를 포함한 ISO 8601로 주세요. 공지는 사용자가 화면에서 확인 후 합니다.',
     permission: 'auction:manage',
     input: auctionCreateInput,
     annotations: DRAFT,
     ui: { view: 'auctions' },
     handler: async (input, { services, actor }) =>
-      out('작성했습니다: ', await services.auctions.create(input, actor)),
+      out(t`작성했습니다: `, await services.auctions.create(input, actor)),
   }),
 
   defineTool({
@@ -111,7 +114,7 @@ export const auctionTools = [
     annotations: DRAFT,
     ui: { view: 'auctions' },
     handler: async (input, { services, actor }) =>
-      out('수정했습니다: ', await services.auctions.update(input, actor)),
+      out(t`수정했습니다: `, await services.auctions.update(input, actor)),
   }),
 
   defineTool({
@@ -124,7 +127,7 @@ export const auctionTools = [
     annotations: OUTWARD,
     ui: { view: 'auctions', visibility: ['app'] },
     handler: async ({ auctionId }, { services, actor }) =>
-      out('공지했습니다: ', await services.auctions.publish(auctionId, actor)),
+      out(t`공지했습니다: `, await services.auctions.publish(auctionId, actor)),
   }),
 
   defineTool({
@@ -136,7 +139,7 @@ export const auctionTools = [
     annotations: OUTWARD,
     ui: { view: 'auctions', visibility: ['app'] },
     handler: async (input, { services, actor }) =>
-      out('연장했습니다: ', await services.auctions.extend(input, actor)),
+      out(t`연장했습니다: `, await services.auctions.extend(input, actor)),
   }),
 
   defineTool({
@@ -148,7 +151,7 @@ export const auctionTools = [
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     ui: { view: 'auctions', visibility: ['app'] },
     handler: async (input, { services, actor }) =>
-      out('취소했습니다: ', await services.auctions.cancel(input, actor)),
+      out(t`취소했습니다: `, await services.auctions.cancel(input, actor)),
   }),
 
   defineTool({
@@ -160,6 +163,6 @@ export const auctionTools = [
     annotations: DRAFT,
     ui: { view: 'auctions', visibility: ['app'] },
     handler: async (input, { services, actor }) =>
-      out('낙찰 결재를 올렸습니다: ', await services.auctions.proposeAward(input, actor)),
+      out(t`낙찰 결재를 올렸습니다: `, await services.auctions.proposeAward(input, actor)),
   }),
 ];

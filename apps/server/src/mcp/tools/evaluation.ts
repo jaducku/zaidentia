@@ -23,6 +23,7 @@ import {
   evaluationTemplateRefInput,
   evaluationTemplateSaveInput,
 } from '@zaidentia/shared';
+import { t, tx } from '@zaidentia/shared/i18n';
 import { z } from 'zod';
 import type { CarDetail } from '../../modules/evaluation/car.service.js';
 import type {
@@ -56,57 +57,59 @@ const pts = (n: number | null | undefined) => (n === null || n === undefined ? '
 function criterionLine(c: CriterionView) {
   const how =
     c.method === 'rating'
-      ? '5점 척도'
+      ? t`5점 척도`
       : c.source === 'manual'
-        ? `측정값 입력(${c.unit ?? ''}, ${c.higherIsBetter ? '높을수록' : '낮을수록'} 좋음: ${c.bands.map((b) => `${c.higherIsBetter ? '≥' : '≤'}${b.at}→${b.score}`).join(' ')} 그 외 ${c.elseScore})`
-        : `자동 측정: ${c.sourceLabel}`;
-  return `  ${c.key} [${c.areaLabel}] ${c.name} ${c.weight}점 — ${how}`;
+        ? c.higherIsBetter
+          ? t`측정값 입력(${c.unit ?? ''}, 높을수록 좋음: ${c.bands.map((b) => `≥${b.at}→${b.score}`).join(' ')} 그 외 ${c.elseScore})`
+          : t`측정값 입력(${c.unit ?? ''}, 낮을수록 좋음: ${c.bands.map((b) => `≤${b.at}→${b.score}`).join(' ')} 그 외 ${c.elseScore})`
+        : t`자동 측정: ${c.sourceLabel}`;
+  return t`  ${c.key} [${c.areaLabel}] ${c.name} ${c.weight}점 — ${how}`;
 }
 
-function templateText(prefix: string, t: EvaluationTemplateView) {
+function templateText(prefix: string, tpl: EvaluationTemplateView) {
   return [
-    `${prefix}${t.code} ${t.name} r${t.revision}${t.active ? '' : ' (사용 중지)'} · templateId=${t.id}`,
-    `영역 배점: ${t.areas.map((a) => `${a.label} ${a.weight}`).join(', ')}`,
-    ...t.criteria.map(criterionLine),
-    `등급: ${t.grades.map((g) => `${g.grade}(${g.label}) ${g.min}점 이상`).join(', ')} · CAR 대상: ${t.carGrades.join(', ') || '없음'}`,
+    `${prefix}${tpl.code} ${tpl.name} r${tpl.revision}${tpl.active ? '' : t` (사용 중지)`} · templateId=${tpl.id}`,
+    t`영역 배점: ${tpl.areas.map((a) => `${a.label} ${a.weight}`).join(', ')}`,
+    ...tpl.criteria.map(criterionLine),
+    t`등급: ${tpl.grades.map((g) => t`${g.grade}(${g.label}) ${g.min}점 이상`).join(', ')} · CAR 대상: ${tpl.carGrades.join(', ') || t`없음`}`,
   ].join('\n');
 }
 
 function cycleText(prefix: string, d: CycleDetail) {
-  const head = `${prefix}${d.code} ${d.name} — ${d.statusLabel} · 평가표 ${d.template.code} r${d.template.revision} · cycleId=${d.id}`;
+  const head = t`${prefix}${d.code} ${d.name} — ${d.statusLabel} · 평가표 ${d.template.code} r${d.template.revision} · cycleId=${d.id}`;
   const lines = [
     head,
-    `평가 기간 ${d.periodStart} ~ ${d.periodEnd} · 입력 마감 ${d.dueDate}${d.overdue ? ' (지남)' : ''} · 협력사 ${d.supplierCount}곳 · 입력 진행 ${d.progress.entered}/${d.progress.expected} (${d.progress.percent}%)`,
-    `평가자: ${d.evaluators
+    t`평가 기간 ${d.periodStart} ~ ${d.periodEnd} · 입력 마감 ${d.dueDate}${d.overdue ? t` (지남)` : ''} · 협력사 ${d.supplierCount}곳 · 입력 진행 ${d.progress.entered}/${d.progress.expected} (${d.progress.percent}%)`,
+    t`평가자: ${d.evaluators
       .filter((e) => e.needed || e.users.length)
       .map(
         (e) =>
-          `${e.areaLabel} ${e.users.map((u) => `${u.name}(${u.entered}/${u.expected})`).join(', ') || '미지정'}`,
+          `${e.areaLabel} ${e.users.map((u) => `${u.name}(${u.entered}/${u.expected})`).join(', ') || t`미지정`}`,
       )
       .join(' · ')}`,
   ];
   if (d.scorecards.some((s) => s.total !== null)) {
     lines.push(
-      `평균 ${pts(d.average)}점 · 등급 분포 ${Object.entries(d.gradeCounts)
+      t`평균 ${pts(d.average)}점 · 등급 분포 ${Object.entries(d.gradeCounts)
         .map(([g, n]) => `${g} ${n}`)
         .join(', ')}`,
       ...d.scorecards.map(
         (s) =>
-          `  ${s.rank ?? '-'}. ${s.supplier.name} (${s.supplier.code}) ${pts(s.total)}점 ${s.grade ?? '-'}${s.previousGrade ? ` (직전 ${s.previousGrade})` : ''}${s.complete ? '' : ` · 미입력 ${s.missing}`}${s.weak ? ` · 약점 ${s.weak}` : ''}${s.openObjections ? ' · 이의신청 대기' : ''}${s.cars ? ` · CAR ${s.cars}` : ''} · scorecardId=${s.id}`,
+          t`  ${s.rank ?? '-'}. ${s.supplier.name} (${s.supplier.code}) ${pts(s.total)}점 ${s.grade ?? '-'}${s.previousGrade ? t` (직전 ${s.previousGrade})` : ''}${s.complete ? '' : t` · 미입력 ${s.missing}`}${s.weak ? t` · 약점 ${s.weak}` : ''}${s.openObjections ? t` · 이의신청 대기` : ''}${s.cars ? ` · CAR ${s.cars}` : ''} · scorecardId=${s.id}`,
       ),
     );
   } else {
-    lines.push(`대상: ${d.scorecards.map((s) => s.supplier.name).join(', ') || '없음'}`);
+    lines.push(t`대상: ${d.scorecards.map((s) => s.supplier.name).join(', ') || t`없음`}`);
   }
   if (d.warnings.length) lines.push(...d.warnings.map((w) => `! ${w}`));
   const next: string[] = [];
-  if (d.can.start) next.push('[평가 시작]');
-  if (d.can.close) next.push('[입력 마감]');
-  if (d.can.submit) next.push('[결재 올리기]');
-  if (next.length) lines.push(`${next.join(', ')}은(는) 사용자가 화면에서 누릅니다.`);
-  if (d.approval) lines.push(`결재 ${d.approval.code}: ${d.approval.statusLabel}`);
+  if (d.can.start) next.push(t`[평가 시작]`);
+  if (d.can.close) next.push(t`[입력 마감]`);
+  if (d.can.submit) next.push(t`[결재 올리기]`);
+  if (next.length) lines.push(t`${next.join(', ')}은(는) 사용자가 화면에서 누릅니다.`);
+  if (d.approval) lines.push(t`결재 ${d.approval.code}: ${d.approval.statusLabel}`);
   if (d.can.score)
-    lines.push('평가자로 지정되어 있습니다: evaluation_sheet로 평가표를 열어 점수를 입력하세요.');
+    lines.push(t`평가자로 지정되어 있습니다: evaluation_sheet로 평가표를 열어 점수를 입력하세요.`);
   return lines.join('\n');
 }
 
@@ -114,22 +117,22 @@ function sheetText(prefix: string, s: SheetView) {
   const cell = (r: SheetView['rows'][number], c: CriterionView) => {
     const e = r.entries[c.key];
     if (!e) return '-';
-    if (e.na) return '해당없음';
+    if (e.na) return t`해당없음`;
     return c.method === 'rating'
       ? `${e.rating}(${EVALUATION_RATING_LABELS[e.rating ?? 0] ?? ''})`
       : `${e.value}${c.unit ?? ''}`;
   };
   return [
-    `${prefix}${s.cycle.code} ${s.cycle.name} 평가표 — ${s.cycle.statusLabel}, 마감 ${s.cycle.dueDate} · 입력 ${s.progress.entered}/${s.progress.expected}${s.editable ? '' : ' (입력 마감됨)'}`,
-    '항목:',
+    t`${prefix}${s.cycle.code} ${s.cycle.name} 평가표 — ${s.cycle.statusLabel}, 마감 ${s.cycle.dueDate} · 입력 ${s.progress.entered}/${s.progress.expected}${s.editable ? '' : t` (입력 마감됨)`}`,
+    t`항목:`,
     ...s.criteria.map(criterionLine),
-    '협력사별 입력:',
+    t`협력사별 입력:`,
     ...s.rows.map(
       (r) =>
         `  ${r.supplier.name} (${r.supplier.code}): ${s.criteria.map((c) => `${c.key}=${cell(r, c)}`).join(', ')}`,
     ),
     s.editable
-      ? 'evaluation_score_save로 입력: rating 1~5 (5 매우 우수, 4 우수, 3 보통, 2 미흡, 1 매우 미흡), 측정 항목은 value, 해당 없으면 na=true.'
+      ? t`evaluation_score_save로 입력: rating 1~5 (5 매우 우수, 4 우수, 3 보통, 2 미흡, 1 매우 미흡), 측정 항목은 value, 해당 없으면 na=true.`
       : '',
   ]
     .filter(Boolean)
@@ -139,44 +142,44 @@ function sheetText(prefix: string, s: SheetView) {
 function scorecardText(prefix: string, d: ScorecardDetail) {
   const lines = [
     `${prefix}${d.supplier.name} (${d.supplier.code}) — ${d.cycle.code} ${d.cycle.name} [${d.cycle.statusLabel}] · scorecardId=${d.id}`,
-    `종합 ${pts(d.total)}점 ${d.grade ?? '-'}${d.gradeLabel ? `(${d.gradeLabel})` : ''}${d.rank ? ` · ${d.rank}/${d.of}위` : ''}${d.previousGrade ? ` · 직전 ${pts(d.previousScore)}점 ${d.previousGrade}` : ''}${d.complete ? '' : ' · 미입력 항목 있음'}`,
-    `영역: ${d.areas.map((a) => `${a.label} ${pts(a.score)}`).join(', ')}`,
+    t`종합 ${pts(d.total)}점 ${d.grade ?? '-'}${d.gradeLabel ? `(${d.gradeLabel})` : ''}${d.rank ? t` · ${d.rank}/${d.of}위` : ''}${d.previousGrade ? t` · 직전 ${pts(d.previousScore)}점 ${d.previousGrade}` : ''}${d.complete ? '' : t` · 미입력 항목 있음`}`,
+    t`영역: ${d.areas.map((a) => `${a.label} ${pts(a.score)}`).join(', ')}`,
     ...d.criteria.map((c) => {
       const val =
         c.method === 'metric'
-          ? ` 측정 ${c.value ?? '-'}${c.unit ?? ''}${c.valueDetail ? ` (${c.valueDetail})` : ''}`
+          ? t` 측정 ${c.value ?? '-'}${c.unit ?? ''}${c.valueDetail ? ` (${c.valueDetail})` : ''}`
           : c.rating !== null
-            ? ` 평균 ${c.rating}/5`
+            ? t` 평균 ${c.rating}/5`
             : '';
       const adj = c.adjustment
-        ? ` · 조정됨(${pts(c.adjustment.from)}→${c.adjustment.na ? '해당없음' : c.adjustment.score}, ${c.adjustment.reason})`
+        ? t` · 조정됨(${pts(c.adjustment.from)}→${c.adjustment.na ? t`해당없음` : c.adjustment.score}, ${c.adjustment.reason})`
         : '';
       const notes = c.evaluations.filter((e) => e.comment).map((e) => `${e.evaluator}: ${e.comment}`);
-      return `  ${c.key} ${c.name} ${c.weight}점: ${c.na ? '해당 없음' : `${pts(c.score)}점`}${val}${c.weak ? ' ⚠약점' : ''}${adj}${notes.length ? `\n     의견 ${notes.join(' / ')}` : ''}`;
+      return t`  ${c.key} ${c.name} ${c.weight}점: ${c.na ? t`해당 없음` : t`${pts(c.score)}점`}${val}${c.weak ? t` ⚠약점` : ''}${adj}${notes.length ? t`\n     의견 ${notes.join(' / ')}` : ''}`;
     }),
   ];
-  if (d.feedback) lines.push(`협력사 공개 의견: ${d.feedback}`);
+  if (d.feedback) lines.push(t`협력사 공개 의견: ${d.feedback}`);
   for (const o of d.objections) {
     lines.push(
-      `이의신청 [${o.statusLabel}]${o.criterionName ? ` ${o.criterionKey} ${o.criterionName}` : ''}: ${o.body}${o.response ? ` → 답변: ${o.response}` : ''} · objectionId=${o.id}`,
+      t`이의신청 [${o.statusLabel}]${o.criterionName ? ` ${o.criterionKey} ${o.criterionName}` : ''}: ${o.body}${o.response ? t` → 답변: ${o.response}` : ''} · objectionId=${o.id}`,
     );
   }
   if (d.cars.length)
-    lines.push(`시정조치: ${d.cars.map((c) => `${c.code} ${c.statusLabel} (carId=${c.id})`).join(', ')}`);
+    lines.push(t`시정조치: ${d.cars.map((c) => `${c.code} ${c.statusLabel} (carId=${c.id})`).join(', ')}`);
   if (d.history.length)
     lines.push(
-      `이력: ${d.history.map((h) => `${h.cycleName} ${pts(h.total)} ${h.grade ?? '-'}`).join(' · ')}`,
+      t`이력: ${d.history.map((h) => `${h.cycleName} ${pts(h.total)} ${h.grade ?? '-'}`).join(' · ')}`,
     );
-  if (d.can.adjust) lines.push('점수 조정은 사용자가 화면에서 사유와 함께 합니다.');
-  if (d.can.resolve) lines.push('이의신청 처리(수용·기각)는 사용자가 화면에서 합니다.');
+  if (d.can.adjust) lines.push(t`점수 조정은 사용자가 화면에서 사유와 함께 합니다.`);
+  if (d.can.resolve) lines.push(t`이의신청 처리(수용·기각)는 사용자가 화면에서 합니다.`);
   return lines.join('\n');
 }
 
 function carText(prefix: string, d: CarDetail) {
   const lines = [
     `${prefix}${d.code} ${d.title} — ${d.statusLabel} · ${d.severityLabel} · ${d.sourceLabel} · carId=${d.id}`,
-    `협력사: ${d.supplier.name} (${d.supplier.code}) · 담당 ${d.owner ?? '-'}${d.evaluation ? ` · 평가 ${d.evaluation.cycleCode} ${d.evaluation.grade ?? ''}` : ''}`,
-    `기한: 계획 ${d.responseDueDate ?? '-'} · 완료 ${d.completionDueDate ?? '-'}${d.overdueDays ? ` · ${d.overdueDays}일 지연` : ''}`,
+    t`협력사: ${d.supplier.name} (${d.supplier.code}) · 담당 ${d.owner ?? '-'}${d.evaluation ? t` · 평가 ${d.evaluation.cycleCode} ${d.evaluation.grade ?? ''}` : ''}`,
+    t`기한: 계획 ${d.responseDueDate ?? '-'} · 완료 ${d.completionDueDate ?? '-'}${d.overdueDays ? t` · ${d.overdueDays}일 지연` : ''}`,
     '',
     d.description,
     ...d.findings.map((f, i) => `  ${i + 1}. ${f.title}${f.detail ? ` — ${f.detail}` : ''}`),
@@ -185,23 +188,23 @@ function carText(prefix: string, d: CarDetail) {
     const c = r.content;
     lines.push(
       '',
-      `[${r.kindLabel} ${r.round}차] ${r.submittedAt.slice(0, 10)} ${r.submittedBy ?? ''}${r.decision ? ` → ${r.decision === 'accepted' ? '승인' : '반려'}: ${r.reviewComment}` : ' (검토 대기)'}`,
+      t`[${r.kindLabel} ${r.round}차] ${r.submittedAt.slice(0, 10)} ${r.submittedBy ?? ''}${r.decision ? ` → ${r.decision === 'accepted' ? tx('decision')`승인` : tx('decision')`반려`}: ${r.reviewComment}` : t` (검토 대기)`}`,
       ...(r.kind === 'plan'
         ? [
-            `  긴급 조치: ${c.containment ?? '-'}`,
-            `  근본 원인: ${c.rootCause ?? '-'}`,
-            `  시정 조치: ${c.correctiveAction ?? '-'}`,
-            `  재발 방지: ${c.preventiveAction ?? '-'}`,
-            `  책임자 ${c.owner ?? '-'} · 목표일 ${c.targetDate ?? '-'}`,
+            t`  긴급 조치: ${c.containment ?? '-'}`,
+            t`  근본 원인: ${c.rootCause ?? '-'}`,
+            t`  시정 조치: ${c.correctiveAction ?? '-'}`,
+            t`  재발 방지: ${c.preventiveAction ?? '-'}`,
+            t`  책임자 ${c.owner ?? '-'} · 목표일 ${c.targetDate ?? '-'}`,
           ]
-        : [`  결과: ${c.result ?? '-'}`]),
+        : [t`  결과: ${c.result ?? '-'}`]),
       ...(r.attachments.length
-        ? [`  첨부: ${r.attachments.map((a) => `${a.name} (fileId=${a.fileId})`).join(', ')}`]
+        ? [t`  첨부: ${r.attachments.map((a) => `${a.name} (fileId=${a.fileId})`).join(', ')}`]
         : []),
     );
   }
-  if (d.can.issue) lines.push('', '발행은 사용자가 화면에서 [발행]을 눌러야 합니다.');
-  if (d.can.review) lines.push('', '회신 검토(승인·반려)는 사용자가 화면에서 합니다.');
+  if (d.can.issue) lines.push('', t`발행은 사용자가 화면에서 [발행]을 눌러야 합니다.`);
+  if (d.can.review) lines.push('', t`회신 검토(승인·반려)는 사용자가 화면에서 합니다.`);
   return lines.join('\n');
 }
 
@@ -225,11 +228,11 @@ export const evaluationTools = [
         text: templates.length
           ? templates
               .map(
-                (t) =>
-                  `${t.code} ${t.name} r${t.revision} — ${t.areas.map((a) => `${a.label} ${a.weight}`).join(', ')} · 항목 ${t.criteria.length}개`,
+                (tpl) =>
+                  t`${tpl.code} ${tpl.name} r${tpl.revision} — ${tpl.areas.map((a) => `${a.label} ${a.weight}`).join(', ')} · 항목 ${tpl.criteria.length}개`,
               )
               .join('\n')
-          : '평가표가 없습니다.',
+          : t`평가표가 없습니다.`,
         data: { kind: 'evaluation_templates', templates },
       };
     },
@@ -261,7 +264,10 @@ export const evaluationTools = [
     handler: async (input, { services, actor }) => {
       const template = await services.evaluations.saveTemplate(input, actor);
       return {
-        text: templateText(`평가표를 ${input.templateId ? '수정' : '등록'}했습니다: `, template),
+        text: templateText(
+          input.templateId ? t`평가표를 수정했습니다: ` : t`평가표를 등록했습니다: `,
+          template,
+        ),
         data: { kind: 'evaluation_template', template },
       };
     },
@@ -279,13 +285,13 @@ export const evaluationTools = [
       const page = await services.evaluations.listCycles(input, actor);
       return {
         text: page.items.length
-          ? `평가 회차 ${page.total}건:\n${page.items
+          ? t`평가 회차 ${page.total}건:\n${page.items
               .map(
                 (c) =>
-                  `  ${c.code} ${c.name} — ${c.statusLabel} · ${c.periodStart}~${c.periodEnd} · 협력사 ${c.supplierCount} · 입력 ${c.progress.percent}% · 마감 ${c.dueDate}${c.overdue ? '(지남)' : ''} · cycleId=${c.id}`,
+                  t`  ${c.code} ${c.name} — ${c.statusLabel} · ${c.periodStart}~${c.periodEnd} · 협력사 ${c.supplierCount} · 입력 ${c.progress.percent}% · 마감 ${c.dueDate}${c.overdue ? t`(지남)` : ''} · cycleId=${c.id}`,
               )
               .join('\n')}`
-          : '평가 회차가 없습니다.',
+          : t`평가 회차가 없습니다.`,
         data: { kind: 'evaluation_cycles', page, query: input },
       };
     },
@@ -317,7 +323,7 @@ export const evaluationTools = [
     handler: async (input, { services, actor }) => {
       const cycle = await services.evaluations.createCycle(input, actor);
       return {
-        text: cycleText('평가 회차를 만들었습니다: ', cycle),
+        text: cycleText(t`평가 회차를 만들었습니다: `, cycle),
         data: { kind: 'evaluation_cycle', cycle },
       };
     },
@@ -334,7 +340,7 @@ export const evaluationTools = [
     ui: { view: VIEW },
     handler: async (input, { services, actor }) => {
       const cycle = await services.evaluations.updateCycle(input, actor);
-      return { text: cycleText('수정했습니다: ', cycle), data: { kind: 'evaluation_cycle', cycle } };
+      return { text: cycleText(t`수정했습니다: `, cycle), data: { kind: 'evaluation_cycle', cycle } };
     },
   }),
 
@@ -348,7 +354,7 @@ export const evaluationTools = [
     ui: { view: VIEW, visibility: ['app'] },
     handler: async (input, { services, actor }) => {
       const cycle = await services.evaluations.startCycle(input, actor);
-      return { text: cycleText('평가를 시작했습니다: ', cycle), data: { kind: 'evaluation_cycle', cycle } };
+      return { text: cycleText(t`평가를 시작했습니다: `, cycle), data: { kind: 'evaluation_cycle', cycle } };
     },
   }),
 
@@ -362,7 +368,7 @@ export const evaluationTools = [
     ui: { view: VIEW, visibility: ['app'] },
     handler: async (input, { services, actor }) => {
       const cycle = await services.evaluations.closeCycle(input, actor);
-      return { text: cycleText('입력을 마감했습니다: ', cycle), data: { kind: 'evaluation_cycle', cycle } };
+      return { text: cycleText(t`입력을 마감했습니다: `, cycle), data: { kind: 'evaluation_cycle', cycle } };
     },
   }),
 
@@ -377,7 +383,7 @@ export const evaluationTools = [
     ui: { view: VIEW, visibility: ['app'] },
     handler: async (input, { services, actor }) => {
       const cycle = await services.evaluations.submitCycle(input, actor);
-      return { text: cycleText('결재를 올렸습니다: ', cycle), data: { kind: 'evaluation_cycle', cycle } };
+      return { text: cycleText(t`결재를 올렸습니다: `, cycle), data: { kind: 'evaluation_cycle', cycle } };
     },
   }),
 
@@ -391,7 +397,7 @@ export const evaluationTools = [
     ui: { view: VIEW, visibility: ['app'] },
     handler: async (input, { services, actor }) => {
       const cycle = await services.evaluations.cancelCycle(input, actor);
-      return { text: cycleText('취소했습니다: ', cycle), data: { kind: 'evaluation_cycle', cycle } };
+      return { text: cycleText(t`취소했습니다: `, cycle), data: { kind: 'evaluation_cycle', cycle } };
     },
   }),
 
@@ -422,7 +428,7 @@ export const evaluationTools = [
     handler: async (input, { services, actor }) => {
       const sheet = await services.evaluations.saveScores(input, actor);
       return {
-        text: sheetText(`${input.entries.length}건을 저장했습니다: `, sheet),
+        text: sheetText(t`${input.entries.length}건을 저장했습니다: `, sheet),
         data: { kind: 'evaluation_sheet', sheet },
       };
     },
@@ -454,7 +460,7 @@ export const evaluationTools = [
     handler: async (input, { services, actor }) => {
       const scorecard = await services.evaluations.setFeedback(input, actor);
       return {
-        text: scorecardText('의견을 저장했습니다: ', scorecard),
+        text: scorecardText(t`의견을 저장했습니다: `, scorecard),
         data: { kind: 'evaluation_scorecard', scorecard },
       };
     },
@@ -472,7 +478,7 @@ export const evaluationTools = [
     handler: async (input, { services, actor }) => {
       const scorecard = await services.evaluations.adjust(input, actor);
       return {
-        text: scorecardText('조정했습니다: ', scorecard),
+        text: scorecardText(t`조정했습니다: `, scorecard),
         data: { kind: 'evaluation_scorecard', scorecard },
       };
     },
@@ -490,7 +496,7 @@ export const evaluationTools = [
     handler: async (input, { services, actor }) => {
       const scorecard = await services.evaluations.resolveObjection(input, actor);
       return {
-        text: scorecardText('이의신청을 처리했습니다: ', scorecard),
+        text: scorecardText(t`이의신청을 처리했습니다: `, scorecard),
         data: { kind: 'evaluation_scorecard', scorecard },
       };
     },
@@ -510,13 +516,13 @@ export const carTools = [
       const page = await services.cars.list(input, actor);
       return {
         text: page.items.length
-          ? `시정조치 요구 ${page.total}건:\n${page.items
+          ? t`시정조치 요구 ${page.total}건:\n${page.items
               .map(
                 (c) =>
-                  `  ${c.code} ${c.title} — ${c.supplier.name} · ${c.statusLabel} · ${c.severityLabel}${c.dueDate ? ` · 기한 ${c.dueDate}` : ''}${c.overdueDays ? ` (${c.overdueDays}일 지연)` : ''} · carId=${c.id}`,
+                  `  ${c.code} ${c.title} — ${c.supplier.name} · ${c.statusLabel} · ${c.severityLabel}${c.dueDate ? t` · 기한 ${c.dueDate}` : ''}${c.overdueDays ? t` (${c.overdueDays}일 지연)` : ''} · carId=${c.id}`,
               )
               .join('\n')}`
-          : '시정조치 요구가 없습니다.',
+          : t`시정조치 요구가 없습니다.`,
         data: { kind: 'car_list', page, query: input },
       };
     },
@@ -543,7 +549,7 @@ export const carTools = [
     annotations: DRAFT,
     ui: { view: VIEW },
     handler: async (input, { services, actor }) =>
-      carOut('초안을 만들었습니다: ', await services.cars.create(input, actor)),
+      carOut(t`초안을 만들었습니다: `, await services.cars.create(input, actor)),
   }),
 
   defineTool({
@@ -556,7 +562,7 @@ export const carTools = [
     annotations: OUTWARD,
     ui: { view: VIEW },
     handler: async (input, { services, actor }) =>
-      carOut('수정했습니다: ', await services.cars.update(input, actor)),
+      carOut(t`수정했습니다: `, await services.cars.update(input, actor)),
   }),
 
   defineTool({
@@ -568,7 +574,7 @@ export const carTools = [
     annotations: OUTWARD,
     ui: { view: VIEW, visibility: ['app'] },
     handler: async (input, { services, actor }) =>
-      carOut('발행했습니다: ', await services.cars.issue(input, actor)),
+      carOut(t`발행했습니다: `, await services.cars.issue(input, actor)),
   }),
 
   defineTool({
@@ -582,7 +588,7 @@ export const carTools = [
     ui: { view: VIEW, visibility: ['app'] },
     handler: async (input, { services, actor }) =>
       carOut(
-        input.decision === 'accepted' ? '승인했습니다: ' : '반려했습니다: ',
+        input.decision === 'accepted' ? t`승인했습니다: ` : t`반려했습니다: `,
         await services.cars.review(input, actor),
       ),
   }),
@@ -596,7 +602,7 @@ export const carTools = [
     annotations: DESTRUCTIVE,
     ui: { view: VIEW, visibility: ['app'] },
     handler: async (input, { services, actor }) =>
-      carOut('취소했습니다: ', await services.cars.cancel(input, actor)),
+      carOut(t`취소했습니다: `, await services.cars.cancel(input, actor)),
   }),
 
   defineTool({
@@ -611,7 +617,7 @@ export const carTools = [
       const file = await services.cars.attachmentFile(carId, fileId, actor);
       const url = signFileLink(services.options.fileLinkKey, services.options.publicUrl, file.id);
       return {
-        text: `${file.originalName} 링크 (5분간 유효): ${url}`,
+        text: t`${file.originalName} 링크 (5분간 유효): ${url}`,
         data: { kind: 'car_attachment_link', carId, fileId, url, fileName: file.originalName },
       };
     },

@@ -1,3 +1,4 @@
+import { localized, t } from '@zaidentia/shared/i18n';
 import { analyticsTools } from './tools/analytics.js';
 import { approvalTools } from './tools/approvals.js';
 import { auctionTools } from './tools/auctions.js';
@@ -47,7 +48,8 @@ export const TOOL_CATALOG: ReadonlyArray<ToolDefinition> = [
   ...(formTools(BUSINESS_TOOLS) as unknown as ReadonlyArray<ToolDefinition>),
 ];
 
-export const TOOL_GROUPS: Record<string, string> = {
+/** Group labels, read in the current locale. */
+export const TOOL_GROUPS: Record<string, string> = localized({
   srm: '공통',
   supplier: '협력사',
   item: '품목',
@@ -76,8 +78,8 @@ export const TOOL_GROUPS: Record<string, string> = {
   notification: '할 일·알림',
   fx: '환율',
   form: '입력 화면',
-};
+});
 
 export function toolGroup(name: string): string {
-  return TOOL_GROUPS[name.split('_')[0] ?? ''] ?? '기타';
+  return TOOL_GROUPS[name.split('_')[0] ?? ''] ?? t`기타`;
 }

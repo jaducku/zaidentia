@@ -6,6 +6,7 @@ import {
   delegationListInput,
   delegationRevokeInput,
 } from '@zaidentia/shared';
+import { intlLocale, t } from '@zaidentia/shared/i18n';
 import { z } from 'zod';
 import type { ApprovalView } from '../../modules/approvals/approval.service.js';
 import type { DelegationView, MyDelegations } from '../../modules/approvals/delegation.service.js';
@@ -20,39 +21,39 @@ const period = (d: DelegationView) => (d.startsOn === d.endsOn ? d.startsOn : `$
 
 function delegationText(prefix: string, m: MyDelegations) {
   const line = (d: DelegationView, other: string) =>
-    `  ${other} · ${period(d)} · ${d.scopeLabel} · ${d.statusLabel}${d.decided ? ` · 대결 ${d.decided}건` : ''} · delegationId=${d.id}`;
+    `  ${other} · ${period(d)} · ${d.scopeLabel} · ${d.statusLabel}${d.decided ? t` · 대결 ${d.decided}건` : ''} · delegationId=${d.id}`;
   const given = m.given.map((d) => line(d, `→ ${d.delegate.name}`));
   const received = m.received.map((d) => line(d, `← ${d.delegator.name}`));
   return [
     prefix,
     given.length
-      ? `내가 위임한 결재:\n${given.join('\n')}`
+      ? t`내가 위임한 결재:\n${given.join('\n')}`
       : m.canDelegate
-        ? '내가 위임한 결재가 없습니다.'
+        ? t`내가 위임한 결재가 없습니다.`
         : '',
-    received.length ? `내가 대신 결재하는 위임:\n${received.join('\n')}` : '',
-    m.canDelegate ? '위임 등록·취소는 사용자가 화면에서 직접 합니다.' : '',
+    received.length ? t`내가 대신 결재하는 위임:\n${received.join('\n')}` : '',
+    m.canDelegate ? t`위임 등록·취소는 사용자가 화면에서 직접 합니다.` : '',
   ]
     .filter(Boolean)
     .join('\n');
 }
 
 const amount = (a: ApprovalView) =>
-  a.amount !== null ? ` ${a.amount.toLocaleString('ko-KR')} ${a.currency ?? ''}` : '';
+  a.amount !== null ? ` ${a.amount.toLocaleString(intlLocale())} ${a.currency ?? ''}` : '';
 
 function viewText(prefix: string, a: ApprovalView) {
   const steps = a.steps
     .map(
       (s) =>
-        `${s.stepNo}.${s.label} ${s.status}${s.decidedBy ? `(${s.decidedBy}${s.onBehalfOf ? `, ${s.onBehalfOf} 대결` : ''})` : ''}${s.comment ? ` "${s.comment}"` : ''}`,
+        `${s.stepNo}.${s.label} ${s.status}${s.decidedBy ? `(${s.decidedBy}${s.onBehalfOf ? t`, ${s.onBehalfOf} 대결` : ''})` : ''}${s.comment ? ` "${s.comment}"` : ''}`,
     )
     .join(' → ');
   const next = a.canDecide
-    ? `\n결재 차례입니다${a.actingFor ? ` (${a.actingFor}님 대결)` : ''}. 승인/반려는 사용자가 결재 화면에서 직접 합니다.`
+    ? t`\n결재 차례입니다${a.actingFor ? t` (${a.actingFor}님 대결)` : ''}. 승인/반려는 사용자가 결재 화면에서 직접 합니다.`
     : a.canWithdraw
-      ? '\n올린 사람은 화면에서 회수할 수 있습니다.'
+      ? t`\n올린 사람은 화면에서 회수할 수 있습니다.`
       : '';
-  return `${prefix}${a.code} [${a.subjectLabel}] ${a.title}${amount(a)} — ${a.statusLabel} (요청 ${a.requestedBy ?? '-'}) · requestId=${a.id}\n결재선: ${steps}${a.reason ? `\n상신 사유: ${a.reason}` : ''}${next}`;
+  return t`${prefix}${a.code} [${a.subjectLabel}] ${a.title}${amount(a)} — ${a.statusLabel} (요청 ${a.requestedBy ?? '-'}) · requestId=${a.id}\n결재선: ${steps}${a.reason ? t`\n상신 사유: ${a.reason}` : ''}${next}`;
 }
 
 export const approvalTools = [
@@ -69,15 +70,15 @@ export const approvalTools = [
       const page = await services.approvals.list(input, actor);
       return {
         text: page.items.length
-          ? `결재 문서 ${page.total}건:\n${page.items
+          ? t`결재 문서 ${page.total}건:\n${page.items
               .map(
                 (a) =>
-                  `  ${a.code} [${a.subjectLabel}] ${a.title}${amount(a)} — ${a.statusLabel}${a.canDecide ? (a.actingFor ? ` (대결: ${a.actingFor})` : ' (내 차례)') : ''} · requestId=${a.id}`,
+                  `  ${a.code} [${a.subjectLabel}] ${a.title}${amount(a)} — ${a.statusLabel}${a.canDecide ? (a.actingFor ? t` (대결: ${a.actingFor})` : t` (내 차례)`) : ''} · requestId=${a.id}`,
               )
               .join('\n')}`
           : input.box === 'inbox'
-            ? '결재할 문서가 없습니다.'
-            : '결재 문서가 없습니다.',
+            ? t`결재할 문서가 없습니다.`
+            : t`결재 문서가 없습니다.`,
         data: { kind: 'approval_list', page, query: input },
       };
     },
@@ -110,7 +111,7 @@ export const approvalTools = [
     handler: async (input, { services, actor }) => {
       const a = await services.approvals.decide(input, actor);
       return {
-        text: viewText(input.decision === 'approve' ? '승인했습니다: ' : '반려했습니다: ', a),
+        text: viewText(input.decision === 'approve' ? t`승인했습니다: ` : t`반려했습니다: `, a),
         data: { kind: 'approval', approval: a },
       };
     },
@@ -126,7 +127,7 @@ export const approvalTools = [
     ui: { view: 'approvals', visibility: ['app'] },
     handler: async ({ requestId }, { services, actor }) => {
       const a = await services.approvals.withdraw(requestId, actor);
-      return { text: viewText('회수했습니다: ', a), data: { kind: 'approval', approval: a } };
+      return { text: viewText(t`회수했습니다: `, a), data: { kind: 'approval', approval: a } };
     },
   }),
 
@@ -144,9 +145,9 @@ export const approvalTools = [
       const matches = draft?.delegate ? await services.delegations.candidates(draft.delegate, actor, 5) : [];
       const hint =
         draft && mine.canDelegate
-          ? `화면에 위임 등록 양식을 채워 두었습니다${draft.delegate ? ` (대결자 후보 ${matches.length}명)` : ''}. 사용자가 확인하고 [위임 등록]을 누르면 적용됩니다.`
+          ? t`화면에 위임 등록 양식을 채워 두었습니다${draft.delegate ? t` (대결자 후보 ${matches.length}명)` : ''}. 사용자가 확인하고 [위임 등록]을 누르면 적용됩니다.`
           : draft
-            ? '결재 권한이 없어 위임을 등록할 수 없습니다.'
+            ? t`결재 권한이 없어 위임을 등록할 수 없습니다.`
             : '';
       return {
         text: delegationText(hint, mine),
@@ -168,7 +169,7 @@ export const approvalTools = [
       return {
         text:
           people.map((p) => `${p.name} <${p.email}>${p.department ? ` ${p.department}` : ''}`).join('\n') ||
-          '없음',
+          t`없음`,
         data: { kind: 'delegation_candidates', people },
       };
     },
@@ -188,7 +189,7 @@ export const approvalTools = [
       const mine = await services.delegations.mine(actor);
       return {
         text: delegationText(
-          `결재를 위임했습니다: ${d.delegate.name}님, ${period(d)}, ${d.scopeLabel}.`,
+          t`결재를 위임했습니다: ${d.delegate.name}님, ${period(d)}, ${d.scopeLabel}.`,
           mine,
         ),
         data: { kind: 'delegations', mine, draft: null },
@@ -209,7 +210,9 @@ export const approvalTools = [
       const mine = await services.delegations.mine(actor);
       return {
         text: delegationText(
-          `결재 위임을 ${d.status === 'revoked' ? '취소' : '종료'}했습니다: ${d.delegator.name} → ${d.delegate.name} (${period(d)}).`,
+          d.status === 'revoked'
+            ? t`결재 위임을 취소했습니다: ${d.delegator.name} → ${d.delegate.name} (${period(d)}).`
+            : t`결재 위임을 종료했습니다: ${d.delegator.name} → ${d.delegate.name} (${period(d)}).`,
           mine,
         ),
         data: { kind: 'delegations', mine, draft: null },

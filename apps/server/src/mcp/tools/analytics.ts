@@ -9,6 +9,7 @@ import {
   fxRateListInput,
   fxRateSetInput,
 } from '@zaidentia/shared';
+import { currentLocale, intlLocale, t } from '@zaidentia/shared/i18n';
 import type { PerfRow, QualityRow, SpendRow } from '../../modules/analytics/analytics.service.js';
 import { defineTool } from '../types.js';
 
@@ -22,41 +23,56 @@ const WRITE = {
 } as const;
 const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, openWorldHint: false } as const;
 
-/** Won in a compact Korean form: 12.3억원, 4,560만원, 8,900원. */
+/**
+ * Won in a compact form: 12.3억원, 4,560만원, 8,900원 in Korean; other languages use
+ * their own compact notation (KRW 1.2B).
+ */
 export function krw(n: number | null | undefined): string {
   if (n === null || n === undefined) return '-';
+  if (currentLocale() !== 'ko') {
+    return new Intl.NumberFormat(intlLocale(), {
+      style: 'currency',
+      currency: 'KRW',
+      currencyDisplay: 'code',
+      notation: 'compact',
+      maximumFractionDigits: 1,
+    }).format(n);
+  }
   const sign = n < 0 ? '-' : '';
   const a = Math.abs(n);
+  // i18n-ignore: Korean-only compact units (the branch above handles other languages)
   if (a >= 1e8) return `${sign}${(a / 1e8).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}억원`;
+  // i18n-ignore: Korean-only compact units
   if (a >= 1e4) return `${sign}${Math.round(a / 1e4).toLocaleString('ko-KR')}만원`;
+  // i18n-ignore: Korean-only compact units
   return `${sign}${Math.round(a).toLocaleString('ko-KR')}원`;
 }
 const pct = (n: number | null | undefined) => (n === null || n === undefined ? '-' : `${n}%`);
 const signed = (n: number | null | undefined) =>
-  n === null || n === undefined ? '' : ` (전년 대비 ${n > 0 ? '+' : ''}${n}%)`;
+  n === null || n === undefined ? '' : t` (전년 대비 ${n > 0 ? '+' : ''}${n}%)`;
 const num = (n: number | null | undefined) =>
-  n === null || n === undefined ? '-' : n.toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+  n === null || n === undefined ? '-' : n.toLocaleString(intlLocale(), { maximumFractionDigits: 2 });
 const period = (p: { from: string; to: string }) => `${p.from} ~ ${p.to}`;
 const missing = (u: Array<{ currency: string; amount: number; lines: number }>) =>
   u.length
-    ? `\n환율이 없어 제외된 금액: ${u.map((x) => `${x.currency} ${num(x.amount)} (${x.lines}라인)`).join(', ')} — fx_rate_set으로 환율을 등록하세요.`
+    ? t`\n환율이 없어 제외된 금액: ${u.map((x) => t`${x.currency} ${num(x.amount)} (${x.lines}라인)`).join(', ')} — fx_rate_set으로 환율을 등록하세요.`
     : '';
 const label = (r: { code: string | null; name: string }) => (r.code ? `${r.code} ${r.name}` : r.name);
 
 function spendLine(r: SpendRow) {
   return `${label(r)} ${krw(r.amount)} (${r.share}%${r.abc ? ` · ${r.abc}` : ''})${signed(r.change)}${
-    r.contractedShare !== null ? ` · 계약 단가 ${r.contractedShare}%` : ''
+    r.contractedShare !== null ? t` · 계약 단가 ${r.contractedShare}%` : ''
   }`;
 }
 
 function perfLine(r: PerfRow) {
-  return `${label(r)} 납기 준수 ${pct(r.otd)} (${r.onTime}/${r.measured}${r.late ? `, 지연 ${r.late}건 평균 ${r.avgDaysLate}일` : ''}${
-    r.pending ? `, 도래 전 ${r.pending}` : ''
+  return t`${label(r)} 납기 준수 ${pct(r.otd)} (${r.onTime}/${r.measured}${r.late ? t`, 지연 ${r.late}건 평균 ${r.avgDaysLate}일` : ''}${
+    r.pending ? t`, 도래 전 ${r.pending}` : ''
   })`;
 }
 
 function qualityLine(r: QualityRow) {
-  return `${label(r)} PPM ${num(r.ppm)} (입고 ${num(r.received)}, 불합격 ${num(r.rejected)}) · 로트 합격률 ${pct(r.lar)} (${r.lotsAccepted}/${r.lots}) · NCR ${r.ncrs}건`;
+  return t`${label(r)} PPM ${num(r.ppm)} (입고 ${num(r.received)}, 불합격 ${num(r.rejected)}) · 로트 합격률 ${pct(r.lar)} (${r.lotsAccepted}/${r.lots}) · NCR ${r.ncrs}건`;
 }
 
 export const analyticsTools = [
@@ -71,21 +87,21 @@ export const analyticsTools = [
     ui: { view: VIEW },
     handler: async (input, { services, actor }) => {
       const o = await services.analytics.overview(input, actor);
-      const parts = [`구매 성과 ${period(o.period)} (기준 통화 ${o.currency})`];
+      const parts = [t`구매 성과 ${period(o.period)} (기준 통화 ${o.currency})`];
       if (o.spend) {
         parts.push(
-          `지출 ${krw(o.spend.total)}${signed(o.spend.change)} · 발주 ${o.spend.orders}건 · 협력사 ${o.spend.suppliers}곳 · 계약 단가 적용 ${pct(o.spend.contractedShare)} (목표 ${o.targets.contracted}%)`,
-          `지출 상위 협력사: ${o.spend.topSuppliers.map((r) => `${r.name} ${krw(r.amount)}`).join(', ') || '없음'}`,
+          t`지출 ${krw(o.spend.total)}${signed(o.spend.change)} · 발주 ${o.spend.orders}건 · 협력사 ${o.spend.suppliers}곳 · 계약 단가 적용 ${pct(o.spend.contractedShare)} (목표 ${o.targets.contracted}%)`,
+          t`지출 상위 협력사: ${o.spend.topSuppliers.map((r) => `${r.name} ${krw(r.amount)}`).join(', ') || t`없음`}`,
         );
       }
       if (o.savings)
         parts.push(
-          `소싱 절감 ${krw(o.savings.total)} (원가 절감 ${krw(o.savings.hard)} · 원가 회피 ${krw(o.savings.soft)}, 절감률 ${pct(o.savings.pct)}, ${o.savings.events}건) · 단가 효과 ${krw(o.savings.priceEffect)} (가격 지수 ${o.savings.priceIndex ?? '-'})`,
+          t`소싱 절감 ${krw(o.savings.total)} (원가 절감 ${krw(o.savings.hard)} · 원가 회피 ${krw(o.savings.soft)}, 절감률 ${pct(o.savings.pct)}, ${o.savings.events}건) · 단가 효과 ${krw(o.savings.priceEffect)} (가격 지수 ${o.savings.priceIndex ?? '-'})`,
         );
       parts.push(
-        `납기 준수 ${pct(o.delivery.otd)} (목표 ${o.targets.otd}%, ${o.delivery.onTime}/${o.delivery.measured}) · 현재 지연 라인 ${o.delivery.overdue}개`,
-        `PPM ${num(o.quality.ppm)} (목표 ${o.targets.ppm}) · 로트 합격률 ${pct(o.quality.lar)} (목표 ${o.targets.lar}%) · NCR ${o.quality.ncrs}건${
-          o.quality.claims ? ` · 클레임 ${krw(o.quality.claims)}` : ''
+        t`납기 준수 ${pct(o.delivery.otd)} (목표 ${o.targets.otd}%, ${o.delivery.onTime}/${o.delivery.measured}) · 현재 지연 라인 ${o.delivery.overdue}개`,
+        t`PPM ${num(o.quality.ppm)} (목표 ${o.targets.ppm}) · 로트 합격률 ${pct(o.quality.lar)} (목표 ${o.targets.lar}%) · NCR ${o.quality.ncrs}건${
+          o.quality.claims ? t` · 클레임 ${krw(o.quality.claims)}` : ''
         }`,
       );
       return {
@@ -120,7 +136,7 @@ export const analyticsTools = [
         )
         .join('\n');
       return {
-        text: `${s.basisLabel} 지출 ${period(s.period)}${f ? ` [${f}]` : ''}: ${krw(s.total)}${signed(s.change)} · ${s.lines}라인 · 계약 단가 ${pct(s.contractedShare)}\n${s.byLabel}별${s.splitLabel ? ` × ${s.splitLabel}` : ''}:\n${rows || '  (지출 없음)'}${missing(s.unconverted)}`,
+        text: t`${s.basisLabel} 지출 ${period(s.period)}${f ? ` [${f}]` : ''}: ${krw(s.total)}${signed(s.change)} · ${s.lines}라인 · 계약 단가 ${pct(s.contractedShare)}\n${s.byLabel}별${s.splitLabel ? ` × ${s.splitLabel}` : ''}:\n${rows || t`  (지출 없음)`}${missing(s.unconverted)}`,
         data: { kind: 'spend', spend: s, query: input },
       };
     },
@@ -137,23 +153,23 @@ export const analyticsTools = [
     ui: { view: VIEW },
     handler: async (input, { services, actor }) => {
       const s = await services.analytics.savings(input, actor);
-      const t = s.totals;
+      const tot = s.totals;
       const pe = s.priceEffect;
       return {
         text: [
-          `절감 ${period(s.period)}: ${krw(t.total)} (원가 절감 ${krw(t.hard)} · 원가 회피 ${krw(t.soft)}) · 낙찰 ${krw(t.awarded)} 대비 절감률 ${pct(t.pct)} · ${t.events}건 ${t.lines}라인${
-            t.noBaseline ? ` (기준가 없음 ${t.noBaseline}라인)` : ''
+          t`절감 ${period(s.period)}: ${krw(tot.total)} (원가 절감 ${krw(tot.hard)} · 원가 회피 ${krw(tot.soft)}) · 낙찰 ${krw(tot.awarded)} 대비 절감률 ${pct(tot.pct)} · ${tot.events}건 ${tot.lines}라인${
+            tot.noBaseline ? t` (기준가 없음 ${tot.noBaseline}라인)` : ''
           }`,
           s.events.length
-            ? `건별:\n${s.events
+            ? t`건별:\n${s.events
                 .slice(0, 10)
                 .map(
                   (e) =>
                     `  ${e.code} ${e.title} (${e.awardedOn}, ${e.suppliers.join('/')}) ${krw(e.total)} · ${pct(e.pct)}`,
                 )
                 .join('\n')}`
-            : '기간에 낙찰된 RFx·역경매가 없습니다.',
-          `단가 효과(직전 1년 평균 단가 대비): ${krw(pe.effect)} · 가격 지수 ${pe.priceIndex ?? '-'} · 비교 가능 지출 ${krw(pe.coveredSpend)} (${pct(pe.coverage)})`,
+            : t`기간에 낙찰된 RFx·역경매가 없습니다.`,
+          t`단가 효과(직전 1년 평균 단가 대비): ${krw(pe.effect)} · 가격 지수 ${pe.priceIndex ?? '-'} · 비교 가능 지출 ${krw(pe.coveredSpend)} (${pct(pe.coverage)})`,
         ].join('\n'),
         data: { kind: 'savings', savings: s, query: input },
       };
@@ -173,19 +189,19 @@ export const analyticsTools = [
       const d = await services.analytics.delivery(input, actor);
       return {
         text: [
-          `납기 준수 ${period(d.period)}: ${pct(d.totals.otd)} (목표 ${d.target}%) · 정시 ${d.totals.onTime} / 측정 ${d.totals.measured}${
-            d.totals.late ? ` · 지연 ${d.totals.late}건 평균 ${d.totals.avgDaysLate}일` : ''
+          t`납기 준수 ${period(d.period)}: ${pct(d.totals.otd)} (목표 ${d.target}%) · 정시 ${d.totals.onTime} / 측정 ${d.totals.measured}${
+            d.totals.late ? t` · 지연 ${d.totals.late}건 평균 ${d.totals.avgDaysLate}일` : ''
           }`,
-          d.rows.length ? `${d.byLabel}별:\n${d.rows.map((r) => `  ${perfLine(r)}`).join('\n')}` : '',
+          d.rows.length ? t`${d.byLabel}별:\n${d.rows.map((r) => `  ${perfLine(r)}`).join('\n')}` : '',
           d.overdue.length
-            ? `현재 지연 라인 ${d.overdue.length}개:\n${d.overdue
+            ? t`현재 지연 라인 ${d.overdue.length}개:\n${d.overdue
                 .slice(0, 10)
                 .map(
                   (l) =>
-                    `  ${l.poCode}-${l.lineNo} ${l.supplier.name} ${l.item.name} 미입고 ${num(l.open)}${l.item.uom} · 납기 ${l.due} (${l.daysLate}일 지연)`,
+                    t`  ${l.poCode}-${l.lineNo} ${l.supplier.name} ${l.item.name} 미입고 ${num(l.open)}${l.item.uom} · 납기 ${l.due} (${l.daysLate}일 지연)`,
                 )
                 .join('\n')}`
-            : '현재 납기가 지난 미입고 라인은 없습니다.',
+            : t`현재 납기가 지난 미입고 라인은 없습니다.`,
         ]
           .filter(Boolean)
           .join('\n'),
@@ -205,15 +221,15 @@ export const analyticsTools = [
     ui: { view: VIEW },
     handler: async (input, { services, actor }) => {
       const q = await services.analytics.quality(input, actor);
-      const t = q.totals;
+      const tot = q.totals;
       return {
         text: [
-          `품질 ${period(q.period)}: PPM ${num(t.ppm)} (목표 ${q.targets.ppm}) · 로트 합격률 ${pct(t.lar)} (목표 ${q.targets.lar}%) · NCR ${t.ncrs}건${
-            t.claims ? ` · 클레임 ${krw(t.claims)}` : ''
+          t`품질 ${period(q.period)}: PPM ${num(tot.ppm)} (목표 ${q.targets.ppm}) · 로트 합격률 ${pct(tot.lar)} (목표 ${q.targets.lar}%) · NCR ${tot.ncrs}건${
+            tot.claims ? t` · 클레임 ${krw(tot.claims)}` : ''
           }`,
-          q.rows.length ? `${q.byLabel}별:\n${q.rows.map((r) => `  ${qualityLine(r)}`).join('\n')}` : '',
+          q.rows.length ? t`${q.byLabel}별:\n${q.rows.map((r) => `  ${qualityLine(r)}`).join('\n')}` : '',
           q.defectTypes.length
-            ? `불량 유형: ${q.defectTypes.map((d) => `${d.label} ${d.count}`).join(', ')}`
+            ? t`불량 유형: ${q.defectTypes.map((d) => `${d.label} ${d.count}`).join(', ')}`
             : '',
         ]
           .filter(Boolean)
@@ -240,18 +256,18 @@ export const analyticsTools = [
         text: [
           `${s.supplier.code} ${s.supplier.name} ${period(s.period)}`,
           s.spend
-            ? `지출 ${krw(s.spend.total)}${signed(s.spend.change)} · 발주 ${s.spend.orders}건 · 계약 단가 ${pct(s.spend.contractedShare)}${
+            ? t`지출 ${krw(s.spend.total)}${signed(s.spend.change)} · 발주 ${s.spend.orders}건 · 계약 단가 ${pct(s.spend.contractedShare)}${
                 s.spend.items.length
-                  ? ` · 주요 품목 ${s.spend.items
+                  ? t` · 주요 품목 ${s.spend.items
                       .slice(0, 3)
                       .map((r) => `${r.name} ${krw(r.amount)}`)
                       .join(', ')}`
                   : ''
               }`
             : '',
-          s.savings ? `절감 ${krw(s.savings.total)} (${s.savings.events}건)` : '',
-          `납기 준수 ${pct(d.otd)} (${d.onTime}/${d.measured}) · 현재 지연 ${s.delivery.overdue.length}라인`,
-          `PPM ${num(q.ppm)} · 로트 합격률 ${pct(q.lar)} · NCR ${q.ncrs}건`,
+          s.savings ? t`절감 ${krw(s.savings.total)} (${s.savings.events}건)` : '',
+          t`납기 준수 ${pct(d.otd)} (${d.onTime}/${d.measured}) · 현재 지연 ${s.delivery.overdue.length}라인`,
+          t`PPM ${num(q.ppm)} · 로트 합격률 ${pct(q.lar)} · NCR ${q.ncrs}건`,
         ]
           .filter(Boolean)
           .join('\n'),
@@ -275,12 +291,12 @@ export const analyticsTools = [
         .filter((c) => c.latest || c.usedInOrders)
         .map(
           (c) =>
-            `  ${c.code} ${c.latest ? `${num(c.latest.rate)}원 (${c.latest.validFrom}부터)` : '환율 없음'}${
-              c.missing ? ' ⚠ 발주에 사용 중' : ''
+            `  ${c.code} ${c.latest ? t`${num(c.latest.rate)}원 (${c.latest.validFrom}부터)` : t`환율 없음`}${
+              c.missing ? t` ⚠ 발주에 사용 중` : ''
             }`,
         );
       return {
-        text: `기준 통화 ${r.base}. 환율 ${r.rates.length}건${lines.length ? `\n${lines.join('\n')}` : ''}`,
+        text: t`기준 통화 ${r.base}. 환율 ${r.rates.length}건${lines.length ? `\n${lines.join('\n')}` : ''}`,
         data: { kind: 'fx', fx: r, query: input },
       };
     },
@@ -299,7 +315,7 @@ export const analyticsTools = [
       const saved = await services.analytics.setRate(input, actor);
       const r = await services.analytics.listRates({}, actor);
       return {
-        text: `환율 등록: ${saved.currency} ${num(saved.rate)}원 (${saved.validFrom}부터)`,
+        text: t`환율 등록: ${saved.currency} ${num(saved.rate)}원 (${saved.validFrom}부터)`,
         data: { kind: 'fx', fx: r, query: {}, saved },
       };
     },
@@ -317,7 +333,7 @@ export const analyticsTools = [
       const removed = await services.analytics.deleteRate(id, actor);
       const r = await services.analytics.listRates({}, actor);
       return {
-        text: `환율 삭제: ${removed.currency} ${removed.validFrom}`,
+        text: t`환율 삭제: ${removed.currency} ${removed.validFrom}`,
         data: { kind: 'fx', fx: r, query: {} },
       };
     },
