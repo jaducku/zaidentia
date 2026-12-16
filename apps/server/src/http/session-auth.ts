@@ -35,11 +35,31 @@ export interface SessionAuthOptions {
     clientSecret: string | undefined;
     /** Public origin serving this app, e.g. https://console.example.com */
     baseUrl: string;
+    /**
+     * Whether the user has enrolled a second factor at the IdP (null: unknown). MFA is
+     * optional; users without one get a reminder after every sign-in.
+     */
+    otpEnrolled?: (email: string) => Promise<boolean | null>;
   };
 }
 
 const FLOW_TTL_SECONDS = 600;
 const flowCookie = (app: SessionApp) => `zsrm_${app}_flow`;
+
+/**
+ * One-shot, script-readable cookie telling the app just signed in to remind the user that no
+ * second factor is enrolled (shown as a toast, then deleted by the page). Holds no secret.
+ */
+export const mfaNoticeCookie = (app: SessionApp) => `zsrm_${app}_mfa_notice`;
+export function setMfaNotice(reply: FastifyReply, app: SessionApp, secure: boolean) {
+  reply.setCookie(mfaNoticeCookie(app), '1', {
+    path: `/${app}`,
+    httpOnly: false,
+    secure,
+    sameSite: 'lax',
+    maxAge: 300,
+  });
+}
 
 /**
  * Browser sessions for the admin console / supplier portal (BFF pattern): an httpOnly
@@ -119,39 +139,44 @@ async function registerOidcLogin(
   await app.register(async (scope) => {
     await scope.register(rateLimit, { max: 30, timeWindow: '1 minute' });
 
-    scope.get<{ Querystring: { returnTo?: string } }>(`${appPath}/auth/login`, async (request, reply) => {
-      const config = await client();
-      const state = oidc.randomState();
-      const nonce = oidc.randomNonce();
-      const verifier = oidc.randomPKCECodeVerifier();
-      const challenge = await oidc.calculatePKCECodeChallenge(verifier);
-      const returnTo = safeReturnTo(request.query.returnTo, appPath);
-      await ctx.redis.set(
-        `oidc:flow:${state}`,
-        JSON.stringify({ verifier, nonce, returnTo }),
-        'EX',
-        FLOW_TTL_SECONDS,
-      );
-      // Binds the flow to this browser (login CSRF protection).
-      reply.setCookie(flowCookie(opts.app), state, {
-        path: appPath,
-        httpOnly: true,
-        secure,
-        sameSite: 'lax',
-        maxAge: FLOW_TTL_SECONDS,
-        signed: true,
-      });
-      const url = oidc.buildAuthorizationUrl(config, {
-        redirect_uri: redirectUri,
-        scope: 'openid email profile',
-        response_type: 'code',
-        state,
-        nonce,
-        code_challenge: challenge,
-        code_challenge_method: 'S256',
-      });
-      return reply.redirect(url.href);
-    });
+    scope.get<{ Querystring: { returnTo?: string; action?: string } }>(
+      `${appPath}/auth/login`,
+      async (request, reply) => {
+        const config = await client();
+        const state = oidc.randomState();
+        const nonce = oidc.randomNonce();
+        const verifier = oidc.randomPKCECodeVerifier();
+        const challenge = await oidc.calculatePKCECodeChallenge(verifier);
+        const returnTo = safeReturnTo(request.query.returnTo, appPath);
+        await ctx.redis.set(
+          `oidc:flow:${state}`,
+          JSON.stringify({ verifier, nonce, returnTo }),
+          'EX',
+          FLOW_TTL_SECONDS,
+        );
+        // Binds the flow to this browser (login CSRF protection).
+        reply.setCookie(flowCookie(opts.app), state, {
+          path: appPath,
+          httpOnly: true,
+          secure,
+          sameSite: 'lax',
+          maxAge: FLOW_TTL_SECONDS,
+          signed: true,
+        });
+        const url = oidc.buildAuthorizationUrl(config, {
+          redirect_uri: redirectUri,
+          scope: 'openid email profile',
+          response_type: 'code',
+          state,
+          nonce,
+          code_challenge: challenge,
+          code_challenge_method: 'S256',
+          // Application-initiated action: the IdP walks the user through authenticator enrollment.
+          ...(request.query.action === 'setup_otp' ? { kc_action: 'CONFIGURE_TOTP' } : {}),
+        });
+        return reply.redirect(url.href);
+      },
+    );
 
     scope.get<{ Querystring: Record<string, string> }>(`${appPath}/auth/callback`, async (request, reply) => {
       const state = request.query.state ?? '';
@@ -221,6 +246,23 @@ async function registerOidcLogin(
         summary: t`${opts.app} 로그인`,
         ip: request.ip,
       });
+      if (request.query.kc_action_status === 'success') {
+        await recordAudit(ctx.db, {
+          channel,
+          actorType,
+          actorUserId: resolved.userId,
+          action: 'auth.mfa_enroll',
+          summary: t`${opts.app} OTP 등록`,
+          ip: request.ip,
+        });
+      }
+      if (o.otpEnrolled && principal) {
+        const enrolled = await o.otpEnrolled(principal.email).catch((err: unknown) => {
+          ctx.logger.warn({ err }, 'could not read MFA enrollment from the IdP');
+          return null;
+        });
+        if (enrolled === false) setMfaNotice(reply, opts.app, secure);
+      }
       return reply.redirect(flow.returnTo);
     });
   });

@@ -9,6 +9,7 @@ import {
   LanguagePicker,
   PageHead,
   useLoad,
+  useMfaNotice,
 } from '@zaidentia/ui';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Account } from './Account';
@@ -38,6 +39,7 @@ interface Me {
   locale: Locale;
   loginId: string | null;
   mfaEnabled: boolean;
+  mfaRequired: boolean;
 }
 interface Contact {
   name: string;
@@ -91,10 +93,11 @@ function SignedInApp() {
   if (!me.data) return <Login onSignedIn={() => void me.reload()} />;
   // Screens follow the account's language (ADR-0027).
   applyLocale(me.data.locale);
-  return <Portal me={me.data} />;
+  return <Portal me={me.data} onMeChanged={() => void me.reload()} />;
 }
 
-function Portal({ me }: { me: Me }) {
+function Portal({ me, onMeChanged }: { me: Me; onMeChanged: () => void }) {
+  const [mfaNotice, dismissMfaNotice] = useMfaNotice('portal');
   const company = useLoad(() => api.get<Company>('/company'));
   // Mail links point at /portal/?rfx=<id>.
   const [rfxId, setRfxId] = useState<string | null>(() =>
@@ -521,7 +524,12 @@ function Portal({ me }: { me: Me }) {
         ) : page === 'prices' ? (
           <PricesPage />
         ) : page === 'account' ? (
-          <Account loginId={me.loginId} mfaEnabled={me.mfaEnabled} />
+          <Account
+            loginId={me.loginId}
+            mfaEnabled={me.mfaEnabled}
+            mfaRequired={me.mfaRequired}
+            onMfaChanged={onMeChanged}
+          />
         ) : page === 'application' ? (
           <ApplicationPage onStatusChange={() => void company.reload()} />
         ) : page === 'documents' ? (
@@ -557,6 +565,28 @@ function Portal({ me }: { me: Me }) {
           </>
         )}
       </main>
+      {mfaNotice && !me.mfaEnabled && (
+        <div className="toast" role="status" aria-live="polite">
+          <strong>{t`2단계 인증이 설정되지 않았습니다`}</strong>
+          <p>{t`인증 앱을 등록하면 비밀번호가 유출되어도 계정을 보호할 수 있습니다. 계정 보안에서 등록하세요.`}</p>
+          <div className="row">
+            <button
+              type="button"
+              className="btn sm primary"
+              onClick={() => {
+                dismissMfaNotice();
+                setPage('account');
+                window.history.replaceState(null, '', '/portal/');
+              }}
+            >
+              {t`지금 등록`}
+            </button>
+            <button type="button" className="btn sm" onClick={dismissMfaNotice}>
+              {t`나중에`}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -238,7 +238,7 @@ export function Register({ onDone }: { onDone: () => void }) {
               </label>
             </div>
             <p className="small muted">
-              {t`비밀번호는 12자 이상으로, 영문 대·소문자·숫자·특수문자 중 3종류 이상을 섞어 주세요. 첫 로그인 때 인증 앱(OTP) 등록을 안내합니다.`}
+              {t`비밀번호는 12자 이상으로, 영문 대·소문자·숫자·특수문자 중 3종류 이상을 섞어 주세요. 로그인 후 계정 보안에서 인증 앱(OTP)을 등록해 2단계 인증을 켤 수 있습니다.`}
             </p>
             <button type="submit" className="btn primary" disabled={busy} style={{ width: '100%' }}>
               {t`가입하기`}

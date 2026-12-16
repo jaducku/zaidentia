@@ -20,6 +20,11 @@ export interface IdpAdmin {
   }): Promise<ProvisionResult>;
   setEnabled(email: string, enabled: boolean): Promise<void>;
   resetPassword(email: string): Promise<{ temporaryPassword: string } | null>;
+  /**
+   * Whether the user has enrolled an authenticator app (OTP) at the IdP; null when this
+   * cannot be known (no IdP administration, or the user is not at the IdP).
+   */
+  otpEnrolled(email: string): Promise<boolean | null>;
 }
 
 export const noopIdpAdmin: IdpAdmin = {
@@ -29,6 +34,9 @@ export const noopIdpAdmin: IdpAdmin = {
   },
   async setEnabled() {},
   async resetPassword() {
+    return null;
+  },
+  async otpEnrolled() {
     return null;
   },
 };
@@ -49,7 +57,7 @@ export class KeycloakIdpAdmin implements IdpAdmin {
   constructor(
     private readonly config: Pick<
       AppConfig,
-      'OIDC_ISSUER' | 'IDP_ADMIN_CLIENT_ID' | 'IDP_ADMIN_CLIENT_SECRET'
+      'OIDC_ISSUER' | 'IDP_ADMIN_CLIENT_ID' | 'IDP_ADMIN_CLIENT_SECRET' | 'KEYCLOAK_MFA_REQUIRED'
     >,
     private readonly discovery: OidcDiscovery,
     private readonly logger: Logger,
@@ -119,7 +127,10 @@ export class KeycloakIdpAdmin implements IdpAdmin {
         firstName: input.name,
         enabled: true,
         emailVerified: true,
-        requiredActions: ['UPDATE_PASSWORD', 'CONFIGURE_TOTP'],
+        // MFA is optional unless required: users enroll an authenticator in their own settings.
+        requiredActions: this.config.KEYCLOAK_MFA_REQUIRED
+          ? ['UPDATE_PASSWORD', 'CONFIGURE_TOTP']
+          : ['UPDATE_PASSWORD'],
         credentials: [{ type: 'password', value: password, temporary: true }],
       }),
     });
@@ -148,6 +159,15 @@ export class KeycloakIdpAdmin implements IdpAdmin {
     });
     if (!res.ok) throw new Error(`Keycloak password reset failed: ${res.status}`);
     return { temporaryPassword: password };
+  }
+
+  async otpEnrolled(email: string): Promise<boolean | null> {
+    const user = await this.findByEmail(email);
+    if (!user) return null;
+    const res = await this.api(`/users/${user.id}/credentials`);
+    if (!res.ok) throw new Error(`Keycloak credential lookup failed: ${res.status}`);
+    const list = (await res.json()) as Array<{ type: string }>;
+    return list.some((c) => c.type === 'otp');
   }
 }
 

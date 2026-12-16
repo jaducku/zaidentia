@@ -428,6 +428,37 @@ textarea.input {
   background: var(--info-bg);
   color: var(--info-fg);
 }
+.toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 60;
+  width: min(380px, calc(100vw - 40px));
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--warn-fg);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--fg);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.12);
+  font-size: 13px;
+  animation: toast-in 0.2s ease-out;
+}
+.toast strong {
+  font-size: 14px;
+}
+.toast p {
+  margin: 0;
+  color: var(--fg-2);
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
 .empty {
   padding: 36px;
   text-align: center;

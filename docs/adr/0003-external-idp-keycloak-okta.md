@@ -12,7 +12,7 @@ MCP hosts need OAuth 2.1 with discovery and, ideally, dynamic client registratio
 - **Keycloak 26** is the bundled default. SRM can configure the realm idempotently:
   - anonymous DCR restricted to trusted redirect hosts;
   - an `srm` audience scope;
-  - mandatory TOTP and brute-force protection;
+  - TOTP for users who enroll an authenticator (optional since ADR-0028) and brute-force protection;
   - the console client, and a service account for user provisioning (with `kc-admin-api` for Keycloak ≥ 26.6).
 - This applies to **internal users**. Supplier users use portal-native credentials instead (ADR-0006).
 - **Okta** works through generic OIDC. Okta does not offer anonymous DCR. Two options:

@@ -412,4 +412,25 @@ export const en: Catalog = {
   '파일 (PDF, PNG, JPG)': 'File (PDF, PNG, JPG)',
   '올리는 중…': 'Uploading…',
   올리기: 'Upload',
+  '포털 로그인 비밀번호와 2단계 인증(인증 앱)을 관리합니다.':
+    'Manage your portal password and two-factor authentication (authenticator app).',
+  '2단계 인증 (인증 앱)': 'Two-factor authentication (authenticator app)',
+  '로그인할 때 비밀번호와 함께 인증 앱의 6자리 코드를 확인합니다.':
+    'At sign-in, the 6-digit code from your authenticator app is checked along with your password.',
+  '2단계 인증이 꺼져 있습니다. 인증 앱(Google Authenticator, Microsoft Authenticator 등)을 등록하면 비밀번호가 유출되어도 계정을 보호할 수 있습니다.':
+    'Two-factor authentication is off. Set up an authenticator app (Google Authenticator, Microsoft Authenticator, etc.) to keep your account safe even if your password leaks.',
+  '인증 앱 등록': 'Set up authenticator app',
+  '인증 앱을 등록했습니다. 다음 로그인부터 인증 코드를 확인합니다.':
+    'Authenticator app set up. You will be asked for a code from your next sign-in.',
+  등록: 'Set up',
+  '2단계 인증 해제': 'Turn off two-factor authentication',
+  '2단계 인증을 해제했습니다.': 'Two-factor authentication turned off.',
+  '해제하려면 인증 앱에 표시된 현재 코드를 입력하세요.':
+    'To turn it off, enter the current code shown in your authenticator app.',
+  해제: 'Turn off',
+  '2단계 인증이 설정되지 않았습니다': 'Two-factor authentication is not set up',
+  '인증 앱을 등록하면 비밀번호가 유출되어도 계정을 보호할 수 있습니다. 계정 보안에서 등록하세요.':
+    'An authenticator app keeps your account safe even if your password leaks. Set one up in Account security.',
+  '지금 등록': 'Set up now',
+  나중에: 'Later',
 };

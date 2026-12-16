@@ -163,3 +163,23 @@ export function LanguagePicker({
     </select>
   );
 }
+
+/**
+ * Whether the server asked, at the sign-in that just happened, to remind the user that no
+ * second factor (authenticator app) is enrolled. MFA is optional, so this comes after every
+ * sign-in until one is. The one-shot cookie is cleared once read; `dismiss` hides the reminder.
+ */
+export function useMfaNotice(app: 'console' | 'portal', autoHideMs = 15_000): [boolean, () => void] {
+  const name = `zsrm_${app}_mfa_notice`;
+  const [show, setShow] = useState(() =>
+    typeof document === 'undefined' ? false : document.cookie.split(/;\s*/).includes(`${name}=1`),
+  );
+  useEffect(() => {
+    if (!show) return;
+    // biome-ignore lint/suspicious/noDocumentCookie: a fixed one-shot flag; Cookie Store API is not in every supported browser.
+    document.cookie = `${name}=; Max-Age=0; Path=/${app}`;
+    const timer = window.setTimeout(() => setShow(false), autoHideMs);
+    return () => window.clearTimeout(timer);
+  }, [show, name, app, autoHideMs]);
+  return [show, useCallback(() => setShow(false), [])];
+}

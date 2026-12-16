@@ -10,6 +10,8 @@ export interface KeycloakSetupOptions {
   mcpAudience: string;
   /** Redirect-URI hosts dynamically registered MCP clients may use (Claude, ChatGPT). */
   trustedHosts: string[];
+  /** Every user must enroll an authenticator app (otherwise MFA is optional, ADR-0028). */
+  mfaRequired: boolean;
   /** Realm login theme (e.g. `zaidentia`); left unchanged when undefined. */
   loginTheme?: string | undefined;
   console: { clientId: string; secret: string; baseUrl: string };
@@ -21,7 +23,7 @@ const CRP_TYPE = 'org.keycloak.services.clientregistration.policy.ClientRegistra
 
 /**
  * Idempotently configures a Keycloak realm for Zaidentia SRM:
- *  - realm security settings (brute-force protection, password policy, OTP required for everyone)
+ *  - realm security settings (brute-force protection, password policy, optional OTP)
  *  - `srm` client scope that stamps the MCP audience into access tokens (default for all clients)
  *  - anonymous Dynamic Client Registration limited to trusted redirect hosts (Claude / ChatGPT)
  *  - a confidential web client for the admin console (suppliers use SRM-managed portal logins)
@@ -101,7 +103,11 @@ export async function setupKeycloak(opts: KeycloakSetupOptions, logger: Logger):
     ...(opts.loginTheme ? { loginTheme: opts.loginTheme } : {}),
   });
 
-  // 2. Everyone must enrol an authenticator app (MFA).
+  // 2. MFA is optional: users sign in with email + password and may enroll an authenticator app
+  //    from their account settings (console: My account → Sign-in security). The default browser
+  //    flow's conditional OTP step then asks for a code only from users who enrolled one.
+  //    The action stays enabled (application-initiated enrollment) and is imposed on everyone
+  //    only with KEYCLOAK_MFA_REQUIRED.
   const totp = await api<Record<string, unknown>>(
     'GET',
     `${r}/authentication/required-actions/CONFIGURE_TOTP`,
@@ -110,7 +116,7 @@ export async function setupKeycloak(opts: KeycloakSetupOptions, logger: Logger):
     await api('PUT', `${r}/authentication/required-actions/CONFIGURE_TOTP`, {
       ...totp.data,
       enabled: true,
-      defaultAction: true,
+      defaultAction: opts.mfaRequired,
     });
   }
 
@@ -301,7 +307,7 @@ export async function setupKeycloak(opts: KeycloakSetupOptions, logger: Logger):
         firstName: u.name,
         enabled: true,
         emailVerified: true,
-        requiredActions: ['UPDATE_PASSWORD', 'CONFIGURE_TOTP'],
+        requiredActions: opts.mfaRequired ? ['UPDATE_PASSWORD', 'CONFIGURE_TOTP'] : ['UPDATE_PASSWORD'],
         credentials: [{ type: 'password', value: u.temporaryPassword, temporary: true }],
       });
       logger.info({ email: u.email }, 'keycloak initial user created');
@@ -326,6 +332,7 @@ export function keycloakSetupFromConfig(config: import('../config.js').AppConfig
     mcpAudience: config.mcpTokenAudience,
     trustedHosts: config.KEYCLOAK_TRUSTED_HOSTS,
     loginTheme: config.KEYCLOAK_LOGIN_THEME,
+    mfaRequired: config.KEYCLOAK_MFA_REQUIRED,
     console: {
       clientId: config.CONSOLE_OIDC_CLIENT_ID,
       secret: required('CONSOLE_OIDC_CLIENT_SECRET', config.CONSOLE_OIDC_CLIENT_SECRET),

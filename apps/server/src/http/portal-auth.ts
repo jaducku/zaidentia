@@ -10,6 +10,7 @@ import type { SessionStore } from '../auth/sessions.js';
 import { recordAudit } from '../platform/audit.js';
 import type { AppContext } from '../platform/context.js';
 import { randomToken, sha256Hex } from '../platform/crypto.js';
+import { setMfaNotice } from './session-auth.js';
 
 const PENDING_TTL_SECONDS = 600;
 const PENDING_COOKIE = 'zsrm_portal_pending';
@@ -110,6 +111,8 @@ export async function registerPortalAuth(
       userAgent: request.headers['user-agent'],
     });
     await Promise.all([touchLastLogin(ctx.db, state.userId), svc.markLoggedIn(state.userId)]);
+    // No second factor was asked for, so none is enrolled: remind the user to add one.
+    if (!state.totpVerified) setMfaNotice(reply, 'portal', secure);
     await audit(request, 'auth.login', state.userId, 'success', t`포털 로그인`, {
       method: 'password',
       mfa: state.totpVerified,

@@ -7,7 +7,7 @@ const api = createApi('portal');
 type Step = 'credentials' | 'totp' | 'change_password' | 'setup_totp';
 type Next = Exclude<Step, 'credentials'> | 'done';
 
-interface TotpSetup {
+export interface TotpSetup {
   secret: string;
   otpauthUri: string;
   qrDataUrl: string;

@@ -96,14 +96,20 @@ const envSchema = z.object({
     .string()
     .regex(/^[a-zA-Z0-9._-]+$/)
     .optional(),
+  /**
+   * Internal users (Keycloak): MFA is optional by default (enrolled in the console's
+   * Sign-in security, ADR-0028). When on, every user must enroll an authenticator app.
+   */
+  KEYCLOAK_MFA_REQUIRED: bool(false),
   /** Temporary password for INITIAL_ADMIN_EMAIL at Keycloak (must be changed at first login). */
   KEYCLOAK_INITIAL_ADMIN_PASSWORD: z.string().min(12).optional(),
 
   /**
    * Supplier portal: suppliers sign in with SRM-managed ID/password. TOTP (authenticator app)
-   * is enrolled at first login and required on every login when this is on.
+   * is optional by default: users enroll it in their account settings and are reminded at every
+   * sign-in until they do. When this is on, it is enrolled at first login and always required.
    */
-  PORTAL_MFA_REQUIRED: bool(true),
+  PORTAL_MFA_REQUIRED: bool(false),
   /** Failed sign-ins (password or OTP) before the portal account is locked. */
   PORTAL_LOCKOUT_THRESHOLD: z.coerce.number().int().min(3).max(20).default(5),
   PORTAL_LOCKOUT_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),

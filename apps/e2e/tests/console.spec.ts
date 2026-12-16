@@ -10,6 +10,29 @@ test('the dashboard opens for a signed-in administrator', async ({ consolePage: 
   await expect(page.getByText('시간대별 도구 호출')).toBeVisible();
 });
 
+test('after sign-in without a second factor, a toast leads to sign-in security', async ({
+  consolePage: page,
+}) => {
+  // The OIDC callback sets this one-shot flag when the IdP reports no enrolled authenticator.
+  await page
+    .context()
+    .addCookies([
+      { name: 'zsrm_console_mfa_notice', value: '1', domain: new URL(BASE_URL).hostname, path: '/console' },
+    ]);
+  await page.goto('/console/');
+  const toast = page.getByRole('status').filter({ hasText: '2단계 인증이 설정되지 않았습니다' });
+  await expect(toast).toBeVisible();
+  await page.screenshot({ path: 'test-results/mfa-toast.png' });
+  await toast.getByRole('button', { name: '지금 등록' }).click();
+  await expect(page.getByRole('heading', { name: '로그인 보안', level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(/\/console\/me\/security$/);
+  await page.screenshot({ path: 'test-results/mfa-security.png' });
+  // The flag is read once: a reload shows no reminder.
+  await page.goto('/console/');
+  await expect(page.getByRole('heading', { name: '대시보드', level: 1 })).toBeVisible();
+  await expect(page.getByText('2단계 인증이 설정되지 않았습니다')).toHaveCount(0);
+});
+
 test('without a session the console asks to sign in', async ({ page }) => {
   await page.goto('/console/mcp/tools');
   const login = page.getByRole('link', { name: 'SSO로 로그인' });
