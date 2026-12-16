@@ -2030,7 +2030,7 @@ function FxView({ fx, view }: { fx: Fx; view: View }) {
                           disabled={busy}
                           onClick={() => setConfirmId(null)}
                         >
-                          {t`취소`}
+                          {tx('verb')`취소`}
                         </button>
                       </span>
                     ) : (

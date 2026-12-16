@@ -716,7 +716,7 @@ function CycleView({ d, view }: { d: CycleDetail; view: View }) {
           )}
           {d.can.cancel && (
             <button type="button" className="btn danger" disabled={busy} onClick={() => setMode('cancel')}>
-              {t`취소`}
+              {tx('verb')`취소`}
             </button>
           )}
           <button
@@ -923,7 +923,7 @@ function SimpleConfirm({
           {actionLabel}
         </button>
         <button type="button" className="btn" onClick={onCancel}>
-          {t`취소`}
+          {tx('verb')`취소`}
         </button>
       </div>
     </div>
@@ -1716,7 +1716,7 @@ function CarView({ d, view }: { d: CarDetail; view: View }) {
           )}
           {d.can.cancel && (
             <button type="button" className="btn danger" disabled={busy} onClick={() => setMode('cancel')}>
-              {t`취소`}
+              {tx('verb')`취소`}
             </button>
           )}
           {d.evaluation && (

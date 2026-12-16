@@ -490,7 +490,7 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
           )}
           {d.can.cancel && (
             <button type="button" className="btn danger" disabled={busy} onClick={() => setMode('cancel')}>
-              {t`취소`}
+              {tx('verb')`취소`}
             </button>
           )}
           <button type="button" className="btn ghost" disabled={busy} onClick={() => void go('po_list', {})}>

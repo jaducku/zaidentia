@@ -254,7 +254,7 @@ function UploadForm({
       <div className="row" style={{ marginTop: 10 }}>
         <span className="spacer" />
         <button type="button" className="btn" onClick={onCancel}>
-          {t`취소`}
+          {tx('action')`취소`}
         </button>
         <button type="submit" className="btn primary" disabled={busy}>
           {busy ? t`올리는 중…` : t`올리기`}

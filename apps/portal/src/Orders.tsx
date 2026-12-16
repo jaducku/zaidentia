@@ -670,7 +670,7 @@ function AsnTable({
                         if (window.confirm(t`${a.code} 출하 통지를 취소할까요?`)) void onCancel(a);
                       }}
                     >
-                      {t`취소`}
+                      {tx('action')`취소`}
                     </button>
                   )}
                 </td>

@@ -631,7 +631,7 @@ function QuoteForm({
           </span>
           <span className="spacer" />
           <button type="button" className="btn" onClick={onCancel} disabled={busy}>
-            {t`취소`}
+            {tx('action')`취소`}
           </button>
           <button type="submit" className="btn primary" disabled={busy}>
             {busy ? t`제출 중…` : tx('action')`견적 제출`}
@@ -779,7 +779,7 @@ function DeclineForm({
       <div className="row">
         <span className="spacer" />
         <button type="button" className="btn" onClick={onCancel} disabled={busy}>
-          {t`취소`}
+          {tx('action')`취소`}
         </button>
         <button type="submit" className="btn primary" disabled={busy}>
           {t`불참으로 응답`}
