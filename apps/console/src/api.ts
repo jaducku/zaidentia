@@ -1,3 +1,4 @@
+import type { Locale } from '@zaidentia/shared/i18n';
 import { createApi } from '@zaidentia/ui';
 
 export const api = createApi('console');
@@ -7,6 +8,8 @@ export interface Me {
   email: string;
   name: string;
   userType: 'internal' | 'supplier';
+  /** Preferred language (ADR-0027). */
+  locale: Locale;
   roles: string[];
   permissions: string[];
 }

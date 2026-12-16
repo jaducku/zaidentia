@@ -1,4 +1,5 @@
-import { ApiError, createApi } from '@zaidentia/ui';
+import { currentLocale } from '@zaidentia/shared/i18n';
+import { ApiError, applyLocale, createApi, LanguagePicker } from '@zaidentia/ui';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 
 const api = createApi('portal');
@@ -63,6 +64,14 @@ export function Login({ onSignedIn }: { onSignedIn: () => void }) {
     <div className="login">
       <div className="card">
         <div className="brand-mark">Z</div>
+        <LanguagePicker
+          className="lang-pick"
+          value={currentLocale()}
+          onChange={(locale) => {
+            // Before sign-in the choice lives in this browser (cookie); the server reads it too.
+            if (applyLocale(locale)) window.location.reload();
+          }}
+        />
         {step === 'credentials' && (
           <Credentials
             loginId={loginId}

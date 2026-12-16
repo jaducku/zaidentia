@@ -9,6 +9,7 @@ import type { SessionApp, SessionStore } from '../auth/sessions.js';
 import type { Actor } from '../modules/actor.js';
 import { recordAudit } from '../platform/audit.js';
 import type { AppContext } from '../platform/context.js';
+import { setRequestLocale } from '../platform/i18n.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -94,6 +95,7 @@ export async function registerSessionAuth(app: FastifyInstance, ctx: AppContext,
     }
     request.principal = principal;
     request.sessionId = session.id;
+    setRequestLocale(principal.locale);
   };
 }
 
@@ -259,6 +261,7 @@ export function principalView(p: Principal) {
     name: p.name,
     userType: p.userType,
     supplierId: p.supplierId,
+    locale: p.locale,
     roles: p.roles,
     permissions: [...p.permissions],
   };

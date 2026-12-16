@@ -11,6 +11,8 @@ export interface ToolContext {
   services: Services;
   /** Whether this user may call the named tool right now (permission and admin toggle). */
   isAvailable?: (tool: string) => boolean;
+  /** Drops the cached principal after the user changed their own settings. */
+  refreshPrincipal?: () => void;
 }
 
 export interface ToolOutput {

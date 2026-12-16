@@ -1,5 +1,15 @@
+import { currentLocale, type Locale } from '@zaidentia/shared/i18n';
 import { SUPPLIER_STATUS_LABELS, type SupplierStatus } from '@zaidentia/shared/labels';
-import { ApiError, Badge, createApi, fmtDateTime, PageHead, useLoad } from '@zaidentia/ui';
+import {
+  ApiError,
+  applyLocale,
+  Badge,
+  createApi,
+  fmtDateTime,
+  LanguagePicker,
+  PageHead,
+  useLoad,
+} from '@zaidentia/ui';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Account } from './Account';
 import { ApplicationPage } from './Application';
@@ -25,6 +35,7 @@ interface Me {
   email: string;
   name: string;
   supplierId: string | null;
+  locale: Locale;
   loginId: string | null;
   mfaEnabled: boolean;
 }
@@ -78,6 +89,8 @@ function SignedInApp() {
   if (me.loading && !me.data) return null;
   if (me.error) return <div className="login notice error">{me.error}</div>;
   if (!me.data) return <Login onSignedIn={() => void me.reload()} />;
+  // Screens follow the account's language (ADR-0027).
+  applyLocale(me.data.locale);
   return <Portal me={me.data} />;
 }
 
@@ -392,6 +405,11 @@ function Portal({ me }: { me: Me }) {
             </button>
           </div>
           <ThemePicker />
+          <LanguagePicker
+            className="lang-pick"
+            value={currentLocale()}
+            onChange={(locale) => void changeLanguage(locale)}
+          />
         </div>
       </aside>
       <main className="main">
@@ -845,6 +863,13 @@ const THEMES: { value: ThemeMode; label: string }[] = [
   { value: 'light', label: '라이트' },
   { value: 'dark', label: '다크' },
 ];
+
+/** Saves the account's language and reloads, so every screen and server text follows it. */
+async function changeLanguage(locale: Locale) {
+  await api.put('/account/preferences', { locale }).catch(() => undefined);
+  applyLocale(locale);
+  window.location.reload();
+}
 
 function ThemePicker() {
   const [mode, setMode] = useThemeMode();

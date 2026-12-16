@@ -1,3 +1,4 @@
+import { translateJsonSchema } from '@zaidentia/shared/i18n';
 import { z } from 'zod';
 import { FIELD_LABELS } from './tools/forms.js';
 import type { ToolDefinition } from './types.js';
@@ -5,7 +6,7 @@ import type { ToolDefinition } from './types.js';
 /** One input parameter of an MCP tool, as the admin console's catalog shows it. */
 export interface ToolParam {
   name: string;
-  /** Korean field label, when the form label map has one. */
+  /** Field label in the current locale, when the form label map has one. */
   label: string | null;
   /** Readable type, e.g. `string`, `date`, `uuid`, `enum`, `object[]`. */
   type: string;
@@ -83,6 +84,8 @@ function params(s: Schema, depth: number): ToolParam[] {
 
 /** Flattens a tool's Zod input into the parameter list the console renders. */
 export function toolParams(def: ToolDefinition): ToolParam[] {
-  const schema = z.toJSONSchema(def.input, { io: 'input', unrepresentable: 'any' }) as Schema;
+  const schema = translateJsonSchema(
+    z.toJSONSchema(def.input, { io: 'input', unrepresentable: 'any' }) as Schema,
+  );
   return params(schema, 0);
 }

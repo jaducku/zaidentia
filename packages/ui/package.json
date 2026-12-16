@@ -7,6 +7,9 @@
     ".": "./src/index.ts",
     "./styles.css": "./src/styles.css"
   },
+  "dependencies": {
+    "@zaidentia/shared": "workspace:*"
+  },
   "peerDependencies": {
     "react": "^19.0.0"
   },

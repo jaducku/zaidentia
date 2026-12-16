@@ -1,14 +1,40 @@
 import { type DbOrTx, notificationPreferences, notifications, outboundMessages, users } from '@zaidentia/db';
 import type { EmailMode, NotificationTopic } from '@zaidentia/shared';
+import { currentLocale, type Locale } from '@zaidentia/shared/i18n';
 import { and, asc, eq, lt, sql } from 'drizzle-orm';
 import type { Logger } from '../logger.js';
+import { localeOr, runWithLocale } from './i18n.js';
+
+/** Text of a message: a function is rendered in the recipient's language (ADR-0027). */
+export type MailText = string | (() => string);
 
 export interface MailMessage {
   to: string;
-  subject: string;
-  body: string;
+  subject: MailText;
+  body: MailText;
   relatedType?: string;
   relatedId?: string;
+  /** Language for a recipient without an SRM account (default: the current request's). */
+  locale?: Locale;
+}
+
+interface RenderedMail {
+  to: string;
+  subject: string;
+  body: string;
+  relatedType?: string | undefined;
+  relatedId?: string | undefined;
+}
+
+function render(message: MailMessage, locale: Locale): RenderedMail {
+  const text = (v: MailText) => (typeof v === 'function' ? runWithLocale(locale, v) : v);
+  return {
+    to: message.to,
+    subject: text(message.subject),
+    body: text(message.body),
+    relatedType: message.relatedType,
+    relatedId: message.relatedId,
+  };
 }
 
 /** The notification topic of a message, from what it is about (ADR-0018). */
@@ -45,7 +71,7 @@ export function topicOf(relatedType: string | undefined | null): NotificationTop
   }
 }
 
-async function insertOutbound(tx: DbOrTx, message: MailMessage): Promise<string> {
+async function insertOutbound(tx: DbOrTx, message: RenderedMail): Promise<string> {
   const [row] = await tx
     .insert(outboundMessages)
     .values({
@@ -69,13 +95,14 @@ async function insertOutbound(tx: DbOrTx, message: MailMessage): Promise<string>
  *
  * Returns the outbox id when an e-mail was queued.
  */
-export async function queueMail(tx: DbOrTx, message: MailMessage): Promise<string | null> {
+export async function queueMail(tx: DbOrTx, input: MailMessage): Promise<string | null> {
   const [user] = await tx
-    .select({ id: users.id, status: users.status })
+    .select({ id: users.id, status: users.status, locale: users.locale })
     .from(users)
-    .where(sql`lower(${users.email}) = lower(${message.to})`)
+    .where(sql`lower(${users.email}) = lower(${input.to})`)
     .limit(1);
-  if (user?.status !== 'active') return insertOutbound(tx, message);
+  if (user?.status !== 'active') return insertOutbound(tx, render(input, input.locale ?? currentLocale()));
+  const message = render(input, localeOr(user.locale));
 
   const topic = topicOf(message.relatedType);
   const [pref] = await tx

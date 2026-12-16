@@ -3,6 +3,7 @@ import { Redis } from 'ioredis';
 import type { AppConfig } from '../config.js';
 import type { Logger } from '../logger.js';
 import { deriveKey } from './crypto.js';
+import { configureI18n } from './i18n.js';
 
 export interface AppContext {
   config: AppConfig;
@@ -22,6 +23,7 @@ export interface AppContext {
 }
 
 export function createContext(config: AppConfig, logger: Logger): AppContext {
+  configureI18n(config.DEFAULT_LOCALE);
   const { db, client } = createDb({
     url: config.DATABASE_URL,
     max: config.DATABASE_POOL_MAX,

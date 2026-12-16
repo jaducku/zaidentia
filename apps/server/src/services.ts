@@ -1,4 +1,5 @@
 import type { Db } from '@zaidentia/db';
+import { AccountService } from './modules/account/preferences.js';
 import { AnalyticsService } from './modules/analytics/analytics.service.js';
 import { ApprovalService } from './modules/approvals/approval.service.js';
 import { DelegationService } from './modules/approvals/delegation.service.js';
@@ -26,6 +27,7 @@ import { deriveKey } from './platform/crypto.js';
 import { FileStore, type FileStoreOptions } from './platform/files.js';
 
 export interface Services {
+  account: AccountService;
   suppliers: SupplierService;
   items: ItemService;
   bom: BomService;
@@ -109,6 +111,7 @@ export function createServices(db: Db, options: ServiceOptions = defaultServiceO
   const rfx = new RfxService(db, approvals, avl, bom, prices, { portalUrl: options.portalUrl });
   return {
     options,
+    account: new AccountService(db),
     suppliers: new SupplierService(db),
     items: new ItemService(db),
     bom,

@@ -8,6 +8,7 @@ import {
   portalQuoteInput,
   supplierSelfProfileInput,
 } from '@zaidentia/shared';
+import { LOCALES } from '@zaidentia/shared/i18n';
 import { and, eq, ne } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -60,6 +61,13 @@ export async function registerPortalApi(
           loginId: account?.loginId ?? null,
           mfaEnabled: account?.totpEnabled ?? false,
         };
+      });
+
+      // Personal language (ADR-0027): portal screens, notifications and mail.
+      api.put('/account/preferences', async (request) => {
+        const input = z.object({ locale: z.enum(LOCALES) }).parse(request.body);
+        await deps.services.account.setLocale(actorFrom(request, 'portal'), input.locale);
+        return { ok: true, locale: input.locale };
       });
 
       api.post('/account/password', async (request) => {

@@ -1,3 +1,4 @@
+import { intlLocale, t } from '@zaidentia/shared/i18n';
 import { type ReactNode, useState } from 'react';
 
 export function Badge({
@@ -35,12 +36,10 @@ export function Pager({
   const pages = Math.max(1, Math.ceil(total / pageSize));
   return (
     <div className="pager">
-      <span>
-        총 {total.toLocaleString('ko-KR')}건 · {page}/{pages} 페이지
-      </span>
+      <span>{t`총 ${total.toLocaleString(intlLocale())}건 · ${page}/${pages} 페이지`}</span>
       <div className="btns">
         <button type="button" className="btn" disabled={busy || page <= 1} onClick={() => onPage(page - 1)}>
-          이전
+          {t`이전`}
         </button>
         <button
           type="button"
@@ -48,7 +47,7 @@ export function Pager({
           disabled={busy || page >= pages}
           onClick={() => onPage(page + 1)}
         >
-          다음
+          {t`다음`}
         </button>
       </div>
     </div>
@@ -56,12 +55,16 @@ export function Pager({
 }
 
 export function Loading() {
-  return <div className="skeleton" role="status" aria-busy="true" aria-label="불러오는 중" />;
+  return <div className="skeleton" role="status" aria-busy="true" aria-label={t`불러오는 중`} />;
 }
 
 export function formatDate(iso: string | null | undefined) {
   if (!iso) return '-';
-  return new Date(iso).toLocaleDateString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit' });
+  return new Date(iso).toLocaleDateString(intlLocale(), {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
 }
 
 /** Inline confirmation for decisions that need a reason (recorded in the audit log). */
@@ -90,11 +93,11 @@ export function ReasonConfirm({
       }}
     >
       <strong>{title}</strong>
-      <span className="muted">사유는 감사 로그에 기록됩니다.</span>
+      <span className="muted">{t`사유는 감사 로그에 기록됩니다.`}</span>
       <textarea
         value={reason}
         onChange={(e) => setReason(e.target.value)}
-        placeholder="사유 (2자 이상)"
+        placeholder={t`사유 (2자 이상)`}
         required
         minLength={2}
       />
@@ -107,7 +110,7 @@ export function ReasonConfirm({
           {actionLabel}
         </button>
         <button type="button" className="btn" onClick={onCancel}>
-          취소
+          {t`취소`}
         </button>
       </div>
     </form>
@@ -115,5 +118,5 @@ export function ReasonConfirm({
 }
 
 export function fmtQty(n: number) {
-  return n.toLocaleString('ko-KR', { maximumFractionDigits: 6 });
+  return n.toLocaleString(intlLocale(), { maximumFractionDigits: 6 });
 }

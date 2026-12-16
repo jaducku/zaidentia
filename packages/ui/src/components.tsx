@@ -1,3 +1,4 @@
+import { intlLocale, LOCALE_NAMES, LOCALES, type Locale, t } from '@zaidentia/shared/i18n';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 export function Badge({
@@ -114,7 +115,7 @@ export function useLoad<T>(loader: () => Promise<T>, deps: unknown[] = []) {
 
 export function fmtDateTime(value: string | null | undefined) {
   if (!value) return '-';
-  return new Date(value).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' });
+  return new Date(value).toLocaleString(intlLocale(), { dateStyle: 'short', timeStyle: 'short' });
 }
 
 const readPath = (base: string) => window.location.pathname.slice(base.length).replace(/^\/?/, '/');
@@ -132,4 +133,33 @@ export function usePath(base: string): [string, (to: string) => void] {
     setPath(to);
   };
   return [path, go];
+}
+
+/** Language picker (ADR-0027). Each language is shown in its own name. */
+export function LanguagePicker({
+  value,
+  onChange,
+  disabled,
+  className,
+}: {
+  value: Locale;
+  onChange: (locale: Locale) => void;
+  disabled?: boolean;
+  className?: string;
+}) {
+  return (
+    <select
+      className={className}
+      aria-label={t`언어`}
+      value={value}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value as Locale)}
+    >
+      {LOCALES.map((code) => (
+        <option key={code} value={code} lang={code}>
+          {LOCALE_NAMES[code]}
+        </option>
+      ))}
+    </select>
+  );
 }

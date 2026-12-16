@@ -1,6 +1,8 @@
 import type { App } from '@modelcontextprotocol/ext-apps';
 import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
+import { t } from '@zaidentia/shared/i18n';
 import { useCallback, useEffect, useState } from 'react';
+import { setViewLocale } from '../i18n/index';
 
 export interface ToolResultLike {
   isError?: boolean;
@@ -21,7 +23,7 @@ function unwrap<T>(result: ToolResultLike): T {
   if (result.isError) {
     const err = (result.structuredContent?.error ?? {}) as { code?: string; message?: string };
     const text = result.content?.find((c) => c.type === 'text')?.text;
-    throw new ToolCallError(err.message ?? text ?? '요청을 처리하지 못했습니다.', err.code ?? 'ERROR');
+    throw new ToolCallError(err.message ?? text ?? t`요청을 처리하지 못했습니다.`, err.code ?? 'ERROR');
   }
   return (result.structuredContent ?? {}) as T;
 }
@@ -35,6 +37,8 @@ export function useSrmView<T extends Record<string, unknown>>(name: string) {
   const [error, setError] = useState<string | null>(null);
   /** `_meta.viewOnly` of the tool call that opened the view (hosts that strip `_meta` leave it null). */
   const [viewOnly, setViewOnly] = useState<Record<string, unknown> | null>(null);
+  /** The account's language; changing it re-renders the view (ADR-0027). */
+  const [locale, setLocale] = useState(() => document.documentElement.lang);
 
   const {
     app,
@@ -46,7 +50,8 @@ export function useSrmView<T extends Record<string, unknown>>(name: string) {
     onAppCreated: (created: App) => {
       created.ontoolresult = (result) => {
         try {
-          const meta = (result as { _meta?: { viewOnly?: Record<string, unknown> } })._meta;
+          const meta = (result as { _meta?: { viewOnly?: Record<string, unknown>; locale?: string } })._meta;
+          if (setViewLocale(meta?.locale)) setLocale(meta!.locale!);
           setViewOnly(meta?.viewOnly ?? null);
           setData(unwrap<T>(result as ToolResultLike));
           setError(null);
@@ -54,7 +59,7 @@ export function useSrmView<T extends Record<string, unknown>>(name: string) {
           setError((err as Error).message);
         }
       };
-      created.ontoolcancelled = () => setError('요청이 취소되었습니다.');
+      created.ontoolcancelled = () => setError(t`요청이 취소되었습니다.`);
     },
   });
   useHostStyles(app, app?.getHostContext());
@@ -66,8 +71,11 @@ export function useSrmView<T extends Record<string, unknown>>(name: string) {
 
   const call = useCallback(
     async <R = Record<string, unknown>>(tool: string, args: Record<string, unknown>): Promise<R> => {
-      if (!app) throw new ToolCallError('호스트와 연결되지 않았습니다.', 'DISCONNECTED');
-      const result = (await app.callServerTool({ name: tool, arguments: args })) as ToolResultLike;
+      if (!app) throw new ToolCallError(t`호스트와 연결되지 않았습니다.`, 'DISCONNECTED');
+      const result = (await app.callServerTool({ name: tool, arguments: args })) as ToolResultLike & {
+        _meta?: { locale?: string };
+      };
+      if (setViewLocale(result._meta?.locale)) setLocale(result._meta!.locale!);
       return unwrap<R>(result);
     },
     [app],
@@ -107,10 +115,11 @@ export function useSrmView<T extends Record<string, unknown>>(name: string) {
       tool: string,
       args: Record<string, unknown>,
     ): Promise<{ data: R; viewOnly: M; text: string }> => {
-      if (!app) throw new ToolCallError('호스트와 연결되지 않았습니다.', 'DISCONNECTED');
+      if (!app) throw new ToolCallError(t`호스트와 연결되지 않았습니다.`, 'DISCONNECTED');
       const result = (await app.callServerTool({ name: tool, arguments: args })) as ToolResultLike & {
-        _meta?: { viewOnly?: M };
+        _meta?: { viewOnly?: M; locale?: string };
       };
+      if (setViewLocale(result._meta?.locale)) setLocale(result._meta!.locale!);
       return {
         data: unwrap<R>(result),
         viewOnly: (result._meta?.viewOnly ?? {}) as M,
@@ -135,6 +144,7 @@ export function useSrmView<T extends Record<string, unknown>>(name: string) {
 
   return {
     app,
+    locale,
     isConnected,
     connectError,
     data,

@@ -1,4 +1,5 @@
-import { ApiError, LOGIN_ERRORS, useLoad, usePath } from '@zaidentia/ui';
+import { currentLocale, LOCALE_NAMES, LOCALES, type Locale } from '@zaidentia/shared/i18n';
+import { ApiError, applyLocale, LOGIN_ERRORS, useLoad, usePath } from '@zaidentia/ui';
 import {
   Activity,
   ArrowRightLeft,
@@ -194,6 +195,8 @@ export function App() {
   );
   if (me.loading && !me.data) return null;
   if (!me.data) return <Login error={me.error ?? undefined} />;
+  // Screens follow the account's language (ADR-0027).
+  applyLocale(me.data.locale);
   return <Shell me={me.data} />;
 }
 
@@ -274,9 +277,31 @@ function ThemeMenu() {
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>언어</DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={currentLocale()}
+          onValueChange={(v) => void changeLanguage(v as Locale)}
+        >
+          {LOCALES.map((code) => (
+            <DropdownMenuRadioItem key={code} value={code} lang={code}>
+              {LOCALE_NAMES[code]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/**
+ * Saves the signed-in account's language (the same setting MCP and mail use) and reloads.
+ * Before sign-in the choice is kept in this browser only.
+ */
+async function changeLanguage(locale: Locale) {
+  await api.put('/me/preferences', { locale }).catch(() => undefined);
+  applyLocale(locale);
+  window.location.reload();
 }
 
 function initials(name: string) {

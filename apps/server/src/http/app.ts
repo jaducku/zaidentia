@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
+import { t, tr } from '@zaidentia/shared/i18n';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { ZodError } from 'zod';
 import { createAccessTokenVerifier } from '../auth/access-token.js';
@@ -16,6 +17,7 @@ import { createMcpServerFactory } from '../mcp/server.js';
 import { loadViews } from '../mcp/views.js';
 import type { AppContext } from '../platform/context.js';
 import { DomainError, HTTP_STATUS } from '../platform/errors.js';
+import { enterRequestLocale, localeOr } from '../platform/i18n.js';
 import { createServices, serviceOptionsFrom } from '../services.js';
 import { registerConsoleApi } from './console-api.js';
 import { registerSignedFiles } from './files.js';
@@ -37,12 +39,19 @@ export async function buildApp(ctx: AppContext, opts: { version: string }): Prom
     disableRequestLogging: false,
   });
 
+  // Language of the request (ADR-0027): the signed-in user's preference (set by the session
+  // guard), else the `zsrm_locale` cookie or Accept-Language, else DEFAULT_LOCALE.
+  app.addHook('onRequest', async (request) => {
+    const cookieLocale = /(?:^|;\s*)zsrm_locale=([a-zA-Z-]+)/.exec(request.headers.cookie ?? '')?.[1];
+    enterRequestLocale(localeOr(cookieLocale ?? request.headers['accept-language']));
+  });
+
   app.setErrorHandler((err, request, reply) => {
     if (err instanceof ZodError) {
       return reply.code(400).send({
         error: 'validation',
-        message: err.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
-        issues: err.issues,
+        message: err.issues.map((i) => `${i.path.join('.') || 'body'}: ${tr(i.message)}`).join('; '),
+        issues: err.issues.map((i) => ({ ...i, message: tr(i.message) })),
       });
     }
     if (err instanceof DomainError) {
@@ -54,7 +63,7 @@ export async function buildApp(ctx: AppContext, opts: { version: string }): Prom
     if (status >= 500) request.log.error({ err }, 'request failed');
     return reply.code(status).send({
       error: status >= 500 ? 'internal_error' : 'bad_request',
-      message: status >= 500 ? '서버 오류가 발생했습니다.' : (err as Error).message,
+      message: status >= 500 ? t`서버 오류가 발생했습니다.` : (err as Error).message,
     });
   });
 

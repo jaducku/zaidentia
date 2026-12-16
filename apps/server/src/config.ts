@@ -1,3 +1,4 @@
+import { LOCALES } from '@zaidentia/shared/i18n';
 import { z } from 'zod';
 
 const csv = (fallback: string[]) =>
@@ -116,6 +117,12 @@ const envSchema = z.object({
 
   /** Legal name of the buying company: party "갑" in contracts and the sender in supplier mails. */
   COMPANY_NAME: z.string().trim().min(1).default('(주)발주사'),
+
+  /**
+   * Language for new accounts, and for screens and mail when nobody's preference is known
+   * (ko | en). Each user can change their own language (ADR-0027).
+   */
+  DEFAULT_LOCALE: z.enum(LOCALES).default('ko'),
 
   SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(12),
 

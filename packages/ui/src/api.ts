@@ -1,3 +1,6 @@
+import { localized } from '@zaidentia/shared/i18n';
+import { requestFailed } from './locale';
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -21,7 +24,7 @@ export function createApi(app: 'console' | 'portal') {
     const text = await res.text();
     const data = text ? JSON.parse(text) : undefined;
     if (!res.ok) {
-      throw new ApiError(res.status, data?.error ?? 'error', data?.message ?? `요청 실패 (${res.status})`);
+      throw new ApiError(res.status, data?.error ?? 'error', data?.message ?? requestFailed(res.status));
     }
     return data as T;
   }
@@ -38,7 +41,7 @@ export function createApi(app: 'console' | 'portal') {
   };
 }
 
-export const LOGIN_ERRORS: Record<string, string> = {
+export const LOGIN_ERRORS: Record<string, string> = localized({
   not_provisioned: 'SRM에 등록되지 않은 계정입니다. 관리자에게 사용자 등록을 요청하세요.',
   not_permitted: '이 화면을 사용할 권한이 없습니다.',
   disabled: '비활성화된 계정입니다.',
@@ -46,4 +49,4 @@ export const LOGIN_ERRORS: Record<string, string> = {
   flow_expired: '로그인 요청이 만료되었습니다. 다시 시도하세요.',
   token_exchange_failed: '인증 서버와 통신하지 못했습니다.',
   access_denied: '로그인이 취소되었습니다.',
-};
+});

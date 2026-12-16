@@ -1,3 +1,4 @@
+export * from './i18n/index.js';
 export * from './labels.js';
 export * from './permissions.js';
 export * from './schemas/analytics.js';

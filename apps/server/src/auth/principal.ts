@@ -1,5 +1,7 @@
 import { type Db, roles, userRoles, users } from '@zaidentia/db';
 import { isPermission, type Permission } from '@zaidentia/shared';
+import { isLocale, type Locale } from '@zaidentia/shared/i18n';
+import { defaultLocale } from '../platform/i18n.js';
 import { eq } from 'drizzle-orm';
 
 export interface Principal {
@@ -8,6 +10,8 @@ export interface Principal {
   name: string;
   userType: 'internal' | 'supplier';
   supplierId: string | null;
+  /** Preferred language (ADR-0027). */
+  locale: Locale;
   roles: string[];
   permissions: ReadonlySet<Permission>;
 }
@@ -21,6 +25,7 @@ export async function loadPrincipal(db: Db, userId: string): Promise<Principal |
       userType: users.userType,
       supplierId: users.supplierId,
       status: users.status,
+      locale: users.locale,
       roleCode: roles.code,
       permissions: roles.permissions,
     })
@@ -42,6 +47,7 @@ export async function loadPrincipal(db: Db, userId: string): Promise<Principal |
     name: first.name,
     userType: first.userType,
     supplierId: first.supplierId,
+    locale: isLocale(first.locale) ? first.locale : defaultLocale(),
     roles: roleCodes,
     permissions: perms,
   };

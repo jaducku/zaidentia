@@ -17,6 +17,7 @@ import {
   outboxListInput,
   PERMISSIONS,
 } from '@zaidentia/shared';
+import { LOCALES } from '@zaidentia/shared/i18n';
 import { and, asc, count, desc, eq, gte, ilike, inArray, or, type SQL, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -29,6 +30,7 @@ import { TOOL_CATALOG, toolGroup } from '../mcp/catalog.js';
 import { toolParams } from '../mcp/tool-params.js';
 import { FORM_TOOLS } from '../mcp/tools/forms.js';
 import { McpTrafficMetrics, TRAFFIC_RANGES, type TrafficRange } from '../mcp/traffic-metrics.js';
+import { AccountService } from '../modules/account/preferences.js';
 import { DelegationService } from '../modules/approvals/delegation.service.js';
 import { NotificationService } from '../modules/notifications/notification.service.js';
 import { appendAudit, recordAudit, verifyAuditChain } from '../platform/audit.js';
@@ -69,6 +71,8 @@ const roleInput = z.object({
     .array(z.string())
     .refine((ps) => ps.every(isPermission), '알 수 없는 권한이 포함되어 있습니다'),
 });
+
+const preferencesInput = z.object({ locale: z.enum(LOCALES) });
 
 const ADMIN_PERMISSIONS = ['admin:users', 'admin:mcp', 'admin:system', 'admin:audit'] as const;
 const SELF_SERVICE_ROUTE = /^\/console\/api\/me(\/|$)/;
@@ -116,6 +120,14 @@ export async function registerConsoleApi(
       });
 
       api.get('/me', async (request) => principalView(request.principal!));
+
+      // Personal language (ADR-0027); the same setting as MCP `srm_preferences_set`.
+      api.put('/me/preferences', async (request) => {
+        const input = preferencesInput.parse(request.body);
+        await new AccountService(db).setLocale(actorFrom(request, 'console'), input.locale);
+        deps.invalidateMcp?.();
+        return { ok: true, locale: input.locale };
+      });
 
       // Personal access tokens: self-service (ADR-0021).
       api.get('/me/tokens', async (request, reply) => {

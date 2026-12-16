@@ -1,3 +1,4 @@
+import { translateJsonSchema } from '@zaidentia/shared/i18n';
 import { z } from 'zod';
 import { DomainError } from '../../platform/errors.js';
 import { defineTool, type ToolDefinition } from '../types.js';
@@ -384,7 +385,9 @@ export const FORM_LOADERS: Partial<Record<FormTool, FormLoader>> = {
 
 /** JSON Schema of a tool's input, as the form renders it. */
 export function formSchema(def: ToolDefinition): Record<string, unknown> {
-  return z.toJSONSchema(def.input, { io: 'input', unrepresentable: 'any' }) as Record<string, unknown>;
+  return translateJsonSchema(
+    z.toJSONSchema(def.input, { io: 'input', unrepresentable: 'any' }) as Record<string, unknown>,
+  );
 }
 
 function collectFields(schema: unknown, out: Set<string>) {
