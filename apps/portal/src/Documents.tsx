@@ -1,4 +1,4 @@
-import { t } from '@zaidentia/shared/i18n';
+import { t, tx } from '@zaidentia/shared/i18n';
 import {
   DOC_STATUS_LABELS,
   type DocStatus,
@@ -151,7 +151,7 @@ export function DocumentPanel({
                     className="btn sm"
                     onClick={() => setForm({ docType: d.docType, replacesId: d.id })}
                   >
-                    {d.status === 'rejected' ? t`다시 올리기` : t`갱신`}
+                    {d.status === 'rejected' ? t`다시 올리기` : tx('action')`갱신`}
                   </button>
                 )}
               </td>

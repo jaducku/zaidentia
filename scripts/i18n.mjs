@@ -270,7 +270,7 @@ export function scanFile(file) {
 }
 
 /** Keys and values of the string-keyed entries in catalog files (`{ '한국어': 'English' }`). */
-export function loadCatalog(paths) {
+export function loadCatalog(paths, conflicts = []) {
   const entries = new Map();
   const files = paths.flatMap((p) => {
     const abs = join(ROOT, p);
@@ -290,7 +290,13 @@ export function loadCatalog(paths) {
           ts.isIdentifier(node.name))
       ) {
         const value = node.initializer;
-        if (ts.isStringLiteralLike(value)) entries.set(node.name.text, { value: value.text, file });
+        if (ts.isStringLiteralLike(value)) {
+          const previous = entries.get(node.name.text);
+          if (previous && previous.value !== value.text) {
+            conflicts.push({ id: node.name.text, a: previous, b: { value: value.text, file } });
+          }
+          entries.set(node.name.text, { value: value.text, file });
+        }
       }
       ts.forEachChild(node, visit);
     };
@@ -305,7 +311,15 @@ function placeholders(text) {
 
 export function checkScope(name) {
   const scope = SCOPES[name];
-  const catalog = loadCatalog(scope.catalogs);
+  const conflictList = [];
+  const catalog = loadCatalog(scope.catalogs, conflictList);
+  // The same Korean id translated two ways: the catalog loaded last silently wins at run time.
+  const conflicts = conflictList.map((c) => ({
+    id: c.id,
+    file: relative(ROOT, c.b.file),
+    line: 0,
+    translation: `${JSON.stringify(c.a.value)} (${relative(ROOT, c.a.file)}) vs ${JSON.stringify(c.b.value)}`,
+  }));
   const files = scope.sources
     .flatMap((s) => walkFiles(join(ROOT, s)))
     .filter((f) => {
@@ -331,7 +345,7 @@ export function checkScope(name) {
       }
     }
   }
-  return { missing, untranslated, mismatched, catalogSize: catalog.size };
+  return { missing, untranslated, mismatched, conflicts, catalogSize: catalog.size };
 }
 
 function main() {
@@ -359,11 +373,12 @@ function main() {
   }
   let failed = false;
   for (const name of args.length ? args : Object.keys(SCOPES)) {
-    const { missing, untranslated, mismatched, catalogSize } = checkScope(name);
-    const bad = missing.length + untranslated.length + mismatched.length;
+    const { missing, untranslated, mismatched, conflicts, catalogSize } = checkScope(name);
+    const bad = missing.length + untranslated.length + mismatched.length + conflicts.length;
     console.log(
-      `${name}: ${catalogSize} translations, ${missing.length} missing, ${untranslated.length} untranslated, ${mismatched.length} placeholder mismatches`,
+      `${name}: ${catalogSize} translations, ${missing.length} missing, ${untranslated.length} untranslated, ${mismatched.length} placeholder mismatches, ${conflicts.length} conflicting translations`,
     );
+    for (const c of conflicts.slice(0, 20)) console.log(`  conflict     ${c.file}  ${JSON.stringify(c.id)}: ${c.translation}`);
     for (const m of missing.slice(0, 20))
       console.log(`  missing      ${m.file}:${m.line}  ${JSON.stringify(m.id)}`);
     for (const u of untranslated.slice(0, 20))

@@ -1,4 +1,4 @@
-import { intlLocale, t } from '@zaidentia/shared/i18n';
+import { intlLocale, t, tx } from '@zaidentia/shared/i18n';
 import { ApiError, Badge, createApi, fmtDateTime, PageHead, useLoad } from '@zaidentia/ui';
 import { useEffect, useState } from 'react';
 
@@ -790,7 +790,7 @@ function PpapView({ id, onBack }: { id: string; onBack: () => void }) {
                 )
               }
             >
-              {t`제출`}
+              {tx('action')`제출`}
             </button>
           </div>
         </div>

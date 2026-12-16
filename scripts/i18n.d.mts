@@ -10,10 +10,11 @@ export interface ScopeIssue extends ScanEntry {
 }
 export const SCOPES: Record<string, { sources: string[]; catalogs: string[]; exclude?: string[] }>;
 export function scanFile(file: string): { ids: ScanEntry[]; untranslated: ScanEntry[] };
-export function loadCatalog(paths: string[]): Map<string, { value: string; file: string }>;
+export function loadCatalog(paths: string[], conflicts?: unknown[]): Map<string, { value: string; file: string }>;
 export function checkScope(name: string): {
   missing: ScopeIssue[];
   untranslated: ScopeIssue[];
   mismatched: ScopeIssue[];
+  conflicts: ScopeIssue[];
   catalogSize: number;
 };

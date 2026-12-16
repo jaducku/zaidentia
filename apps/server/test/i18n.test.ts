@@ -67,7 +67,8 @@ describe('translation coverage', () => {
   // Every Korean text in product code is marked for translation and has English (scripts/i18n.mjs).
   for (const scope of Object.keys(SCOPES)) {
     it(`${scope}: no untranslated or missing text`, () => {
-      const { missing, untranslated, mismatched } = checkScope(scope);
+      const { missing, untranslated, mismatched, conflicts } = checkScope(scope);
+      expect(conflicts.map((c) => `${c.id}: ${c.translation}`)).toEqual([]);
       expect(untranslated.map((u) => `${u.file}:${u.line} ${u.id}`)).toEqual([]);
       expect(missing.map((m) => `${m.file}:${m.line} ${m.id}`)).toEqual([]);
       expect(mismatched.map((m) => `${m.file}:${m.line} ${m.id}`)).toEqual([]);

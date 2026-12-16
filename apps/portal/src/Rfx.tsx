@@ -1,4 +1,4 @@
-import { intlLocale, t } from '@zaidentia/shared/i18n';
+import { intlLocale, t, tx } from '@zaidentia/shared/i18n';
 import { COST_CATEGORIES, COST_CATEGORY_LABELS, type CostCategory } from '@zaidentia/shared/labels';
 import { ApiError, Badge, createApi, fmtDateTime, PageHead, useLoad } from '@zaidentia/ui';
 import { type FormEvent, Fragment, useState } from 'react';
@@ -131,7 +131,7 @@ function RfxList({ onOpen }: { onOpen: (id: string) => void }) {
               <th>{t`번호`}</th>
               <th>{t`제목`}</th>
               <th>{t`상태`}</th>
-              <th>{t`마감`}</th>
+              <th>{tx('column')`마감`}</th>
               <th>{t`우리 응답`}</th>
             </tr>
           </thead>
@@ -211,11 +211,11 @@ function RfxView({ id, onBack }: { id: string; onBack: () => void }) {
             <>
               {d.myStatus !== 'quoted' && (
                 <button type="button" className="btn" onClick={() => setMode('decline')}>
-                  {t`불참`}
+                  {tx('action')`불참`}
                 </button>
               )}
               <button type="button" className="btn primary" onClick={() => setMode('quote')}>
-                {current ? t`견적 수정·재제출` : t`견적 제출`}
+                {current ? t`견적 수정·재제출` : tx('action')`견적 제출`}
               </button>
             </>
           )
@@ -634,7 +634,7 @@ function QuoteForm({
             {t`취소`}
           </button>
           <button type="submit" className="btn primary" disabled={busy}>
-            {busy ? t`제출 중…` : t`견적 제출`}
+            {busy ? t`제출 중…` : tx('action')`견적 제출`}
           </button>
         </div>
       </div>

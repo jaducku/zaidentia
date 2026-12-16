@@ -1,4 +1,4 @@
-import { intlLocale, t } from '@zaidentia/shared/i18n';
+import { intlLocale, t, tx } from '@zaidentia/shared/i18n';
 import { ApiError, Badge, createApi, fmtDateTime, PageHead, useLoad } from '@zaidentia/ui';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 
@@ -1211,7 +1211,7 @@ function RespondForm({
           disabled={busy || response.trim().length < 2}
           onClick={() => void onRespond('rejected', response.trim())}
         >
-          {t`거절`}
+          {tx('action')`거절`}
         </button>
         <button
           type="button"
@@ -1219,7 +1219,7 @@ function RespondForm({
           disabled={busy}
           onClick={() => void onRespond('accepted', response.trim())}
         >
-          {t`수락`}
+          {tx('action')`수락`}
         </button>
       </div>
     </div>

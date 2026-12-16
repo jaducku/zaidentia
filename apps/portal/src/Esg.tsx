@@ -1,4 +1,4 @@
-import { msg, t, tr } from '@zaidentia/shared/i18n';
+import { msg, t, tr, tx } from '@zaidentia/shared/i18n';
 import { ApiError, Badge, createApi, fmtDateTime, PageHead, useLoad } from '@zaidentia/ui';
 import { useEffect, useState } from 'react';
 
@@ -432,7 +432,7 @@ function EsgView({ id, onBack }: { id: string; onBack: () => void }) {
 
       {editable && (
         <div className="card card-pad" style={{ marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>{t`제출`}</h2>
+          <h2 style={{ marginTop: 0 }}>{tx('action')`제출`}</h2>
           <p className="small muted">
             {t`${answered}/${r.questions.length}문항 응답`}
             {dirty ? t` · 저장하지 않은 변경이 있습니다` : ''}
@@ -447,7 +447,7 @@ function EsgView({ id, onBack }: { id: string; onBack: () => void }) {
               {t`임시 저장`}
             </button>
             <button type="button" className="btn primary" disabled={busy} onClick={() => void submit()}>
-              {t`제출`}
+              {tx('action')`제출`}
             </button>
           </div>
         </div>
