@@ -3,7 +3,9 @@ import { sql } from 'drizzle-orm';
 import { afterAll, expect, it } from 'vitest';
 import { bootstrap, seedDemo } from '../src/bootstrap.js';
 import { seedItHardwareDemo } from '../src/demo/index.js';
+import { resetDemoOnce } from '../src/demo/reset.js';
 import { createLogger } from '../src/logger.js';
+import { runWithLocale } from '../src/platform/i18n.js';
 import { defaultServiceOptions } from '../src/services.js';
 import { describeDb, testDb } from './helpers.js';
 
@@ -80,4 +82,69 @@ describeDb('IT hardware demo dataset', () => {
     });
     await expect(run).rejects.toBeInstanceOf(Rollback);
   }, 180_000);
+
+  it('writes the libraries and the demo in the installation language', async () => {
+    const { db } = await testDb();
+    const logger = createLogger('silent', false);
+    const run = runWithLocale('en', () =>
+      db.transaction(async (tx) => {
+        const scoped = tx as unknown as Db;
+        await scoped.execute(
+          sql`truncate suppliers, items, item_categories, currencies, uoms, payment_terms, approval_policies cascade`,
+        );
+        await bootstrap(scoped, { INITIAL_ADMIN_EMAIL: undefined, INITIAL_ADMIN_NAME: 'Admin' }, logger);
+        await seedDemo(scoped, logger);
+        const options = { ...defaultServiceOptions(), companyName: 'Demo Buyer Inc.' };
+        expect(await seedItHardwareDemo(scoped, logger, options)).toBe(true);
+
+        // Every stored text column, except messages addressed to people who read Korean (their
+        // own account language) and role names (translated where shown).
+        const columns = (await scoped.execute(sql`
+          select table_name t, column_name c from information_schema.columns
+          where table_schema = 'public' and data_type in ('text', 'character varying', 'jsonb')
+            and table_name not in ('roles', 'notifications', 'outbound_messages', 'system_settings')`)) as unknown as Array<{
+          t: string;
+          c: string;
+        }>;
+        const korean: string[] = [];
+        for (const { t, c } of columns) {
+          const [row] = (await scoped.execute(
+            sql.raw(
+              `select count(*)::int n, min("${c}"::text) sample from "${t}" where "${c}"::text ~ '[가-힣]'`,
+            ),
+          )) as unknown as Array<{ n: number; sample: string | null }>;
+          if (row!.n > 0) korean.push(`${t}.${c} (${row!.n}): ${row!.sample?.slice(0, 80)}`);
+        }
+        expect(korean).toEqual([]);
+        throw new Rollback();
+      }),
+    );
+    await expect(run).rejects.toBeInstanceOf(Rollback);
+  }, 180_000);
+
+  it('empties a demo install once per DEMO_RESET value', async () => {
+    const { db } = await testDb();
+    const logger = createLogger('silent', false);
+    const run = db.transaction(async (tx) => {
+      const scoped = tx as unknown as Db;
+      const suppliers = async () =>
+        Number(
+          (
+            (await scoped.execute(sql`select count(*)::int n from suppliers`)) as unknown as Array<{
+              n: number;
+            }>
+          )[0]!.n,
+        );
+      await seedDemo(scoped, logger);
+      expect(await suppliers()).toBeGreaterThan(0);
+      expect(await resetDemoOnce(scoped, 'r1', logger)).toBe(true);
+      expect(await suppliers()).toBe(0);
+      await bootstrap(scoped, { INITIAL_ADMIN_EMAIL: undefined, INITIAL_ADMIN_NAME: 'Admin' }, logger);
+      await seedDemo(scoped, logger);
+      expect(await resetDemoOnce(scoped, 'r1', logger)).toBe(false);
+      expect(await suppliers()).toBeGreaterThan(0);
+      throw new Rollback();
+    });
+    await expect(run).rejects.toBeInstanceOf(Rollback);
+  });
 });

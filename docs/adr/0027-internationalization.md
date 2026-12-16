@@ -48,7 +48,14 @@ The code stays written in Korean. The Korean text is the message id (gettext sty
 - Placeholders are numbered, so a translation can reorder them (`총 {0}건 · {1}/{2} 페이지` → `{0} total · page {1} of {2}`).
 - Numbers and dates use `intlLocale()` instead of a fixed `ko-KR`.
 - zod's own messages follow the request's locale (`z.config({ localeError })`).
-- `node scripts/i18n.mjs check` fails when Korean text in product code is not marked for translation, when a message has no English, or when a translation's placeholders differ from its id. CI runs it. Demo records and the seeded content libraries (contract clauses, evaluation templates, the ESG questionnaire) are data, not product text, and are excluded.
+- `node scripts/i18n.mjs check` fails when Korean text in product code is not marked for translation, when a message has no English, or when a translation's placeholders differ from its id. CI runs it.
+
+### Seeded content in the installation's language
+
+The content libraries (contract clauses and templates, evaluation templates, the ESG questionnaire), reference data (currencies, units, payment terms, categories) and the demo dataset become records people edit, so they are written once, in `DEFAULT_LOCALE`, when the database is seeded:
+
+- Their Korean source text goes through `t`/`tr` from `apps/server/src/i18n/content.ts`, which reads a separate catalog (`apps/server/src/i18n/content/en/*`, check scope `content`). Record names therefore never change how a product label reads.
+- Changing `DEFAULT_LOCALE` later does not rewrite existing records. A demo install can be emptied and seeded again once with `DEMO_RESET` (a new value per reset, together with `SEED_DEMO_ON_START`).
 
 ### Glossary (Korean → English)
 
@@ -58,6 +65,6 @@ The code stays written in Korean. The Korean text is the message id (gettext sty
 
 - Changing a Korean sentence changes its id: its translations must move with it. The check reports the new id as missing.
 - Text stored when it was written stays in the language of the person who caused it: audit summaries, notification titles already sent, and generated document titles (e.g. a CAR raised by a Korean buyer has a Korean title). Data people enter (supplier and item names, comments) is never translated.
-- The seeded libraries are Korean. A global installation authors its own clauses, templates and questionnaires, or loads translated ones.
+- The seeded libraries are written in the installation's language at first start; afterwards they are data. An installation in another language changes `DEFAULT_LOCALE` before its first start.
 - Adding a language means adding it to `LOCALES` and writing its catalogs; the check then reports every missing message.
 - Time zone and currency stay installation settings (`Asia/Seoul`, KRW reporting).

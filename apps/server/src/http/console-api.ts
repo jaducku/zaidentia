@@ -36,7 +36,7 @@ import { NotificationService } from '../modules/notifications/notification.servi
 import { appendAudit, recordAudit, verifyAuditChain } from '../platform/audit.js';
 import type { AppContext } from '../platform/context.js';
 import { isUniqueViolation } from '../platform/errors.js';
-import { toolTitle } from '../platform/i18n.js';
+import { defaultLocale, toolTitle } from '../platform/i18n.js';
 import { actorFrom, principalView, registerSessionAuth, requirePerm } from './session-auth.js';
 
 const userCreate = z.object({
@@ -289,6 +289,7 @@ export async function registerConsoleApi(
                 userType: input.userType,
                 supplierId: input.userType === 'supplier' ? input.supplierId : null,
                 department: input.department,
+                locale: defaultLocale(),
               })
               .returning({ id: users.id });
             if (input.roleIds.length) {

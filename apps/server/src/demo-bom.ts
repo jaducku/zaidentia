@@ -1,6 +1,7 @@
 import { bomHeaders, type Db, itemCategories, items, suppliers } from '@zaidentia/db';
 import type { Permission } from '@zaidentia/shared';
 import { eq, sql } from 'drizzle-orm';
+import { tr } from './i18n/content.js';
 import type { Logger } from './logger.js';
 import { type Actor, SYSTEM_ACTOR } from './modules/actor.js';
 import { AvlService } from './modules/masterdata/avl.service.js';
@@ -23,12 +24,12 @@ export async function seedDemoBomAvl(db: Db, logger: Logger) {
   if (anyBom) return;
   const byName = async (name: string) =>
     (await db.select({ id: items.id, code: items.code }).from(items).where(eq(items.name, name)).limit(1))[0];
-  const fg = await byName('산업용 제어기 ZC-100');
-  const bracket = await byName('브라켓 하우징');
-  const cover = await byName('커버 케이스 (사출)');
-  const bolt = await byName('육각볼트 M6x20');
-  const pcb = await byName('메인 PCB 어셈블리');
-  const steel = await byName('냉연강판');
+  const fg = await byName(tr('산업용 제어기 ZC-100'));
+  const bracket = await byName(tr('브라켓 하우징'));
+  const cover = await byName(tr('커버 케이스 (사출)'));
+  const bolt = await byName(tr('육각볼트 M6x20'));
+  const pcb = await byName(tr('메인 PCB 어셈블리'));
+  const steel = await byName(tr('냉연강판'));
   if (!fg || !bracket || !cover || !bolt || !pcb || !steel) {
     logger.info('demo BOM skipped: demo items not found');
     return;
@@ -37,14 +38,14 @@ export async function seedDemoBomAvl(db: Db, logger: Logger) {
     .select({ id: itemCategories.id })
     .from(itemCategories)
     .where(eq(itemCategories.code, 'CP-MCH'));
-  let housing = await byName('제어기 하우징 ASSY');
+  let housing = await byName(tr('제어기 하우징 ASSY'));
   if (!housing) {
     [housing] = await db
       .insert(items)
       .values({
         code: await nextNumber(db, 'item:semi', { prefix: itemPrefix('semi'), pad: 7 }),
-        name: '제어기 하우징 ASSY',
-        spec: '브라켓 + 판금 커버 조립',
+        name: tr('제어기 하우징 ASSY'),
+        spec: tr('브라켓 + 판금 커버 조립'),
         itemType: 'semi',
         categoryId: mch?.id,
         uom: 'EA',
@@ -62,20 +63,26 @@ export async function seedDemoBomAvl(db: Db, logger: Logger) {
       baseQty: 1,
       lines: [
         { itemId: bracket.id, qty: 2, scrapPct: 0, procurement: 'buy' },
-        { itemId: steel.id, qty: 0.05, scrapPct: 5, procurement: 'consigned', remark: '판금 커버용 사급' },
+        {
+          itemId: steel.id,
+          qty: 0.05,
+          scrapPct: 5,
+          procurement: 'consigned',
+          remark: tr('판금 커버용 사급'),
+        },
         { itemId: bolt.id, qty: 4, scrapPct: 2, procurement: 'buy' },
       ],
     },
     SEED_ACTOR,
   );
-  await bom.release(sa.header.id, '데모 초기 데이터', SEED_ACTOR);
+  await bom.release(sa.header.id, tr('데모 초기 데이터'), SEED_ACTOR);
   const a = await bom.create(
     {
       itemId: fg.id,
       bomType: 'manufacturing',
       revision: 'A',
       baseQty: 1,
-      description: '산업용 제어기 표준 사양',
+      description: tr('산업용 제어기 표준 사양'),
       lines: [
         { itemId: housing!.id, qty: 1, scrapPct: 0, procurement: 'make' },
         { itemId: pcb.id, qty: 1, scrapPct: 0, procurement: 'buy', position: 'U1' },
@@ -85,13 +92,13 @@ export async function seedDemoBomAvl(db: Db, logger: Logger) {
     },
     SEED_ACTOR,
   );
-  await bom.release(a.header.id, '데모 초기 데이터', SEED_ACTOR);
+  await bom.release(a.header.id, tr('데모 초기 데이터'), SEED_ACTOR);
   const b = await bom.revise(
     {
       fromBomId: a.header.id,
       revision: 'B',
       ecoNo: 'ECO-2026-001',
-      changeReason: '방수 강화: 체결 볼트 4→6개',
+      changeReason: tr('방수 강화: 체결 볼트 4→6개'),
     },
     SEED_ACTOR,
   );
@@ -106,10 +113,10 @@ export async function seedDemoBomAvl(db: Db, logger: Logger) {
         .from(suppliers)
         .where(eq(suppliers.name, name))
     )[0];
-  const daehan = await sup('대한정밀(주)');
-  const sejin = await sup('세진사출');
-  const hanbit = await sup('한빛전자부품(주)');
-  const dongyang = await sup('동양스틸');
+  const daehan = await sup(tr('대한정밀(주)'));
+  const sejin = await sup(tr('세진사출'));
+  const hanbit = await sup(tr('한빛전자부품(주)'));
+  const dongyang = await sup(tr('동양스틸'));
   const avl = new AvlService(db);
   const approve = async (
     supplier: { id: string; status: string } | undefined,
@@ -120,7 +127,7 @@ export async function seedDemoBomAvl(db: Db, logger: Logger) {
     if (!supplier) return;
     const e = await avl.upsert({ supplierId: supplier.id, ...target, ...terms } as never, SEED_ACTOR);
     if (approveIt && supplier.status === 'approved')
-      await avl.changeStatus(e.id, 'approved', '데모 초기 데이터', SEED_ACTOR);
+      await avl.changeStatus(e.id, 'approved', tr('데모 초기 데이터'), SEED_ACTOR);
   };
   await approve(daehan, { itemId: bracket.id }, { priority: 1, sharePct: 100, leadTimeDays: 14, moq: 100 });
   await approve(sejin, { itemId: cover.id }, { priority: 1, sharePct: 100, leadTimeDays: 21, moq: 500 });
@@ -133,7 +140,7 @@ export async function seedDemoBomAvl(db: Db, logger: Logger) {
   await approve(
     hanbit,
     { itemId: pcb.id },
-    { priority: 1, leadTimeDays: 30, note: '협력사 심사 진행 중' },
+    { priority: 1, leadTimeDays: 30, note: tr('협력사 심사 진행 중') },
     false,
   );
   const [n] = await db.select({ n: sql<number>`count(*)::int` }).from(bomHeaders);

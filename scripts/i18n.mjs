@@ -33,8 +33,24 @@ export const SCOPES = {
   },
   server: {
     sources: ['apps/server/src'],
-    exclude: ['apps/server/src/demo/', 'apps/server/src/demo-bom.ts', '/library.ts'],
+    exclude: [
+      'apps/server/src/demo/',
+      'apps/server/src/demo-bom.ts',
+      '/library.ts',
+      'apps/server/src/i18n/content',
+    ],
     catalogs: ['packages/shared/src/i18n/en.ts', 'apps/server/src/i18n/en'],
+  },
+  /** Seeded libraries and demo data, stored in the installation's language (`i18n/content.ts`). */
+  content: {
+    sources: [
+      'apps/server/src/demo',
+      'apps/server/src/demo-bom.ts',
+      'apps/server/src/modules/contracts/library.ts',
+      'apps/server/src/modules/evaluation/library.ts',
+      'apps/server/src/modules/risk/library.ts',
+    ],
+    catalogs: ['apps/server/src/i18n/content/en'],
   },
   'mcp-ui': {
     sources: ['apps/mcp-ui/src'],
@@ -94,6 +110,12 @@ const ZOD_MESSAGE_METHODS = new Set([
 ]);
 
 function walkFiles(dir, out = []) {
+  if (/\.(ts|tsx)$/.test(dir)) {
+    try {
+      if (statSync(dir).isFile()) out.push(dir);
+    } catch {}
+    return out;
+  }
   let entries;
   try {
     entries = readdirSync(dir);

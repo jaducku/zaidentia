@@ -702,8 +702,13 @@ export async function seedApprovalPolicies(db: DbOrTx) {
       .from(approvalPolicies)
       .where(eq(approvalPolicies.subjectType, subjectType));
     if ((existing?.n ?? 0) > 0) continue;
-    await db
-      .insert(approvalPolicies)
-      .values(DEFAULT_APPROVAL_POLICIES.filter((p) => p.subjectType === subjectType));
+    await db.insert(approvalPolicies).values(
+      // Stored in the installation's language (the current locale when seeding).
+      DEFAULT_APPROVAL_POLICIES.filter((p) => p.subjectType === subjectType).map((p) => ({
+        ...p,
+        name: tr(p.name),
+        steps: p.steps.map((s) => ({ ...s, label: tr(s.label) })),
+      })),
+    );
   }
 }

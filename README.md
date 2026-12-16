@@ -43,7 +43,8 @@ pnpm --filter @zaidentia/server dev
 years of history up to the day it runs — orders, receipts, inspections and NCRs, RFx and auctions, contracts,
 evaluations, corrective actions, PPAP, ESG and risk — plus work in flight (pending approvals, open requests).
 It is written once, in one transaction (`apps/server/src/demo/`); on a server it goes in after start-up. All
-company names are made up. Demo staff have no IdP account, and supplier contacts get a password with
+company names are made up. It is written in `DEFAULT_LOCALE` (Korean or English); to seed a demo install again, for example in
+another language, set a new `DEMO_RESET` value. Demo staff have no IdP account, and supplier contacts get a password with
 `cli portal:reset-password <email>`.
 
 - MCP endpoint: `http://localhost:3000/mcp`. Claude and ChatGPT require a public HTTPS URL; use a tunnel for testing.

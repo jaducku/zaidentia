@@ -2,23 +2,57 @@
  * Demo catalogue for an IT-hardware OEM (notebooks and rack servers): the supply base, the
  * parts, who supplies what at which price, and the product structures. Every company here is
  * fictional; names only follow the regions and commodities of a real PC/server supply chain.
+ *
+ * Texts are written in Korean (marked with `msg`) and read in the installation's language: each
+ * exported table is a view that translates its texts with the content catalog when it is read, at
+ * seed time (the locale is not configured yet when this module loads).
  */
+import { currentLocale, msg } from '@zaidentia/shared/i18n';
+import { tr } from '../i18n/content.js';
+
+const HANGUL = /[\uAC00-\uD7A3]/;
+
+function localize<T>(value: T): T {
+  if (typeof value === 'string') return (HANGUL.test(value) ? tr(value) : value) as T;
+  if (Array.isArray(value)) return value.map(localize) as T;
+  if (value && typeof value === 'object')
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, localize(v)])) as T;
+  return value;
+}
+
+/** The table with its texts in the current locale (built once per locale). */
+function localized<T extends object>(source: T): T {
+  const views = new Map<string, T>();
+  const view = () => {
+    const locale = currentLocale();
+    let v = views.get(locale);
+    if (!v) {
+      v = localize(source);
+      views.set(locale, v);
+    }
+    return v;
+  };
+  return new Proxy(source, {
+    get: (_target, key) => Reflect.get(view(), key),
+    has: (_target, key) => Reflect.has(view(), key),
+  });
+}
 
 export type ItemType = 'raw' | 'component' | 'semi' | 'finished' | 'service' | 'mro';
 
-export const DEMO_CATEGORIES: Array<{ code: string; name: string; parent?: string }> = [
-  { code: 'FG', name: '완제품' },
-  { code: 'FG-NB', name: '노트북', parent: 'FG' },
-  { code: 'FG-SVR', name: '서버', parent: 'FG' },
-  { code: 'CP-SEM', name: '반도체 (CPU/GPU/IC)', parent: 'CP' },
-  { code: 'CP-MEM', name: '메모리/스토리지', parent: 'CP' },
-  { code: 'CP-DSP', name: '디스플레이', parent: 'CP' },
-  { code: 'CP-PWR', name: '전원/배터리', parent: 'CP' },
-  { code: 'CP-THM', name: '방열/쿨링', parent: 'CP' },
-  { code: 'CP-INP', name: '입력장치/카메라/음향', parent: 'CP' },
-  { code: 'CP-CON', name: '커넥터/케이블', parent: 'CP' },
-  { code: 'SV-EMS', name: 'ODM/EMS 조립', parent: 'SV' },
-];
+export const DEMO_CATEGORIES: Array<{ code: string; name: string; parent?: string }> = localized([
+  { code: 'FG', name: msg('완제품') },
+  { code: 'FG-NB', name: msg('노트북'), parent: 'FG' },
+  { code: 'FG-SVR', name: msg('서버'), parent: 'FG' },
+  { code: 'CP-SEM', name: msg('반도체 (CPU/GPU/IC)'), parent: 'CP' },
+  { code: 'CP-MEM', name: msg('메모리/스토리지'), parent: 'CP' },
+  { code: 'CP-DSP', name: msg('디스플레이'), parent: 'CP' },
+  { code: 'CP-PWR', name: msg('전원/배터리'), parent: 'CP' },
+  { code: 'CP-THM', name: msg('방열/쿨링'), parent: 'CP' },
+  { code: 'CP-INP', name: msg('입력장치/카메라/음향'), parent: 'CP' },
+  { code: 'CP-CON', name: msg('커넥터/케이블'), parent: 'CP' },
+  { code: 'SV-EMS', name: msg('ODM/EMS 조립'), parent: 'SV' },
+]);
 
 export interface DemoSupplier {
   key: string;
@@ -54,7 +88,7 @@ export interface DemoSupplier {
 
 const s = (v: DemoSupplier) => v;
 
-export const DEMO_SUPPLIERS: DemoSupplier[] = [
+export const DEMO_SUPPLIERS: DemoSupplier[] = localized([
   s({
     key: 'formosa',
     name: 'Formosa Compute ODM Corp.',
@@ -67,7 +101,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'approved',
     cats: ['SV-EMS', 'CP-PCB'],
-    memo: '노트북 ODM (JDM). 쿤산·충칭·하이퐁 3개 생산 거점. 14/16형 비즈니스 노트북 L10 조립 주력.',
+    memo: msg('노트북 ODM (JDM). 쿤산·충칭·하이퐁 3개 생산 거점. 14/16형 비즈니스 노트북 L10 조립 주력.'),
     contact: { name: 'Lin Chia-Hui', title: 'Account Director', local: 'chiahui.lin' },
     otd: 0.96,
     lotReject: 0.01,
@@ -91,7 +125,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'approved',
     cats: ['SV-EMS', 'CP-MCH'],
-    memo: '서버 섀시 판금 및 L6~L10 랙 통합. 멕시코 과달라하라 2공장 2027년 가동 예정 (China+1).',
+    memo: msg('서버 섀시 판금 및 L6~L10 랙 통합. 멕시코 과달라하라 2공장 2027년 가동 예정 (China+1).'),
     contact: { name: 'Wang Lei', title: 'Program Manager', local: 'lei.wang' },
     otd: 0.9,
     lotReject: 0.03,
@@ -115,7 +149,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'approved',
     cats: ['SV-EMS', 'CP-PCB'],
-    memo: '메인보드 SMT/PBA 전문 EMS. 중국 외 생산 비중 확대를 위한 전략 거점.',
+    memo: msg('메인보드 SMT/PBA 전문 EMS. 중국 외 생산 비중 확대를 위한 전략 거점.'),
     contact: { name: 'Nurul Aisyah', title: 'Customer Program Lead', local: 'nurul.aisyah' },
     otd: 0.93,
     lotReject: 0.02,
@@ -139,7 +173,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'approved',
     cats: ['CP-SEM'],
-    memo: 'x86 프로세서 단독 공급원 (모바일·서버). 분기별 할당(allocation) 협의, 리드타임 12~16주.',
+    memo: msg('x86 프로세서 단독 공급원 (모바일·서버). 분기별 할당(allocation) 협의, 리드타임 12~16주.'),
     contact: { name: 'Sarah Whitfield', title: 'Global Account Manager', local: 'sarah.whitfield' },
     otd: 0.97,
     lotReject: 0.002,
@@ -163,7 +197,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'approved',
     cats: ['CP-SEM'],
-    memo: '외장 GPU 단독 공급원. AI 수요로 공급 타이트, 선적 지연 모니터링 필요.',
+    memo: msg('외장 GPU 단독 공급원. AI 수요로 공급 타이트, 선적 지연 모니터링 필요.'),
     contact: { name: 'Daniel Ortiz', title: 'OEM Sales Manager', local: 'daniel.ortiz' },
     otd: 0.84,
     lotReject: 0.004,
@@ -177,18 +211,18 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
   }),
   s({
     key: 'hanul',
-    name: '한울반도체(주)',
+    name: msg('한울반도체(주)'),
     bizRegNo: '124-81-00998',
-    ceo: '윤재호',
+    ceo: msg('윤재호'),
     country: 'KR',
-    address: '경기도 화성시 삼성전자로 1-12',
+    address: msg('경기도 화성시 삼성전자로 1-12'),
     phone: '031-555-0101',
     domain: 'hanul-semi.example',
     currency: 'USD',
     status: 'approved',
     cats: ['CP-MEM', 'CP-SEM'],
-    memo: 'DRAM·NAND·SSD 주 공급원. 장기공급계약(LTA) 체결, 분기 단가 연동.',
-    contact: { name: '서민정', title: '글로벌영업팀 책임', local: 'mj.seo' },
+    memo: msg('DRAM·NAND·SSD 주 공급원. 장기공급계약(LTA) 체결, 분기 단가 연동.'),
+    contact: { name: msg('서민정'), title: msg('글로벌영업팀 책임'), local: 'mj.seo' },
     otd: 0.98,
     lotReject: 0.003,
     certs: ['iso9001', 'iso14001', 'iso45001', 'iatf16949'],
@@ -211,7 +245,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'approved',
     cats: ['CP-MEM'],
-    memo: 'DRAM·SSD 2원화 공급원. 싱가포르·대만 팹.',
+    memo: msg('DRAM·SSD 2원화 공급원. 싱가포르·대만 팹.'),
     contact: { name: 'Emily Chen', title: 'Key Account Manager', local: 'emily.chen' },
     otd: 0.94,
     lotReject: 0.006,
@@ -235,7 +269,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'approved',
     cats: ['CP-SEM'],
-    memo: 'BMC·EC·USB-PD 컨트롤러 팹리스. 파운드리 1곳 의존 (지정학 리스크 모니터링).',
+    memo: msg('BMC·EC·USB-PD 컨트롤러 팹리스. 파운드리 1곳 의존 (지정학 리스크 모니터링).'),
     contact: { name: 'Tsai Yu-Ting', title: 'Sales Manager', local: 'yuting.tsai' },
     otd: 0.92,
     lotReject: 0.005,
@@ -259,7 +293,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'approved',
     cats: ['CP-SEM', 'CP-ELE'],
-    memo: '서버 NIC(OCP 3.0)·Wi-Fi 7 모듈.',
+    memo: msg('서버 NIC(OCP 3.0)·Wi-Fi 7 모듈.'),
     contact: { name: 'Jason Park', title: 'Regional Sales Director', local: 'jason.park' },
     otd: 0.93,
     lotReject: 0.006,
@@ -283,7 +317,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'approved',
     cats: ['CP-MEM'],
-    memo: '엔터프라이즈 HDD. 태국 코랏 공장 생산 (홍수 리스크 지역).',
+    memo: msg('엔터프라이즈 HDD. 태국 코랏 공장 생산 (홍수 리스크 지역).'),
     contact: { name: 'Grace Tan', title: 'OEM Account Manager', local: 'grace.tan' },
     otd: 0.91,
     lotReject: 0.008,
@@ -297,18 +331,18 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
   }),
   s({
     key: 'saehan',
-    name: '새한디스플레이(주)',
+    name: msg('새한디스플레이(주)'),
     bizRegNo: '134-86-24107',
-    ceo: '강동원',
+    ceo: msg('강동원'),
     country: 'KR',
-    address: '경기도 파주시 월롱면 엘씨디로 245',
+    address: msg('경기도 파주시 월롱면 엘씨디로 245'),
     phone: '031-555-0122',
     domain: 'saehan-display.example',
     currency: 'USD',
     status: 'approved',
     cats: ['CP-DSP'],
-    memo: 'OLED·고해상도 LCD 패널. 14형 2.8K OLED 단독 공급.',
-    contact: { name: '한지수', title: 'IT영업팀 팀장', local: 'jisoo.han' },
+    memo: msg('OLED·고해상도 LCD 패널. 14형 2.8K OLED 단독 공급.'),
+    contact: { name: msg('한지수'), title: msg('IT영업팀 팀장'), local: 'jisoo.han' },
     otd: 0.95,
     lotReject: 0.008,
     certs: ['iso9001', 'iso14001', 'iso45001'],
@@ -331,7 +365,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'approved',
     cats: ['CP-DSP'],
-    memo: 'LCD 패널 (IPS). 가격 경쟁력 우수, 휘점·빛샘 불량 이력 있음.',
+    memo: msg('LCD 패널 (IPS). 가격 경쟁력 우수, 휘점·빛샘 불량 이력 있음.'),
     contact: { name: 'Zhao Min', title: 'Key Account Manager', local: 'min.zhao' },
     otd: 0.9,
     lotReject: 0.025,
@@ -355,7 +389,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'approved',
     cats: ['CP-PWR'],
-    memo: '서버 PSU(80 PLUS Platinum/Titanium)·USB-C 어댑터. 태국 2공장 보유.',
+    memo: msg('서버 PSU(80 PLUS Platinum/Titanium)·USB-C 어댑터. 태국 2공장 보유.'),
     contact: { name: 'Wu Pei-Shan', title: 'Sales Director', local: 'peishan.wu' },
     otd: 0.96,
     lotReject: 0.006,
@@ -379,7 +413,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'approved',
     cats: ['CP-PWR'],
-    memo: 'USB-C 어댑터 2원화 공급원. 최근 출력 리플·절연 불량 다발, 납기 지연. 집중 관리 대상.',
+    memo: msg('USB-C 어댑터 2원화 공급원. 최근 출력 리플·절연 불량 다발, 납기 지연. 집중 관리 대상.'),
     contact: { name: 'Li Xiaoyan', title: 'Sales Manager', local: 'xiaoyan.li' },
     otd: 0.72,
     lotReject: 0.12,
@@ -403,7 +437,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'approved',
     cats: ['CP-PWR'],
-    memo: '리튬폴리머 배터리 팩. 코발트 제련소 정보 일부 미확인 (분쟁광물 실사 보완 요청 중).',
+    memo: msg('리튬폴리머 배터리 팩. 코발트 제련소 정보 일부 미확인 (분쟁광물 실사 보완 요청 중).'),
     contact: { name: 'Huang Jing', title: 'Account Manager', local: 'jing.huang' },
     otd: 0.88,
     lotReject: 0.03,
@@ -417,18 +451,18 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
   }),
   s({
     key: 'nuri',
-    name: '누리에너지솔루션(주)',
+    name: msg('누리에너지솔루션(주)'),
     bizRegNo: '312-86-51829',
-    ceo: '오세훈',
+    ceo: msg('오세훈'),
     country: 'KR',
-    address: '충청남도 천안시 서북구 직산읍 4산단5길 31',
+    address: msg('충청남도 천안시 서북구 직산읍 4산단5길 31'),
     phone: '041-555-0145',
     domain: 'nuri-energy.example',
     currency: 'USD',
     status: 'approved',
     cats: ['CP-PWR'],
-    memo: '배터리 셀·팩 일괄 생산. 86Wh 대용량 팩 단독 공급.',
-    contact: { name: '임수빈', title: '해외영업팀 과장', local: 'subin.lim' },
+    memo: msg('배터리 셀·팩 일괄 생산. 86Wh 대용량 팩 단독 공급.'),
+    contact: { name: msg('임수빈'), title: msg('해외영업팀 과장'), local: 'subin.lim' },
     otd: 0.95,
     lotReject: 0.008,
     certs: ['iso9001', 'iso14001', 'iso45001'],
@@ -451,7 +485,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'approved',
     cats: ['CP-MCH'],
-    memo: '노트북 A/C/D 커버 (Al CNC·Mg-Al 다이캐스팅·아노다이징). 외관 불량 변동 큼.',
+    memo: msg('노트북 A/C/D 커버 (Al CNC·Mg-Al 다이캐스팅·아노다이징). 외관 불량 변동 큼.'),
     contact: { name: 'Sun Yan', title: 'Project Manager', local: 'yan.sun' },
     otd: 0.87,
     lotReject: 0.05,
@@ -475,7 +509,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'approved',
     cats: ['CP-MCH'],
-    memo: '노트북 힌지 (MIM·토크 힌지). 단독 공급원 — 2원화 검토 대상.',
+    memo: msg('노트북 힌지 (MIM·토크 힌지). 단독 공급원 — 2원화 검토 대상.'),
     contact: { name: 'Zhou Ting', title: 'Sales Engineer', local: 'ting.zhou' },
     otd: 0.94,
     lotReject: 0.015,
@@ -499,7 +533,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'approved',
     cats: ['CP-THM'],
-    memo: '히트파이프·베이퍼챔버 열모듈, 서버 팬·히트싱크. 충칭 공장 생산.',
+    memo: msg('히트파이프·베이퍼챔버 열모듈, 서버 팬·히트싱크. 충칭 공장 생산.'),
     contact: { name: 'Lee Shu-Fen', title: 'Account Manager', local: 'shufen.lee' },
     otd: 0.93,
     lotReject: 0.012,
@@ -523,7 +557,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'approved',
     cats: ['CP-INJ'],
-    memo: 'LCD 베젤 등 사출품. 베트남 이관 초기라 색차·웰드라인 불량 개선 중.',
+    memo: msg('LCD 베젤 등 사출품. 베트남 이관 초기라 색차·웰드라인 불량 개선 중.'),
     contact: { name: 'Tran Thi Mai', title: 'Customer Service Manager', local: 'mai.tran' },
     otd: 0.82,
     lotReject: 0.08,
@@ -547,7 +581,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'approved',
     cats: ['CP-INP'],
-    memo: '백라이트 키보드·글래스 터치패드. 태국 공장 병행 생산.',
+    memo: msg('백라이트 키보드·글래스 터치패드. 태국 공장 병행 생산.'),
     contact: { name: 'Gao Wen', title: 'Key Account Manager', local: 'wen.gao' },
     otd: 0.94,
     lotReject: 0.015,
@@ -571,7 +605,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'approved',
     cats: ['CP-INP'],
-    memo: 'FHD IR 카메라 모듈·스피커 모듈.',
+    memo: msg('FHD IR 카메라 모듈·스피커 모듈.'),
     contact: { name: 'Xie Fang', title: 'Sales Manager', local: 'fang.xie' },
     otd: 0.92,
     lotReject: 0.02,
@@ -585,18 +619,18 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
   }),
   s({
     key: 'daesung',
-    name: '대성써키트(주)',
+    name: msg('대성써키트(주)'),
     bizRegNo: '134-81-03692',
-    ceo: '배종민',
+    ceo: msg('배종민'),
     country: 'KR',
-    address: '경기도 안산시 단원구 산단로 163번길 65',
+    address: msg('경기도 안산시 단원구 산단로 163번길 65'),
     phone: '031-555-0167',
     domain: 'daesung-circuit.example',
     currency: 'KRW',
     status: 'approved',
     cats: ['CP-PCB'],
-    memo: 'HDI·고다층 PCB (노트북 10층, 서버 16층).',
-    contact: { name: '노현우', title: '영업1팀 차장', local: 'hw.noh' },
+    memo: msg('HDI·고다층 PCB (노트북 10층, 서버 16층).'),
+    contact: { name: msg('노현우'), title: msg('영업1팀 차장'), local: 'hw.noh' },
     otd: 0.93,
     lotReject: 0.015,
     certs: ['iso9001', 'iso14001', 'iatf16949'],
@@ -605,7 +639,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     esg: 'mid',
     rating: 4,
     paymentTerms: 'NET60',
-    deliveryTerms: '당사 지정 장소 도착도',
+    deliveryTerms: msg('당사 지정 장소 도착도'),
   }),
   s({
     key: 'tokai',
@@ -619,7 +653,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'approved',
     cats: ['CP-CON'],
-    memo: 'USB-C·M.2·DDR5 소켓 등 고속 커넥터, eDP 케이블.',
+    memo: msg('USB-C·M.2·DDR5 소켓 등 고속 커넥터, eDP 케이블.'),
     contact: { name: 'Tanaka Yuki', title: 'Overseas Sales Section Chief', local: 'yuki.tanaka' },
     otd: 0.98,
     lotReject: 0.003,
@@ -633,18 +667,18 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
   }),
   s({
     key: 'greenpack',
-    name: '그린팩솔루션(주)',
+    name: msg('그린팩솔루션(주)'),
     bizRegNo: '135-81-76240',
-    ceo: '문경아',
+    ceo: msg('문경아'),
     country: 'KR',
-    address: '경기도 평택시 포승읍 평택항로 268번길 121',
+    address: msg('경기도 평택시 포승읍 평택항로 268번길 121'),
     phone: '031-555-0193',
     domain: 'greenpack.example',
     currency: 'KRW',
     status: 'approved',
     cats: ['PKG'],
-    memo: '펄프몰드 완충재·골판지 박스. 플라스틱 프리 포장 전환 파트너 (재생 소재 100%).',
-    contact: { name: '차은호', title: '영업팀 대리', local: 'eunho.cha' },
+    memo: msg('펄프몰드 완충재·골판지 박스. 플라스틱 프리 포장 전환 파트너 (재생 소재 100%).'),
+    contact: { name: msg('차은호'), title: msg('영업팀 대리'), local: 'eunho.cha' },
     otd: 0.97,
     lotReject: 0.01,
     certs: ['iso9001', 'iso14001'],
@@ -653,7 +687,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     esg: 'high',
     rating: 4,
     paymentTerms: 'NET30',
-    deliveryTerms: '당사 지정 장소 도착도',
+    deliveryTerms: msg('당사 지정 장소 도착도'),
   }),
   // ---- not (yet) qualified
   s({
@@ -668,7 +702,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'pending',
     cats: ['SV-EMS', 'CP-PCB'],
-    memo: '인도 PBA EMS. 생산지 다변화(India PLI) 후보 — 등록 심사 중.',
+    memo: msg('인도 PBA EMS. 생산지 다변화(India PLI) 후보 — 등록 심사 중.'),
     contact: { name: 'Deepa Nair', title: 'Business Development Head', local: 'deepa.nair' },
     otd: 0.9,
     lotReject: 0.02,
@@ -692,7 +726,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'pending',
     cats: ['CP-MCH'],
-    memo: '힌지·브라켓 프레스/MIM. 힌지 2원화 후보 — 서류 보완 요청 중.',
+    memo: msg('힌지·브라켓 프레스/MIM. 힌지 2원화 후보 — 서류 보완 요청 중.'),
     contact: { name: 'Le Thi Huong', title: 'Sales Manager', local: 'huong.le' },
     otd: 0.9,
     lotReject: 0.02,
@@ -716,7 +750,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'prospect',
     cats: ['CP-CON'],
-    memo: 'eDP·FFC 케이블 잠재 공급원. 전시회 접촉, 포털 등록 초대 발송.',
+    memo: msg('eDP·FFC 케이블 잠재 공급원. 전시회 접촉, 포털 등록 초대 발송.'),
     contact: { name: 'Peng Li', title: 'Export Sales', local: 'li.peng' },
     otd: 0.9,
     lotReject: 0.02,
@@ -740,7 +774,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     currency: 'USD',
     status: 'blocked',
     cats: ['CP-SEM'],
-    memo: '브로커(스팟 구매). 재마킹 의심 IC 납품으로 거래 차단 — 위조부품 방지 정책 위반.',
+    memo: msg('브로커(스팟 구매). 재마킹 의심 IC 납품으로 거래 차단 — 위조부품 방지 정책 위반.'),
     contact: { name: 'Fang Jun', title: 'General Manager', local: 'jun.fang' },
     otd: 0.7,
     lotReject: 0.3,
@@ -752,7 +786,7 @@ export const DEMO_SUPPLIERS: DemoSupplier[] = [
     paymentTerms: 'CASH',
     deliveryTerms: 'EXW Shenzhen',
   }),
-];
+]);
 
 /** Suppliers that already exist in the base demo; enriched and woven into the story. */
 export const LEGACY_SUPPLIERS: Record<
@@ -765,14 +799,14 @@ export const LEGACY_SUPPLIERS: Record<
     memo: string;
     contact: DemoSupplier['contact'];
   }
-> = {
+> = localized({
   daehan: {
-    name: '대한정밀(주)',
-    address: '경기도 시흥시 공단1대로 244',
+    name: msg('대한정밀(주)'),
+    address: msg('경기도 시흥시 공단1대로 244'),
     phone: '031-555-0131',
     domain: 'daehan-precision.example',
-    memo: '서버 레일 키트·드라이브 캐리어 등 정밀 가공·프레스 부품.',
-    contact: { name: '김도윤', title: '영업부 부장', local: 'dy.kim' },
+    memo: msg('서버 레일 키트·드라이브 캐리어 등 정밀 가공·프레스 부품.'),
+    contact: { name: msg('김도윤'), title: msg('영업부 부장'), local: 'dy.kim' },
     otd: 0.96,
     lotReject: 0.01,
     certs: ['iso9001', 'iso14001'],
@@ -782,12 +816,12 @@ export const LEGACY_SUPPLIERS: Record<
     rating: 4,
   },
   sejin: {
-    name: '세진사출',
-    address: '인천광역시 남동구 남동서로 198',
+    name: msg('세진사출'),
+    address: msg('인천광역시 남동구 남동서로 198'),
     phone: '032-555-0158',
     domain: 'sejin-molding.example',
-    memo: '서버 프론트 베젤 등 대형 사출품.',
-    contact: { name: '이하준', title: '대표', local: 'hj.lee' },
+    memo: msg('서버 프론트 베젤 등 대형 사출품.'),
+    contact: { name: msg('이하준'), title: msg('대표'), local: 'hj.lee' },
     otd: 0.89,
     lotReject: 0.03,
     certs: ['iso9001'],
@@ -797,12 +831,12 @@ export const LEGACY_SUPPLIERS: Record<
     rating: 3,
   },
   dongyang: {
-    name: '동양스틸',
-    address: '충청남도 당진시 송악읍 북부산업로 1228',
+    name: msg('동양스틸'),
+    address: msg('충청남도 당진시 송악읍 북부산업로 1228'),
     phone: '041-555-0116',
     domain: 'dongyang-steel.example',
-    memo: '서버 섀시용 냉연·아연도금 강판 (사급 자재).',
-    contact: { name: '최서연', title: '영업팀 과장', local: 'sy.choi' },
+    memo: msg('서버 섀시용 냉연·아연도금 강판 (사급 자재).'),
+    contact: { name: msg('최서연'), title: msg('영업팀 과장'), local: 'sy.choi' },
     otd: 0.97,
     lotReject: 0.005,
     certs: ['iso9001', 'iso14001', 'iso45001'],
@@ -811,7 +845,7 @@ export const LEGACY_SUPPLIERS: Record<
     esg: 'mid',
     rating: 4,
   },
-};
+});
 
 export interface DemoItem {
   key: string;
@@ -827,12 +861,12 @@ export interface DemoItem {
   existing?: string;
 }
 
-export const DEMO_ITEMS: DemoItem[] = [
+export const DEMO_ITEMS: DemoItem[] = localized([
   // ---- finished goods
   {
     key: 'NB14',
-    name: '비즈니스 노트북 14형 ZB-7450',
-    spec: 'Core Ultra 7급, 16GB DDR5, 512GB NVMe, 14" FHD+, 54Wh',
+    name: msg('비즈니스 노트북 14형 ZB-7450'),
+    spec: msg('Core Ultra 7급, 16GB DDR5, 512GB NVMe, 14" FHD+, 54Wh'),
     type: 'finished',
     cat: 'FG-NB',
     uom: 'EA',
@@ -840,8 +874,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'NB16',
-    name: '비즈니스 노트북 16형 ZB-7650',
-    spec: 'Core Ultra 9급, 32GB DDR5, 1TB NVMe, 16" FHD+, dGPU 8GB, 86Wh',
+    name: msg('비즈니스 노트북 16형 ZB-7650'),
+    spec: msg('Core Ultra 9급, 32GB DDR5, 1TB NVMe, 16" FHD+, dGPU 8GB, 86Wh'),
     type: 'finished',
     cat: 'FG-NB',
     uom: 'EA',
@@ -849,8 +883,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'SV2U',
-    name: '2U 랙 서버 ZR-760',
-    spec: '2소켓, DDR5 RDIMM 32슬롯, 24x 2.5" NVMe/SAS, 이중화 PSU 1400W',
+    name: msg('2U 랙 서버 ZR-760'),
+    spec: msg('2소켓, DDR5 RDIMM 32슬롯, 24x 2.5" NVMe/SAS, 이중화 PSU 1400W'),
     type: 'finished',
     cat: 'FG-SVR',
     uom: 'EA',
@@ -858,8 +892,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'SV1U',
-    name: '1U 랙 서버 ZR-660',
-    spec: '2소켓, DDR5 RDIMM 32슬롯, 10x 2.5" NVMe, 이중화 PSU 1100W',
+    name: msg('1U 랙 서버 ZR-660'),
+    spec: msg('2소켓, DDR5 RDIMM 32슬롯, 10x 2.5" NVMe, 이중화 PSU 1100W'),
     type: 'finished',
     cat: 'FG-SVR',
     uom: 'EA',
@@ -868,8 +902,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   // ---- sub-assemblies
   {
     key: 'NB14-MB',
-    name: '노트북 메인보드 PBA (ZB-7450)',
-    spec: '10층 HDI, CPU/EC/PD 실장, ICT·FCT 완료',
+    name: msg('노트북 메인보드 PBA (ZB-7450)'),
+    spec: msg('10층 HDI, CPU/EC/PD 실장, ICT·FCT 완료'),
     type: 'semi',
     cat: 'CP-PCB',
     uom: 'EA',
@@ -877,8 +911,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'NB14-LCM',
-    name: '노트북 LCD 모듈 ASSY 14형',
-    spec: 'A커버 + 패널 + 힌지 + 카메라 + eDP 케이블',
+    name: msg('노트북 LCD 모듈 ASSY 14형'),
+    spec: msg('A커버 + 패널 + 힌지 + 카메라 + eDP 케이블'),
     type: 'semi',
     cat: 'CP-DSP',
     uom: 'EA',
@@ -886,8 +920,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'NB14-BASE',
-    name: '노트북 베이스 ASSY 14형',
-    spec: 'C/D커버 + 키보드 + 터치패드 + 스피커 + 열모듈',
+    name: msg('노트북 베이스 ASSY 14형'),
+    spec: msg('C/D커버 + 키보드 + 터치패드 + 스피커 + 열모듈'),
     type: 'semi',
     cat: 'CP-MCH',
     uom: 'EA',
@@ -895,8 +929,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'SV2U-MB',
-    name: '서버 메인보드 PBA (ZR-760)',
-    spec: '16층, 2소켓, BMC/TPM/DIMM 소켓 실장',
+    name: msg('서버 메인보드 PBA (ZR-760)'),
+    spec: msg('16층, 2소켓, BMC/TPM/DIMM 소켓 실장'),
     type: 'semi',
     cat: 'CP-PCB',
     uom: 'EA',
@@ -904,8 +938,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'SV2U-CHS',
-    name: '서버 섀시 ASSY 2U',
-    spec: '판금 섀시 + 팬 월 + 레일 키트 + 프론트 베젤',
+    name: msg('서버 섀시 ASSY 2U'),
+    spec: msg('판금 섀시 + 팬 월 + 레일 키트 + 프론트 베젤'),
     type: 'semi',
     cat: 'CP-MCH',
     uom: 'EA',
@@ -914,8 +948,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   // ---- semiconductors
   {
     key: 'CPU-M7',
-    name: '모바일 프로세서 U7-165H',
-    spec: '16코어(6P+8E+2LP), 28W, BGA2049, NPU 내장',
+    name: msg('모바일 프로세서 U7-165H'),
+    spec: msg('16코어(6P+8E+2LP), 28W, BGA2049, NPU 내장'),
     type: 'component',
     cat: 'CP-SEM',
     uom: 'EA',
@@ -924,8 +958,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'CPU-M9',
-    name: '모바일 프로세서 U9-185H',
-    spec: '16코어(6P+8E+2LP), 45W, BGA2049, NPU 내장',
+    name: msg('모바일 프로세서 U9-185H'),
+    spec: msg('16코어(6P+8E+2LP), 45W, BGA2049, NPU 내장'),
     type: 'component',
     cat: 'CP-SEM',
     uom: 'EA',
@@ -934,8 +968,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'CPU-S32',
-    name: '서버 프로세서 XS-6538Y',
-    spec: '32코어/64스레드, 225W, LGA4677',
+    name: msg('서버 프로세서 XS-6538Y'),
+    spec: msg('32코어/64스레드, 225W, LGA4677'),
     type: 'component',
     cat: 'CP-SEM',
     uom: 'EA',
@@ -944,7 +978,7 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'GPU-M',
-    name: '모바일 외장 GPU VX-4060M',
+    name: msg('모바일 외장 GPU VX-4060M'),
     spec: '8GB GDDR6, 115W TGP, BGA',
     type: 'component',
     cat: 'CP-SEM',
@@ -955,7 +989,7 @@ export const DEMO_ITEMS: DemoItem[] = [
   {
     key: 'BMC',
     name: 'BMC SoC HC-2600',
-    spec: 'Arm Cortex-A7 듀얼, PCIe VGA, eSPI, Redfish 지원',
+    spec: msg('Arm Cortex-A7 듀얼, PCIe VGA, eSPI, Redfish 지원'),
     type: 'component',
     cat: 'CP-SEM',
     uom: 'EA',
@@ -964,8 +998,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'EC',
-    name: '임베디드 컨트롤러 HC-EC57',
-    spec: 'eSPI, 144-LQFP, 키보드/전원 시퀀스 제어',
+    name: msg('임베디드 컨트롤러 HC-EC57'),
+    spec: msg('eSPI, 144-LQFP, 키보드/전원 시퀀스 제어'),
     type: 'component',
     cat: 'CP-SEM',
     uom: 'EA',
@@ -974,8 +1008,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'PDC',
-    name: 'USB-C PD 컨트롤러 HC-PD31',
-    spec: 'USB PD 3.1 EPR, 듀얼 포트, QFN-48',
+    name: msg('USB-C PD 컨트롤러 HC-PD31'),
+    spec: msg('USB PD 3.1 EPR, 듀얼 포트, QFN-48'),
     type: 'component',
     cat: 'CP-SEM',
     uom: 'EA',
@@ -984,7 +1018,7 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'TPM',
-    name: 'TPM 2.0 보안 칩',
+    name: msg('TPM 2.0 보안 칩'),
     spec: 'TCG 2.0, FIPS 140-3, SPI, UQFN-32',
     type: 'component',
     cat: 'CP-SEM',
@@ -994,7 +1028,7 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'NIC25',
-    name: '25GbE 듀얼포트 NIC (OCP 3.0)',
+    name: msg('25GbE 듀얼포트 NIC (OCP 3.0)'),
     spec: 'SFP28 x2, SFF, RoCEv2, PCIe 4.0 x8',
     type: 'component',
     cat: 'CP-ELE',
@@ -1004,7 +1038,7 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'WIFI7',
-    name: 'Wi-Fi 7 + BT 5.4 모듈',
+    name: msg('Wi-Fi 7 + BT 5.4 모듈'),
     spec: 'M.2 2230, 2x2 BE, 320MHz',
     type: 'component',
     cat: 'CP-ELE',
@@ -1060,7 +1094,7 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'SSDU2',
-    name: '엔터프라이즈 NVMe SSD 1.92TB U.2',
+    name: msg('엔터프라이즈 NVMe SSD 1.92TB U.2'),
     spec: 'PCIe 4.0, 1 DWPD, PLP, 15mm',
     type: 'component',
     cat: 'CP-MEM',
@@ -1069,8 +1103,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'HDD12',
-    name: '엔터프라이즈 HDD 12TB 3.5"',
-    spec: '7.2K RPM, SAS 12Gb/s, 헬륨 충전, 512e',
+    name: msg('엔터프라이즈 HDD 12TB 3.5"'),
+    spec: msg('7.2K RPM, SAS 12Gb/s, 헬륨 충전, 512e'),
     type: 'component',
     cat: 'CP-MEM',
     uom: 'EA',
@@ -1080,7 +1114,7 @@ export const DEMO_ITEMS: DemoItem[] = [
   // ---- display
   {
     key: 'PNL14',
-    name: '14형 FHD+ IPS 패널',
+    name: msg('14형 FHD+ IPS 패널'),
     spec: '1920x1200, 300nit, 45% NTSC, 60Hz, eDP 1.4',
     type: 'component',
     cat: 'CP-DSP',
@@ -1089,17 +1123,17 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'PNL14O',
-    name: '14형 2.8K OLED 패널',
+    name: msg('14형 2.8K OLED 패널'),
     spec: '2880x1800, 400nit, DCI-P3 100%, 120Hz',
     type: 'component',
     cat: 'CP-DSP',
     uom: 'EA',
-    maker: '새한디스플레이',
+    maker: msg('새한디스플레이'),
     mpn: 'SH140QD-OL1',
   },
   {
     key: 'PNL16',
-    name: '16형 FHD+ IPS 패널',
+    name: msg('16형 FHD+ IPS 패널'),
     spec: '1920x1200, 300nit, 45% NTSC, 60Hz, eDP 1.4',
     type: 'component',
     cat: 'CP-DSP',
@@ -1109,7 +1143,7 @@ export const DEMO_ITEMS: DemoItem[] = [
   // ---- power
   {
     key: 'ADP65',
-    name: 'USB-C 어댑터 65W (GaN)',
+    name: msg('USB-C 어댑터 65W (GaN)'),
     spec: 'PD 3.0, 20V/3.25A, DoE Level VI',
     type: 'component',
     cat: 'CP-PWR',
@@ -1118,7 +1152,7 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'ADP100',
-    name: 'USB-C 어댑터 100W (GaN)',
+    name: msg('USB-C 어댑터 100W (GaN)'),
     spec: 'PD 3.1, 20V/5A, DoE Level VI',
     type: 'component',
     cat: 'CP-PWR',
@@ -1127,8 +1161,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'BAT54',
-    name: '배터리 팩 4셀 54Wh',
-    spec: '리튬폴리머, 15.2V, ExpressCharge',
+    name: msg('배터리 팩 4셀 54Wh'),
+    spec: msg('리튬폴리머, 15.2V, ExpressCharge'),
     type: 'component',
     cat: 'CP-PWR',
     uom: 'EA',
@@ -1136,8 +1170,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'BAT86',
-    name: '배터리 팩 6셀 86Wh',
-    spec: '리튬폴리머, 11.4V, ExpressCharge',
+    name: msg('배터리 팩 6셀 86Wh'),
+    spec: msg('리튬폴리머, 11.4V, ExpressCharge'),
     type: 'component',
     cat: 'CP-PWR',
     uom: 'EA',
@@ -1145,8 +1179,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'PSU1400',
-    name: '서버 PSU 1400W Platinum',
-    spec: 'CRPS, 80 PLUS Platinum, 핫스왑, 100-240VAC',
+    name: msg('서버 PSU 1400W Platinum'),
+    spec: msg('CRPS, 80 PLUS Platinum, 핫스왑, 100-240VAC'),
     type: 'component',
     cat: 'CP-PWR',
     uom: 'EA',
@@ -1155,8 +1189,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'PSU1100',
-    name: '서버 PSU 1100W Titanium',
-    spec: 'CRPS, 80 PLUS Titanium, 핫스왑, 100-240VAC',
+    name: msg('서버 PSU 1100W Titanium'),
+    spec: msg('CRPS, 80 PLUS Titanium, 핫스왑, 100-240VAC'),
     type: 'component',
     cat: 'CP-PWR',
     uom: 'EA',
@@ -1166,8 +1200,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   // ---- mechanical & thermal
   {
     key: 'ACOV14',
-    name: 'A 커버 14형 (LCD 백커버)',
-    spec: 'AL5052 CNC, 아노다이징 티타늄 그레이',
+    name: msg('A 커버 14형 (LCD 백커버)'),
+    spec: msg('AL5052 CNC, 아노다이징 티타늄 그레이'),
     type: 'component',
     cat: 'CP-MCH',
     uom: 'EA',
@@ -1175,8 +1209,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'CCOV14',
-    name: 'C 커버 14형 (팜레스트)',
-    spec: 'Mg-Al 다이캐스팅, 도장, 키보드 리브',
+    name: msg('C 커버 14형 (팜레스트)'),
+    spec: msg('Mg-Al 다이캐스팅, 도장, 키보드 리브'),
     type: 'component',
     cat: 'CP-MCH',
     uom: 'EA',
@@ -1184,8 +1218,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'DCOV14',
-    name: 'D 커버 14형 (하판)',
-    spec: 'AL5052 프레스, 아노다이징, 통풍구 가공',
+    name: msg('D 커버 14형 (하판)'),
+    spec: msg('AL5052 프레스, 아노다이징, 통풍구 가공'),
     type: 'component',
     cat: 'CP-MCH',
     uom: 'EA',
@@ -1193,8 +1227,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'COVSET16',
-    name: '16형 기구 세트 (A/C/D 커버)',
-    spec: 'AL5052 CNC + Mg-Al, 아노다이징',
+    name: msg('16형 기구 세트 (A/C/D 커버)'),
+    spec: msg('AL5052 CNC + Mg-Al, 아노다이징'),
     type: 'component',
     cat: 'CP-MCH',
     uom: 'SET',
@@ -1202,8 +1236,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'HINGE14',
-    name: '힌지 세트 14형 (L/R)',
-    spec: 'MIM, 토크 2.2±0.3 kgf·cm, 30,000회 내구',
+    name: msg('힌지 세트 14형 (L/R)'),
+    spec: msg('MIM, 토크 2.2±0.3 kgf·cm, 30,000회 내구'),
     type: 'component',
     cat: 'CP-MCH',
     uom: 'SET',
@@ -1211,8 +1245,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'HINGE16',
-    name: '힌지 세트 16형 (L/R)',
-    spec: 'MIM, 토크 3.0±0.3 kgf·cm, 30,000회 내구',
+    name: msg('힌지 세트 16형 (L/R)'),
+    spec: msg('MIM, 토크 3.0±0.3 kgf·cm, 30,000회 내구'),
     type: 'component',
     cat: 'CP-MCH',
     uom: 'SET',
@@ -1220,8 +1254,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'BEZEL14',
-    name: 'LCD 베젤 14형 (B 커버)',
-    spec: 'PC+ABS, 무광 블랙, 카메라 셔터 일체',
+    name: msg('LCD 베젤 14형 (B 커버)'),
+    spec: msg('PC+ABS, 무광 블랙, 카메라 셔터 일체'),
     type: 'component',
     cat: 'CP-INJ',
     uom: 'EA',
@@ -1229,8 +1263,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'THM14',
-    name: '열모듈 14형',
-    spec: '듀얼 히트파이프 + 단일 팬, 28W',
+    name: msg('열모듈 14형'),
+    spec: msg('듀얼 히트파이프 + 단일 팬, 28W'),
     type: 'component',
     cat: 'CP-THM',
     uom: 'EA',
@@ -1238,8 +1272,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'THM16',
-    name: '열모듈 16형',
-    spec: '베이퍼 챔버 + 듀얼 팬, 160W(CPU+GPU)',
+    name: msg('열모듈 16형'),
+    spec: msg('베이퍼 챔버 + 듀얼 팬, 160W(CPU+GPU)'),
     type: 'component',
     cat: 'CP-THM',
     uom: 'EA',
@@ -1247,8 +1281,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'HS2U',
-    name: '서버 CPU 히트싱크 2U',
-    spec: '히트파이프 4본, 225W, LGA4677 클립',
+    name: msg('서버 CPU 히트싱크 2U'),
+    spec: msg('히트파이프 4본, 225W, LGA4677 클립'),
     type: 'component',
     cat: 'CP-THM',
     uom: 'EA',
@@ -1256,7 +1290,7 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'FAN60',
-    name: '서버 핫스왑 팬 6038',
+    name: msg('서버 핫스왑 팬 6038'),
     spec: '60x60x38mm, 12V, 21,000RPM, PWM',
     type: 'component',
     cat: 'CP-THM',
@@ -1265,8 +1299,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'CHS2U',
-    name: '서버 섀시 2U (판금)',
-    spec: 'SGCC 1.0t, 24베이 백플레인 브라켓 포함',
+    name: msg('서버 섀시 2U (판금)'),
+    spec: msg('SGCC 1.0t, 24베이 백플레인 브라켓 포함'),
     type: 'component',
     cat: 'CP-MCH',
     uom: 'EA',
@@ -1274,8 +1308,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'CHS1U',
-    name: '서버 섀시 1U (판금)',
-    spec: 'SGCC 1.0t, 10베이',
+    name: msg('서버 섀시 1U (판금)'),
+    spec: msg('SGCC 1.0t, 10베이'),
     type: 'component',
     cat: 'CP-MCH',
     uom: 'EA',
@@ -1283,8 +1317,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'RAIL',
-    name: '슬라이딩 레일 키트',
-    spec: '툴리스, 4포스트 랙, 내하중 40kg',
+    name: msg('슬라이딩 레일 키트'),
+    spec: msg('툴리스, 4포스트 랙, 내하중 40kg'),
     type: 'component',
     cat: 'CP-MCH',
     uom: 'SET',
@@ -1292,8 +1326,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'CARRIER',
-    name: '2.5" 드라이브 캐리어',
-    spec: '핫스왑, LED 라이트파이프 포함',
+    name: msg('2.5" 드라이브 캐리어'),
+    spec: msg('핫스왑, LED 라이트파이프 포함'),
     type: 'component',
     cat: 'CP-MCH',
     uom: 'EA',
@@ -1301,8 +1335,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'SVBEZEL',
-    name: '서버 프론트 베젤',
-    spec: 'PC+ABS, 잠금장치·필터 포함',
+    name: msg('서버 프론트 베젤'),
+    spec: msg('PC+ABS, 잠금장치·필터 포함'),
     type: 'component',
     cat: 'CP-INJ',
     uom: 'EA',
@@ -1311,8 +1345,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   // ---- input devices, camera, audio
   {
     key: 'KBD-KR',
-    name: '백라이트 키보드 14형 (한글)',
-    spec: '키 스트로크 1.3mm, 방수, 백라이트 2단',
+    name: msg('백라이트 키보드 14형 (한글)'),
+    spec: msg('키 스트로크 1.3mm, 방수, 백라이트 2단'),
     type: 'component',
     cat: 'CP-INP',
     uom: 'EA',
@@ -1320,8 +1354,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'KBD-US',
-    name: '백라이트 키보드 14형 (US)',
-    spec: '키 스트로크 1.3mm, 방수, 백라이트 2단',
+    name: msg('백라이트 키보드 14형 (US)'),
+    spec: msg('키 스트로크 1.3mm, 방수, 백라이트 2단'),
     type: 'component',
     cat: 'CP-INP',
     uom: 'EA',
@@ -1329,8 +1363,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'KBD16',
-    name: '백라이트 키보드 16형 (숫자패드)',
-    spec: '키 스트로크 1.3mm, 방수, 백라이트 2단',
+    name: msg('백라이트 키보드 16형 (숫자패드)'),
+    spec: msg('키 스트로크 1.3mm, 방수, 백라이트 2단'),
     type: 'component',
     cat: 'CP-INP',
     uom: 'EA',
@@ -1338,8 +1372,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'TPAD',
-    name: '글래스 터치패드',
-    spec: '정밀 터치패드, 115x70mm, I2C HID',
+    name: msg('글래스 터치패드'),
+    spec: msg('정밀 터치패드, 115x70mm, I2C HID'),
     type: 'component',
     cat: 'CP-INP',
     uom: 'EA',
@@ -1347,8 +1381,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'CAM',
-    name: 'FHD IR 카메라 모듈',
-    spec: '1080p RGB + IR, 프라이버시 셔터, MIPI',
+    name: msg('FHD IR 카메라 모듈'),
+    spec: msg('1080p RGB + IR, 프라이버시 셔터, MIPI'),
     type: 'component',
     cat: 'CP-INP',
     uom: 'EA',
@@ -1356,8 +1390,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'SPK',
-    name: '스피커 모듈 (L/R)',
-    spec: '2W x2, 스마트 앰프 대응',
+    name: msg('스피커 모듈 (L/R)'),
+    spec: msg('2W x2, 스마트 앰프 대응'),
     type: 'component',
     cat: 'CP-INP',
     uom: 'SET',
@@ -1366,8 +1400,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   // ---- PCB, connectors
   {
     key: 'PCB-NB',
-    name: '노트북 메인 PCB 10층 HDI',
-    spec: 'Any-layer HDI, 0.8t, ENIG, 임피던스 관리',
+    name: msg('노트북 메인 PCB 10층 HDI'),
+    spec: msg('Any-layer HDI, 0.8t, ENIG, 임피던스 관리'),
     type: 'component',
     cat: 'CP-PCB',
     uom: 'EA',
@@ -1375,8 +1409,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'PCB-SV',
-    name: '서버 메인 PCB 16층',
-    spec: '저손실 재질(Megtron 6급), 2.4t, 백드릴',
+    name: msg('서버 메인 PCB 16층'),
+    spec: msg('저손실 재질(Megtron 6급), 2.4t, 백드릴'),
     type: 'component',
     cat: 'CP-PCB',
     uom: 'EA',
@@ -1384,8 +1418,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'USBC',
-    name: 'USB Type-C 리셉터클',
-    spec: '24핀, USB4 40Gbps, 미드마운트',
+    name: msg('USB Type-C 리셉터클'),
+    spec: msg('24핀, USB4 40Gbps, 미드마운트'),
     type: 'component',
     cat: 'CP-CON',
     uom: 'EA',
@@ -1394,8 +1428,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'M2CON',
-    name: 'M.2 커넥터 (Key M)',
-    spec: '67핀, H4.2, PCIe 4.0',
+    name: msg('M.2 커넥터 (Key M)'),
+    spec: msg('67핀, H4.2, PCIe 4.0'),
     type: 'component',
     cat: 'CP-CON',
     uom: 'EA',
@@ -1404,8 +1438,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'DIMMSKT',
-    name: 'DDR5 DIMM 소켓 288핀',
-    spec: 'SMT, 래치 화이트, 서버용',
+    name: msg('DDR5 DIMM 소켓 288핀'),
+    spec: msg('SMT, 래치 화이트, 서버용'),
     type: 'component',
     cat: 'CP-CON',
     uom: 'EA',
@@ -1414,8 +1448,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'EDP',
-    name: 'eDP 케이블 ASSY 14형',
-    spec: '40핀 마이크로 동축, 카메라 분기',
+    name: msg('eDP 케이블 ASSY 14형'),
+    spec: msg('40핀 마이크로 동축, 카메라 분기'),
     type: 'component',
     cat: 'CP-CON',
     uom: 'EA',
@@ -1424,8 +1458,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   // ---- packaging, raw material
   {
     key: 'PKG-NB',
-    name: '노트북 펄프몰드 완충재 세트',
-    spec: '재생 펄프 100%, 상/하 2종',
+    name: msg('노트북 펄프몰드 완충재 세트'),
+    spec: msg('재생 펄프 100%, 상/하 2종'),
     type: 'component',
     cat: 'PKG',
     uom: 'SET',
@@ -1433,8 +1467,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'BOX-NB',
-    name: '노트북 단품 박스',
-    spec: 'E골 골판지, FSC 인증, 대두유 잉크 1도',
+    name: msg('노트북 단품 박스'),
+    spec: msg('E골 골판지, FSC 인증, 대두유 잉크 1도'),
     type: 'component',
     cat: 'PKG',
     uom: 'EA',
@@ -1442,8 +1476,8 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'PKG-SV',
-    name: '서버 포장 세트',
-    spec: '이중골 박스 + 펄프 코너 완충재 + 액세서리 박스',
+    name: msg('서버 포장 세트'),
+    spec: msg('이중골 박스 + 펄프 코너 완충재 + 액세서리 박스'),
     type: 'component',
     cat: 'PKG',
     uom: 'SET',
@@ -1451,39 +1485,39 @@ export const DEMO_ITEMS: DemoItem[] = [
   },
   {
     key: 'SGCC',
-    name: '냉연강판',
+    name: msg('냉연강판'),
     spec: 'SPCC 1.2t x 1219 x 2438',
     type: 'raw',
     cat: 'RM-STL',
     uom: 'SHEET',
-    existing: '냉연강판',
+    existing: msg('냉연강판'),
   },
   // ---- manufacturing services
   {
     key: 'SVC-NB',
-    name: '노트북 조립·검사 용역 (L10)',
-    spec: '최종 조립, OS 이미지, 런인 테스트, 포장',
+    name: msg('노트북 조립·검사 용역 (L10)'),
+    spec: msg('최종 조립, OS 이미지, 런인 테스트, 포장'),
     type: 'service',
     cat: 'SV-EMS',
     uom: 'EA',
   },
   {
     key: 'SVC-PBA',
-    name: '메인보드 SMT/PBA 용역',
-    spec: 'SMT 양면, AOI/AXI, ICT, FCT',
+    name: msg('메인보드 SMT/PBA 용역'),
+    spec: msg('SMT 양면, AOI/AXI, ICT, FCT'),
     type: 'service',
     cat: 'SV-EMS',
     uom: 'EA',
   },
   {
     key: 'SVC-SV',
-    name: '서버 통합·검사 용역 (L10)',
-    spec: '시스템 조립, 펌웨어, 번인 24h, 구성 검증',
+    name: msg('서버 통합·검사 용역 (L10)'),
+    spec: msg('시스템 조립, 펌웨어, 번인 24h, 구성 검증'),
     type: 'service',
     cat: 'SV-EMS',
     uom: 'EA',
   },
-];
+]);
 
 export interface DemoSource {
   item: string;
@@ -1608,11 +1642,11 @@ export interface DemoBom {
 }
 
 /** Released manufacturing BOMs, children first. */
-export const DEMO_BOMS: DemoBom[] = [
+export const DEMO_BOMS: DemoBom[] = localized([
   {
     item: 'NB14-MB',
     revision: 'A',
-    description: 'ZB-7450 메인보드 PBA',
+    description: msg('ZB-7450 메인보드 PBA'),
     lines: [
       { item: 'PCB-NB', qty: 1, scrap: 1.5 },
       { item: 'CPU-M7', qty: 1, scrap: 0.2, position: 'U1' },
@@ -1621,13 +1655,13 @@ export const DEMO_BOMS: DemoBom[] = [
       { item: 'TPM', qty: 1, scrap: 0.5, position: 'U30' },
       { item: 'USBC', qty: 3, scrap: 1, position: 'J1-J3' },
       { item: 'M2CON', qty: 2, scrap: 1, position: 'J10 (SSD), J11 (WLAN)' },
-      { item: 'SVC-PBA', qty: 1, remark: 'SMT/PBA 외주' },
+      { item: 'SVC-PBA', qty: 1, remark: msg('SMT/PBA 외주') },
     ],
   },
   {
     item: 'NB14-LCM',
     revision: 'A',
-    description: 'ZB-7450 LCD 모듈',
+    description: msg('ZB-7450 LCD 모듈'),
     lines: [
       { item: 'ACOV14', qty: 1, scrap: 2 },
       { item: 'PNL14', qty: 1, scrap: 0.8 },
@@ -1640,11 +1674,11 @@ export const DEMO_BOMS: DemoBom[] = [
   {
     item: 'NB14-BASE',
     revision: 'A',
-    description: 'ZB-7450 베이스',
+    description: msg('ZB-7450 베이스'),
     lines: [
       { item: 'CCOV14', qty: 1, scrap: 2 },
       { item: 'DCOV14', qty: 1, scrap: 1.5 },
-      { item: 'KBD-KR', qty: 1, scrap: 0.5, remark: '출하 지역별 KR/US 선택' },
+      { item: 'KBD-KR', qty: 1, scrap: 0.5, remark: msg('출하 지역별 KR/US 선택') },
       { item: 'TPAD', qty: 1, scrap: 0.5 },
       { item: 'SPK', qty: 1, scrap: 0.5 },
       { item: 'THM14', qty: 1, scrap: 0.5 },
@@ -1653,7 +1687,7 @@ export const DEMO_BOMS: DemoBom[] = [
   {
     item: 'NB14',
     revision: 'A',
-    description: 'ZB-7450 표준 사양 (Core Ultra 7급 / 16GB / 512GB)',
+    description: msg('ZB-7450 표준 사양 (Core Ultra 7급 / 16GB / 512GB)'),
     lines: [
       { item: 'NB14-MB', qty: 1, procurement: 'make' },
       { item: 'NB14-LCM', qty: 1, procurement: 'make' },
@@ -1665,13 +1699,13 @@ export const DEMO_BOMS: DemoBom[] = [
       { item: 'ADP65', qty: 1, scrap: 0.3 },
       { item: 'PKG-NB', qty: 1, scrap: 1 },
       { item: 'BOX-NB', qty: 1, scrap: 1 },
-      { item: 'SVC-NB', qty: 1, remark: 'ODM 최종 조립 (사급 자재 투입)' },
+      { item: 'SVC-NB', qty: 1, remark: msg('ODM 최종 조립 (사급 자재 투입)') },
     ],
   },
   {
     item: 'NB16',
     revision: 'A',
-    description: 'ZB-7650 표준 사양 (Core Ultra 9급 / 32GB / 1TB / dGPU)',
+    description: msg('ZB-7650 표준 사양 (Core Ultra 9급 / 32GB / 1TB / dGPU)'),
     lines: [
       { item: 'PCB-NB', qty: 1, scrap: 1.5 },
       { item: 'CPU-M9', qty: 1, scrap: 0.2, position: 'U1' },
@@ -1703,7 +1737,7 @@ export const DEMO_BOMS: DemoBom[] = [
   {
     item: 'SV2U-MB',
     revision: 'A',
-    description: 'ZR-760 메인보드 PBA',
+    description: msg('ZR-760 메인보드 PBA'),
     lines: [
       { item: 'PCB-SV', qty: 1, scrap: 2 },
       { item: 'BMC', qty: 1, scrap: 0.5, position: 'U50' },
@@ -1715,10 +1749,10 @@ export const DEMO_BOMS: DemoBom[] = [
   {
     item: 'SV2U-CHS',
     revision: 'A',
-    description: 'ZR-760 섀시',
+    description: msg('ZR-760 섀시'),
     lines: [
       { item: 'CHS2U', qty: 1, scrap: 0.5 },
-      { item: 'SGCC', qty: 0.35, scrap: 5, procurement: 'consigned', remark: '판금 협력사 사급' },
+      { item: 'SGCC', qty: 0.35, scrap: 5, procurement: 'consigned', remark: msg('판금 협력사 사급') },
       { item: 'FAN60', qty: 6, scrap: 0.3 },
       { item: 'RAIL', qty: 1 },
       { item: 'CARRIER', qty: 24, scrap: 0.5 },
@@ -1728,7 +1762,7 @@ export const DEMO_BOMS: DemoBom[] = [
   {
     item: 'SV2U',
     revision: 'A',
-    description: 'ZR-760 표준 구성 (2x 32C / 512GB / 4x 1.92TB NVMe)',
+    description: msg('ZR-760 표준 구성 (2x 32C / 512GB / 4x 1.92TB NVMe)'),
     lines: [
       { item: 'SV2U-MB', qty: 1, procurement: 'make' },
       { item: 'SV2U-CHS', qty: 1, procurement: 'make' },
@@ -1739,13 +1773,13 @@ export const DEMO_BOMS: DemoBom[] = [
       { item: 'NIC25', qty: 1, scrap: 0.2 },
       { item: 'PSU1400', qty: 2, scrap: 0.2 },
       { item: 'PKG-SV', qty: 1, scrap: 1 },
-      { item: 'SVC-SV', qty: 1, remark: 'L10 통합·번인' },
+      { item: 'SVC-SV', qty: 1, remark: msg('L10 통합·번인') },
     ],
   },
   {
     item: 'SV1U',
     revision: 'A',
-    description: 'ZR-660 표준 구성 (2x 32C / 256GB / 2x 1.92TB NVMe)',
+    description: msg('ZR-660 표준 구성 (2x 32C / 256GB / 2x 1.92TB NVMe)'),
     lines: [
       { item: 'PCB-SV', qty: 1, scrap: 2 },
       { item: 'BMC', qty: 1, scrap: 0.5 },
@@ -1763,37 +1797,49 @@ export const DEMO_BOMS: DemoBom[] = [
       { item: 'SVC-SV', qty: 1 },
     ],
   },
-];
+]);
 
 /** Internal users that own the demo documents. */
-export const DEMO_STAFF = [
-  { key: 'mgr', name: '박성민', local: 'sm.park', role: 'purchasing_manager', department: '글로벌구매팀' },
-  { key: 'exec', name: '정현석', local: 'hs.jung', role: 'executive', department: '구매본부' },
+export const DEMO_STAFF = localized([
+  {
+    key: 'mgr',
+    name: msg('박성민'),
+    local: 'sm.park',
+    role: 'purchasing_manager',
+    department: msg('글로벌구매팀'),
+  },
+  { key: 'exec', name: msg('정현석'), local: 'hs.jung', role: 'executive', department: msg('구매본부') },
   {
     key: 'buyerSemi',
-    name: '이지은',
+    name: msg('이지은'),
     local: 'je.lee',
     role: 'buyer',
-    department: '글로벌구매팀 (반도체·메모리)',
+    department: msg('글로벌구매팀 (반도체·메모리)'),
   },
   {
     key: 'buyerMech',
-    name: '김태윤',
+    name: msg('김태윤'),
     local: 'ty.kim',
     role: 'buyer',
-    department: '글로벌구매팀 (기구·전원)',
+    department: msg('글로벌구매팀 (기구·전원)'),
   },
   {
     key: 'buyerEms',
-    name: '최유나',
+    name: msg('최유나'),
     local: 'yn.choi',
     role: 'buyer',
-    department: '글로벌구매팀 (ODM·디스플레이)',
+    department: msg('글로벌구매팀 (ODM·디스플레이)'),
   },
-  { key: 'qa1', name: '한승우', local: 'sw.han', role: 'quality', department: '협력사품질팀 (SQE)' },
-  { key: 'qa2', name: '송다인', local: 'di.song', role: 'quality', department: '수입검사파트' },
-  { key: 'eng', name: '윤서준', local: 'sj.yoon', role: 'engineer', department: '기구설계팀' },
-] as const;
+  {
+    key: 'qa1',
+    name: msg('한승우'),
+    local: 'sw.han',
+    role: 'quality',
+    department: msg('협력사품질팀 (SQE)'),
+  },
+  { key: 'qa2', name: msg('송다인'), local: 'di.song', role: 'quality', department: msg('수입검사파트') },
+  { key: 'eng', name: msg('윤서준'), local: 'sj.yoon', role: 'engineer', department: msg('기구설계팀') },
+] as const);
 
 /** Which buyer owns which supplier. */
 export const BUYER_OF: Record<string, 'buyerSemi' | 'buyerMech' | 'buyerEms'> = {

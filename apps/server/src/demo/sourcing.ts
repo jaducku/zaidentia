@@ -15,7 +15,9 @@ import {
   rfxRounds,
   rfxSuppliers,
 } from '@zaidentia/db';
+import { msg } from '@zaidentia/shared/i18n';
 import { eq } from 'drizzle-orm';
+import { t, tr } from '../i18n/content.js';
 import { nextNumber } from '../platform/numbering.js';
 import { DEMO_SOURCES } from './catalog.js';
 import { addDays, at, type DemoContext, priceAt, roundAmount, roundPrice, roundQty, yearOf } from './util.js';
@@ -62,17 +64,17 @@ function incumbent(item: string) {
 }
 
 const COST_SPLIT: Array<[CostLine['category'], string, number]> = [
-  ['material', '원재료·구매 부품', 0.52],
-  ['process', '가공·조립 공수', 0.24],
-  ['overhead', '제조 간접비·감가상각', 0.1],
-  ['logistics', '포장·물류', 0.05],
-  ['profit', '일반관리비·이윤', 0.09],
+  ['material', msg('원재료·구매 부품'), 0.52],
+  ['process', msg('가공·조립 공수'), 0.24],
+  ['overhead', msg('제조 간접비·감가상각'), 0.1],
+  ['logistics', msg('포장·물류'), 0.05],
+  ['profit', msg('일반관리비·이윤'), 0.09],
 ];
 
 function costLines(unitPrice: number, currency: string, skew: number): CostLine[] {
   const lines = COST_SPLIT.map(([category, name, share], i) => ({
     category,
-    name,
+    name: tr(name),
     amount: roundAmount(
       unitPrice * (share + (i === 0 ? skew : i === 1 ? -skew : 0)),
       currency === 'KRW' ? 'KRW' : 'X',
@@ -162,24 +164,25 @@ function rfxSpecs(y: number): RfxSpec[] {
     // ---- last year
     {
       type: 'rfq',
-      title: `${y - 1}년 하반기 배터리 팩 54Wh 물량 배정`,
-      description:
+      title: t`${y - 1}년 하반기 배터리 팩 54Wh 물량 배정`,
+      description: tr(
         '4셀 54Wh 배터리 팩 하반기 물량에 대한 견적 요청입니다. 2원화 유지, 물량 배분은 견적 결과에 따릅니다.',
+      ),
       daysAgo: 560,
       buyer: 'buyerMech',
       currency: 'USD',
       lines: [{ item: 'BAT54', months: 6, target: 0.97 }],
       bidders: [
-        { sup: 'sunrise', factor: 0.965, note: '셀 단가 인하분 반영' },
-        { sup: 'nuri', factor: 1.03, note: '국내 생산, 리드타임 4주' },
+        { sup: 'sunrise', factor: 0.965, note: tr('셀 단가 인하분 반영') },
+        { sup: 'nuri', factor: 1.03, note: tr('국내 생산, 리드타임 4주') },
       ],
       winners: { BAT54: 'sunrise' },
       state: 'awarded',
     },
     {
       type: 'rfq',
-      title: '카메라·스피커 모듈 연간 단가 견적',
-      description: 'FHD IR 카메라 모듈과 스피커 모듈의 차년도 연간 물량 견적입니다.',
+      title: tr('카메라·스피커 모듈 연간 단가 견적'),
+      description: tr('FHD IR 카메라 모듈과 스피커 모듈의 차년도 연간 물량 견적입니다.'),
       daysAgo: 440,
       buyer: 'buyerEms',
       currency: 'USD',
@@ -189,17 +192,22 @@ function rfxSpecs(y: number): RfxSpec[] {
       ],
       bidders: [
         { sup: 'lumens', factor: { CAM: 0.96, SPK: 0.97 }, round2: 0.985 },
-        { sup: 'keytron', factor: { CAM: 1.02, SPK: 0.99 }, round2: 0.99, note: '카메라 모듈은 외주 조달' },
+        {
+          sup: 'keytron',
+          factor: { CAM: 1.02, SPK: 0.99 },
+          round2: 0.99,
+          note: tr('카메라 모듈은 외주 조달'),
+        },
       ],
-      round2Message: '최저가 대비 2% 이상 개선된 최종 견적을 요청드립니다.',
+      round2Message: tr('최저가 대비 2% 이상 개선된 최종 견적을 요청드립니다.'),
       winners: { CAM: 'lumens', SPK: 'lumens' },
       state: 'awarded',
     },
     // ---- this year
     {
       type: 'rfq',
-      title: `${y}년 USB-C 어댑터 65W/100W 연간 물량`,
-      description: 'GaN 어댑터 2종의 연간 물량 견적입니다. DoE Level VI, 안전 인증(KC/UL/CE) 유지 조건.',
+      title: t`${y}년 USB-C 어댑터 65W/100W 연간 물량`,
+      description: tr('GaN 어댑터 2종의 연간 물량 견적입니다. DoE Level VI, 안전 인증(KC/UL/CE) 유지 조건.'),
       daysAgo: 300,
       buyer: 'buyerMech',
       currency: 'USD',
@@ -212,24 +220,24 @@ function rfxSpecs(y: number): RfxSpec[] {
           sup: 'taoyuan',
           factor: { ADP65: 0.955, ADP100: 0.95 },
           round2: 0.985,
-          note: '태국 공장 생산분 포함',
+          note: tr('태국 공장 생산분 포함'),
         },
         { sup: 'bright', factor: { ADP65: 0.94, ADP100: 0.99 }, round2: 0.995 },
-        { sup: 'nuri', decline: '어댑터 생산 라인 미보유' },
+        { sup: 'nuri', decline: tr('어댑터 생산 라인 미보유') },
       ],
-      round2Message: '65W는 목표가 대비 여유가 있습니다. 최종 견적을 제출해 주세요.',
+      round2Message: tr('65W는 목표가 대비 여유가 있습니다. 최종 견적을 제출해 주세요.'),
       winners: { ADP65: 'taoyuan', ADP100: 'taoyuan' },
       state: 'awarded',
       qa: {
         sup: 'bright',
-        q: 'AC 플러그 타입별 물량 비중을 알 수 있을까요?',
-        a: 'KR 35%, US 40%, EU 20%, 기타 5% 수준이며 분기별 포캐스트로 확정합니다.',
+        q: tr('AC 플러그 타입별 물량 비중을 알 수 있을까요?'),
+        a: tr('KR 35%, US 40%, EU 20%, 기타 5% 수준이며 분기별 포캐스트로 확정합니다.'),
       },
     },
     {
       type: 'rfq',
-      title: '노트북 14형 기구 커버 (A/C/D) 원가절감 견적',
-      description: 'ZB-7450 A/C/D 커버의 VE 제안 포함 견적입니다. 원가 구성 제출 필수.',
+      title: tr('노트북 14형 기구 커버 (A/C/D) 원가절감 견적'),
+      description: tr('ZB-7450 A/C/D 커버의 VE 제안 포함 견적입니다. 원가 구성 제출 필수.'),
       daysAgo: 235,
       buyer: 'buyerMech',
       currency: 'USD',
@@ -244,23 +252,23 @@ function rfxSpecs(y: number): RfxSpec[] {
           sup: 'everwin',
           factor: { ACOV14: 0.955, CCOV14: 0.96, DCOV14: 0.95 },
           tooling: 0,
-          note: 'CNC 사이클타임 단축 VE 반영',
+          note: tr('CNC 사이클타임 단축 VE 반영'),
         },
         {
           sup: 'taihu',
           factor: { ACOV14: 1.04, CCOV14: 1.08, DCOV14: 0.99 },
           tooling: 48000,
-          note: '신규 금형·지그 필요',
+          note: tr('신규 금형·지그 필요'),
         },
-        { sup: 'jarl', decline: '대형 외장 부품 생산 설비 없음' },
+        { sup: 'jarl', decline: tr('대형 외장 부품 생산 설비 없음') },
       ],
       winners: { ACOV14: 'everwin', CCOV14: 'everwin', DCOV14: 'everwin' },
       state: 'awarded',
     },
     {
       type: 'rfq',
-      title: '14/16형 FHD+ 패널 하반기 물량 배정',
-      description: 'IPS FHD+ 패널 2종의 하반기 물량 견적입니다. 불량 화소 기준은 ISO 9241-307 Class I.',
+      title: tr('14/16형 FHD+ 패널 하반기 물량 배정'),
+      description: tr('IPS FHD+ 패널 2종의 하반기 물량 견적입니다. 불량 화소 기준은 ISO 9241-307 Class I.'),
       daysAgo: 190,
       buyer: 'buyerEms',
       currency: 'USD',
@@ -274,17 +282,17 @@ function rfxSpecs(y: number): RfxSpec[] {
           sup: 'saehan',
           factor: { PNL14: 1.01, PNL16: 0.955 },
           round2: 0.985,
-          note: '16형은 8.6세대 라인 전환으로 단가 인하 가능',
+          note: tr('16형은 8.6세대 라인 전환으로 단가 인하 가능'),
         },
       ],
-      round2Message: '물량 배분은 라인별 최저가 기준입니다. 최종 견적을 제출해 주세요.',
+      round2Message: tr('물량 배분은 라인별 최저가 기준입니다. 최종 견적을 제출해 주세요.'),
       winners: { PNL14: 'hefei', PNL16: 'saehan' },
       state: 'awarded',
     },
     {
       type: 'rfq',
-      title: '열모듈·서버 팬 연간 단가 견적',
-      description: '노트북 열모듈 2종과 서버 핫스왑 팬의 연간 단가 견적입니다.',
+      title: tr('열모듈·서버 팬 연간 단가 견적'),
+      description: tr('노트북 열모듈 2종과 서버 핫스왑 팬의 연간 단가 견적입니다.'),
       daysAgo: 130,
       buyer: 'buyerMech',
       currency: 'USD',
@@ -298,7 +306,7 @@ function rfxSpecs(y: number): RfxSpec[] {
         {
           sup: 'taoyuan',
           factor: { THM14: 1.06, THM16: 1.09, FAN60: 0.985 },
-          note: '팬은 자사 생산, 열모듈은 외주',
+          note: tr('팬은 자사 생산, 열모듈은 외주'),
         },
       ],
       winners: { THM14: 'thermal', THM16: 'thermal', FAN60: 'thermal' },
@@ -306,8 +314,8 @@ function rfxSpecs(y: number): RfxSpec[] {
     },
     {
       type: 'rfq',
-      title: '키보드·터치패드 차년도 단가 견적',
-      description: '백라이트 키보드 3종과 글래스 터치패드의 차년도 단가 견적입니다.',
+      title: tr('키보드·터치패드 차년도 단가 견적'),
+      description: tr('백라이트 키보드 3종과 글래스 터치패드의 차년도 단가 견적입니다.'),
       daysAgo: 95,
       buyer: 'buyerEms',
       currency: 'USD',
@@ -318,48 +326,52 @@ function rfxSpecs(y: number): RfxSpec[] {
         { item: 'TPAD', months: 12, target: 0.96 },
       ],
       bidders: [
-        { sup: 'keytron', factor: 0.96, note: '태국 공장 생산분 관세 절감 반영' },
-        { sup: 'lumens', decline: '키보드 생산 품목 아님' },
-        { sup: 'formosa', factor: 1.05, note: 'ODM 턴키 조달 기준' },
+        { sup: 'keytron', factor: 0.96, note: tr('태국 공장 생산분 관세 절감 반영') },
+        { sup: 'lumens', decline: tr('키보드 생산 품목 아님') },
+        { sup: 'formosa', factor: 1.05, note: tr('ODM 턴키 조달 기준') },
       ],
       winners: { 'KBD-KR': 'keytron', 'KBD-US': 'keytron', KBD16: 'keytron', TPAD: 'keytron' },
       state: 'awarded',
     },
     {
       type: 'rfp',
-      title: '서버 L10 통합·검사 용역 (ZR-760/660) 재계약',
-      description:
+      title: tr('서버 L10 통합·검사 용역 (ZR-760/660) 재계약'),
+      description: tr(
         '서버 시스템 조립, 펌웨어 적재, 24시간 번인, 구성 검증을 포함한 L10 용역 제안 요청입니다. 멕시코·말레이시아 등 중국 외 생산 옵션을 함께 제안해 주세요.',
+      ),
       daysAgo: 62,
       buyer: 'buyerEms',
       currency: 'USD',
       costBreakdown: 'required',
-      lines: [{ item: 'SVC-SV', months: 12, target: 0.95, note: '번인 24h 포함, 불량 재작업 포함 단가' }],
+      lines: [{ item: 'SVC-SV', months: 12, target: 0.95, note: tr('번인 24h 포함, 불량 재작업 포함 단가') }],
       bidders: [
         {
           sup: 'taihu',
           factor: 0.95,
           round2: 0.985,
-          note: '쿤산 기준. 과달라하라 공장은 2027년 2분기부터 +6%',
+          note: tr('쿤산 기준. 과달라하라 공장은 2027년 2분기부터 +6%'),
         },
-        { sup: 'formosa', factor: 1.02, round2: 0.97, note: '충칭 서버 라인 신설' },
-        { sup: 'penang', factor: 1.08, note: '페낭 생산, 관세 영향 없음' },
+        { sup: 'formosa', factor: 1.02, round2: 0.97, note: tr('충칭 서버 라인 신설') },
+        { sup: 'penang', factor: 1.08, note: tr('페낭 생산, 관세 영향 없음') },
       ],
-      round2Message: '번인 공정 자동화율과 재작업 비용 포함 여부를 명확히 한 최종 제안을 요청드립니다.',
+      round2Message: tr('번인 공정 자동화율과 재작업 비용 포함 여부를 명확히 한 최종 제안을 요청드립니다.'),
       winners: { 'SVC-SV': 'taihu' },
       state: 'awarded',
       qa: {
         sup: 'penang',
-        q: '번인 테스트 시 전력 비용은 단가에 포함해야 합니까?',
-        a: '네, 전력·설비 상각을 모두 포함한 단가로 제출해 주세요. 원가 구성에 별도 항목으로 표시 바랍니다.',
+        q: tr('번인 테스트 시 전력 비용은 단가에 포함해야 합니까?'),
+        a: tr(
+          '네, 전력·설비 상각을 모두 포함한 단가로 제출해 주세요. 원가 구성에 별도 항목으로 표시 바랍니다.',
+        ),
       },
     },
     // ---- in progress
     {
       type: 'rfq',
-      title: '노트북 힌지 2원화 소싱 (14/16형)',
-      description:
+      title: tr('노트북 힌지 2원화 소싱 (14/16형)'),
+      description: tr(
         '단독 공급원인 힌지의 2원화를 위한 견적입니다. MIM 공법, 토크 사양 및 30,000회 내구 시험 성적 제출 필수.',
+      ),
       daysAgo: 16,
       buyer: 'buyerMech',
       currency: 'USD',
@@ -369,13 +381,13 @@ function rfxSpecs(y: number): RfxSpec[] {
         { item: 'HINGE16', months: 12, target: 0.97 },
       ],
       bidders: [
-        { sup: 'jarl', factor: { HINGE14: 0.975, HINGE16: 0.98 }, note: '현 양산 단가 대비 인하' },
+        { sup: 'jarl', factor: { HINGE14: 0.975, HINGE16: 0.98 }, note: tr('현 양산 단가 대비 인하') },
         {
           sup: 'everwin',
           factor: { HINGE14: 0.95, HINGE16: 0.985 },
           tooling: 22000,
           lt: 45,
-          note: 'MIM 금형 신규 제작 6주',
+          note: tr('MIM 금형 신규 제작 6주'),
         },
         { sup: 'taihu', factor: { HINGE14: 1.04, HINGE16: 1.02 }, tooling: 31000, lt: 50 },
       ],
@@ -383,30 +395,37 @@ function rfxSpecs(y: number): RfxSpec[] {
       window: 12,
       qa: {
         sup: 'everwin',
-        q: '토크 사양의 측정 조건(개폐 각도, 온도)을 알려 주십시오.',
-        a: '상온 23±2℃, 개폐각 90°에서 측정하며 상세 조건은 도면 주기 5항을 참조하세요.',
+        q: tr('토크 사양의 측정 조건(개폐 각도, 온도)을 알려 주십시오.'),
+        a: tr('상온 23±2℃, 개폐각 90°에서 측정하며 상세 조건은 도면 주기 5항을 참조하세요.'),
       },
     },
     {
       type: 'rfq',
-      title: 'LCD 베젤 14형 국내 2원화 견적',
-      description: 'LCD 베젤(B 커버)의 국내 2원화 견적입니다. 색차 ΔE 1.0 이내, 웰드라인 한도견본 기준.',
+      title: tr('LCD 베젤 14형 국내 2원화 견적'),
+      description: tr('LCD 베젤(B 커버)의 국내 2원화 견적입니다. 색차 ΔE 1.0 이내, 웰드라인 한도견본 기준.'),
       daysAgo: 21,
       buyer: 'buyerMech',
       currency: 'USD',
       lines: [{ item: 'BEZEL14', months: 12, target: 1.0 }],
       bidders: [
         { sup: 'saigon', factor: 0.99 },
-        { sup: 'sejin', factor: 1.035, tooling: 15000, lt: 21, note: '국내 생산, 납기 3주. 금형 이관 가능' },
+        {
+          sup: 'sejin',
+          factor: 1.035,
+          tooling: 15000,
+          lt: 21,
+          note: tr('국내 생산, 납기 3주. 금형 이관 가능'),
+        },
       ],
       state: 'opened',
       window: 12,
     },
     {
       type: 'rfq',
-      title: `${y + 1}년 1분기 DDR5 메모리 물량 배정`,
-      description:
+      title: t`${y + 1}년 1분기 DDR5 메모리 물량 배정`,
+      description: tr(
         'SO-DIMM 16GB, RDIMM 32/64GB의 1분기 물량 배정 견적입니다. 분기 고정 단가로 제출해 주세요.',
+      ),
       daysAgo: 4,
       buyer: 'buyerSemi',
       currency: 'USD',
@@ -424,18 +443,19 @@ function rfxSpecs(y: number): RfxSpec[] {
     },
     {
       type: 'rfi',
-      title: '인도 생산 PBA·완제품 조립 역량 조사 (RFI)',
-      description:
+      title: tr('인도 생산 PBA·완제품 조립 역량 조사 (RFI)'),
+      description: tr(
         '인도 내 PBA/완제품 조립 역량, PLI 인센티브 적용 여부, 현지 부품 조달 비중에 대한 정보 요청입니다.',
+      ),
       daysAgo: 6,
       buyer: 'buyerEms',
       currency: 'USD',
       lines: [
-        { item: 'SVC-PBA', months: 12, target: 1.0, note: '참고 물량' },
-        { item: 'SVC-NB', months: 12, target: 1.0, note: '참고 물량' },
+        { item: 'SVC-PBA', months: 12, target: 1.0, note: tr('참고 물량') },
+        { item: 'SVC-NB', months: 12, target: 1.0, note: tr('참고 물량') },
       ],
       bidders: [
-        { sup: 'formosa', factor: 1.06, note: '첸나이 공장 2027년 1분기 가동 예정' },
+        { sup: 'formosa', factor: 1.06, note: tr('첸나이 공장 2027년 1분기 가동 예정') },
         { sup: 'penang', viewedOnly: true },
       ],
       state: 'published',
@@ -443,8 +463,8 @@ function rfxSpecs(y: number): RfxSpec[] {
     },
     {
       type: 'rfq',
-      title: 'Wi-Fi 7 모듈 2원화 견적',
-      description: 'Wi-Fi 7 + BT 5.4 M.2 2230 모듈 2원화 검토용 견적입니다. (작성 중)',
+      title: tr('Wi-Fi 7 모듈 2원화 견적'),
+      description: tr('Wi-Fi 7 + BT 5.4 M.2 2230 모듈 2원화 검토용 견적입니다. (작성 중)'),
       daysAgo: 1,
       buyer: 'buyerSemi',
       currency: 'USD',
@@ -454,18 +474,18 @@ function rfxSpecs(y: number): RfxSpec[] {
     },
     {
       type: 'rfq',
-      title: '엔터프라이즈 HDD 12TB 스팟 물량',
-      description: '프로젝트성 추가 물량 3,000대 견적.',
+      title: tr('엔터프라이즈 HDD 12TB 스팟 물량'),
+      description: tr('프로젝트성 추가 물량 3,000대 견적.'),
       daysAgo: 150,
       buyer: 'buyerSemi',
       currency: 'USD',
       lines: [{ item: 'HDD12', months: 2, target: 0.98 }],
       bidders: [
         { sup: 'pacific', factor: 1.01 },
-        { sup: 'cascade', decline: 'HDD 미취급' },
+        { sup: 'cascade', decline: tr('HDD 미취급') },
       ],
       state: 'cancelled',
-      cancelReason: '고객 프로젝트 보류로 추가 물량 취소',
+      cancelReason: tr('고객 프로젝트 보류로 추가 물량 취소'),
     },
   ];
 }
@@ -504,7 +524,7 @@ export async function seedSourcingHistory(ctx: DemoContext) {
         status,
         currency: spec.currency,
         paymentTerms: anyBidder.paymentTerms,
-        deliveryTerms: 'DAP 당사 지정 창고',
+        deliveryTerms: tr('DAP 당사 지정 창고'),
         sealed: true,
         costBreakdown: spec.costBreakdown ?? 'none',
         currentRound: twoRounds ? 2 : 1,
@@ -641,7 +661,7 @@ export async function seedSourcingHistory(ctx: DemoContext) {
               leadTimeDays: lt,
               moq: l.moq,
               toolingCost: b.tooling && i === 0 ? b.tooling : null,
-              remark: b.tooling && i === 0 ? '금형·지그 일시불 (1회)' : null,
+              remark: b.tooling && i === 0 ? tr('금형·지그 일시불 (1회)') : null,
             })
             .returning({ id: rfxQuoteLines.id });
           if (spec.costBreakdown && spec.costBreakdown !== 'none') {
@@ -725,7 +745,7 @@ export async function seedSourcingHistory(ctx: DemoContext) {
           rfxId,
           awardId: award!.id,
           buyer: spec.buyer,
-          reason: `${code} 낙찰`,
+          reason: t`${code} 낙찰`,
         });
       }
     }
@@ -759,9 +779,10 @@ async function seedAuctions(ctx: DemoContext, y: number) {
       .insert(auctions)
       .values({
         code: await nextNumber(db, 'auction', { prefix: 'AUC', period: yearOf(day), pad: 5 }),
-        title: `${y + 1}년 메인 PCB 연간 물량 역경매`,
-        description:
+        title: t`${y + 1}년 메인 PCB 연간 물량 역경매`,
+        description: tr(
           '노트북 10층 HDI, 서버 16층 PCB 연간 물량. 총액 기준 순위 공개, 마감 3분 전 입찰 시 자동 연장.',
+        ),
         status: 'awarded',
         currency: 'KRW',
         visibility: 'rank',
@@ -776,7 +797,7 @@ async function seedAuctions(ctx: DemoContext, y: number) {
         ceilingTotal: Math.round(baseline * 1.0),
         baselineTotal: Math.round(baseline),
         paymentTerms: 'NET60',
-        deliveryTerms: '당사 지정 장소 도착도',
+        deliveryTerms: tr('당사 지정 장소 도착도'),
         ownerId: buyer.id,
         publishedAt: at(addDays(day, -7), 10),
         closedAt: new Date(planned.getTime() + 6 * 60_000),
@@ -858,7 +879,7 @@ async function seedAuctions(ctx: DemoContext, y: number) {
         source: 'auction',
         auctionId: auction!.id,
         buyer: 'buyerSemi',
-        reason: `${auction!.code} 낙찰`,
+        reason: t`${auction!.code} 낙찰`,
       });
   }
 
@@ -884,8 +905,8 @@ async function seedAuctions(ctx: DemoContext, y: number) {
       .insert(auctions)
       .values({
         code: await nextNumber(db, 'auction', { prefix: 'AUC', period: yearOf(ctx.today), pad: 5 }),
-        title: `${y + 1}년 포장재 연간 물량 역경매`,
-        description: '펄프몰드 완충재·박스 3종 연간 물량. 재생 소재 100%, FSC 인증 조건.',
+        title: t`${y + 1}년 포장재 연간 물량 역경매`,
+        description: tr('펄프몰드 완충재·박스 3종 연간 물량. 재생 소재 100%, FSC 인증 조건.'),
         status: 'scheduled',
         currency: 'KRW',
         visibility: 'rank',
@@ -897,7 +918,7 @@ async function seedAuctions(ctx: DemoContext, y: number) {
         ceilingTotal: Math.round(baseline),
         baselineTotal: Math.round(baseline),
         paymentTerms: 'NET30',
-        deliveryTerms: '당사 지정 장소 도착도',
+        deliveryTerms: tr('당사 지정 장소 도착도'),
         ownerId: mech.id,
         publishedAt: at(addDays(ctx.today, -3), 11),
         createdAt: at(addDays(ctx.today, -5), 16),

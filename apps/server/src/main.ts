@@ -1,6 +1,7 @@
 import { bootstrap, seedDemo } from './bootstrap.js';
 import { loadConfig } from './config.js';
 import { seedItHardwareDemo } from './demo/index.js';
+import { resetDemoOnce } from './demo/reset.js';
 import { buildApp } from './http/app.js';
 import { keycloakSetupFromConfig, setupKeycloak } from './idp/keycloak-setup.js';
 import { createLogger } from './logger.js';
@@ -23,6 +24,9 @@ async function main() {
     await migrateWithLock(config.DATABASE_URL, config.MIGRATIONS_DIR, logger);
   }
   const ctx = createContext(config, logger);
+  if (config.DEMO_RESET && config.SEED_DEMO_ON_START && config.SRM_ROLE !== 'worker') {
+    await resetDemoOnce(ctx.db, config.DEMO_RESET, logger);
+  }
   await bootstrap(ctx.db, config, logger);
   if (config.SEED_DEMO_ON_START) await seedDemo(ctx.db, logger);
 

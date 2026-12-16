@@ -10,6 +10,7 @@ import {
   supplierFinancials,
 } from '@zaidentia/db';
 import { and, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
+import { t, tr } from '../i18n/content.js';
 import { BUYER_OF } from './catalog.js';
 import { addDays, at, type DemoContext, type SupplierRef } from './util.js';
 
@@ -91,8 +92,8 @@ export async function seedRisk(ctx: DemoContext) {
           currentAssets,
           currentLiabilities: Math.round(currentAssets / f.current),
           creditRating: i === 1 && s.key === 'bright' ? 'CCC' : f.rating,
-          ratedBy: s.country === 'KR' ? '한국기업데이터' : 'D&B',
-          source: s.country === 'KR' ? 'DART 감사보고서' : '협력사 제출 감사보고서 (원화 환산)',
+          ratedBy: s.country === 'KR' ? tr('한국기업데이터') : 'D&B',
+          source: s.country === 'KR' ? tr('DART 감사보고서') : tr('협력사 제출 감사보고서 (원화 환산)'),
           updatedBy: analyst,
           createdAt: at(`${year + 1}-04-${10 + (s.name.length % 15)}`),
         })
@@ -120,16 +121,18 @@ export async function seedRisk(ctx: DemoContext) {
       severity: 'high',
       status: 'open',
       daysAgo: 26,
-      title: '신용등급 하향 및 유동성 악화',
-      description:
+      title: tr('신용등급 하향 및 유동성 악화'),
+      description: tr(
         '주요 고객 물량 이탈로 2분기 연속 영업 적자. 신용등급 B+ → B- 하향, 원자재 대금 지급 지연 정황.',
-      source: 'D&B 신용 모니터링 알림, 현지 사무소 확인',
-      impact:
+      ),
+      source: tr('D&B 신용 모니터링 알림, 현지 사무소 확인'),
+      impact: tr(
         'USB-C 어댑터 65W 물량의 30% 공급 (월 약 1,500대). 대체 공급원(Taoyuan Power) 증량 시 4주 소요.',
-      mitigation: 'Taoyuan Power 물량 100% 전환 시뮬레이션, 안전재고 3주 → 5주 상향, 선급금 지급 금지',
+      ),
+      mitigation: tr('Taoyuan Power 물량 100% 전환 시뮬레이션, 안전재고 3주 → 5주 상향, 선급금 지급 금지'),
       notes: [
-        [20, 'Taoyuan Power에 증량 가능 물량 문의 — 월 2,000대 추가 가능 회신'],
-        [9, '현지 실사 결과 생산 라인 가동률 55% 수준 확인'],
+        [20, tr('Taoyuan Power에 증량 가능 물량 문의 — 월 2,000대 추가 가능 회신')],
+        [9, tr('현지 실사 결과 생산 라인 가동률 55% 수준 확인')],
       ],
     },
     {
@@ -138,12 +141,13 @@ export async function seedRisk(ctx: DemoContext) {
       severity: 'high',
       status: 'open',
       daysAgo: 12,
-      title: '어댑터 절연·리플 불량 반복',
-      description:
+      title: tr('어댑터 절연·리플 불량 반복'),
+      description: tr(
         '최근 4개월 수입검사 불합격 로트 급증. 트랜스 절연 테이프 변경(4M 미신고)이 원인으로 추정.',
-      source: '수입검사 이력, NCR',
-      impact: '65W 어댑터 라인 투입 지연, 전수 선별 공수 발생',
-      mitigation: '시정조치 요구(CAR) 발행, 4M 변경 신고 절차 재교육, 출하검사 성적서 전수 첨부',
+      ),
+      source: tr('수입검사 이력, NCR'),
+      impact: tr('65W 어댑터 라인 투입 지연, 전수 선별 공수 발생'),
+      mitigation: tr('시정조치 요구(CAR) 발행, 4M 변경 신고 절차 재교육, 출하검사 성적서 전수 첨부'),
     },
     {
       sup: 'vertex',
@@ -151,12 +155,12 @@ export async function seedRisk(ctx: DemoContext) {
       severity: 'high',
       status: 'monitoring',
       daysAgo: 64,
-      title: 'GPU 할당 물량 축소',
-      description: 'AI 서버향 수요 급증으로 모바일 GPU 웨이퍼 할당 축소. 확정 납기 대비 2~3주 지연 반복.',
-      source: '협력사 통보 (QBR), 분기 할당 회의',
-      impact: 'ZB-7650 16형 노트북 생산 계획 차질 (월 1,500대 중 최대 400대)',
-      mitigation: '분기 할당 물량 계약 명문화 협의, 16주 롤링 포캐스트 제공, 내장 그래픽 SKU 믹스 확대',
-      notes: [[30, '4분기 할당 물량 1,300대/월 확정, 부족분은 1월 이월 합의']],
+      title: tr('GPU 할당 물량 축소'),
+      description: tr('AI 서버향 수요 급증으로 모바일 GPU 웨이퍼 할당 축소. 확정 납기 대비 2~3주 지연 반복.'),
+      source: tr('협력사 통보 (QBR), 분기 할당 회의'),
+      impact: tr('ZB-7650 16형 노트북 생산 계획 차질 (월 1,500대 중 최대 400대)'),
+      mitigation: tr('분기 할당 물량 계약 명문화 협의, 16주 롤링 포캐스트 제공, 내장 그래픽 SKU 믹스 확대'),
+      notes: [[30, tr('4분기 할당 물량 1,300대/월 확정, 부족분은 1월 이월 합의')]],
     },
     {
       sup: 'hsinchu',
@@ -164,12 +168,13 @@ export async function seedRisk(ctx: DemoContext) {
       severity: 'medium',
       status: 'monitoring',
       daysAgo: 118,
-      title: '파운드리 단일 거점 의존 (대만)',
-      description:
+      title: tr('파운드리 단일 거점 의존 (대만)'),
+      description: tr(
         'BMC·EC·PD 컨트롤러 전량을 대만 내 단일 파운드리에서 생산. 지정학 긴장 고조 시 공급 중단 가능성.',
-      source: '공급망 매핑 (Tier-2 실사)',
-      impact: '전 제품군 공통 부품 (EC, PD 컨트롤러, BMC, TPM)',
-      mitigation: '전략 재고 8주 확보, 대체 칩셋 사전 검증(Second source qualification) 착수',
+      ),
+      source: tr('공급망 매핑 (Tier-2 실사)'),
+      impact: tr('전 제품군 공통 부품 (EC, PD 컨트롤러, BMC, TPM)'),
+      mitigation: tr('전략 재고 8주 확보, 대체 칩셋 사전 검증(Second source qualification) 착수'),
     },
     {
       sup: 'taihu',
@@ -177,11 +182,13 @@ export async function seedRisk(ctx: DemoContext) {
       severity: 'medium',
       status: 'open',
       daysAgo: 37,
-      title: '서버 섀시 대미 관세 대상 품목 확대',
-      description: '중국산 서버 섀시·랙 통합품이 추가 관세 대상에 포함될 예정. 북미향 출하분 원가 상승 예상.',
-      source: '통상 뉴스, 관세사 자문',
-      impact: '북미향 ZR-760/660 원가 대당 약 60~90달러 상승',
-      mitigation: '멕시코 과달라하라 공장 조기 가동 협의, 말레이시아(Penang IM) L10 이관 견적 비교',
+      title: tr('서버 섀시 대미 관세 대상 품목 확대'),
+      description: tr(
+        '중국산 서버 섀시·랙 통합품이 추가 관세 대상에 포함될 예정. 북미향 출하분 원가 상승 예상.',
+      ),
+      source: tr('통상 뉴스, 관세사 자문'),
+      impact: tr('북미향 ZR-760/660 원가 대당 약 60~90달러 상승'),
+      mitigation: tr('멕시코 과달라하라 공장 조기 가동 협의, 말레이시아(Penang IM) L10 이관 견적 비교'),
     },
     {
       sup: 'sunrise',
@@ -189,11 +196,11 @@ export async function seedRisk(ctx: DemoContext) {
       severity: 'medium',
       status: 'open',
       daysAgo: 22,
-      title: '코발트 제련소 정보 미확인',
-      description: 'ESG 자가진단의 광물 신고에서 코발트 제련소 1곳이 RMI 적합 목록에서 확인되지 않음.',
-      source: 'ESG 자가진단 응답 검토',
-      impact: '54Wh 배터리 팩 — 고객사 책임광물 보고(CMRT/EMRT) 대응 필요',
-      mitigation: '제련소 변경 또는 RMAP 심사 참여 계획 제출 요청',
+      title: tr('코발트 제련소 정보 미확인'),
+      description: tr('ESG 자가진단의 광물 신고에서 코발트 제련소 1곳이 RMI 적합 목록에서 확인되지 않음.'),
+      source: tr('ESG 자가진단 응답 검토'),
+      impact: tr('54Wh 배터리 팩 — 고객사 책임광물 보고(CMRT/EMRT) 대응 필요'),
+      mitigation: tr('제련소 변경 또는 RMAP 심사 참여 계획 제출 요청'),
     },
     {
       sup: 'pacific',
@@ -201,13 +208,13 @@ export async function seedRisk(ctx: DemoContext) {
       severity: 'high',
       status: 'closed',
       daysAgo: 420,
-      title: '태국 코랏 공장 침수',
-      description: '집중호우로 코랏 공장 일부 라인 침수, 3주간 생산 중단.',
-      source: '협력사 긴급 통보',
-      impact: '엔터프라이즈 HDD 12TB 2개월간 납기 지연',
-      mitigation: '싱가포르 창고 재고 우선 배정, 고객 납기 재협의',
-      notes: [[400, '생산 재개, 지연 물량 6주 내 만회 계획 접수']],
-      close: '생산 정상화 및 지연 물량 전량 입고 확인. 배수 설비 보강 완료 보고서 접수.',
+      title: tr('태국 코랏 공장 침수'),
+      description: tr('집중호우로 코랏 공장 일부 라인 침수, 3주간 생산 중단.'),
+      source: tr('협력사 긴급 통보'),
+      impact: tr('엔터프라이즈 HDD 12TB 2개월간 납기 지연'),
+      mitigation: tr('싱가포르 창고 재고 우선 배정, 고객 납기 재협의'),
+      notes: [[400, tr('생산 재개, 지연 물량 6주 내 만회 계획 접수')]],
+      close: tr('생산 정상화 및 지연 물량 전량 입고 확인. 배수 설비 보강 완료 보고서 접수.'),
     },
     {
       sup: 'everwin',
@@ -215,12 +222,12 @@ export async function seedRisk(ctx: DemoContext) {
       severity: 'low',
       status: 'closed',
       daysAgo: 300,
-      title: '춘절 이후 인력 복귀 지연',
-      description: '춘절 연휴 이후 CNC 라인 인력 복귀율 70% 수준으로 생산 차질.',
-      source: '협력사 주간 보고',
-      impact: 'A/C 커버 납기 1~2주 지연, 외관 불량률 상승',
-      mitigation: '임시 인력 투입, 검사 강화',
-      close: '인력 충원 완료, 납기 정상화.',
+      title: tr('춘절 이후 인력 복귀 지연'),
+      description: tr('춘절 연휴 이후 CNC 라인 인력 복귀율 70% 수준으로 생산 차질.'),
+      source: tr('협력사 주간 보고'),
+      impact: tr('A/C 커버 납기 1~2주 지연, 외관 불량률 상승'),
+      mitigation: tr('임시 인력 투입, 검사 강화'),
+      close: tr('인력 충원 완료, 납기 정상화.'),
     },
     {
       sup: 'goldway',
@@ -228,13 +235,14 @@ export async function seedRisk(ctx: DemoContext) {
       severity: 'critical',
       status: 'closed',
       daysAgo: 250,
-      title: '재마킹 의심 IC 납품 (위조 부품)',
-      description:
+      title: tr('재마킹 의심 IC 납품 (위조 부품)'),
+      description: tr(
         '스팟 구매한 PD 컨트롤러 2,000개에서 재마킹 흔적 및 데이트코드 불일치 확인. X-ray·디캡 분석 결과 위조 판정.',
-      source: '수입검사, 외부 시험소 분석 성적서',
-      impact: '해당 로트 전량 격리·폐기, 라인 투입 전 차단',
-      mitigation: '거래 차단, 브로커 구매 금지 정책 재공지, 공인 대리점 외 구매 시 임원 승인 의무화',
-      close: '거래 차단 완료, 전량 폐기 및 대금 환수.',
+      ),
+      source: tr('수입검사, 외부 시험소 분석 성적서'),
+      impact: tr('해당 로트 전량 격리·폐기, 라인 투입 전 차단'),
+      mitigation: tr('거래 차단, 브로커 구매 금지 정책 재공지, 공인 대리점 외 구매 시 임원 승인 의무화'),
+      close: tr('거래 차단 완료, 전량 폐기 및 대금 환수.'),
     },
     {
       sup: 'saigon',
@@ -242,12 +250,12 @@ export async function seedRisk(ctx: DemoContext) {
       severity: 'low',
       status: 'closed',
       daysAgo: 160,
-      title: '랜섬웨어 감염으로 ERP 중단',
-      description: '랜섬웨어 감염으로 ERP·MES 3일간 중단. 출하 서류 수기 처리.',
-      source: '협력사 통보',
-      impact: 'LCD 베젤 출하 3일 지연',
-      mitigation: '백업 복구 확인, 보안 점검 체크리스트 제출 요청',
-      close: '시스템 복구 및 보안 패치 완료 확인.',
+      title: tr('랜섬웨어 감염으로 ERP 중단'),
+      description: tr('랜섬웨어 감염으로 ERP·MES 3일간 중단. 출하 서류 수기 처리.'),
+      source: tr('협력사 통보'),
+      impact: tr('LCD 베젤 출하 3일 지연'),
+      mitigation: tr('백업 복구 확인, 보안 점검 체크리스트 제출 요청'),
+      close: tr('시스템 복구 및 보안 패치 완료 확인.'),
     },
     {
       sup: 'formosa',
@@ -255,11 +263,11 @@ export async function seedRisk(ctx: DemoContext) {
       severity: 'low',
       status: 'monitoring',
       daysAgo: 9,
-      title: '쿤산 지역 동절기 전력 제한',
-      description: '장쑤성 전력 수급 경보로 산업용 전력 순환 제한 예고 (주 1일).',
-      source: '현지 정부 공고, 협력사 통보',
-      impact: '노트북 L10 조립 주간 캐파 약 15% 감소 가능',
-      mitigation: '자가 발전기 가동 계획 확인, 충칭 공장 물량 분산 검토',
+      title: tr('쿤산 지역 동절기 전력 제한'),
+      description: tr('장쑤성 전력 수급 경보로 산업용 전력 순환 제한 예고 (주 1일).'),
+      source: tr('현지 정부 공고, 협력사 통보'),
+      impact: tr('노트북 L10 조립 주간 캐파 약 15% 감소 가능'),
+      mitigation: tr('자가 발전기 가동 계획 확인, 충칭 공장 물량 분산 검토'),
     },
   ];
   const reporter = ctx.staff.get('buyerMech')!;
@@ -293,7 +301,7 @@ export async function seedRisk(ctx: DemoContext) {
       notes.push({
         at: at(addDays(occurred, 45), 15).toISOString(),
         by: reporter.name,
-        text: `종결: ${e.close}`,
+        text: t`종결: ${e.close}`,
       });
     await db
       .update(riskEvents)
@@ -385,7 +393,7 @@ export async function seedContracts(ctx: DemoContext) {
     endsInDays: 880,
     autoRenew: false,
     stage: 'active',
-    variables: { 검토목적: '차세대 모바일 플랫폼 (2nm) 공동 개발 및 로드맵 공유' },
+    variables: { purpose: tr('차세대 모바일 플랫폼 (2nm) 공동 개발 및 로드맵 공유') },
   });
   plans.push({
     sup: 'saehan',
@@ -394,7 +402,7 @@ export async function seedContracts(ctx: DemoContext) {
     endsInDays: 635,
     autoRenew: false,
     stage: 'active',
-    variables: { 검토목적: '16형 탠덤 OLED 패널 공동 개발 검토' },
+    variables: { purpose: tr('16형 탠덤 OLED 패널 공동 개발 검토') },
   });
   plans.push({
     sup: 'penang',
@@ -403,13 +411,13 @@ export async function seedContracts(ctx: DemoContext) {
     endsInDays: 720,
     autoRenew: false,
     stage: 'draft',
-    variables: { 검토목적: '서버 L10 통합 공정 이관 타당성 검토' },
+    variables: { purpose: tr('서버 L10 통합 공정 이관 타당성 검토') },
   });
 
   const titles = {
-    'STD-MASTER': '물품 기본거래계약서',
-    'STD-QUALITY': '품질보증협약서',
-    'STD-NDA': '비밀유지계약서',
+    'STD-MASTER': tr('물품 기본거래계약서'),
+    'STD-QUALITY': tr('품질보증협약서'),
+    'STD-NDA': tr('비밀유지계약서'),
   };
   for (const p of plans.sort((a, b) => b.startedDaysAgo - a.startedDaysAgo)) {
     const sup = ctx.sup.get(p.sup)!;
@@ -421,8 +429,8 @@ export async function seedContracts(ctx: DemoContext) {
         templateCode: p.template,
         supplierId: sup.id,
         title: p.amount
-          ? `${ctx.today.slice(0, 4)}년 메모리 장기공급계약 (LTA) - ${sup.name}`
-          : `${titles[p.template]} - ${sup.name}`,
+          ? t`${ctx.today.slice(0, 4)}년 메모리 장기공급계약 (LTA) - ${tr(sup.name)}`
+          : `${titles[p.template]} - ${tr(sup.name)}`,
         startDate,
         endDate: p.endsInDays === null ? null : addDays(ctx.today, p.endsInDays),
         autoRenew: p.autoRenew,
@@ -432,11 +440,11 @@ export async function seedContracts(ctx: DemoContext) {
         currency: p.amount ? 'KRW' : sup.currency,
         paymentTerms:
           sup.paymentTerms === 'NET30'
-            ? '월말 마감 후 30일 이내 현금 지급'
+            ? tr('월말 마감 후 30일 이내 현금 지급')
             : sup.paymentTerms === 'CASH'
-              ? '현금 즉시'
-              : '월말 마감 후 60일 이내 현금 지급',
-        deliveryTerms: sup.deliveryTerms,
+              ? tr('현금 즉시')
+              : tr('월말 마감 후 60일 이내 현금 지급'),
+        deliveryTerms: tr(sup.deliveryTerms),
         variables: p.variables ?? {},
       },
       buyer,
@@ -448,7 +456,9 @@ export async function seedContracts(ctx: DemoContext) {
     const submitted = await svc.submit(
       {
         contractId: draft.id,
-        reason: p.amount ? '메모리 장기공급계약 체결 (물량·가격 연동 조건)' : `${titles[p.template]} 체결`,
+        reason: p.amount
+          ? tr('메모리 장기공급계약 체결 (물량·가격 연동 조건)')
+          : t`${titles[p.template]} 체결`,
       },
       buyer,
     );
@@ -466,9 +476,9 @@ export async function seedContracts(ctx: DemoContext) {
           comments: [
             {
               clauseKey: null,
-              body: '불량 발생 시 선별·재작업 비용 청구 상한(월 납품액의 5%)을 명시해 주시기 바랍니다.',
+              body: tr('불량 발생 시 선별·재작업 비용 청구 상한(월 납품액의 5%)을 명시해 주시기 바랍니다.'),
             },
-            { clauseKey: null, body: '4M 변경 사전 신고 기한을 90일에서 60일로 조정 요청드립니다.' },
+            { clauseKey: null, body: tr('4M 변경 사전 신고 기한을 90일에서 60일로 조정 요청드립니다.') },
           ],
         },
         portal,
@@ -480,8 +490,8 @@ export async function seedContracts(ctx: DemoContext) {
       {
         versionNo: view.versionNo,
         sha256: view.sha256,
-        signerName: sup.ceo.split(' (')[0]!,
-        signerTitle: sup.country === 'KR' ? '대표이사' : 'CEO',
+        signerName: tr(sup.ceo).split(' (')[0]!,
+        signerTitle: sup.country === 'KR' ? tr('대표이사') : 'CEO',
         agree: true,
       },
       portal,

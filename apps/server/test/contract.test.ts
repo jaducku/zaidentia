@@ -144,7 +144,7 @@ describeDb('Contracts', () => {
     expect(draft.endDate).toBe('2027-12-31');
     expect(draft.autoRenew).toBe(true);
     expect(draft.renewalMonths).toBe(12);
-    expect(draft.variables.보증기간).toBe('1년');
+    expect(draft.variables.warrantyPeriod).toBe('1년');
     expect(draft.version.no).toBe(1);
     expect(draft.version.clauses[0]!.text).toContain(`${sup.A!.name}(이하 "을")`);
     expect(draft.version.clauses[0]!.text).toContain('(주)테스트발주사');
@@ -172,7 +172,7 @@ describeDb('Contracts', () => {
           {
             op: 'edit',
             key: byCode(draft, 'QUA-02').key,
-            body: '을은 납품일부터 {{var.보증기간}} 동안 하자를 보증한다.',
+            body: '을은 납품일부터 {{var.warrantyPeriod}} 동안 하자를 보증한다.',
           },
           { op: 'remove', key: byCode(draft, 'TRM-02').key },
           {
@@ -247,7 +247,7 @@ describeDb('Contracts', () => {
 
     // Buyer revises (v3) and re-submits; the approval shows what changed since v2 was sent.
     const v3 = await svc.contracts.update(
-      { contractId: draft.id, note: '보증기간 6개월로 조정', variables: { 보증기간: '6개월' } },
+      { contractId: draft.id, note: '보증기간 6개월로 조정', variables: { warrantyPeriod: '6개월' } },
       buyer,
     );
     expect(v3.version.no).toBe(3);
@@ -337,7 +337,7 @@ describeDb('Contracts', () => {
         startDate: '2027-02-01',
         noticeDays: 30,
         currency: 'KRW',
-        variables: { 검토목적: '신규 부품 공동 개발 검토' },
+        variables: { purpose: '신규 부품 공동 개발 검토' },
       },
       buyer,
     );
@@ -394,7 +394,7 @@ describeDb('Contracts', () => {
         endDate: null,
         noticeDays: 30,
         currency: 'KRW',
-        variables: { 관할법원: '서울중앙지방법원' },
+        variables: { court: '서울중앙지방법원' },
       },
       buyer,
     );

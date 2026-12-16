@@ -13,6 +13,8 @@ import {
   purchaseOrders,
   uuidv7,
 } from '@zaidentia/db';
+import { msg } from '@zaidentia/shared/i18n';
+import { t, tr } from '../i18n/content.js';
 import { aqlPlan, fixedPlan } from '../modules/quality/sampling.js';
 import { nextNumber } from '../platform/numbering.js';
 import { BUYER_OF, DEMO_SOURCES, type DemoSource } from './catalog.js';
@@ -40,10 +42,10 @@ const CARRIERS = [
   'DHL Global Forwarding',
   'Kuehne+Nagel',
   'FedEx',
-  'CJ대한통운',
-  '판토스',
+  msg('CJ대한통운'),
+  msg('판토스'),
 ];
-const SHIP_TO = '경기도 평택시 포승읍 평택항로 184 글로벌 통합물류센터 (GDC-1)';
+const SHIP_TO = msg('경기도 평택시 포승읍 평택항로 184 글로벌 통합물류센터 (GDC-1)');
 
 interface Defect {
   key: string;
@@ -57,94 +59,119 @@ const DEFECTS: Record<string, Defect[]> = {
   'CP-MCH': [
     {
       key: 'A1',
-      title: '아노다이징 이색·스크래치',
+      title: msg('아노다이징 이색·스크래치'),
       type: 'appearance',
-      detail: '한도견본 대비 이색 및 모서리 스크래치가 샘플에서 다수 확인됨',
+      detail: msg('한도견본 대비 이색 및 모서리 스크래치가 샘플에서 다수 확인됨'),
     },
     {
       key: 'D1',
-      title: '전장 치수 초과',
+      title: msg('전장 치수 초과'),
       type: 'dimension',
-      detail: '전장 치수가 상한 규격을 초과하여 조립 단차 발생 우려',
+      detail: msg('전장 치수가 상한 규격을 초과하여 조립 단차 발생 우려'),
     },
     {
       key: 'D2',
-      title: '평탄도 불량 (휨)',
+      title: msg('평탄도 불량 (휨)'),
       type: 'dimension',
-      detail: '평탄도 0.3mm 초과로 LCD 모듈 조립 시 들뜸 발생',
+      detail: msg('평탄도 0.3mm 초과로 LCD 모듈 조립 시 들뜸 발생'),
     },
   ],
   'CP-INJ': [
     {
       key: 'A1',
-      title: '웰드라인·색차 불량',
+      title: msg('웰드라인·색차 불량'),
       type: 'appearance',
-      detail: '카메라 홀 주변 웰드라인 및 색차 ΔE 1.0 초과',
+      detail: msg('카메라 홀 주변 웰드라인 및 색차 ΔE 1.0 초과'),
     },
     {
       key: 'F1',
-      title: '후크 체결력 미달',
+      title: msg('후크 체결력 미달'),
       type: 'function',
-      detail: '후크 파손·미체결로 조립 후 들뜸 발생',
+      detail: msg('후크 파손·미체결로 조립 후 들뜸 발생'),
     },
   ],
   'CP-PWR': [
     {
       key: 'R1',
-      title: '출력 리플 규격 초과',
+      title: msg('출력 리플 규격 초과'),
       type: 'function',
-      detail: '전부하 조건에서 출력 리플이 150mVpp를 초과',
+      detail: msg('전부하 조건에서 출력 리플이 150mVpp를 초과'),
     },
     {
       key: 'S1',
-      title: '절연 내압 불량',
+      title: msg('절연 내압 불량'),
       type: 'function',
-      detail: 'Hi-pot 3kVac 시험 중 누설 전류 초과 (안전 중요 특성)',
+      detail: msg('Hi-pot 3kVac 시험 중 누설 전류 초과 (안전 중요 특성)'),
     },
-    { key: 'A1', title: '라벨 인쇄 불량', type: 'labeling', detail: '정격 라벨의 인증 마크 인쇄 번짐' },
+    {
+      key: 'A1',
+      title: msg('라벨 인쇄 불량'),
+      type: 'labeling',
+      detail: msg('정격 라벨의 인증 마크 인쇄 번짐'),
+    },
   ],
   'CP-DSP': [
     {
       key: 'P1',
-      title: '휘점 불량',
+      title: msg('휘점 불량'),
       type: 'function',
-      detail: '화이트 화면에서 휘점 2개 이상 검출 (Class I 기준 초과)',
+      detail: msg('화이트 화면에서 휘점 2개 이상 검출 (Class I 기준 초과)'),
     },
-    { key: 'U1', title: '빛샘 불량', type: 'appearance', detail: '블랙 화면 하단부 빛샘이 한도견본 초과' },
+    {
+      key: 'U1',
+      title: msg('빛샘 불량'),
+      type: 'appearance',
+      detail: msg('블랙 화면 하단부 빛샘이 한도견본 초과'),
+    },
   ],
   'CP-THM': [
     {
       key: 'N1',
-      title: '팬 소음 규격 초과',
+      title: msg('팬 소음 규격 초과'),
       type: 'function',
-      detail: '최대 RPM에서 소음 39dBA 초과, 베어링 이음 동반',
+      detail: msg('최대 RPM에서 소음 39dBA 초과, 베어링 이음 동반'),
     },
     {
       key: 'T1',
-      title: '열저항 미달',
+      title: msg('열저항 미달'),
       type: 'function',
-      detail: '열저항 0.48°C/W 초과: 히트파이프 접합부 솔더 보이드 추정',
+      detail: msg('열저항 0.48°C/W 초과: 히트파이프 접합부 솔더 보이드 추정'),
     },
   ],
   'CP-INP': [
-    { key: 'F1', title: '키 입력 불량', type: 'function', detail: '일부 키 미입력 및 백라이트 부분 미점등' },
-    { key: 'A1', title: '키캡 인쇄 불량', type: 'appearance', detail: '한글 각인 위치 편차 및 인쇄 번짐' },
+    {
+      key: 'F1',
+      title: msg('키 입력 불량'),
+      type: 'function',
+      detail: msg('일부 키 미입력 및 백라이트 부분 미점등'),
+    },
+    {
+      key: 'A1',
+      title: msg('키캡 인쇄 불량'),
+      type: 'appearance',
+      detail: msg('한글 각인 위치 편차 및 인쇄 번짐'),
+    },
   ],
   'CP-PCB': [
     {
       key: 'Z1',
-      title: '임피던스 규격 이탈',
+      title: msg('임피던스 규격 이탈'),
       type: 'function',
-      detail: '차동 임피던스가 85Ω±10% 범위를 이탈',
+      detail: msg('차동 임피던스가 85Ω±10% 범위를 이탈'),
     },
-    { key: 'W1', title: '기판 휨 불량', type: 'dimension', detail: '휨 0.75% 초과로 SMT 실장 불량 우려' },
+    {
+      key: 'W1',
+      title: msg('기판 휨 불량'),
+      type: 'dimension',
+      detail: msg('휨 0.75% 초과로 SMT 실장 불량 우려'),
+    },
   ],
   PKG: [
     {
       key: 'A1',
-      title: '인쇄·재단 불량',
+      title: msg('인쇄·재단 불량'),
       type: 'packaging',
-      detail: '박스 인쇄 핀트 불량 및 재단 치수 편차',
+      detail: msg('박스 인쇄 핀트 불량 및 재단 치수 편차'),
     },
   ],
 };
@@ -380,7 +407,7 @@ export async function seedOrderHistory(ctx: DemoContext) {
         status: 'received',
         shipDate: ship,
         eta: addDays(day, rng.int(-1, 1)),
-        carrier: sup.country === 'KR' ? rng.pick(CARRIERS.slice(6)) : rng.pick(CARRIERS.slice(0, 6)),
+        carrier: tr(sup.country === 'KR' ? rng.pick(CARRIERS.slice(6)) : rng.pick(CARRIERS.slice(0, 6))),
         trackingNo: `${rng.pick(['MAEU', 'EGLV', 'HDMU', 'DHL', 'KNKX', 'FDX'])}${rng.int(100000000, 999999999)}`,
         createdBy: sup.userId,
         receivedAt: at(day, 14),
@@ -435,7 +462,7 @@ export async function seedOrderHistory(ctx: DemoContext) {
                       ? 1
                       : 0,
                 values: c.kind === 'measure' ? measured(c, rng, c.key === failing?.key) : [],
-                note: c.key === failing?.key ? defect!.detail : null,
+                note: c.key === failing?.key ? tr(defect!.detail) : null,
               }));
           const lotId = uuidv7();
           const inspectedOn = addDays(day, rng.int(0, 1));
@@ -487,8 +514,8 @@ export async function seedOrderHistory(ctx: DemoContext) {
               code: await nextNumber(db, 'ncr', { prefix: 'NCR', period: yearOf(inspectedOn), pad: 5 }),
               source: 'incoming',
               status: closed ? 'closed' : issued ? 'issued' : 'open',
-              title: `${item.name} ${defect.title}`,
-              description: `수입검사 로트 불합격 (${lotNo}). ${defect.detail}. 샘플 ${sampling.sampleSize}개 중 ${found}개 부적합 (합격 판정 개수 ${sampling.accept}).`,
+              title: `${tr(item.name)} ${tr(defect.title)}`,
+              description: t`수입검사 로트 불합격 (${lotNo}). ${tr(defect.detail)}. 샘플 ${sampling.sampleSize}개 중 ${found}개 부적합 (합격 판정 개수 ${sampling.accept}).`,
               defectType: defect.type,
               severity,
               supplierId: sup.id,
@@ -502,26 +529,26 @@ export async function seedOrderHistory(ctx: DemoContext) {
               rejectedQty: dispositioned ? moved : null,
               dispositionNote: dispositioned
                 ? disposition === 'return'
-                  ? '전량 반품, 대체품 긴급 납품 요청'
+                  ? tr('전량 반품, 대체품 긴급 납품 요청')
                   : disposition === 'sort'
-                    ? '라인 투입 일정상 전수 선별 후 양품 사용, 선별 비용 청구'
+                    ? tr('라인 투입 일정상 전수 선별 후 양품 사용, 선별 비용 청구')
                     : disposition === 'rework'
-                      ? '협력사 상주 인원 재작업 후 재검사 합격'
-                      : '기능 영향 없음 확인, 설계·품질 합의로 특채 (1회 한정)'
+                      ? tr('협력사 상주 인원 재작업 후 재검사 합격')
+                      : tr('기능 영향 없음 확인, 설계·품질 합의로 특채 (1회 한정)')
                 : null,
               dispositionedAt: dispositioned ? at(addDays(inspectedOn, 2), 15) : null,
               dispositionedBy: dispositioned ? qa1 : null,
               claimAmount: claim,
               claimCurrency: claim ? sup.currency : null,
-              claimNote: claim ? '선별·재작업 공수 및 불량 자재 비용' : null,
+              claimNote: claim ? tr('선별·재작업 공수 및 불량 자재 비용') : null,
               ownerId: qa1,
               issuedAt: issued ? at(addDays(inspectedOn, 3), 11) : null,
               ackAt: acked ? at(addDays(inspectedOn, rng.int(4, 7)), 10) : null,
               ackBy: acked ? sup.userId : null,
-              ackComment: acked ? '불량 내용 확인하였으며 원인 분석 후 대책서를 회신하겠습니다.' : null,
+              ackComment: acked ? tr('불량 내용 확인하였으며 원인 분석 후 대책서를 회신하겠습니다.') : null,
               disputed: false,
               closedAt: closed ? at(addDays(inspectedOn, rng.int(18, 32)), 16) : null,
-              closeComment: closed ? '대책 유효성 확인 (후속 3로트 합격), 종결' : null,
+              closeComment: closed ? tr('대책 유효성 확인 (후속 3로트 합격), 종결') : null,
               createdAt: at(inspectedOn, 16),
               updatedAt: at(closed ? addDays(inspectedOn, 20) : inspectedOn, 16),
             });
@@ -545,7 +572,7 @@ export async function seedOrderHistory(ctx: DemoContext) {
             status: pending ? 'pending' : rejectedLot ? 'rejected' : 'accepted',
             results,
             defects: pending ? null : results.reduce((a, r) => a + r.defects, 0),
-            note: rejectedLot ? defect!.title : null,
+            note: rejectedLot ? tr(defect!.title) : null,
             inspectedBy: pending ? null : qa2,
             inspectedAt: pending ? null : at(inspectedOn, 15, rng.int(0, 50)),
             ncrId,
@@ -559,7 +586,7 @@ export async function seedOrderHistory(ctx: DemoContext) {
           poLineId: l.lineId,
           acceptedQty: accepted,
           rejectedQty,
-          rejectReason: rejectedQty ? '수입검사 부적합 처분' : null,
+          rejectReason: rejectedQty ? tr('수입검사 부적합 처분') : null,
           lotNo,
         });
         state.received += accepted;
@@ -580,9 +607,9 @@ export async function seedOrderHistory(ctx: DemoContext) {
         status: 'shipped',
         shipDate: ship,
         eta,
-        carrier: sup.country === 'KR' ? rng.pick(CARRIERS.slice(6)) : rng.pick(CARRIERS.slice(0, 6)),
+        carrier: tr(sup.country === 'KR' ? rng.pick(CARRIERS.slice(6)) : rng.pick(CARRIERS.slice(0, 6))),
         trackingNo: `${rng.pick(['MAEU', 'EGLV', 'HDMU', 'DHL', 'KNKX', 'FDX'])}${rng.int(100000000, 999999999)}`,
-        note: eta < ctx.today ? '통관 지연으로 도착 예정일이 늦어지고 있습니다.' : null,
+        note: eta < ctx.today ? tr('통관 지연으로 도착 예정일이 늦어지고 있습니다.') : null,
         createdBy: sup.userId,
         createdAt: at(ship, 16),
         updatedAt: at(ship, 16),
@@ -614,12 +641,12 @@ export async function seedOrderHistory(ctx: DemoContext) {
       status: closed ? 'closed' : acknowledged ? 'confirmed' : 'issued',
       currency: sup.currency,
       paymentTerms: sup.paymentTerms,
-      deliveryTerms: sup.deliveryTerms,
-      shipTo: SHIP_TO,
+      deliveryTerms: tr(sup.deliveryTerms),
+      shipTo: tr(SHIP_TO),
       note: pushOut
         ? null
         : rng.chance(0.08)
-          ? '분할 납품 시 납품서에 발주 라인 번호를 기재해 주세요.'
+          ? tr('분할 납품 시 납품서에 발주 라인 번호를 기재해 주세요.')
           : null,
       source: lineRows.some((r) => r.poId === poId && r.rfxAwardId) ? 'rfx' : 'manual',
       ownerId: buyer.id,
@@ -629,7 +656,7 @@ export async function seedOrderHistory(ctx: DemoContext) {
       issuedAt: at(p.issue, rng.int(9, 16), rng.int(0, 59)),
       confirmedAt: acknowledged ? at(earlierOf(confirmedOn, ctx.today), rng.int(9, 17)) : null,
       closedAt: closed ? at(lastReceipt!, 17) : null,
-      closeReason: closed ? '전량 입고로 발주 완료' : null,
+      closeReason: closed ? tr('전량 입고로 발주 완료') : null,
       createdAt: at(addDays(p.issue, -1), 15),
       updatedAt: at(closed ? lastReceipt! : acknowledged ? confirmedOn : p.issue, 17),
     });
@@ -641,16 +668,16 @@ export async function seedOrderHistory(ctx: DemoContext) {
         kind: 'confirmation',
         status: 'accepted',
         reason: rng.pick([
-          '생산 캐파 부족으로 요청 납기 대응 불가',
-          '원자재 입고 지연',
-          '선적 스케줄(선복) 부족',
-          '춘절 연휴 생산 공백',
+          tr('생산 캐파 부족으로 요청 납기 대응 불가'),
+          tr('원자재 입고 지연'),
+          tr('선적 스케줄(선복) 부족'),
+          tr('춘절 연휴 생산 공백'),
         ]),
         changes: lineRows
           .filter((r) => r.poId === poId)
           .map((r) => ({ op: 'update' as const, lineNo: r.lineNo, promisedDate: r.promisedDate as string })),
         baseRevision: 0,
-        response: '생산 계획 조정으로 수용합니다.',
+        response: tr('생산 계획 조정으로 수용합니다.'),
         createdBy: sup.userId,
         decidedBy: buyer.id,
         decidedAt: at(addDays(p.issue, 3), 11),

@@ -50,6 +50,11 @@ const envSchema = z.object({
   EMBEDDED_WORKER: bool(false),
   /** Load demo suppliers/items on startup when the database has no suppliers (evaluation installs). */
   SEED_DEMO_ON_START: bool(false),
+  /**
+   * Demo installs only (with SEED_DEMO_ON_START): a new value empties the database once at the
+   * next start so the demo is seeded again, e.g. after changing DEFAULT_LOCALE. Unset to keep data.
+   */
+  DEMO_RESET: z.string().trim().min(1).optional(),
 
   /**
    * OpenID Connect issuer that authenticates every person (Keycloak realm or Okta

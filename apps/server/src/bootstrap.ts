@@ -2,28 +2,24 @@ import {
   currencies,
   type Db,
   itemCategories,
-  items,
   paymentTerms,
   roles,
-  supplierCategories,
-  suppliers,
   uoms,
   userRoles,
   users,
 } from '@zaidentia/db';
 import { SYSTEM_ROLES } from '@zaidentia/shared';
-import { msg, t } from '@zaidentia/shared/i18n';
+import { msg, t, tr } from '@zaidentia/shared/i18n';
 import { eq, sql } from 'drizzle-orm';
 import type { AppConfig } from './config.js';
-import { seedDemoBomAvl } from './demo-bom.js';
+
 import type { Logger } from './logger.js';
 import { seedApprovalPolicies } from './modules/approvals/approval.service.js';
 import { seedContractLibrary } from './modules/contracts/library.js';
 import { seedEvaluationLibrary } from './modules/evaluation/library.js';
-import { itemPrefix } from './modules/masterdata/items.service.js';
 import { seedEsgLibrary } from './modules/risk/library.js';
 import { recordAudit } from './platform/audit.js';
-import { nextNumber } from './platform/numbering.js';
+import { defaultLocale } from './platform/i18n.js';
 
 const CURRENCIES = [
   { code: 'KRW', name: msg('대한민국 원'), decimals: 0 },
@@ -80,9 +76,11 @@ export async function bootstrap(
   config: Pick<AppConfig, 'INITIAL_ADMIN_EMAIL' | 'INITIAL_ADMIN_NAME'>,
   logger: Logger,
 ) {
-  await db.insert(currencies).values(CURRENCIES).onConflictDoNothing();
-  await db.insert(uoms).values(UOMS).onConflictDoNothing();
-  await db.insert(paymentTerms).values(PAYMENT_TERMS).onConflictDoNothing();
+  // Reference names are stored in the installation's language (the current locale at startup).
+  const named = <T extends { name: string }>(rows: T[]) => rows.map((r) => ({ ...r, name: tr(r.name) }));
+  await db.insert(currencies).values(named(CURRENCIES)).onConflictDoNothing();
+  await db.insert(uoms).values(named(UOMS)).onConflictDoNothing();
+  await db.insert(paymentTerms).values(named(PAYMENT_TERMS)).onConflictDoNothing();
 
   for (const c of CATEGORIES) {
     const parentId = c.parent
@@ -95,7 +93,7 @@ export async function bootstrap(
       : undefined;
     await db
       .insert(itemCategories)
-      .values({ code: c.code, name: c.name, parentId, level: c.parent ? 2 : 1 })
+      .values({ code: c.code, name: tr(c.name), parentId, level: c.parent ? 2 : 1 })
       .onConflictDoNothing();
   }
 
@@ -126,7 +124,7 @@ export async function bootstrap(
     if (!existing) {
       const [admin] = await db
         .insert(users)
-        .values({ email, name: config.INITIAL_ADMIN_NAME, userType: 'internal' })
+        .values({ email, name: config.INITIAL_ADMIN_NAME, userType: 'internal', locale: defaultLocale() })
         .returning();
       const adminRoles = await db
         .select({ id: roles.id })
@@ -148,150 +146,5 @@ export async function bootstrap(
   }
 }
 
-/**
- * Optional demo starter for evaluation environments (`cli seed --demo`): a handful of suppliers
- * and items with a BOM, skipped when suppliers already exist. The full demo dataset builds on it
- * (`demo/index.ts`).
- */
-export async function seedDemo(db: Db, logger: Logger) {
-  const [already] = await db.select({ n: sql<number>`count(*)::int` }).from(suppliers);
-  if ((already?.n ?? 0) > 0) {
-    logger.info('demo master data skipped: suppliers already exist');
-    await seedDemoBomAvl(db, logger);
-    return;
-  }
-  const cat = async (code: string) =>
-    (await db.select({ id: itemCategories.id }).from(itemCategories).where(eq(itemCategories.code, code)))[0]!
-      .id;
-
-  const demoSuppliers = [
-    {
-      name: '대한정밀(주)', // i18n-ignore: demo record (data)
-      bizRegNo: '220-81-62517',
-      ceoName: '김정밀', // i18n-ignore: demo record (data)
-      status: 'approved' as const,
-      grade: 'A',
-      cats: ['CP-MCH', 'CP-FST'],
-    },
-    {
-      name: '세진사출', // i18n-ignore: demo record (data)
-      bizRegNo: '120-86-27356',
-      ceoName: '이세진', // i18n-ignore: demo record (data)
-      status: 'approved' as const,
-      grade: 'B',
-      cats: ['CP-INJ'],
-    },
-    {
-      name: '한빛전자부품(주)', // i18n-ignore: demo record (data)
-      bizRegNo: '107-87-11437',
-      ceoName: '박한빛', // i18n-ignore: demo record (data)
-      status: 'pending' as const,
-      grade: null,
-      cats: ['CP-ELE', 'CP-PCB'],
-    },
-    {
-      name: '동양스틸', // i18n-ignore: demo record (data)
-      bizRegNo: '104-81-53114',
-      ceoName: '최동양', // i18n-ignore: demo record (data)
-      status: 'approved' as const,
-      grade: 'A',
-      cats: ['RM-STL'],
-    },
-    {
-      name: '미래표면처리', // i18n-ignore: demo record (data)
-      bizRegNo: '138-81-29875',
-      ceoName: '정미래', // i18n-ignore: demo record (data)
-      status: 'suspended' as const,
-      grade: 'C',
-      cats: ['SV-PLT'],
-    },
-  ];
-  for (const s of demoSuppliers) {
-    const [row] = await db
-      .insert(suppliers)
-      .values({
-        code: await nextNumber(db, 'supplier', { prefix: 'SUP' }),
-        name: s.name,
-        bizRegNo: s.bizRegNo,
-        ceoName: s.ceoName,
-        status: s.status,
-        grade: s.grade,
-      })
-      .onConflictDoNothing()
-      .returning({ id: suppliers.id });
-    if (row) {
-      for (const c of s.cats) {
-        await db
-          .insert(supplierCategories)
-          .values({ supplierId: row.id, categoryId: await cat(c) })
-          .onConflictDoNothing();
-      }
-    }
-  }
-  const demoItems = [
-    {
-      name: '브라켓 하우징', // i18n-ignore: demo record (data)
-      spec: 'AL6061 T6, 120x80x15',
-      itemType: 'component' as const,
-      cat: 'CP-MCH',
-      uom: 'EA',
-      drawingNo: 'DWG-1001',
-    },
-    {
-      name: '커버 케이스 (사출)', // i18n-ignore: demo record (data)
-      spec: 'PC+ABS, 블랙', // i18n-ignore: demo record (data)
-      itemType: 'component' as const,
-      cat: 'CP-INJ',
-      uom: 'EA',
-      drawingNo: 'DWG-1002',
-    },
-    {
-      name: '육각볼트 M6x20', // i18n-ignore: demo record (data)
-      spec: 'SUS304',
-      itemType: 'component' as const,
-      cat: 'CP-FST',
-      uom: 'EA',
-      drawingNo: null,
-    },
-    {
-      name: '메인 PCB 어셈블리', // i18n-ignore: demo record (data)
-      spec: '4층 FR-4, 100x60', // i18n-ignore: demo record (data)
-      itemType: 'component' as const,
-      cat: 'CP-PCB',
-      uom: 'EA',
-      drawingNo: 'DWG-2001',
-    },
-    {
-      name: '냉연강판', // i18n-ignore: demo record (data)
-      spec: 'SPCC 1.2t x 1219 x 2438',
-      itemType: 'raw' as const,
-      cat: 'RM-STL',
-      uom: 'SHEET',
-      drawingNo: null,
-    },
-    {
-      name: '산업용 제어기 ZC-100', // i18n-ignore: demo record (data)
-      spec: '24VDC, IP54',
-      itemType: 'finished' as const,
-      cat: 'CP-ELE',
-      uom: 'EA',
-      drawingNo: 'DWG-9001',
-    },
-  ];
-  for (const i of demoItems) {
-    await db
-      .insert(items)
-      .values({
-        code: await nextNumber(db, `item:${i.itemType}`, { prefix: itemPrefix(i.itemType), pad: 7 }),
-        name: i.name,
-        spec: i.spec,
-        itemType: i.itemType,
-        categoryId: await cat(i.cat),
-        uom: i.uom,
-        drawingNo: i.drawingNo,
-      })
-      .onConflictDoNothing();
-  }
-  logger.info('demo data seeded');
-  await seedDemoBomAvl(db, logger);
-}
+/** Base demo starter (cli seed --demo), kept here for its callers. */
+export { seedDemo } from './demo/base.js';
