@@ -7,7 +7,7 @@ type ToolResult = Parameters<AppBridge['sendToolResult']>[0];
 declare global {
   interface Window {
     callTool: (name: string, args: unknown) => Promise<ToolResult>;
-    startView: (html: string, result: ToolResult, theme: 'light' | 'dark') => Promise<void>;
+    startView: (html: string, result: ToolResult, theme: 'light' | 'dark', width: number) => Promise<void>;
     modelContext: string[];
     openedLinks: string[];
     sentMessages: string[];
@@ -18,9 +18,9 @@ window.modelContext = [];
 window.openedLinks = [];
 window.sentMessages = [];
 
-window.startView = async (html, result, theme) => {
+window.startView = async (html, result, theme, width) => {
   const iframe = document.createElement('iframe');
-  iframe.style.cssText = 'width:820px;height:900px;border:0;background:transparent';
+  iframe.style.cssText = `width:${width}px;height:900px;border:0;background:transparent`;
   iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
   document.body.style.background = theme === 'dark' ? '#1a1a1a' : '#fff';
   document.body.appendChild(iframe);

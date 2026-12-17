@@ -3,6 +3,7 @@ import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
 import { t } from '@zaidentia/shared/i18n';
 import { useCallback, useEffect, useState } from 'react';
 import { setViewLocale } from '../i18n/index';
+import { watchTables } from './responsive';
 
 export interface ToolResultLike {
   isError?: boolean;
@@ -63,6 +64,9 @@ export function useSrmView<T extends Record<string, unknown>>(name: string) {
     },
   });
   useHostStyles(app, app?.getHostContext());
+
+  // Narrow hosts (phones) show wide tables as cards; see responsive.ts.
+  useEffect(() => watchTables(), []);
 
   useEffect(() => {
     const theme = app?.getHostContext()?.theme;

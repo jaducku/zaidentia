@@ -22,8 +22,16 @@ export interface Mcp {
 }
 
 export interface ViewHost {
-  /** Opens `view` in the harness host with `result` as its tool result; returns the view's frame. */
-  open(view: string, result: ToolResult, theme?: 'light' | 'dark'): Promise<ReturnType<Page['frameLocator']>>;
+  /**
+   * Opens `view` in the harness host with `result` as its tool result; returns the view's frame.
+   * `width` is the width the host gives the view: 820 like a desktop chat, about 360 on a phone.
+   */
+  open(
+    view: string,
+    result: ToolResult,
+    theme?: 'light' | 'dark',
+    width?: number,
+  ): Promise<ReturnType<Page['frameLocator']>>;
   errors: string[];
 }
 
@@ -148,16 +156,17 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     let opened = false;
     await use({
       errors,
-      async open(view, result, theme = 'light') {
+      async open(view, result, theme = 'light', width = 820) {
         if (opened) throw new Error('one view per test');
         opened = true;
         await page.emulateMedia({ colorScheme: theme });
         await page.goto('http://harness.local/');
         const html = await mcp.viewHtml(view);
-        await page.evaluate(([h, r, t]) => window.startView(h, r as never, t), [
+        await page.evaluate(([h, r, t, w]) => window.startView(h, r as never, t, w), [
           html,
           result,
           theme,
+          width,
         ] as const);
         const frame = page.frameLocator('iframe');
         await expect(frame.locator('.app').first()).toBeVisible();

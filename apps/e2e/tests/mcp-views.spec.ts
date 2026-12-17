@@ -52,3 +52,49 @@ for (const [view, tool, args] of ENTRY) {
     });
   }
 }
+
+// Phones: the Claude and ChatGPT mobile apps give a view about 360px (ADR-0001: views are the only business UI).
+const PHONE = 360;
+
+for (const [view, tool, args] of ENTRY) {
+  test(`${view} view fits a phone-width host`, async ({ mcp, host }) => {
+    const result = await mcp.call(tool, args);
+    const frame = await host.open(view, result, 'light', PHONE);
+    const page = await frame.locator('html').evaluate((el) => ({
+      width: el.clientWidth,
+      content: el.scrollWidth,
+    }));
+    expect(page.content, 'the view must not scroll sideways').toBeLessThanOrEqual(page.width);
+    expect(host.errors).toEqual([]);
+  });
+}
+
+test('a wide table is a table on desktop and a list of cards on a phone', async ({ mcp, host, page }) => {
+  const frame = await host.open('suppliers', await mcp.call('supplier_search'), 'light', PHONE);
+  const row = frame.locator('table[data-cards] tbody tr').first();
+  await expect(row).toHaveCSS('display', 'flex');
+  // Every cell but the card's heading carries its column heading as a label.
+  const headings = await frame.locator('thead th').allTextContents();
+  const labels = await row
+    .locator('td')
+    .evaluateAll((cells) => cells.map((c) => c.getAttribute('data-label')));
+  expect(labels).toEqual([null, ...headings.slice(1)]);
+  await expect(row.locator('td[data-title]')).toHaveCount(1);
+
+  // The same view on a desktop-width host keeps its columns.
+  await page.locator('iframe').evaluate((el) => {
+    (el as HTMLIFrameElement).style.width = '820px';
+  });
+  await expect(row).toHaveCSS('display', 'table-row');
+});
+
+test('a card opens its record on a phone', async ({ mcp, host }) => {
+  const frame = await host.open('suppliers', await mcp.call('supplier_search'), 'light', PHONE);
+  const row = frame.locator('table[data-cards] tbody tr').first();
+  const name = await row.locator('td[data-title]').textContent();
+  await row.click();
+  await expect(frame.locator('h1.title')).toHaveText(name!);
+  // Detail fields read as label/value rows.
+  await expect(frame.locator('.grid > .field').first()).toHaveCSS('display', 'grid');
+  expect(host.errors).toEqual([]);
+});
