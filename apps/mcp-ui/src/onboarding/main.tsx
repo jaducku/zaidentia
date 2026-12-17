@@ -326,6 +326,7 @@ function Queue({ data, busy, run }: { data: Extract<ViewData, { kind: 'onboardin
       )}
       <Pager
         page={data.page}
+        shown={data.items.length}
         pageSize={data.pageSize}
         total={data.total}
         busy={busy}
@@ -862,6 +863,7 @@ function Invitations({
       )}
       <Pager
         page={data.page}
+        shown={data.items.length}
         pageSize={data.pageSize}
         total={data.total}
         busy={busy}
@@ -968,6 +970,7 @@ function Documents({
       </div>
       <Pager
         page={data.page}
+        shown={data.items.length}
         pageSize={data.pageSize}
         total={data.total}
         busy={busy}

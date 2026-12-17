@@ -309,6 +309,7 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'rfx_list' }
       )}
       <Pager
         page={page.page}
+        shown={page.items.length}
         pageSize={page.pageSize}
         total={page.total}
         busy={busy}

@@ -201,7 +201,13 @@ export class PriceService {
     const [rows, totals] = await Promise.all([
       base()
         .where(where)
-        .orderBy(asc(items.code), asc(suppliers.name), asc(priceRecords.minQty), desc(priceRecords.validFrom))
+        .orderBy(
+          asc(items.code),
+          asc(suppliers.name),
+          asc(priceRecords.minQty),
+          desc(priceRecords.validFrom),
+          asc(priceRecords.id),
+        )
         .limit(input.pageSize)
         .offset((input.page - 1) * input.pageSize),
       this.db

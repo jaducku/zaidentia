@@ -506,6 +506,7 @@ function LotListView({ data, view }: { data: Extract<ViewData, { kind: 'inspecti
       )}
       <Pager
         page={page.page}
+        shown={page.items.length}
         pageSize={page.pageSize}
         total={page.total}
         busy={busy}
@@ -896,6 +897,7 @@ function NcrListView({ data, view }: { data: Extract<ViewData, { kind: 'ncr_list
       )}
       <Pager
         page={page.page}
+        shown={page.items.length}
         pageSize={page.pageSize}
         total={page.total}
         busy={busy}
@@ -1412,6 +1414,7 @@ function PpapListView({ data, view }: { data: Extract<ViewData, { kind: 'ppap_li
       )}
       <Pager
         page={page.page}
+        shown={page.items.length}
         pageSize={page.pageSize}
         total={page.total}
         busy={busy}
@@ -1927,6 +1930,7 @@ function PlanListView({
       )}
       <Pager
         page={page.page}
+        shown={page.items.length}
         pageSize={page.pageSize}
         total={page.total}
         busy={busy}

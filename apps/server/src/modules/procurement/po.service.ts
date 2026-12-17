@@ -351,7 +351,7 @@ export class PoService {
         .select()
         .from(purchaseOrders)
         .where(where)
-        .orderBy(desc(purchaseOrders.updatedAt))
+        .orderBy(desc(purchaseOrders.updatedAt), desc(purchaseOrders.id))
         .limit(input.pageSize)
         .offset((input.page - 1) * input.pageSize),
       this.db.select({ total: count() }).from(purchaseOrders).where(where),
@@ -394,7 +394,7 @@ export class PoService {
       .where(where);
     const [rows, totals, late] = await Promise.all([
       base
-        .orderBy(asc(due), asc(purchaseOrders.code), asc(poLines.lineNo))
+        .orderBy(asc(due), asc(purchaseOrders.code), asc(poLines.lineNo), asc(poLines.id))
         .limit(input.pageSize)
         .offset((input.page - 1) * input.pageSize),
       this.db
@@ -455,7 +455,7 @@ export class PoService {
         .select()
         .from(asns)
         .where(where)
-        .orderBy(desc(asns.createdAt))
+        .orderBy(desc(asns.createdAt), desc(asns.id))
         .limit(input.pageSize)
         .offset((input.page - 1) * input.pageSize),
       this.db.select({ total: count() }).from(asns).where(where),

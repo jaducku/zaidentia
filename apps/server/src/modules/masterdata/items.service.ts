@@ -78,7 +78,7 @@ export class ItemService {
     const [rows, totals] = await Promise.all([
       this.baseSelect()
         .where(where)
-        .orderBy(...(rank ? [desc(rank)] : []), asc(items.code))
+        .orderBy(...(rank ? [desc(rank)] : []), asc(items.code), asc(items.id))
         .limit(input.pageSize)
         .offset((input.page - 1) * input.pageSize),
       this.db.select({ total: count() }).from(items).where(where),

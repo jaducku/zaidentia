@@ -182,6 +182,7 @@ function SupplierList({
       )}
       <Pager
         page={data.page}
+        shown={data.items.length}
         pageSize={data.pageSize}
         total={data.total}
         busy={busy}

@@ -410,7 +410,7 @@ export class ApprovalService {
         .select({ id: approvalRequests.id })
         .from(approvalRequests)
         .where(where)
-        .orderBy(desc(approvalRequests.createdAt))
+        .orderBy(desc(approvalRequests.createdAt), desc(approvalRequests.id))
         .limit(input.pageSize)
         .offset((input.page - 1) * input.pageSize),
       this.db.select({ total: count() }).from(approvalRequests).where(where),

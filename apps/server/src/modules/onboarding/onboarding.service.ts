@@ -330,7 +330,7 @@ export class OnboardingService {
         .from(supplierInvitations)
         .leftJoin(suppliers, eq(suppliers.id, supplierInvitations.supplierId))
         .where(where)
-        .orderBy(desc(supplierInvitations.createdAt))
+        .orderBy(desc(supplierInvitations.createdAt), desc(supplierInvitations.id))
         .limit(input.pageSize)
         .offset((input.page - 1) * input.pageSize),
       this.db.select({ n: count() }).from(supplierInvitations).where(where),
@@ -698,6 +698,7 @@ export class OnboardingService {
         .orderBy(
           sql`${supplierApplications.submittedAt} asc nulls last`,
           desc(supplierApplications.updatedAt),
+          desc(supplierApplications.id),
         )
         .limit(input.pageSize)
         .offset((input.page - 1) * input.pageSize),

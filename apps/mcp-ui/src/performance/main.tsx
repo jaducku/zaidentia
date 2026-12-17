@@ -652,6 +652,7 @@ function CyclesView({ data, view }: { data: Extract<ViewData, { kind: 'evaluatio
       )}
       <Pager
         page={page.page}
+        shown={page.items.length}
         pageSize={page.pageSize}
         total={page.total}
         busy={busy}
@@ -1657,6 +1658,7 @@ function CarListView({ data, view }: { data: Extract<ViewData, { kind: 'car_list
       )}
       <Pager
         page={page.page}
+        shown={page.items.length}
         pageSize={page.pageSize}
         total={page.total}
         busy={busy}

@@ -341,7 +341,7 @@ export class EvaluationService {
         .select()
         .from(evaluationCycles)
         .where(where)
-        .orderBy(desc(evaluationCycles.createdAt))
+        .orderBy(desc(evaluationCycles.createdAt), desc(evaluationCycles.id))
         .limit(input.pageSize)
         .offset((input.page - 1) * input.pageSize),
       this.db.select({ total: count() }).from(evaluationCycles).where(where),

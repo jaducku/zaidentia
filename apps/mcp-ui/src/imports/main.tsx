@@ -681,6 +681,7 @@ function BatchList({ data, s }: { data: ViewData & { kind: 'import_list' }; s: S
       )}
       <Pager
         page={data.page}
+        shown={data.items.length}
         pageSize={data.pageSize}
         total={data.total}
         busy={s.busy}

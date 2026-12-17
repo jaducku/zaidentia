@@ -809,6 +809,7 @@ function RiskListView({ data, view }: { data: Extract<ViewData, { kind: 'risk_li
       )}
       <Pager
         page={page.page}
+        shown={page.items.length}
         pageSize={page.pageSize}
         total={page.total}
         busy={busy}
@@ -1198,6 +1199,7 @@ function EventListView({ data, view }: { data: Extract<ViewData, { kind: 'risk_e
       )}
       <Pager
         page={page.page}
+        shown={page.items.length}
         pageSize={page.pageSize}
         total={page.total}
         busy={busy}
@@ -1325,6 +1327,7 @@ function SingleSourceView({
       )}
       <Pager
         page={page.page}
+        shown={page.items.length}
         pageSize={page.pageSize}
         total={page.total}
         busy={busy}
@@ -1556,6 +1559,7 @@ function CampaignListView({
       )}
       <Pager
         page={page.page}
+        shown={page.items.length}
         pageSize={page.pageSize}
         total={page.total}
         busy={busy}

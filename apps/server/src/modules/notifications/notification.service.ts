@@ -300,7 +300,7 @@ export class NotificationService {
         })
         .from(outboundMessages)
         .where(where)
-        .orderBy(desc(outboundMessages.createdAt))
+        .orderBy(desc(outboundMessages.createdAt), desc(outboundMessages.id))
         .limit(input.pageSize)
         .offset((input.page - 1) * input.pageSize),
       this.db.select({ n: count() }).from(outboundMessages).where(where),

@@ -260,7 +260,7 @@ export class RiskService {
       .from(supplierRiskScores)
       .innerJoin(suppliers, eq(suppliers.id, supplierRiskScores.supplierId))
       .where(cond)
-      .orderBy(...order)
+      .orderBy(...order, asc(supplierRiskScores.supplierId))
       .limit(input.pageSize)
       .offset((input.page - 1) * input.pageSize);
     return {
@@ -710,6 +710,7 @@ export class RiskService {
         sql`case ${riskEvents.status} when 'open' then 0 when 'monitoring' then 1 else 2 end`,
         sql`case ${riskEvents.severity} when 'critical' then 0 when 'high' then 1 when 'medium' then 2 else 3 end`,
         desc(riskEvents.occurredOn),
+        desc(riskEvents.id),
       )
       .limit(input.pageSize)
       .offset((input.page - 1) * input.pageSize);

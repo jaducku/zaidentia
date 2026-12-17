@@ -1391,7 +1391,7 @@ function SavingsView({ s, view }: { s: Savings; view: View }) {
       {s.suppliers.length > 0 && (
         <div className="section">
           <h3>{t`협력사별 절감`}</h3>
-          <table className="plain">
+          <table className="plain wrap-rows">
             <tbody>
               {s.suppliers.map((r) => (
                 <tr key={r.supplier.id}>
@@ -1960,7 +1960,7 @@ function FxView({ fx, view }: { fx: Fx; view: View }) {
       </div>
       <div className="section">
         <h3>{t`통화별 최신 환율`}</h3>
-        <table className="plain">
+        <table className="plain wrap-rows">
           <tbody>
             {fx.currencies.map((c) => (
               <tr key={c.code}>
