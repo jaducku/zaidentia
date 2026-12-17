@@ -1,5 +1,5 @@
 // Every MCP App view, opened from a real tool result the way Claude/ChatGPT would open it.
-import { expect, test } from './lib/fixtures.js';
+import { expect, type Mcp, type ToolResult, test } from './lib/fixtures.js';
 
 /** One read-only entry tool per view. The data is the demo seed on a freshly wiped database (codes are deterministic). */
 const ENTRY: Array<[view: string, tool: string, args?: Record<string, unknown>]> = [
@@ -70,7 +70,8 @@ for (const [view, tool, args] of ENTRY) {
 }
 
 test('a wide table is a table on desktop and a list of cards on a phone', async ({ mcp, host, page }) => {
-  const frame = await host.open('suppliers', await mcp.call('supplier_search'), 'light', PHONE);
+  const result = await mcp.call('supplier_search');
+  const frame = await host.open('suppliers', result, 'light', PHONE);
   const row = frame.locator('table[data-cards] tbody tr').first();
   await expect(row).toHaveCSS('display', 'flex');
   // Every cell but the card's heading carries its column heading as a label.
@@ -81,11 +82,15 @@ test('a wide table is a table on desktop and a list of cards on a phone', async 
   expect(labels).toEqual([null, ...headings.slice(1)]);
   await expect(row.locator('td[data-title]')).toHaveCount(1);
 
-  // The same view on a desktop-width host keeps its columns.
+  // The same view on a desktop-width host keeps its columns, shows the whole page and pages with previous / next.
   await page.locator('iframe').evaluate((el) => {
     (el as HTMLIFrameElement).style.width = '820px';
   });
   await expect(row).toHaveCSS('display', 'table-row');
+  const list = result.structuredContent as { items: unknown[] };
+  await expect(frame.locator('tbody tr:visible')).toHaveCount(list.items.length);
+  await expect(frame.locator('button.more-rows')).toBeHidden();
+  await expect(frame.locator('.pager button')).toHaveCount(2);
 });
 
 test('a card opens its record on a phone', async ({ mcp, host }) => {
@@ -98,3 +103,94 @@ test('a card opens its record on a phone', async ({ mcp, host }) => {
   await expect(frame.locator('.grid > .field').first()).toHaveCSS('display', 'grid');
   expect(host.errors).toEqual([]);
 });
+
+// A page of cards is long on a phone, so a list starts with its first rows (responsive.ts).
+const FIRST_ROWS = 8;
+
+interface ListPage {
+  items: unknown[];
+  total: number;
+}
+
+/**
+ * The first page of a list that has a second one. The server writes the demo dataset after it is
+ * up (main.ts), so a spec that runs alone waits here until the list is long enough.
+ */
+async function firstOfSeveralPages(mcp: Mcp, tool: string): Promise<{ result: ToolResult; list: ListPage }> {
+  let found: { result: ToolResult; list: ListPage } | undefined;
+  await expect
+    .poll(
+      async () => {
+        const result = await mcp.call(tool);
+        // List results keep their page at the top level (suppliers) or under `page` (orders).
+        const content = result.structuredContent as ListPage | { page: ListPage };
+        const list = 'items' in content ? content : content.page;
+        found = { result, list };
+        return list.total > list.items.length;
+      },
+      { message: `${tool} lists more than one page of demo data`, timeout: 90_000 },
+    )
+    .toBe(true);
+  return found!;
+}
+
+test('a long list on a phone shows the next rows when its end scrolls into sight', async ({ mcp, host }) => {
+  test.setTimeout(150_000);
+  const { result, list } = await firstOfSeveralPages(mcp, 'supplier_search');
+  const frame = await host.open('suppliers', result, 'light', PHONE);
+  const cards = frame.locator('table[data-cards] tbody tr:visible');
+  await expect(cards).toHaveCount(FIRST_ROWS);
+  // The pager waits for the rows that are already loaded.
+  await expect(frame.locator('.pager')).toBeHidden();
+
+  await frame.locator('button.more-rows').scrollIntoViewIfNeeded();
+  await expect(cards).toHaveCount(list.items.length);
+  await expect(frame.locator('.pager')).toBeVisible();
+  expect(host.errors).toEqual([]);
+});
+
+// Both shapes of list result grow the same way.
+for (const [view, tool] of [
+  ['suppliers', 'supplier_search'],
+  ['orders', 'po_list'],
+] as const) {
+  test(`on a phone "more" adds rows, then the next page, below the ${view} list`, async ({
+    mcp,
+    host,
+    page,
+  }) => {
+    test.setTimeout(150_000);
+    // A host where the view cannot tell what is in sight: the buttons alone must reach every row.
+    await page.addInitScript(() => {
+      delete (window as { IntersectionObserver?: unknown }).IntersectionObserver;
+    });
+    const { result, list } = await firstOfSeveralPages(mcp, tool);
+    const firstPage = list.items.length;
+    const twoPages = Math.min(list.total, firstPage * 2);
+
+    const frame = await host.open(view, result, 'light', PHONE);
+    const cards = frame.locator('table[data-cards] tbody tr:visible');
+    const moreRows = frame.locator('button.more-rows');
+    const pager = frame.locator('.pager button');
+    const showAllRows = async () => {
+      while (await moreRows.count()) await moreRows.click();
+    };
+
+    await expect(cards).toHaveCount(FIRST_ROWS);
+    const firstCard = await cards.first().locator('td[data-title]').textContent();
+    await showAllRows();
+    await expect(cards).toHaveCount(firstPage);
+
+    // The next page is added under the first one: the first row stays, and there is no "previous".
+    // Two pages make exactly two pages of rows: the server's order is stable, so no row is on both.
+    await expect(pager).toHaveCount(1);
+    await pager.click();
+    await expect(frame.locator('table[data-cards] tbody tr')).toHaveCount(twoPages);
+    await expect(cards.first().locator('td[data-title]')).toHaveText(firstCard!);
+    await showAllRows();
+    await expect(cards).toHaveCount(twoPages);
+    // "More" stays while there are pages left, and goes once everything is on screen.
+    await expect(pager).toHaveCount(twoPages < list.total ? 1 : 0);
+    expect(host.errors).toEqual([]);
+  });
+}

@@ -150,7 +150,7 @@ export class DocumentService {
     const [rows, [total]] = await Promise.all([
       this.baseQuery(this.db)
         .where(where)
-        .orderBy(...order)
+        .orderBy(...order, asc(supplierDocuments.id))
         .limit(input.pageSize)
         .offset((input.page - 1) * input.pageSize),
       this.db

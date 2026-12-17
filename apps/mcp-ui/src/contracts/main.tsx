@@ -346,6 +346,7 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'contract_li
       )}
       <Pager
         page={page.page}
+        shown={page.items.length}
         pageSize={page.pageSize}
         total={page.total}
         busy={busy}
@@ -924,6 +925,7 @@ function ClausesView({ data, view }: { data: Extract<ViewData, { kind: 'contract
       )}
       <Pager
         page={page.page}
+        shown={page.items.length}
         pageSize={page.pageSize}
         total={page.total}
         busy={busy}

@@ -1106,7 +1106,7 @@ export class RfxService {
         .select()
         .from(rfxEvents)
         .where(where)
-        .orderBy(desc(rfxEvents.createdAt))
+        .orderBy(desc(rfxEvents.createdAt), desc(rfxEvents.id))
         .limit(input.pageSize)
         .offset((input.page - 1) * input.pageSize),
       this.db.select({ total: count() }).from(rfxEvents).where(where),

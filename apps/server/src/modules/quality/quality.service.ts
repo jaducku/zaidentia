@@ -308,7 +308,7 @@ export class QualityService {
       .from(inspectionPlans)
       .innerJoin(items, eq(items.id, inspectionPlans.itemId))
       .where(where)
-      .orderBy(asc(items.code), asc(inspectionPlans.supplierId))
+      .orderBy(asc(items.code), asc(inspectionPlans.supplierId), asc(inspectionPlans.id))
       .limit(input.pageSize)
       .offset((input.page - 1) * input.pageSize);
     return {
@@ -432,6 +432,7 @@ export class QualityService {
         sql`case when ${inspectionLots.status} = 'pending' then 0 else 1 end`,
         sql`case when ${inspectionLots.status} = 'pending' then ${inspectionLots.createdAt} end asc`,
         desc(inspectionLots.inspectedAt),
+        desc(inspectionLots.id),
       )
       .limit(input.pageSize)
       .offset((input.page - 1) * input.pageSize);
@@ -695,7 +696,7 @@ export class QualityService {
       .select()
       .from(ncrs)
       .where(where)
-      .orderBy(desc(ncrs.createdAt))
+      .orderBy(desc(ncrs.createdAt), desc(ncrs.id))
       .limit(input.pageSize)
       .offset((input.page - 1) * input.pageSize);
     return {
@@ -1118,6 +1119,7 @@ export class QualityService {
       .orderBy(
         sql`case ${ppapSubmissions.status} when 'submitted' then 0 when 'requested' then 1 when 'draft' then 2 when 'interim' then 3 else 4 end`,
         desc(ppapSubmissions.updatedAt),
+        desc(ppapSubmissions.id),
       )
       .limit(input.pageSize)
       .offset((input.page - 1) * input.pageSize);

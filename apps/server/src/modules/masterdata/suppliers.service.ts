@@ -118,7 +118,7 @@ export class SupplierService {
         .select()
         .from(suppliers)
         .where(where)
-        .orderBy(...(rank ? [desc(rank)] : []), asc(suppliers.name))
+        .orderBy(...(rank ? [desc(rank)] : []), asc(suppliers.name), asc(suppliers.id))
         .limit(input.pageSize)
         .offset(offset),
       this.db.select({ total: count() }).from(suppliers).where(where),

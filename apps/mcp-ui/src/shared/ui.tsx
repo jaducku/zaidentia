@@ -1,5 +1,6 @@
 import { intlLocale, t, tx } from '@zaidentia/shared/i18n';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
+import { cancelAppend, requestAppend } from './paging';
 
 export function Badge({
   tone,
@@ -20,20 +21,78 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   );
 }
 
+/** The stylesheet's phone breakpoint (ADR-0029). */
+const NARROW = '(max-width: 640px)';
+
+/** Whether the host gives the view a phone's width. */
+export function useNarrow(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const media = window.matchMedia(NARROW);
+      media.addEventListener('change', onChange);
+      return () => media.removeEventListener('change', onChange);
+    },
+    () => window.matchMedia(NARROW).matches,
+  );
+}
+
+/**
+ * Paging under a list. Desktop: previous / next. Phones, when the view passes `shown` (the number
+ * of rows on screen): one "more" button, and the next page is added below the rows already there.
+ */
 export function Pager({
   page,
   pageSize,
   total,
+  shown,
   onPage,
   busy,
 }: {
   page: number;
   pageSize: number;
   total: number;
+  shown?: number;
   onPage: (p: number) => void;
   busy?: boolean;
 }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
+  const narrow = useNarrow();
+  // A "more" request that failed must not turn a later page into an append.
+  useEffect(() => {
+    if (!busy) cancelAppend();
+  }, [busy]);
+
+  if (narrow && shown !== undefined) {
+    // More rows than one page holds: earlier pages are still on screen, so there is no "previous".
+    const appended = shown > pageSize;
+    return (
+      <div className="pager more">
+        <span>{t`총 ${total.toLocaleString(intlLocale())}건 중 ${shown.toLocaleString(intlLocale())}건 표시`}</span>
+        {(page > 1 && !appended) || page < pages ? (
+          <div className="btns">
+            {page > 1 && !appended && (
+              <button type="button" className="btn" disabled={busy} onClick={() => onPage(page - 1)}>
+                {t`이전`}
+              </button>
+            )}
+            {page < pages && (
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={() => {
+                  requestAppend();
+                  onPage(page + 1);
+                }}
+              >
+                {busy ? t`불러오는 중` : t`더 보기`}
+              </button>
+            )}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
   return (
     <div className="pager">
       <span>{t`총 ${total.toLocaleString(intlLocale())}건 · ${page}/${pages} 페이지`}</span>

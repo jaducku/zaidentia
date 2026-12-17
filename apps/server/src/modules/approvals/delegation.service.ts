@@ -615,7 +615,11 @@ export class DelegationService {
     const [rows, totals] = await Promise.all([
       this.baseQuery(this.db)
         .where(where)
-        .orderBy(desc(approvalDelegations.startsAt), desc(approvalDelegations.createdAt))
+        .orderBy(
+          desc(approvalDelegations.startsAt),
+          desc(approvalDelegations.createdAt),
+          desc(approvalDelegations.id),
+        )
         .limit(input.pageSize)
         .offset((input.page - 1) * input.pageSize),
       this.db

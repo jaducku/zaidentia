@@ -204,6 +204,7 @@ export class EsgService {
       .orderBy(
         sql`case ${esgCampaigns.status} when 'open' then 0 when 'draft' then 1 else 2 end`,
         desc(esgCampaigns.createdAt),
+        desc(esgCampaigns.id),
       )
       .limit(input.pageSize)
       .offset((input.page - 1) * input.pageSize);

@@ -1,8 +1,9 @@
 import type { App } from '@modelcontextprotocol/ext-apps';
 import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
 import { t } from '@zaidentia/shared/i18n';
-import { useCallback, useEffect, useState } from 'react';
+import { type SetStateAction, useCallback, useEffect, useState } from 'react';
 import { setViewLocale } from '../i18n/index';
+import { appendPage, cancelAppend, takeAppend } from './paging';
 import { watchTables } from './responsive';
 
 export interface ToolResultLike {
@@ -34,7 +35,15 @@ function unwrap<T>(result: ToolResultLike): T {
  * call that opened the view; `call` invokes server tools (including app-only tools).
  */
 export function useSrmView<T extends Record<string, unknown>>(name: string) {
-  const [data, setData] = useState<T | null>(null);
+  const [data, setDataState] = useState<T | null>(null);
+  /** Stores a result. After the pager's "more" (phones), the next page is added to the list on screen. */
+  const setData = useCallback((next: SetStateAction<T | null>) => {
+    const append = takeAppend();
+    setDataState((prev) => {
+      const value = typeof next === 'function' ? next(prev) : next;
+      return append && prev && value ? appendPage(prev, value) : value;
+    });
+  }, []);
   const [error, setError] = useState<string | null>(null);
   /** `_meta.viewOnly` of the tool call that opened the view (hosts that strip `_meta` leave it null). */
   const [viewOnly, setViewOnly] = useState<Record<string, unknown> | null>(null);
@@ -54,7 +63,9 @@ export function useSrmView<T extends Record<string, unknown>>(name: string) {
           const meta = (result as { _meta?: { viewOnly?: Record<string, unknown>; locale?: string } })._meta;
           if (setViewLocale(meta?.locale)) setLocale(meta!.locale!);
           setViewOnly(meta?.viewOnly ?? null);
-          setData(unwrap<T>(result as ToolResultLike));
+          // A result the host pushes always replaces what is on screen.
+          cancelAppend();
+          setDataState(unwrap<T>(result as ToolResultLike));
           setError(null);
         } catch (err) {
           setError((err as Error).message);

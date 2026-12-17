@@ -243,7 +243,7 @@ export class ContractService {
         .select()
         .from(contractClauses)
         .where(where)
-        .orderBy(asc(contractClauses.code))
+        .orderBy(asc(contractClauses.code), asc(contractClauses.id))
         .limit(input.pageSize)
         .offset((input.page - 1) * input.pageSize),
       this.db.select({ n: count() }).from(contractClauses).where(where),
@@ -977,7 +977,10 @@ export class ContractService {
         .from(contracts)
         .innerJoin(suppliers, eq(suppliers.id, contracts.supplierId))
         .where(where)
-        .orderBy(input.expiringWithinDays !== undefined ? asc(contracts.endDate) : desc(contracts.updatedAt))
+        .orderBy(
+          input.expiringWithinDays !== undefined ? asc(contracts.endDate) : desc(contracts.updatedAt),
+          desc(contracts.id),
+        )
         .limit(input.pageSize)
         .offset((input.page - 1) * input.pageSize),
       this.db

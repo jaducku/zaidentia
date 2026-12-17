@@ -630,7 +630,7 @@ export class AuctionService {
         .select()
         .from(auctions)
         .where(where)
-        .orderBy(desc(auctions.startsAt))
+        .orderBy(desc(auctions.startsAt), desc(auctions.id))
         .limit(input.pageSize)
         .offset((input.page - 1) * input.pageSize),
       this.db.select({ n: count() }).from(auctions).where(where),

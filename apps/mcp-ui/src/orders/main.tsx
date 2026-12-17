@@ -404,6 +404,7 @@ function PoListView({ data, view }: { data: Extract<ViewData, { kind: 'po_list' 
       )}
       <Pager
         page={page.page}
+        shown={page.items.length}
         pageSize={page.pageSize}
         total={page.total}
         busy={busy}
@@ -1261,6 +1262,7 @@ function DeliveryView({ data, view }: { data: Extract<ViewData, { kind: 'po_deli
       )}
       <Pager
         page={page.page}
+        shown={page.items.length}
         pageSize={page.pageSize}
         total={page.total}
         busy={busy}
@@ -1345,6 +1347,7 @@ function AsnListView({ data, view }: { data: Extract<ViewData, { kind: 'asn_list
       )}
       <Pager
         page={page.page}
+        shown={page.items.length}
         pageSize={page.pageSize}
         total={page.total}
         busy={busy}

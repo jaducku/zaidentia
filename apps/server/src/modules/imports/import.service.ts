@@ -294,7 +294,7 @@ export class ImportService {
         .from(importBatches)
         .leftJoin(users, eq(users.id, importBatches.createdBy))
         .where(where)
-        .orderBy(desc(importBatches.createdAt))
+        .orderBy(desc(importBatches.createdAt), desc(importBatches.id))
         .limit(input.pageSize)
         .offset((input.page - 1) * input.pageSize),
       this.db.select({ total: count() }).from(importBatches).where(where),

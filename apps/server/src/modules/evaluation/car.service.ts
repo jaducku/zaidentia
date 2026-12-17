@@ -153,7 +153,7 @@ export class CarService {
         .select()
         .from(correctiveActions)
         .where(where)
-        .orderBy(desc(correctiveActions.updatedAt))
+        .orderBy(desc(correctiveActions.updatedAt), desc(correctiveActions.id))
         .limit(input.pageSize)
         .offset((input.page - 1) * input.pageSize),
       this.db.select({ total: count() }).from(correctiveActions).where(where),

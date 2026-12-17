@@ -1290,6 +1290,11 @@ tr.child td {
 
 /* ---------------------------------------------------------------- narrow hosts (phones) */
 
+/* "More rows" under a long card list (responsive.ts): only phones cut a list short. */
+.more-rows {
+  display: none;
+}
+
 /* Touch: controls big enough to hit, and 16px text in fields so iOS does not zoom on focus. */
 @media (max-width: 640px), (pointer: coarse) {
   .btn {
@@ -1506,6 +1511,41 @@ tr.child td {
   table[data-cards] > tbody > tr > td:empty {
     display: none;
   }
+  /* A long list shows its first rows; the button under it (and scrolling to it) shows the next. */
+  table[data-cards] > tbody > tr[data-rest] {
+    display: none;
+  }
+  .more-rows {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 14px;
+    border: 0;
+    background: var(--bg-2);
+    color: var(--fg-2);
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .more-rows:active {
+    background: var(--bg-3);
+  }
+  /* Paged list: the count, then a full-width "more" that adds the next page below. */
+  .pager.more {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    text-align: center;
+  }
+  .pager.more .btns > .btn {
+    flex: 1;
+    min-height: 44px;
+    color: var(--fg);
+  }
+  /* One "more" at a time: the pager waits until the rows already loaded are all on show. */
+  :is(.table-wrap, .section):has(> .more-rows) ~ .pager.more {
+    display: none;
+  }
+
   /* Row states that the table shows on its cells move to the card. */
   table[data-cards] > tbody > tr.clickable {
     padding-right: 30px;
