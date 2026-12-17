@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import {
   bearerAuthChallengeResponse,
@@ -9,8 +10,15 @@ import {
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { McpAuthInfo } from '../auth/access-token.js';
 import { isPatToken } from '../auth/pat.js';
+import { rejectionCode } from '../auth/token-rejection.js';
 import type { createMcpServerFactory } from '../mcp/server.js';
-import { captureResponse, describeRequest, McpTrafficRecorder, outcomeOf } from '../mcp/traffic.js';
+import {
+  captureResponse,
+  describeRequest,
+  McpTrafficRecorder,
+  outcomeOf,
+  preHandlerCode,
+} from '../mcp/traffic.js';
 import type { AppContext } from '../platform/context.js';
 
 async function sendWebResponse(reply: FastifyReply, res: Response) {
@@ -68,16 +76,56 @@ export async function registerMcpEndpoint(
     }
   };
 
+  // Requests answered before the handler runs (rate limit, unparsable or oversized body) are
+  // recorded here; the handler records everything else and marks the request as recorded.
+  const recorded = new WeakSet<object>();
+
   app.route({
     method: ['GET', 'POST', 'DELETE'],
     url: '/mcp',
     bodyLimit: 4 * 1024 * 1024,
+    onResponse: async (request, reply) => {
+      if (recorded.has(request.raw)) return;
+      const presented = /^bearer\s+(\S+)/i.exec(request.headers.authorization ?? '')?.[1];
+      traffic.record({
+        occurredAt: new Date(Date.now() - Math.round(reply.elapsedTime)),
+        method:
+          request.body === undefined
+            ? `http:${request.method}`
+            : describeRequest(request.method, request.body).method,
+        target: null,
+        clientName: null,
+        clientVersion: null,
+        userId: null,
+        clientId: null,
+        status: 'http_error',
+        authMethod: presented ? (isPatToken(presented) ? 'pat' : 'oauth') : null,
+        httpStatus: reply.statusCode,
+        errorCode: preHandlerCode(reply.statusCode),
+        errorMessage: null,
+        durationMs: Math.round(reply.elapsedTime),
+        requestBytes: Number(request.headers['content-length'] ?? 0) || 0,
+        responseBytes: 0,
+        requestId: randomUUID(),
+        ip: request.ip,
+        userAgent: request.headers['user-agent'],
+      });
+    },
     handler: async (request, reply) => {
+      recorded.add(request.raw);
+      const occurredAt = new Date();
       const started = performance.now();
+      // Our own id, not a client-supplied `x-request-id`: it links this request's tool call and
+      // audit events, so it must be unique and not chosen by the caller (ADR-0029).
+      const requestId = randomUUID();
+      reply.header('x-request-id', requestId);
       const described = describeRequest(request.method, request.body);
       const base = {
         ...described,
+        occurredAt,
         requestBytes: bytesOf(request.body),
+        requestId,
+        ip: request.ip,
         userAgent: request.headers['user-agent'],
       };
       const pat = opts.pat;
@@ -98,37 +146,44 @@ export async function registerMcpEndpoint(
         })) as McpAuthInfo;
       } catch (err) {
         const res = bearerAuthChallengeResponse(err, { resourceMetadataUrl });
+        const hadToken = Boolean(request.headers.authorization);
+        const code = rejectionCode(err, hadToken);
+        if (code === 'auth_server_error')
+          ctx.logger.error({ err, requestId }, 'mcp token verification failed');
         traffic.record({
           ...base,
           userId: null,
-          clientId: null,
-          status: 'unauthorized',
+          // A PAT's public prefix tells an operator which token keeps failing.
+          clientId: presented && attemptedMethod === 'pat' ? `pat:${presented.slice(0, 15)}` : null,
+          // A failure of our own (database, bug) is a server error, not a refused token.
+          status: res.status >= 500 ? 'http_error' : 'unauthorized',
           authMethod: attemptedMethod,
           httpStatus: res.status,
           // A request without a token is how clients discover the authorization server.
-          errorCode: request.headers.authorization
-            ? ((err as { code?: string }).code ?? 'invalid_token')
-            : 'no_token',
-          errorMessage: request.headers.authorization ? (err as Error).message?.slice(0, 300) || null : null,
+          errorCode: code,
+          errorMessage: hadToken ? (err as Error).message?.slice(0, 300) || null : null,
           durationMs: Math.round(performance.now() - started),
           responseBytes: 0,
         });
         return sendWebResponse(reply, res);
       }
+      auth = { ...auth, extra: { ...auth.extra, requestId, ip: request.ip } };
       reply.hijack();
+      reply.raw.setHeader('x-request-id', requestId);
       const raw = request.raw as typeof request.raw & { auth?: McpAuthInfo };
       raw.auth = auth;
       const capture = captureResponse(reply.raw);
-      let recorded = false;
-      const done = () => {
-        if (recorded) return;
-        recorded = true;
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
         const httpStatus = reply.raw.statusCode;
         const contentType = reply.raw.getHeader('content-type');
         const outcome = outcomeOf(
           httpStatus,
           typeof contentType === 'string' ? contentType : undefined,
           capture.body(),
+          described.method,
         );
         traffic.record({
           ...base,
@@ -141,8 +196,8 @@ export async function registerMcpEndpoint(
           responseBytes: capture.bytes(),
         });
       };
-      reply.raw.once('finish', done);
-      reply.raw.once('close', done);
+      reply.raw.once('finish', finish);
+      reply.raw.once('close', finish);
       await nodeHandler(raw, reply.raw, request.body);
     },
   });

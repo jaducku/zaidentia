@@ -1,9 +1,4 @@
-import {
-  type AuthInfo,
-  OAuthError,
-  OAuthErrorCode,
-  type OAuthTokenVerifier,
-} from '@modelcontextprotocol/server';
+import type { AuthInfo, OAuthTokenVerifier } from '@modelcontextprotocol/server';
 import { type Db, mcpAccessTokens, systemSettings, users } from '@zaidentia/db';
 import { t } from '@zaidentia/shared/i18n';
 import { and, count, desc, eq, gt, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
@@ -13,6 +8,7 @@ import { randomToken, sha256Hex } from '../platform/crypto.js';
 import { DomainError, forbidden, invalidState, notFound } from '../platform/errors.js';
 import type { McpAuthInfo } from './access-token.js';
 import { loadPrincipal } from './principal.js';
+import { TokenRejected, type TokenRejectReason } from './token-rejection.js';
 
 /**
  * Personal access tokens (PAT) for the MCP endpoint (ADR-0021).
@@ -361,14 +357,14 @@ export function createPatVerifier(opts: {
   service: PatService;
   resourceUrl: string;
 }): OAuthTokenVerifier & { verifyPat(token: string, ip?: string): Promise<McpAuthInfo> } {
-  const reject = (message: string): never => {
-    throw new OAuthError(OAuthErrorCode.InvalidToken, message);
+  const reject = (message: string, reason: TokenRejectReason = 'pat_invalid'): never => {
+    throw new TokenRejected(reason, message);
   };
 
   async function verifyPat(token: string, ip?: string): Promise<McpAuthInfo> {
     if (!isPatToken(token) || token.length > 200) reject('invalid token');
     const policy = await opts.service.policy();
-    if (!policy.enabled) reject('personal access tokens are disabled');
+    if (!policy.enabled) reject('personal access tokens are disabled', 'pat_disabled');
     const [row] = await opts.db
       .select({ token: mcpAccessTokens, userStatus: users.status, userType: users.userType })
       .from(mcpAccessTokens)
@@ -377,13 +373,13 @@ export function createPatVerifier(opts: {
       .limit(1);
     if (!row) return reject('invalid token');
     const status = statusOf(row.token);
-    if (status === 'revoked') reject('token revoked');
-    if (status === 'expired') reject('token expired');
-    if (row.userType !== 'internal') reject('MCP access is limited to internal users');
-    if (row.userStatus !== 'active') reject('user disabled');
+    if (status === 'revoked') reject('token revoked', 'pat_revoked');
+    if (status === 'expired') reject('token expired', 'pat_expired');
+    if (row.userType !== 'internal') reject('MCP access is limited to internal users', 'user_not_internal');
+    if (row.userStatus !== 'active') reject('user disabled', 'user_disabled');
     const principal = await loadPrincipal(opts.db, row.token.userId);
     if (!principal?.permissions.has('mcp:pat'))
-      reject('user is no longer allowed to use personal access tokens');
+      reject('user is no longer allowed to use personal access tokens', 'pat_not_permitted');
 
     const last = row.token.lastUsedAt?.getTime() ?? 0;
     if (Date.now() - last > LAST_USED_GRANULARITY_MS) {

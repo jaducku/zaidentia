@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigserial,
   boolean,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -163,6 +164,8 @@ export const auditEvents = pgTable(
     index('audit_events_entity_idx').on(t.entityType, t.entityId),
     index('audit_events_actor_idx').on(t.actorUserId),
     index('audit_events_action_idx').on(t.action),
+    // Links an MCP request to the changes it made (ADR-0029).
+    index('audit_events_request_idx').on(t.requestId).where(sql`${t.requestId} is not null`),
   ],
 );
 
@@ -177,11 +180,6 @@ export const numberSequences = pgTable(
   (t) => [primaryKey({ columns: [t.code, t.period] })],
 );
 
-/**
- * MCP tool-call log (usage, latency, failures). Kept outside the hash-chained audit
- * trail so read traffic never contends on the chain lock; data changes are audited
- * by the domain services themselves.
- */
 /**
  * Every request to the MCP endpoint, for traffic observability (ADR-0020). One row per HTTP
  * request: the JSON-RPC method, who and which client, the outcome and timings. Kept for
@@ -211,14 +209,27 @@ export const mcpRequests = pgTable(
     durationMs: integer().notNull(),
     requestBytes: integer().notNull().default(0),
     responseBytes: integer().notNull().default(0),
+    /** The HTTP request id (`x-request-id`), shared with `mcp_tool_calls` and `audit_events` (ADR-0029). */
+    requestId: text(),
+    /** Client address and User-Agent, to trace authentication failures to their source. */
+    ip: text(),
+    userAgent: text(),
   },
   (t) => [
     index('mcp_requests_occurred_idx').on(t.occurredAt),
     index('mcp_requests_method_idx').on(t.method, t.occurredAt),
     index('mcp_requests_user_idx').on(t.userId, t.occurredAt),
+    index('mcp_requests_target_idx').on(t.target, t.occurredAt),
+    index('mcp_requests_request_idx').on(t.requestId),
   ],
 );
 
+/**
+ * MCP tool-call log (usage, latency, failures). Kept outside the hash-chained audit
+ * trail so read traffic never contends on the chain lock; data changes are audited
+ * by the domain services themselves. Calls the SDK rejects before the handler runs
+ * (invalid input, unavailable tool) are recorded too (ADR-0029).
+ */
 export const mcpToolCalls = pgTable(
   'mcp_tool_calls',
   {
@@ -231,11 +242,38 @@ export const mcpToolCalls = pgTable(
     durationMs: integer().notNull(),
     errorCode: text(),
     errorMessage: text(),
+    requestId: text(),
   },
   (t) => [
     index('mcp_tool_calls_occurred_idx').on(t.occurredAt),
     index('mcp_tool_calls_tool_idx').on(t.toolName, t.occurredAt),
     index('mcp_tool_calls_user_idx').on(t.userId, t.occurredAt),
+    index('mcp_tool_calls_request_idx').on(t.requestId),
+  ],
+);
+
+/**
+ * MCP traffic alerts (ADR-0029). A row opens when a rule's threshold is crossed and closes when
+ * the metric is back under it. At most one open row per rule.
+ */
+export const mcpAlerts = pgTable(
+  'mcp_alerts',
+  {
+    id: bigserial({ mode: 'number' }).primaryKey(),
+    /** server_error_rate | auth_failures | slow_p95 | rate_limited */
+    rule: text().notNull(),
+    openedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    resolvedAt: timestamp({ withTimezone: true }),
+    threshold: doublePrecision().notNull(),
+    /** Value when the alert opened, its worst value since, and its latest value. */
+    openValue: doublePrecision().notNull(),
+    peakValue: doublePrecision().notNull(),
+    lastValue: doublePrecision().notNull(),
+    lastEvaluatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('mcp_alerts_opened_idx').on(t.openedAt),
+    uniqueIndex('mcp_alerts_open_uq').on(t.rule).where(sql`${t.resolvedAt} is null`),
   ],
 );
 

@@ -807,4 +807,21 @@ export const en: Catalog = {
   "{0}의 {1}{2}이(가) {3}.\n협력사 포털의 '서류' 메뉴에서 갱신된 서류를 올려 주세요.":
     "The {1}{2} of {0} {3}.\nPlease upload a renewed document from the 'Documents' menu of the supplier portal.",
   'todo\u0004견적 제출': 'Submit quote',
+  // MCP traffic alerts and request log (ADR-0029).
+  '서버 오류율': 'Server error rate',
+  '인증 실패': 'Authentication failures',
+  '응답 지연 (p95)': 'Slow responses (p95)',
+  '요청 한도 초과': 'Rate limited',
+  '{0}건': '{0}',
+  'MCP 알림 규칙 변경': 'MCP alert rules changed',
+  'MCP 알림 끔': 'MCP alerts turned off',
+  '[MCP 알림] {0} {1} (기준 {2})': '[MCP alert] {0} {1} (threshold {2})',
+  '[MCP 알림 해소] {0} {1}': '[MCP alert resolved] {0} {1}',
+  '최근 {0}분 동안 {1}이(가) {2}로 기준 {3}을(를) 넘었습니다.':
+    'Over the last {0} minutes, {1} was {2}, above the threshold of {3}.',
+  '{0}이(가) 기준 {1} 아래로 돌아왔습니다. 최고 {2}.': '{0} is back below the threshold of {1}. Peak {2}.',
+  '발생: {0}': 'Opened: {0}',
+  '해소: {0}': 'Resolved: {0}',
+  '트래픽 관측: {0}': 'MCP traffic: {0}',
+  'MCP 요청': 'MCP request',
 };

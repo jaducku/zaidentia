@@ -26,7 +26,9 @@ import { type PatService, patCreateInput, patListInput, patPolicySchema } from '
 import type { PortalAuthService } from '../auth/portal-auth.js';
 import type { SessionStore } from '../auth/sessions.js';
 import type { IdpAdmin } from '../idp/idp-admin.js';
+import { alertRulesSchema, McpAlerts } from '../mcp/alerts.js';
 import { TOOL_CATALOG, toolGroup } from '../mcp/catalog.js';
+import { McpRequestLog, requestLogQuery } from '../mcp/request-log.js';
 import { toolParams } from '../mcp/tool-params.js';
 import { FORM_TOOLS } from '../mcp/tools/forms.js';
 import { McpTrafficMetrics, TRAFFIC_RANGES, type TrafficRange } from '../mcp/traffic-metrics.js';
@@ -94,7 +96,9 @@ export async function registerConsoleApi(
   const { db } = ctx;
   const mail = new NotificationService(db);
   const delegations = new DelegationService(db);
-  const traffic = new McpTrafficMetrics(db);
+  const traffic = new McpTrafficMetrics(db, { retentionDays: ctx.config.MCP_TRAFFIC_RETENTION_DAYS });
+  const requestLog = new McpRequestLog(db);
+  const alerts = new McpAlerts(db, { consoleUrl: ctx.config.consoleUrl });
   const requireSession = await registerSessionAuth(app, ctx, {
     app: 'console',
     userType: 'internal',
@@ -189,9 +193,13 @@ export async function registerConsoleApi(
         return deps.pats.setPolicy(input, { userId: request.principal!.userId });
       });
 
-      api.get('/overview', async () => {
-        const since = new Date(Date.now() - 24 * 3600_000);
-        const [[u], [s], [calls], [failed], [audits], toolsByCount] = await Promise.all([
+      api.get('/overview', async (request) => {
+        const now = Date.now();
+        // 24 whole hours ending with the current one, so every hour has a bar (zero when idle).
+        const end = Math.ceil(now / 3_600_000) * 3_600_000;
+        const since = new Date(end - 24 * 3_600_000);
+        const canMcp = request.principal!.permissions.has('admin:mcp');
+        const [[u], [s], [calls], [failed], [audits], toolsByCount, hourly, openAlerts] = await Promise.all([
           db.select({ n: count() }).from(users).where(eq(users.status, 'active')),
           db.select({ n: count() }).from(suppliers),
           db.select({ n: count() }).from(mcpToolCalls).where(gte(mcpToolCalls.occurredAt, since)),
@@ -207,14 +215,21 @@ export async function registerConsoleApi(
             .groupBy(mcpToolCalls.toolName)
             .orderBy(desc(count()))
             .limit(8),
+          db.execute<{ bucket: number; calls: number; errors: number }>(sql`
+            select floor(extract(epoch from occurred_at) / 3600)::bigint * 3600 as bucket,
+                   count(*)::int as calls,
+                   count(*) filter (where outcome <> 'success')::int as errors
+              from mcp_tool_calls
+             where occurred_at >= ${since.toISOString()}::timestamptz
+             group by 1 order by 1`),
+          canMcp ? alerts.state().then((a) => a.open) : Promise.resolve([]),
         ]);
-        const hourly = await db.execute<{ hour: string; calls: number; errors: number }>(sql`
-          select to_char(date_trunc('hour', occurred_at), 'YYYY-MM-DD"T"HH24:00') as hour,
-                 count(*)::int as calls,
-                 count(*) filter (where outcome <> 'success')::int as errors
-            from mcp_tool_calls
-           where occurred_at >= ${since.toISOString()}
-           group by 1 order by 1`);
+        const byHour = new Map(hourly.map((h) => [Number(h.bucket), h]));
+        const series = [];
+        for (let b = since.getTime() / 1000; b < end / 1000; b += 3600) {
+          const h = byHour.get(b);
+          series.push({ t: new Date(b * 1000).toISOString(), calls: h?.calls ?? 0, errors: h?.errors ?? 0 });
+        }
         return {
           activeUsers: u?.n ?? 0,
           suppliers: s?.n ?? 0,
@@ -222,7 +237,8 @@ export async function registerConsoleApi(
           toolFailures24h: failed?.n ?? 0,
           auditEvents24h: audits?.n ?? 0,
           topTools: toolsByCount,
-          hourly: [...hourly],
+          hourly: series,
+          openAlerts,
         };
       });
 
@@ -556,7 +572,29 @@ export async function registerConsoleApi(
           .parse(request.query ?? {});
         return traffic.overview(range);
       });
-      api.get('/mcp/tools', async () => {
+      // Individual requests and what they did (ADR-0029).
+      api.get('/mcp/requests', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:mcp')) return;
+        return requestLog.list(requestLogQuery.parse(request.query ?? {}));
+      });
+      api.get<{ Params: { id: string } }>('/mcp/requests/:id', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:mcp')) return;
+        const { id } = z.object({ id: z.coerce.number().int().positive() }).parse(request.params);
+        return requestLog.get(id);
+      });
+      // Threshold alerts (ADR-0029).
+      api.get('/mcp/alerts', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:mcp')) return;
+        return alerts.state();
+      });
+      api.put('/mcp/alert-rules', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:mcp')) return;
+        const input = alertRulesSchema.parse(request.body);
+        await alerts.setRules(input, { userId: request.principal!.userId, ip: request.ip });
+        return alerts.state();
+      });
+      api.get('/mcp/tools', async (request, reply) => {
+        if (!requirePerm(request, reply, 'admin:mcp')) return;
         const since = new Date(Date.now() - 7 * 24 * 3600_000);
         const [policies, usage] = await Promise.all([
           db.select().from(mcpToolPolicies),
@@ -642,30 +680,6 @@ export async function registerConsoleApi(
         });
         deps.invalidateMcp?.();
         return { ok: true };
-      });
-
-      api.get<{ Querystring: { tool?: string; outcome?: string } }>('/mcp/calls', async (request) => {
-        const filters: SQL[] = [];
-        if (request.query.tool) filters.push(eq(mcpToolCalls.toolName, request.query.tool));
-        if (request.query.outcome === 'error') filters.push(sql`${mcpToolCalls.outcome} <> 'success'`);
-        return db
-          .select({
-            id: mcpToolCalls.id,
-            occurredAt: mcpToolCalls.occurredAt,
-            toolName: mcpToolCalls.toolName,
-            outcome: mcpToolCalls.outcome,
-            durationMs: mcpToolCalls.durationMs,
-            errorCode: mcpToolCalls.errorCode,
-            errorMessage: mcpToolCalls.errorMessage,
-            clientId: mcpToolCalls.clientId,
-            userName: users.name,
-            userEmail: users.email,
-          })
-          .from(mcpToolCalls)
-          .leftJoin(users, eq(users.id, mcpToolCalls.userId))
-          .where(filters.length ? and(...filters) : undefined)
-          .orderBy(desc(mcpToolCalls.id))
-          .limit(200);
       });
 
       api.get('/mcp/connection', async () => ({

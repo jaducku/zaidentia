@@ -83,18 +83,6 @@ export interface ToolDetail {
   annotations: Record<string, boolean | string | undefined>;
   params: ToolParam[];
 }
-export interface ToolCall {
-  id: number;
-  occurredAt: string;
-  toolName: string;
-  outcome: string;
-  durationMs: number;
-  errorCode: string | null;
-  errorMessage: string | null;
-  clientId: string | null;
-  userName: string | null;
-  userEmail: string | null;
-}
 export interface AuditRow {
   id: number;
   occurredAt: string;
@@ -118,7 +106,10 @@ export interface Overview {
   toolFailures24h: number;
   auditEvents24h: number;
   topTools: { tool: string; n: number }[];
-  hourly: { hour: string; calls: number; errors: number }[];
+  /** 24 whole hours, oldest first; `t` is the start of the hour (ISO, UTC). */
+  hourly: { t: string; calls: number; errors: number }[];
+  /** Open MCP alerts; empty without `admin:mcp`. */
+  openAlerts: McpAlert[];
 }
 
 export type TrafficRange = '1h' | '6h' | '24h' | '7d' | '30d';
@@ -127,6 +118,9 @@ export interface TrafficSummary {
   toolCalls: number;
   errors: number;
   errorRate: number | null;
+  serverErrors: number;
+  serverErrorRate: number | null;
+  rateLimited: number;
   p50: number | null;
   p95: number | null;
   p99: number | null;
@@ -138,20 +132,23 @@ export interface TrafficSummary {
   bytesIn: number;
   bytesOut: number;
 }
-/** GET /console/api/mcp/traffic (ADR-0020). */
+/** GET /console/api/mcp/traffic (ADR-0020, ADR-0029). */
 export interface TrafficOverview {
   range: TrafficRange;
   from: string;
   to: string;
   bucketSec: number;
+  retentionDays: number | null;
   generatedAt: string;
   perMinuteNow: number;
   summary: TrafficSummary;
-  previous: TrafficSummary;
+  /** null when the previous period is older than the retention period. */
+  previous: TrafficSummary | null;
   series: {
     t: string;
     ok: number;
     failed: number;
+    serverFailed: number;
     unauthorized: number;
     p50: number | null;
     p95: number | null;
@@ -160,6 +157,7 @@ export interface TrafficOverview {
     method: string;
     requests: number;
     errors: number;
+    serverErrors: number;
     p50: number | null;
     p95: number | null;
     avgBytes: number;
@@ -172,6 +170,7 @@ export interface TrafficOverview {
     requests: number;
     users: number;
     errors: number;
+    serverErrors: number;
     p95: number | null;
     lastSeen: string | null;
   }[];
@@ -181,6 +180,7 @@ export interface TrafficOverview {
     group: string;
     calls: number;
     errors: number;
+    serverErrors: number;
     denied: number;
     users: number;
     p50: number | null;
@@ -209,18 +209,127 @@ export interface TrafficOverview {
     errors: number;
     rejected: number;
   }[];
-  errorCodes: { source: string; code: string; count: number }[];
+  errorCodes: {
+    stage: 'request' | 'tool' | 'auth';
+    code: string;
+    server: boolean;
+    count: number;
+    last: string | null;
+  }[];
   recentErrors: {
+    id: number;
     at: string | null;
-    source: 'request' | 'tool';
-    subject: string;
+    method: string;
+    target: string | null;
     kind: string;
+    server: boolean;
     code: string | null;
     message: string | null;
     httpStatus: number | null;
+    requestId: string | null;
+    userId: string | null;
     user: string | null;
     host: string | null;
   }[];
+}
+
+/** One `/mcp` request (ADR-0029). */
+export interface McpRequestRow {
+  id: number;
+  occurredAt: string;
+  requestId: string | null;
+  method: string;
+  target: string | null;
+  targetTitle: string | null;
+  status: 'ok' | 'rpc_error' | 'tool_error' | 'unauthorized' | 'http_error';
+  server: boolean;
+  httpStatus: number;
+  errorCode: string | null;
+  errorMessage: string | null;
+  durationMs: number;
+  requestBytes: number;
+  responseBytes: number;
+  host: string;
+  clientName: string | null;
+  clientVersion: string | null;
+  clientId: string | null;
+  authMethod: 'oauth' | 'pat' | null;
+  userId: string | null;
+  userName: string | null;
+  userEmail: string | null;
+  ip: string | null;
+  userAgent: string | null;
+}
+export type RequestLogStatus = 'all' | 'ok' | 'errors' | 'server' | 'client' | 'auth' | 'discovery';
+/** GET /console/api/mcp/requests */
+export interface RequestLogPage {
+  from: string;
+  to: string;
+  total: number;
+  errors: number;
+  p95: number | null;
+  items: McpRequestRow[];
+  next: number | null;
+  user: { id: string; name: string; email: string } | null;
+}
+/** GET /console/api/mcp/requests/:id */
+export interface RequestDetail {
+  request: McpRequestRow;
+  toolCalls: {
+    id: number;
+    occurredAt: string;
+    toolName: string;
+    outcome: 'success' | 'error' | 'denied';
+    durationMs: number;
+    errorCode: string | null;
+    errorMessage: string | null;
+  }[];
+  audit: {
+    id: number;
+    occurredAt: string;
+    action: string;
+    entityType: string | null;
+    entityId: string | null;
+    outcome: string;
+    summary: string | null;
+  }[];
+}
+
+/** MCP traffic alerts (ADR-0029). */
+export type AlertRule = 'server_error_rate' | 'auth_failures' | 'slow_p95' | 'rate_limited';
+export interface AlertRules {
+  enabled: boolean;
+  windowMinutes: number;
+  minRequests: number;
+  serverErrorRate: { enabled: boolean; threshold: number };
+  authFailures: { enabled: boolean; threshold: number };
+  slowP95: { enabled: boolean; threshold: number };
+  rateLimited: { enabled: boolean; threshold: number };
+}
+export interface McpAlert {
+  id: number;
+  rule: AlertRule;
+  label: string;
+  openedAt: string;
+  resolvedAt: string | null;
+  threshold: number;
+  openValue: number;
+  peakValue: number;
+  lastValue: number;
+}
+export interface AlertState {
+  rules: AlertRules;
+  defaults: AlertRules;
+  measures: {
+    rule: AlertRule;
+    label: string;
+    enabled: boolean;
+    threshold: number;
+    value: number | null;
+    breached: boolean;
+  }[];
+  open: McpAlert[];
+  history: McpAlert[];
 }
 
 /** Personal access tokens for the MCP endpoint (ADR-0021). */

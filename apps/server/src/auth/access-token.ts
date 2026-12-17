@@ -1,13 +1,9 @@
-import {
-  type AuthInfo,
-  OAuthError,
-  OAuthErrorCode,
-  type OAuthTokenVerifier,
-} from '@modelcontextprotocol/server';
+import { type AuthInfo, OAuthErrorCode, type OAuthTokenVerifier } from '@modelcontextprotocol/server';
 import type { Db } from '@zaidentia/db';
 import { createRemoteJWKSet, type JWTPayload, errors as joseErrors, jwtVerify } from 'jose';
 import { resolveUser } from './identity.js';
 import type { OidcDiscovery } from './oidc.js';
+import { TokenRejected, type TokenRejectReason } from './token-rejection.js';
 
 export interface McpAuthInfo extends AuthInfo {
   extra: {
@@ -16,7 +12,21 @@ export interface McpAuthInfo extends AuthInfo {
     /** `oauth` for IdP access tokens, `pat` for personal access tokens (ADR-0021). */
     authMethod: 'oauth' | 'pat';
     tokenId?: string;
+    /** Set by the endpoint: links tool calls and audit events to the request (ADR-0029). */
+    requestId?: string;
+    ip?: string;
   };
+}
+
+/** Why jose refused a token; anything that is not a JOSE error means the IdP was not reached. */
+function joseReason(err: unknown): TokenRejectReason {
+  if (err instanceof joseErrors.JWTExpired) return 'token_expired';
+  if (err instanceof joseErrors.JWKSTimeout) return 'idp_unreachable';
+  if (err instanceof joseErrors.JWKSNoMatchingKey) return 'unknown_signing_key';
+  if (err instanceof joseErrors.JWSSignatureVerificationFailed) return 'bad_signature';
+  if (err instanceof joseErrors.JWTClaimValidationFailed && err.claim === 'iss') return 'issuer_mismatch';
+  if (err instanceof joseErrors.JOSEError) return 'token_invalid';
+  return 'idp_unreachable';
 }
 
 function audienceMatches(aud: JWTPayload['aud'], expected: string): boolean {
@@ -60,14 +70,20 @@ export function createAccessTokenVerifier(opts: {
           algorithms: opts.algorithms,
         }));
       } catch (err) {
-        const message = err instanceof joseErrors.JWTExpired ? 'token expired' : 'invalid token';
-        throw new OAuthError(OAuthErrorCode.InvalidToken, message);
+        const reason = joseReason(err);
+        const message =
+          reason === 'token_expired'
+            ? 'token expired'
+            : reason === 'idp_unreachable'
+              ? 'identity provider unreachable'
+              : 'invalid token';
+        throw new TokenRejected(reason, message);
       }
       if (!audienceMatches(payload.aud, opts.audience)) {
-        throw new OAuthError(OAuthErrorCode.InvalidToken, 'token audience does not match this resource');
+        throw new TokenRejected('audience_mismatch', 'token audience does not match this resource');
       }
       if (!payload.sub || typeof payload.exp !== 'number') {
-        throw new OAuthError(OAuthErrorCode.InvalidToken, 'token is missing sub or exp');
+        throw new TokenRejected('token_invalid', 'token is missing sub or exp');
       }
       const scopes =
         typeof payload.scope === 'string'
@@ -76,7 +92,11 @@ export function createAccessTokenVerifier(opts: {
             ? (payload.scp as string[])
             : [];
       if (opts.requiredScope && !scopes.includes(opts.requiredScope)) {
-        throw new OAuthError(OAuthErrorCode.InsufficientScope, `scope ${opts.requiredScope} required`);
+        throw new TokenRejected(
+          'insufficient_scope',
+          `scope ${opts.requiredScope} required`,
+          OAuthErrorCode.InsufficientScope,
+        );
       }
 
       const resolved = await resolveUser(opts.db, {
@@ -85,8 +105,12 @@ export function createAccessTokenVerifier(opts: {
         emailVerified: typeof payload.email_verified === 'boolean' ? payload.email_verified : undefined,
       });
       if (!resolved.ok || resolved.userType !== 'internal') {
-        throw new OAuthError(
-          OAuthErrorCode.InvalidToken,
+        throw new TokenRejected(
+          resolved.ok
+            ? 'user_not_internal'
+            : resolved.reason === 'disabled'
+              ? 'user_disabled'
+              : 'user_unknown',
           resolved.ok ? 'MCP access is limited to internal users' : `user ${resolved.reason}`,
         );
       }

@@ -59,10 +59,10 @@ import { DelegationsPage } from './pages/Delegations';
 import { MailPage } from './pages/Mail';
 import { MySecurityPage } from './pages/MySecurity';
 import { MyTokensPage } from './pages/MyTokens';
+import { RequestsPage } from './pages/Requests';
 import { RolesPage } from './pages/Roles';
 import { SystemPage } from './pages/System';
 import { TokensPage } from './pages/Tokens';
-import { ToolCallsPage } from './pages/ToolCalls';
 import { ToolsPage } from './pages/Tools';
 import { UsersPage } from './pages/Users';
 
@@ -101,7 +101,7 @@ const NAV: { section: string; items: NavEntry[] }[] = [
         label: msg('트래픽 관측'),
         icon: Activity,
         perm: 'admin:mcp',
-        render: () => <TrafficPage />,
+        render: (_me, go) => <TrafficPage go={go} />,
       },
       {
         path: '/mcp/tools',
@@ -111,11 +111,11 @@ const NAV: { section: string; items: NavEntry[] }[] = [
         render: (me) => <ToolsPage me={me} />,
       },
       {
-        path: '/mcp/calls',
-        label: msg('호출 로그'),
+        path: '/mcp/requests',
+        label: msg('요청 로그'),
         icon: ScrollText,
         perm: 'admin:mcp',
-        render: () => <ToolCallsPage />,
+        render: () => <RequestsPage />,
       },
       {
         path: '/mcp/tokens',
@@ -201,6 +201,8 @@ const NAV: { section: string; items: NavEntry[] }[] = [
   },
 ];
 const ADMIN_PERMISSIONS = ['admin:users', 'admin:mcp', 'admin:system', 'admin:audit'];
+/** Old addresses that still open their page. */
+const ALIASES: Record<string, string> = { '/mcp/calls': '/mcp/requests' };
 
 export function App() {
   const me = useLoad(() =>
@@ -459,7 +461,10 @@ function UserMenu({ me, collapsed }: { me: Me; collapsed: boolean }) {
 }
 
 function Shell({ me }: { me: Me }) {
-  const [path, go] = usePath(BASE);
+  const [rawPath, go] = usePath(BASE);
+  // `go` may carry a query (drill-down filters); pages read it from the address bar themselves.
+  const bare = rawPath.split('?')[0] || '/';
+  const path = ALIASES[bare] ?? bare;
   const [collapsed, setCollapsed] = useCollapsed();
   const [drawer, setDrawer] = useState(false);
   const perms = useMemo(() => new Set(me.permissions), [me.permissions]);
@@ -539,7 +544,8 @@ function Shell({ me }: { me: Me }) {
           </div>
         </header>
         <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 md:px-8 md:py-8">
-          <PageErrorBoundary key={current.path}>
+          {/* Keyed by the full address so a drill-down into the page already shown re-reads its filters. */}
+          <PageErrorBoundary key={rawPath}>
             <Suspense fallback={<PageFallback />}>{current.render(me, go)}</Suspense>
           </PageErrorBoundary>
         </main>

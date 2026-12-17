@@ -1,4 +1,4 @@
-import { t } from '@zaidentia/shared/i18n';
+import { intlLocale, t } from '@zaidentia/shared/i18n';
 import { useLoad } from '@zaidentia/ui';
 import { Activity, ArrowRight, Building2, ScrollText, ServerCrash, Users, Wrench } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
@@ -22,6 +22,7 @@ import {
   TableHeader,
   TableRow,
 } from '../components/ui/table';
+import { fmtAgo, fmtAlertValue, logPath } from '../lib/mcp-format';
 
 const hourlyConfig = () =>
   ({
@@ -33,7 +34,24 @@ export function OverviewPage({ me, go }: { me: Me; go: (to: string) => void }) {
   const { data, error } = useLoad(() => api.get<Overview>('/overview'));
   const failRate = data?.toolCalls24h ? (data.toolFailures24h / data.toolCalls24h) * 100 : 0;
   const canMcp = me.permissions.includes('admin:mcp');
-  const hourly = data?.hourly.map((h) => ({ t: h.hour, ok: h.calls - h.errors, errors: h.errors })) ?? [];
+  const hourly = data?.hourly.map((h) => ({ t: h.t, ok: h.calls - h.errors, errors: h.errors })) ?? [];
+  const anyCalls = hourly.some((h) => h.ok + h.errors > 0);
+  // Hours in the viewer's time zone (the server sends whole UTC hours as ISO instants).
+  const hourOf = (iso: string) =>
+    new Date(iso).toLocaleTimeString(intlLocale(), { hour: '2-digit', hour12: false });
+  const hourRange = (iso: string) => {
+    const d = new Date(iso);
+    const f = (x: Date) =>
+      x.toLocaleString(intlLocale(), {
+        month: 'numeric',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
+    return `${f(d)} – ${new Date(d.getTime() + 3600_000).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit', hour12: false })}`;
+  };
+  const openAlerts = data?.openAlerts ?? [];
   const maxTool = Math.max(1, ...(data?.topTools.map((t) => t.n) ?? [1]));
   return (
     <>
@@ -51,13 +69,29 @@ export function OverviewPage({ me, go }: { me: Me; go: (to: string) => void }) {
         }
       />
       {error && <Notice tone="error">{error}</Notice>}
+      {openAlerts.length > 0 && (
+        <Notice tone="error">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="font-medium">{t`MCP 알림 ${openAlerts.length}건 진행 중`}</span>
+            {openAlerts.map((a) => (
+              <span key={a.id}>
+                {a.label} {fmtAlertValue(a.rule, a.lastValue)}{' '}
+                <span className="text-muted-foreground">({fmtAgo(a.openedAt)})</span>
+              </span>
+            ))}
+            <Button variant="link" size="sm" className="h-auto p-0" onClick={() => go('/mcp/traffic')}>
+              {t`트래픽 관측에서 보기`}
+            </Button>
+          </div>
+        </Notice>
+      )}
       <div className="mb-4 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
         <StatCard icon={<Users />} label={t`활성 사용자`} value={fmtNum(data?.activeUsers)} />
         <StatCard icon={<Building2 />} label={t`등록 협력사`} value={fmtNum(data?.suppliers)} />
         <StatCard icon={<Wrench />} label={t`MCP 도구 호출 (24h)`} value={fmtNum(data?.toolCalls24h)} />
         <StatCard
           icon={<ServerCrash />}
-          label={t`실패율 (24h)`}
+          label={t`도구 실패율 (24h)`}
           value={data ? `${failRate.toFixed(1)}%` : '–'}
           hint={data ? t`실패 ${fmtNum(data.toolFailures24h)}건` : undefined}
         />
@@ -67,13 +101,33 @@ export function OverviewPage({ me, go }: { me: Me; go: (to: string) => void }) {
         <Card className="xl:col-span-2">
           <CardHeader>
             <CardTitle>{t`시간대별 도구 호출`}</CardTitle>
-            <CardDescription>{t`최근 24시간 · 1시간 단위`}</CardDescription>
+            <CardDescription>
+              {canMcp
+                ? t`최근 24시간 · 1시간 단위 · 막대를 누르면 그 시간의 요청 로그`
+                : t`최근 24시간 · 1시간 단위`}
+            </CardDescription>
           </CardHeader>
           <CardContent>
-            {hourly.length ? (
+            {anyCalls ? (
               <div className="grid gap-3">
                 <ChartContainer config={hourlyConfig()} className="aspect-auto h-[240px] w-full">
-                  <BarChart data={hourly} margin={{ left: 0, right: 4, top: 4 }} barCategoryGap={2}>
+                  <BarChart
+                    data={hourly}
+                    margin={{ left: 0, right: 4, top: 4 }}
+                    barCategoryGap={2}
+                    onClick={(state) => {
+                      const label = state?.activeLabel;
+                      if (!canMcp || label === undefined || label === null) return;
+                      const from = new Date(String(label));
+                      go(
+                        logPath({
+                          from: from.toISOString(),
+                          to: new Date(from.getTime() + 3600_000).toISOString(),
+                          method: 'tools/call',
+                        }),
+                      );
+                    }}
+                  >
                     <CartesianGrid vertical={false} stroke="var(--grid)" />
                     <XAxis
                       dataKey="t"
@@ -81,16 +135,12 @@ export function OverviewPage({ me, go }: { me: Me; go: (to: string) => void }) {
                       axisLine={false}
                       tickMargin={8}
                       minTickGap={24}
-                      tickFormatter={(v: string) => t`${v.slice(11, 13)}시`}
+                      tickFormatter={(v: string) => hourOf(v)}
                     />
                     <YAxis tickLine={false} axisLine={false} allowDecimals={false} width={40} />
                     <ChartTooltip
                       cursor={{ fill: 'var(--muted)' }}
-                      content={
-                        <ChartTooltipContent
-                          labelFormatter={(l) => String(l).slice(0, 16).replace('T', ' ')}
-                        />
-                      }
+                      content={<ChartTooltipContent labelFormatter={(l) => hourRange(String(l))} />}
                     />
                     <Bar
                       dataKey="ok"
@@ -139,7 +189,17 @@ export function OverviewPage({ me, go }: { me: Me; go: (to: string) => void }) {
                 {data?.topTools.map((t) => (
                   <TableRow key={t.tool}>
                     <TableCell>
-                      <Mono>{t.tool}</Mono>
+                      {canMcp ? (
+                        <button
+                          type="button"
+                          className="hover:text-primary hover:underline"
+                          onClick={() => go(logPath({ range: '24h', method: 'tools/call', target: t.tool }))}
+                        >
+                          <Mono>{t.tool}</Mono>
+                        </button>
+                      ) : (
+                        <Mono>{t.tool}</Mono>
+                      )}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">

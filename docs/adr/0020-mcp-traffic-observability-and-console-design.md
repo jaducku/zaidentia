@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Extended by ADR-0029 (request log, request ids, error classes, token rejection reasons, pre-handler recording, alerts).
 
 ## Context
 

@@ -138,6 +138,7 @@ export function createMcpServerFactory(deps: McpServerDeps) {
   async function logCall(
     principal: Principal,
     clientId: string,
+    requestId: string | null,
     tool: string,
     outcome: 'success' | 'error' | 'denied',
     started: number,
@@ -148,6 +149,7 @@ export function createMcpServerFactory(deps: McpServerDeps) {
         userId: principal.userId,
         clientId,
         toolName: tool,
+        requestId,
         outcome,
         durationMs: Math.round(performance.now() - started),
         errorCode: error?.code ?? null,
@@ -176,7 +178,7 @@ export function createMcpServerFactory(deps: McpServerDeps) {
     };
   }
 
-  function wrap(def: ToolDefinition, toolCtx: ToolContext, clientId: string) {
+  function wrap(def: ToolDefinition, toolCtx: ToolContext, clientId: string, requestId: string | null) {
     const locale = toolCtx.principal.locale;
     return (args: unknown): Promise<CallToolResult> => runWithLocale(locale, () => run(args));
     async function run(args: unknown): Promise<CallToolResult> {
@@ -184,13 +186,14 @@ export function createMcpServerFactory(deps: McpServerDeps) {
       try {
         const parsed = def.input.parse(args ?? {});
         const out = await def.handler(parsed, toolCtx);
-        void logCall(toolCtx.principal, clientId, def.name, 'success', started);
+        void logCall(toolCtx.principal, clientId, requestId, def.name, 'success', started);
         return toResult(out, locale);
       } catch (err) {
         if (err instanceof DomainError) {
           void logCall(
             toolCtx.principal,
             clientId,
+            requestId,
             def.name,
             err.code === 'FORBIDDEN' ? 'denied' : 'error',
             started,
@@ -205,14 +208,17 @@ export function createMcpServerFactory(deps: McpServerDeps) {
           const message = err.issues
             .map((i) => `${i.path.join('.') || t`입력`}: ${tr(i.message)}`)
             .join('; ');
-          void logCall(toolCtx.principal, clientId, def.name, 'error', started, {
+          void logCall(toolCtx.principal, clientId, requestId, def.name, 'error', started, {
             code: 'VALIDATION',
             message,
           });
           return errorResult(t`입력값 오류 - ${message}`, 'VALIDATION', locale);
         }
-        deps.logger.error({ err, tool: def.name }, 'tool failed');
-        void logCall(toolCtx.principal, clientId, def.name, 'error', started, {
+        deps.logger.error(
+          { err, tool: def.name, requestId, userId: toolCtx.principal.userId },
+          'tool failed',
+        );
+        void logCall(toolCtx.principal, clientId, requestId, def.name, 'error', started, {
           code: 'INTERNAL',
           message: err instanceof Error ? err.message : String(err),
         });
@@ -249,12 +255,20 @@ export function createMcpServerFactory(deps: McpServerDeps) {
     if (principal?.userType !== 'internal') return server;
 
     const clientId = authInfo?.clientId ?? '';
+    const requestId = authInfo?.extra?.requestId ?? null;
     const actor: Actor = {
       userId: principal.userId,
       name: principal.name,
       permissions: principal.permissions,
       supplierId: null,
-      audit: { channel: 'mcp', actorType: 'user', actorUserId: principal.userId, clientId },
+      audit: {
+        channel: 'mcp',
+        actorType: 'user',
+        actorUserId: principal.userId,
+        clientId,
+        requestId,
+        ip: authInfo?.extra?.ip ?? null,
+      },
     };
     const disabled = await disabledTools();
     const byName = new Map(TOOL_CATALOG.map((t) => [t.name, t]));
@@ -278,7 +292,7 @@ export function createMcpServerFactory(deps: McpServerDeps) {
         inputSchema: localizedSchema(def, locale),
         ...(def.annotations ? { annotations: def.annotations } : {}),
       };
-      const handler = wrap(def, toolCtx, clientId);
+      const handler = wrap(def, toolCtx, clientId, requestId);
       if (def.ui) {
         registerAppTool(
           server,

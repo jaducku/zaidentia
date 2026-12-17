@@ -76,6 +76,7 @@ test('switching a tool off in the drawer blocks it over MCP until it is switched
   consolePage: page,
   mcp,
 }) => {
+  test.setTimeout(120_000);
   const tool = 'fx_rate_list';
   // A switched-off tool disappears from the server, so the call fails at the protocol level.
   const works = () =>
@@ -90,11 +91,12 @@ test('switching a tool off in the drawer blocks it over MCP until it is switched
   await expect(toggle).toBeChecked();
   await toggle.click();
   await expect(toggle).not.toBeChecked();
-  await expect.poll(works).toBe(false);
+  // The MCP server caches tool policies for up to 30 seconds.
+  await expect.poll(works, { timeout: 45_000 }).toBe(false);
 
   await toggle.click();
   await expect(toggle).toBeChecked();
-  await expect.poll(works).toBe(true);
+  await expect.poll(works, { timeout: 45_000 }).toBe(true);
 });
 
 test('a personal access token issued in the console works for MCP', async ({ consolePage: page }) => {
@@ -117,4 +119,66 @@ test('a personal access token issued in the console works for MCP', async ({ con
   const who = await client.callTool({ name: 'srm_whoami', arguments: {} });
   expect(who.structuredContent).toMatchObject({ email: 'e2e-admin@example.com' });
   await client.close();
+});
+
+test('an MCP call shows up in the request log with its tool run and opens from the traffic dashboard', async ({
+  consolePage: page,
+  mcp,
+}) => {
+  const result = await mcp.call('srm_whoami');
+  expect(result.isError).toBeFalsy();
+
+  // The traffic recorder writes in batches; the log shows the call once it has flushed.
+  await page.goto('/console/mcp/traffic');
+  await expect(page.getByRole('heading', { name: 'MCP 트래픽 관측', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: /^도구 호출 / }).click();
+  await expect(page).toHaveURL(/\/console\/mcp\/requests\?.*method=tools%2Fcall/);
+  await expect(page.getByRole('heading', { name: '요청 로그', level: 1 })).toBeVisible();
+
+  const row = page.getByRole('row').filter({ hasText: 'srm_whoami' }).first();
+  await expect
+    .poll(async () => {
+      if (await row.isVisible()) return true;
+      await page.getByRole('button', { name: '새로고침' }).click();
+      return false;
+    })
+    .toBe(true);
+  await expect(row.getByText('정상')).toBeVisible();
+  await page.screenshot({ path: 'test-results/request-log.png' });
+
+  await row.getByRole('button', { name: /요청 \d+ 상세/ }).click();
+  const drawer = page.getByRole('dialog');
+  await expect(drawer).toBeVisible();
+  await expect(page).toHaveURL(/[?&]id=\d+/);
+  await expect(drawer.getByText('도구 실행 (1)')).toBeVisible();
+  await expect(drawer.getByText('성공')).toBeVisible();
+  await expect(drawer.getByText('e2e-admin@example.com')).toBeVisible();
+  await page.screenshot({ path: 'test-results/request-detail.png' });
+
+  // The detail is linkable; Back closes it and keeps the filters.
+  await page.goBack();
+  await expect(drawer).toBeHidden();
+  await expect(page).toHaveURL(/method=tools%2Fcall/);
+  await expect(page).not.toHaveURL(/[?&]id=/);
+});
+
+test('MCP alert rules are saved from the traffic dashboard', async ({ consolePage: page }) => {
+  // Saving appends to the audit chain, which waits while the start-up demo data is still being written.
+  test.setTimeout(150_000);
+  await page.goto('/console/mcp/traffic');
+  await page.getByRole('tab', { name: /알림/ }).click();
+  await expect(page.getByText('현재 상태')).toBeVisible();
+  const threshold = page.getByRole('spinbutton', { name: '인증 실패 기준' });
+  await threshold.fill('45');
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(page.getByText('저장했습니다.', { exact: false })).toBeVisible({ timeout: 90_000 });
+  await page.screenshot({ path: 'test-results/traffic-alerts.png' });
+
+  await page.reload();
+  await page.getByRole('tab', { name: /알림/ }).click();
+  await expect(page.getByRole('spinbutton', { name: '인증 실패 기준' })).toHaveValue('45');
+  // Leave the defaults for the other tests.
+  await page.getByRole('button', { name: '기본값으로' }).click();
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(page.getByText('저장했습니다.', { exact: false })).toBeVisible();
 });

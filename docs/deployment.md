@@ -65,7 +65,7 @@ Then:
 | `COMPANY_NAME`                                                | Legal name of the buying company: party "갑" in contracts (ADR-0012)                                                               |
 | `DEFAULT_LOCALE`                                              | Language of new accounts and of screens before sign-in, and of seeded libraries and demo data: `ko` or `en` (ADR-0027)             |
 | `DEMO_RESET`                                                  | Demo installs only, with `SEED_DEMO_ON_START`: a new value empties the database once at the next start so the demo is seeded again |
-| `MCP_TRAFFIC_RETENTION_DAYS`                                  | Days of `/mcp` request log kept for the console (default 30; ADR-0020)                                                             |
+| `MCP_TRAFFIC_RETENTION_DAYS`                                  | Days of `/mcp` requests, tool calls and resolved alerts kept for the console (default 30; ADR-0020, ADR-0029)                      |
 
 ## Using Okta
 

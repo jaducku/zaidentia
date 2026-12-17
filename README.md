@@ -5,7 +5,7 @@ An AI-first Supplier Relationship Management (SRM) solution for manufacturers.
 - **Every business screen is an MCP App.** Buyers, engineers and quality staff work inside Claude or ChatGPT. The MCP server exposes SRM tools and interactive views (`ui://` resources).
 - **No AI on the server.** The user's AI client does the reasoning. The server provides deterministic tools, authorization and an audit trail (ADR-0002).
 - **Separate web UIs for people who need them:**
-  - **Admin console** (`/console/`): users, roles and permissions, MCP tool policies, call logs, audit log.
+  - **Admin console** (`/console/`): users, roles and permissions, MCP tool policies, traffic dashboard, request log and alerts, audit log.
   - **Supplier portal** (`/portal/`): the company profile and, as later phases land, quotes, contracts and POs.
 - **Login through the customer's IdP.** Keycloak is bundled; Okta and other OIDC providers are supported. MCP clients use OAuth 2.1 with dynamic client registration. Web UIs use OIDC with PKCE through a BFF, and MFA (an authenticator app) is optional: users enroll it in their own settings and are reminded at every sign-in until they do (ADR-0028).
 - **Installed per customer** (on-prem or private cloud) from a single container image.

@@ -10,7 +10,7 @@
  ┌──────────────────────────── srm (single image, SRM_ROLE) ─────────────────────────────┐
  │  /mcp  (role mcp)          /console/* (role console)      /portal/* (role portal)     │
  │  RBAC-filtered tools,      users · roles · MCP policies   company profile, later:      │
- │  MCP App views (ui://)     call log · audit log           RFQ replies, contracts, POs  │
+ │  MCP App views (ui://)     request log · audit log        RFQ replies, contracts, POs  │
  │                     domain services (masterdata, …) + hash-chained audit              │
  └───────────────┬──────────────────────────┬───────────────────────────┬────────────────┘
                  │                          │                           │
@@ -55,7 +55,7 @@ Because console and portal are separate processes, an installation can keep the 
 - Services (`apps/server/src/modules/**`) hold business rules and are shared by MCP tools and the web APIs. Each mutation runs in one transaction together with its audit event.
 - IDs are UUIDv7. Document numbers (`SUP-000001`, `RM-000001`, …) come from `number_sequences` under row locks.
 - **Audit:** `audit_events` is an append-only hash chain. `hash = sha256(prev_hash | canonical_json(event))`, serialized with a transaction-scoped advisory lock. The console can verify the whole chain.
-- **MCP observability:** `mcp_requests` records every request to `/mcp` (method, tool or view, client/host, outcome, HTTP status, duration, bytes; never the arguments) through a buffered recorder, and `mcp_tool_calls` records each tool execution (user, client, outcome, duration, error code). The console's traffic dashboard aggregates both (ADR-0020); `MCP_TRAFFIC_RETENTION_DAYS` bounds the request log.
+- **MCP observability:** `mcp_requests` records every request to `/mcp` (method, tool or view, client/host, outcome, HTTP status, duration, bytes; never the arguments) through a buffered recorder, and `mcp_tool_calls` records each tool execution (user, client, outcome, duration, error code). Each request gets a server-minted id (`x-request-id`) that links it to its tool run and audit events; requests rejected before the handler (400/413/415/429), SDK refusals and the reason a token was rejected are recorded too. The console's traffic dashboard aggregates both and separates server errors from caller errors (ADR-0020), drills into a filterable request log with a per-request detail, and a worker job raises e-mailed alerts on server error rate, auth failures, p95 latency and rate limiting (ADR-0029); `MCP_TRAFFIC_RETENTION_DAYS` bounds requests, tool calls and resolved alerts.
 - **Fuzzy search:** `pg_trgm` GIN indexes on supplier and item names. Search also tolerates differences in spacing and business-number formatting.
 
 ## MCP Apps
