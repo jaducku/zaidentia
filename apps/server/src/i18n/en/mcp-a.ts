@@ -551,8 +551,8 @@ export const en: Catalog = {
   '{0}{1} {2} · {3} 리비전 {4} ({5}) · 기준수량 {6} · bomId={7}':
     '{0}{1} {2} · {3} revision {4} ({5}) · base quantity {6} · bomId={7}',
   '  … 외 {0}개 라인': '  … {0} more lines',
-  '품목의 BOM(한 단계 구성)을 조회합니다. 리비전을 생략하면 확정본, 없으면 작성중인 최신본을 보여줍니다. 리비전 목록도 함께 반환합니다.':
-    "Gets an item's BOM (single level). Without a revision, shows the released one, or the latest draft if none is released. Also returns the list of revisions.",
+  'BOM 한 건(한 모품목의 한 단계 구성)을 조회합니다. 리비전을 생략하면 확정본, 없으면 작성중인 최신본을 보여줍니다. 리비전 목록도 함께 반환합니다. 여러 BOM을 보려면 bom_list를 쓰고, 이 도구를 반복 호출하지 마세요.':
+    "Gets one BOM (a parent item's single level). Without a revision, shows the released one, or the latest draft if none is released. Also returns the list of revisions. To see several BOMs use bom_list; do not call this tool repeatedly.",
   'BOM 정전개': 'BOM explosion',
   '확정된 BOM을 다단계로 전개해 생산 수량 기준 소요량(손실률 반영)을 계산합니다. 자작(make) 라인만 하위로 전개하며, 구매 자재별 총소요량을 함께 반환합니다.':
     'Explodes a released BOM over all levels and calculates requirements for a production quantity (including scrap). Only make (in-house) lines are exploded further; total requirements per purchased material are returned as well.',
