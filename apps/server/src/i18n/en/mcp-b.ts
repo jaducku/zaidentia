@@ -222,13 +222,13 @@ export const en: Catalog = {
     'Calculates the ISO 2859-1 (general inspection level II, normal single sampling) sample size and accept/reject numbers from the lot size and AQL.',
   '로트 {0}, {1}': 'Lot {0}, {1}',
   '수입검사 로트': 'Incoming inspection lots',
-  '입고 시 자동으로 만들어진 수입검사 로트를 보여줍니다. statuses=["pending"]면 검사 대기만 (오래된 순). 검사 기준이 있는 품목만 로트가 생깁니다.':
-    'Lists incoming inspection lots created automatically on receipt. statuses=["pending"] returns only lots awaiting inspection (oldest first). Lots are created only for items with an inspection plan.',
+  '입고 시 자동으로 만들어진 수입검사 로트 전체 목록입니다. 모든 조건은 선택이며, 조건 없이 부르면 전체 협력사의 로트를 보여줍니다 — 협력사를 묻지 말고 먼저 전체를 보여주세요. statuses=["pending"]면 검사 대기만 (오래된 순). q로 로트번호·LOT·협력사·품목 검색, supplier·item·from·to로 좁힙니다. 로트 한 건의 세부 현황은 inspection_get. 검사 기준이 있는 품목만 로트가 생깁니다.':
+    'Lists all incoming inspection lots created automatically on receipt. Every filter is optional: called without one it returns lots of all suppliers, so show the full list first instead of asking for a supplier. statuses=["pending"] returns only lots awaiting inspection (oldest first). q searches lot number, LOT, supplier and item; supplier, item, from and to narrow the list. For one lot in detail use inspection_get. Lots are created only for items with an inspection plan.',
   '검사 로트 {0}개:\n{1}': 'Inspection lots: {0}\n{1}',
   '해당하는 검사 로트가 없습니다.': 'No matching inspection lots.',
   '검사 로트 보기': 'Inspection lot detail',
-  '검사 로트의 샘플링 계획, 검사 항목, 결과를 보여줍니다.':
-    "Shows an inspection lot's sampling plan, characteristics and results.",
+  '검사 로트 한 건의 세부 현황(샘플링 계획, 검사 항목, 항목별 결과, 판정, 부적합)을 보여줍니다. lotId에 id 또는 로트번호(IL-2026-00001)를 줍니다.':
+    'Shows one inspection lot in detail (sampling plan, characteristics, results per characteristic, decision, nonconformance). lotId takes the id or the lot number (IL-2026-00001).',
   '검사 결과 입력': 'Enter inspection results',
   '검사 항목별 검사 수량·불량 수·측정값을 기록하고 로트를 판정합니다. 불합격이면 부적합 보고서가 자동으로 열립니다. 화면에서 실행합니다.':
     'Records the quantity inspected, defects and measurements per characteristic and decides the lot. A rejected lot opens a nonconformance report automatically. Run from the view.',

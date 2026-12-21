@@ -108,6 +108,7 @@ export const inspectionSamplingInput = z.object({
 
 export const inspectionListInput = z.object({
   statuses: z.array(z.enum(INSPECTION_LOT_STATUSES)).optional(),
+  q: z.string().trim().max(100).optional().describe('로트번호·LOT·협력사명/코드·품목 코드/이름 검색'),
   supplier: supplierRef.optional(),
   item: itemRef.optional(),
   poId: z.uuid().optional(),
@@ -116,7 +117,9 @@ export const inspectionListInput = z.object({
   ...page,
 });
 export type InspectionListInput = z.infer<typeof inspectionListInput>;
-export const inspectionRefInput = z.object({ lotId: z.uuid() });
+export const inspectionRefInput = z.object({
+  lotId: z.string().trim().min(1).max(60).describe('검사 로트 id(uuid) 또는 로트번호(IL-2026-00001)'),
+});
 
 export const inspectionRecordInput = z.object({
   lotId: z.uuid(),

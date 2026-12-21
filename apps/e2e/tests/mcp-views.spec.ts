@@ -194,3 +194,34 @@ for (const [view, tool] of [
     expect(host.errors).toEqual([]);
   });
 }
+
+test('incoming inspection lists every supplier, filters in the view, and returns from a lot to the same list', async ({
+  mcp,
+  host,
+}) => {
+  // No supplier: the full list of all suppliers' lots (once the demo dataset is written).
+  const { result } = await firstOfSeveralPages(mcp, 'inspection_list');
+  const all = (result.structuredContent as { page: { total: number; items: Array<{ code: string }> } }).page;
+  const frame = await host.open('quality', result, 'light');
+  await expect(frame.locator('.subtitle').first()).toContainText(`${all.total}`);
+  const rows = frame.locator('tbody tr');
+
+  // Search by lot number in the filter bar.
+  const code = all.items[0]!.code;
+  await frame.getByPlaceholder('로트번호·LOT·협력사·품목 검색').fill(code);
+  await frame.getByRole('button', { name: '검색', exact: true }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText(code);
+
+  // One lot in detail, then back to the same filtered list.
+  await rows.first().click();
+  await expect(frame.locator('h1.title')).toHaveText(code);
+  await frame.getByRole('button', { name: '목록' }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(frame.getByPlaceholder('로트번호·LOT·협력사·품목 검색')).toHaveValue(code);
+
+  // Clearing the filters brings the whole list back.
+  await frame.getByRole('button', { name: '조건 지우기' }).click();
+  await expect(frame.locator('.subtitle').first()).toContainText(`${all.total}`);
+  expect(host.errors).toEqual([]);
+});

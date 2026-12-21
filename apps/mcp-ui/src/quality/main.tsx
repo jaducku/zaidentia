@@ -432,24 +432,115 @@ const lotFilters = () => [
   { label: t`전체`, args: {} },
 ];
 
+/** Filters of the last lot list shown, so "목록" on a lot returns to the same list. */
+let lastLotQuery: Record<string, unknown> | null = null;
+const LOT_FILTER_KEYS = ['statuses', 'q', 'supplier', 'item', 'poId', 'from', 'to'] as const;
+const lotBase = (query: Record<string, unknown>) =>
+  Object.fromEntries(
+    LOT_FILTER_KEYS.filter((k) => query[k] !== undefined && query[k] !== '').map((k) => [k, query[k]]),
+  );
+
 function LotListView({ data, view }: { data: Extract<ViewData, { kind: 'inspection_list' }>; view: View }) {
   const { busy, go } = useRunner(view);
   const { page, query } = data;
+  const base = lotBase(query);
+  lastLotQuery = { ...base, page: page.page };
+  const [q, setQ] = useState(typeof query.q === 'string' ? query.q : '');
+  const [from, setFrom] = useState(typeof query.from === 'string' ? query.from : '');
+  const [to, setTo] = useState(typeof query.to === 'string' ? query.to : '');
+  const list = (args: Record<string, unknown>) => void go('inspection_list', lotBase({ ...args, page: 1 }));
+  // Narrowing the model applied (supplier, item, PO) that the bar has no field for: shown so it can be removed.
+  const first = page.items[0];
+  const scoped: Array<[string, string]> = [];
+  if (base.supplier) scoped.push(['supplier', t`협력사 ${first?.supplier.name ?? String(base.supplier)}`]);
+  if (base.item)
+    scoped.push(['item', t`품목 ${first ? `${first.item.code} ${first.item.name}` : String(base.item)}`]);
+  if (base.poId) scoped.push(['poId', t`발주 ${first?.po.code ?? ''}`]);
+  const filtered = Object.keys(base).some((k) => k !== 'statuses');
   return (
     <>
       <div className="header">
         <div>
           <h1 className="title">{t`수입검사`}</h1>
-          <p className="subtitle">{t`검사 기준이 있는 품목은 입고 시 검사 로트가 자동으로 생깁니다.`}</p>
+          <p className="subtitle">
+            {filtered ? t`조건에 맞는 로트 ${page.total}건` : t`전체 협력사 로트 ${page.total}건`} ·{' '}
+            {t`행을 누르면 로트별 세부 현황을 봅니다.`}
+          </p>
         </div>
         <Nav go={go} busy={busy} active="inspection_list" />
       </div>
+      <form
+        className="toolbar period"
+        onSubmit={(e) => {
+          e.preventDefault();
+          list({ ...base, q: q.trim(), from, to });
+        }}
+      >
+        <input
+          className="input search"
+          value={q}
+          maxLength={100}
+          placeholder={t`로트번호·LOT·협력사·품목 검색`}
+          aria-label={t`검색`}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <input
+          type="date"
+          aria-label={t`입고일 시작`}
+          value={from}
+          max={to || undefined}
+          onChange={(e) => setFrom(e.target.value)}
+        />
+        <span className="muted">~</span>
+        <input
+          type="date"
+          aria-label={t`입고일 끝`}
+          value={to}
+          min={from || undefined}
+          onChange={(e) => setTo(e.target.value)}
+        />
+        <button type="submit" className="btn" disabled={busy}>
+          {t`검색`}
+        </button>
+        {filtered && (
+          <button
+            type="button"
+            className="btn ghost"
+            disabled={busy}
+            onClick={() => {
+              setQ('');
+              setFrom('');
+              setTo('');
+              list({ statuses: base.statuses });
+            }}
+          >
+            {t`조건 지우기`}
+          </button>
+        )}
+      </form>
+      {scoped.length > 0 && (
+        <div className="chips">
+          {scoped.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              className="chip"
+              aria-pressed
+              aria-label={t`${label} 조건 빼기`}
+              disabled={busy}
+              onClick={() => list({ ...base, [key]: undefined })}
+            >
+              {label} ✕
+            </button>
+          ))}
+        </div>
+      )}
       <Chips
         filters={lotFilters()}
         query={query}
         keys={['statuses']}
         busy={busy}
-        onPick={(a) => void go('inspection_list', a)}
+        onPick={(a) => list({ ...base, statuses: undefined, ...a })}
       />
       {page.items.length === 0 ? (
         <div className="empty">{t`해당하는 검사 로트가 없습니다.`}</div>
@@ -510,7 +601,7 @@ function LotListView({ data, view }: { data: Extract<ViewData, { kind: 'inspecti
         pageSize={page.pageSize}
         total={page.total}
         busy={busy}
-        onPage={(p) => void go('inspection_list', { ...query, page: p })}
+        onPage={(p) => void go('inspection_list', { ...base, page: p })}
       />
     </>
   );
@@ -557,7 +648,7 @@ function LotView({ d, view }: { d: LotDetail; view: View }) {
             type="button"
             className="btn ghost"
             disabled={busy}
-            onClick={() => void go('inspection_list', { statuses: ['pending'] })}
+            onClick={() => void go('inspection_list', lastLotQuery ?? { statuses: ['pending'] })}
           >
             {t`목록`}
           </button>
