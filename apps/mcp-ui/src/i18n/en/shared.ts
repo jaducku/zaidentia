@@ -2,6 +2,13 @@ import type { Catalog } from '@zaidentia/shared/i18n';
 
 /** English for apps/mcp-ui/src/shared (bridge, common components). */
 export const en: Catalog = {
+  목록: 'List',
+  전체: 'All',
+  '{0} 외 {1}': '{0} +{1}',
+  '모두 해제': 'Clear all',
+  적용하기: 'Apply',
+  '이 화면에서는 열 수 없습니다. 대화창에 “{0}”라고 요청하세요.':
+    'This view cannot open it. Ask in the chat: “{0}”.',
   '요청을 처리하지 못했습니다.': 'The request could not be processed.',
   '요청이 취소되었습니다.': 'The request was cancelled.',
   '호스트와 연결되지 않았습니다.': 'Not connected to the host.',

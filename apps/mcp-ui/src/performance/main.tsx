@@ -1,7 +1,15 @@
-import { intlLocale, msg, t, tr, tx } from '@zaidentia/shared/i18n';
+import { intlLocale, t, tx } from '@zaidentia/shared/i18n';
+import {
+  CAR_STATUS_LABELS,
+  CAR_STATUSES,
+  EVALUATION_CYCLE_STATUS_LABELS,
+  EVALUATION_CYCLE_STATUSES,
+} from '@zaidentia/shared/labels';
 import { createContext, StrictMode, useContext, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
+import { FilterBar, MultiSelect } from '../shared/filters.js';
+import { BackToList, rememberList } from '../shared/nav.js';
 import { Badge, Field, Loading, Pager, ReasonConfirm } from '../shared/ui.js';
 import '../shared/styles.css';
 
@@ -547,24 +555,12 @@ function GradeTable({ grades, carGrades }: { grades: Grade[]; carGrades: string[
 
 // ================================================================ cycles
 
-const CYCLE_FILTERS: Array<{ label: string; args: Record<string, unknown> }> = [
-  { label: msg('전체'), args: {} },
-  { label: msg('진행중'), args: { statuses: ['draft', 'scoring', 'review', 'approving'] } },
-  { label: msg('공개됨'), args: { statuses: ['published'] } },
-  { label: msg('내 평가'), args: { mine: true } },
-];
-
 function CyclesView({ data, view }: { data: Extract<ViewData, { kind: 'evaluation_cycles' }>; view: View }) {
   const { busy, go } = useRunner(view);
   const { page, query } = data;
-  const active = CYCLE_FILTERS.findIndex(
-    (f) =>
-      JSON.stringify(f.args) ===
-      JSON.stringify({
-        ...(query.statuses ? { statuses: query.statuses } : {}),
-        ...(query.mine ? { mine: true } : {}),
-      }),
-  );
+  rememberList('evaluation_cycle_list', query);
+  const filter = (args: Record<string, unknown>) =>
+    void go('evaluation_cycle_list', { ...query, ...args, page: 1 });
   return (
     <>
       <div className="header">
@@ -588,20 +584,26 @@ function CyclesView({ data, view }: { data: Extract<ViewData, { kind: 'evaluatio
           </button>
         </div>
       </div>
-      <div className="chips">
-        {CYCLE_FILTERS.map((f, i) => (
-          <button
-            key={f.label}
-            type="button"
-            className="chip"
-            aria-pressed={i === active}
-            disabled={busy}
-            onClick={() => void go('evaluation_cycle_list', f.args)}
-          >
-            {tr(f.label)}
-          </button>
-        ))}
-      </div>
+      <FilterBar>
+        <MultiSelect
+          label={t`상태`}
+          options={EVALUATION_CYCLE_STATUSES.map((v) => ({
+            value: v,
+            label: EVALUATION_CYCLE_STATUS_LABELS[v],
+          }))}
+          selected={(query.statuses as string[] | undefined) ?? []}
+          onChange={(v) => filter({ statuses: v.length ? v : undefined })}
+          disabled={busy}
+        />
+        <MultiSelect
+          label={t`조건`}
+          options={[{ value: 'mine', label: t`내 평가` }]}
+          selected={query.mine ? ['mine'] : []}
+          onChange={(v) => filter({ mine: v.includes('mine') || undefined })}
+          disabled={busy}
+          allLabel={t`없음`}
+        />
+      </FilterBar>
       {page.items.length === 0 ? (
         <div className="empty">{t`평가 회차가 없습니다.`}</div>
       ) : (
@@ -720,14 +722,7 @@ function CycleView({ d, view }: { d: CycleDetail; view: View }) {
               {tx('verb')`취소`}
             </button>
           )}
-          <button
-            type="button"
-            className="btn ghost"
-            disabled={busy}
-            onClick={() => void go('evaluation_cycle_list', {})}
-          >
-            {t`목록`}
-          </button>
+          <BackToList go={go} busy={busy} tool="evaluation_cycle_list" />
         </div>
       </div>
 
@@ -1559,29 +1554,11 @@ function ResolveForm({
 
 // ================================================================ CAR
 
-const CAR_FILTERS: Array<{ label: string; args: Record<string, unknown> }> = [
-  { label: msg('전체'), args: {} },
-  { label: msg('작성중'), args: { statuses: ['draft'] } },
-  {
-    label: msg('진행중'),
-    args: { statuses: ['issued', 'plan_submitted', 'in_progress', 'completion_submitted'] },
-  },
-  { label: msg('검토 대기'), args: { statuses: ['plan_submitted', 'completion_submitted'] } },
-  { label: msg('기한 초과'), args: { overdue: true } },
-  { label: msg('종결'), args: { statuses: ['closed'] } },
-];
-
 function CarListView({ data, view }: { data: Extract<ViewData, { kind: 'car_list' }>; view: View }) {
   const { busy, go } = useRunner(view);
   const { page, query } = data;
-  const active = CAR_FILTERS.findIndex(
-    (f) =>
-      JSON.stringify(f.args) ===
-      JSON.stringify({
-        ...(query.statuses ? { statuses: query.statuses } : {}),
-        ...(query.overdue ? { overdue: true } : {}),
-      }),
-  );
+  rememberList('car_list', query);
+  const filter = (args: Record<string, unknown>) => void go('car_list', { ...query, ...args, page: 1 });
   return (
     <>
       <div className="header">
@@ -1600,20 +1577,23 @@ function CarListView({ data, view }: { data: Extract<ViewData, { kind: 'car_list
           {t`협력사 평가`}
         </button>
       </div>
-      <div className="chips">
-        {CAR_FILTERS.map((f, i) => (
-          <button
-            key={f.label}
-            type="button"
-            className="chip"
-            aria-pressed={i === active}
-            disabled={busy}
-            onClick={() => void go('car_list', f.args)}
-          >
-            {tr(f.label)}
-          </button>
-        ))}
-      </div>
+      <FilterBar>
+        <MultiSelect
+          label={t`상태`}
+          options={CAR_STATUSES.map((v) => ({ value: v, label: CAR_STATUS_LABELS[v] }))}
+          selected={(query.statuses as string[] | undefined) ?? []}
+          onChange={(v) => filter({ statuses: v.length ? v : undefined })}
+          disabled={busy}
+        />
+        <MultiSelect
+          label={t`조건`}
+          options={[{ value: 'overdue', label: t`기한 초과` }]}
+          selected={query.overdue ? ['overdue'] : []}
+          onChange={(v) => filter({ overdue: v.includes('overdue') || undefined })}
+          disabled={busy}
+          allLabel={t`없음`}
+        />
+      </FilterBar>
       {page.items.length === 0 ? (
         <div className="empty">{t`조건에 맞는 시정조치 요구가 없습니다.`}</div>
       ) : (
@@ -1731,9 +1711,7 @@ function CarView({ d, view }: { d: CarDetail; view: View }) {
               {t`평가 결과`}
             </button>
           )}
-          <button type="button" className="btn ghost" disabled={busy} onClick={() => void go('car_list', {})}>
-            {t`목록`}
-          </button>
+          <BackToList go={go} busy={busy} tool="car_list" />
         </div>
       </div>
 

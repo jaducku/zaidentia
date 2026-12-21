@@ -143,7 +143,10 @@ export type InspectionRecordInput = z.infer<typeof inspectionRecordInput>;
 export const ncrListInput = z.object({
   statuses: z.array(z.enum(NCR_STATUSES)).optional(),
   open: z.boolean().optional().describe('종결·취소되지 않은 것만'),
-  source: z.enum(NCR_SOURCES).optional(),
+  source: z
+    .union([z.enum(NCR_SOURCES), z.array(z.enum(NCR_SOURCES))])
+    .optional()
+    .describe('출처 (하나 또는 여러 개)'),
   supplier: supplierRef.optional(),
   item: itemRef.optional(),
   ...page,

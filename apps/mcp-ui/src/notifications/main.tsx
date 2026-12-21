@@ -1,7 +1,9 @@
 import { localized, t, tx } from '@zaidentia/shared/i18n';
-import { createContext, StrictMode, useContext, useState } from 'react';
+import { NOTIFICATION_TOPIC_LABELS, NOTIFICATION_TOPICS } from '@zaidentia/shared/labels';
+import { createContext, StrictMode, useContext, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
+import { FilterBar, MultiSelect } from '../shared/filters.js';
 import { Badge, Loading } from '../shared/ui.js';
 import '../shared/styles.css';
 
@@ -61,7 +63,7 @@ interface AgendaQuery {
 }
 interface ListQuery {
   unreadOnly?: boolean;
-  topic?: string;
+  topic?: string | string[];
 }
 type ViewData =
   | { kind: 'agenda'; agenda: Agenda; unread: number; query: AgendaQuery }
@@ -247,26 +249,17 @@ function AgendaView({ a, unread, q, view }: { a: Agenda; unread: number; q: Agen
         <Kpi label={t`읽지 않은 알림`} value={t`${unread}건`} tone={unread ? 'info' : 'neutral'} />
       </div>
       <div className="toolbar">
-        <div className="chips">
-          {(
-            [
-              ['all', t`전체`],
-              ['me', t`내 처리`],
-              ['others', t`회신·결재 대기`],
-            ] as const
-          ).map(([v, label]) => (
-            <button
-              key={v}
-              type="button"
-              className="chip"
-              aria-pressed={waitingOn === v}
-              disabled={busy}
-              onClick={() => void go('agenda_get', { ...q, waitingOn: v })}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <MultiSelect
+          label={t`대기 주체`}
+          options={[
+            { value: 'me', label: t`내 처리` },
+            { value: 'others', label: t`회신·결재 대기` },
+          ]}
+          selected={waitingOn === 'all' ? [] : [waitingOn]}
+          // Both or none picked = everything.
+          onChange={(v) => void go('agenda_get', { ...q, waitingOn: v.length === 1 ? v[0] : 'all' })}
+          disabled={busy}
+        />
         <div className="chips">
           {[7, 14, 30].map((d) => (
             <button
@@ -294,7 +287,13 @@ function AgendaView({ a, unread, q, view }: { a: Agenda; unread: number; q: Agen
               </h3>
               <ul className="agenda">
                 {list.map((i) => (
-                  <li key={i.key} className={`agenda-item ${i.state}`}>
+                  <li
+                    key={i.key}
+                    className={`agenda-item ${i.state}`}
+                    style={i.ask ? { cursor: 'pointer' } : undefined}
+                    onClick={i.ask && !busy ? () => void ask(i.ask!) : undefined}
+                    onKeyDown={i.ask && !busy ? (e) => e.key === 'Enter' && void ask(i.ask!) : undefined}
+                  >
                     <span className="agenda-due">
                       {i.state !== 'none' && (
                         <Badge tone={STATE_TONE[i.state]}>
@@ -314,7 +313,16 @@ function AgendaView({ a, unread, q, view }: { a: Agenda; unread: number; q: Agen
                       </span>
                     </span>
                     {i.ask && (
-                      <button type="button" className="btn" disabled={busy} onClick={() => void ask(i.ask!)}>
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={busy}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void ask(i.ask!);
+                        }}
+                        onKeyDown={(e) => e.stopPropagation()}
+                      >
                         {t`열기`}
                       </button>
                     )}
@@ -340,12 +348,20 @@ function Kpi({ label, value, tone = 'neutral' }: { label: string; value: string;
 // ---------------------------------------------------------------- notifications
 
 function ListView({ list, q, view }: { list: NotificationPage; q: ListQuery; view: View }) {
-  const { busy, go, ask } = useRunner(view);
+  const { busy, go } = useRunner(view);
   const [items, setItems] = useState(list.items);
   const [next, setNext] = useState(list.next);
-  const [open, setOpen] = useState<string | null>(null);
+  // The notification shown in detail; the list (its filter and loaded pages) stays behind it.
+  const [open, setOpen] = useState<Notification | null>(null);
   const [more, setMore] = useState(false);
   const unreadOnly = q.unreadOnly ?? false;
+
+  // A new result (another filter, "모두 읽음") replaces what was loaded here.
+  useEffect(() => {
+    setItems(list.items);
+    setNext(list.next);
+    setOpen(null);
+  }, [list]);
 
   async function loadMore() {
     if (!next) return;
@@ -361,8 +377,8 @@ function ListView({ list, q, view }: { list: NotificationPage; q: ListQuery; vie
     }
   }
 
-  async function toggle(n: Notification) {
-    setOpen(open === n.id ? null : n.id);
+  async function openDetail(n: Notification) {
+    setOpen({ ...n, read: true });
     if (!n.read) {
       setItems((cur) => cur.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
       try {
@@ -376,6 +392,7 @@ function ListView({ list, q, view }: { list: NotificationPage; q: ListQuery; vie
   // The server count, less what was read here since the list loaded.
   const readHere = list.items.filter((n) => !n.read && items.find((x) => x.id === n.id)?.read).length;
   const unread = Math.max(0, list.unread - readHere);
+  if (open) return <NotificationDetail n={open} unread={unread} onBack={() => setOpen(null)} view={view} />;
   return (
     <>
       <div className="header">
@@ -386,26 +403,23 @@ function ListView({ list, q, view }: { list: NotificationPage; q: ListQuery; vie
         <Tabs active="notifications" go={go} busy={busy} unread={unread} />
       </div>
       <div className="toolbar">
-        <div className="chips">
-          <button
-            type="button"
-            className="chip"
-            aria-pressed={!unreadOnly}
+        <FilterBar>
+          <MultiSelect
+            label={t`주제`}
+            options={NOTIFICATION_TOPICS.map((v) => ({ value: v, label: NOTIFICATION_TOPIC_LABELS[v] }))}
+            selected={q.topic === undefined ? [] : Array.isArray(q.topic) ? q.topic : [q.topic]}
+            onChange={(v) => void go('notification_list', { ...q, topic: v.length ? v : undefined })}
             disabled={busy}
-            onClick={() => void go('notification_list', { ...q, unreadOnly: false })}
-          >
-            {t`전체`}
-          </button>
-          <button
-            type="button"
-            className="chip"
-            aria-pressed={unreadOnly}
+          />
+          <MultiSelect
+            label={t`조건`}
+            options={[{ value: 'unreadOnly', label: t`읽지 않음 ${unread}` }]}
+            selected={unreadOnly ? ['unreadOnly'] : []}
+            onChange={(v) => void go('notification_list', { ...q, unreadOnly: v.includes('unreadOnly') })}
             disabled={busy}
-            onClick={() => void go('notification_list', { ...q, unreadOnly: true })}
-          >
-            {t`읽지 않음 ${unread}`}
-          </button>
-        </div>
+            allLabel={t`없음`}
+          />
+        </FilterBar>
         <button
           type="button"
           className="btn"
@@ -421,12 +435,7 @@ function ListView({ list, q, view }: { list: NotificationPage; q: ListQuery; vie
         <ul className="inbox">
           {items.map((n) => (
             <li key={n.id} className={n.read ? 'read' : 'unread'}>
-              <button
-                type="button"
-                className="inbox-row"
-                aria-expanded={open === n.id}
-                onClick={() => void toggle(n)}
-              >
+              <button type="button" className="inbox-row" onClick={() => void openDetail(n)}>
                 <span className="inbox-dot" aria-hidden="true" />
                 <span className="sr-only">{n.read ? t`읽음` : t`읽지 않음`}</span>
                 <span className="inbox-title">{n.title}</span>
@@ -435,20 +444,6 @@ function ListView({ list, q, view }: { list: NotificationPage; q: ListQuery; vie
                   {EMAIL_NOTE[n.email] && <> · {EMAIL_NOTE[n.email]}</>}
                 </span>
               </button>
-              {open === n.id && (
-                <div className="inbox-body">
-                  <pre>{n.body}</pre>
-                  {n.relatedType && RELATED_ASK[n.relatedType] && (
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => void ask(t`이 알림의 ${RELATED_ASK[n.relatedType!]} 열어줘: ${n.title}`)}
-                    >
-                      {t`${RELATED_ASK[n.relatedType]} 열기`}
-                    </button>
-                  )}
-                </div>
-              )}
             </li>
           ))}
         </ul>
@@ -458,6 +453,52 @@ function ListView({ list, q, view }: { list: NotificationPage; q: ListQuery; vie
           {more ? t`불러오는 중…` : t`더 보기`}
         </button>
       )}
+    </>
+  );
+}
+
+function NotificationDetail({
+  n,
+  unread,
+  onBack,
+  view,
+}: {
+  n: Notification;
+  unread: number;
+  onBack: () => void;
+  view: View;
+}) {
+  const { busy, go, ask } = useRunner(view);
+  const related = n.relatedType ? RELATED_ASK[n.relatedType] : undefined;
+  return (
+    <>
+      <div className="header">
+        <div>
+          <h1 className="title">{n.title}</h1>
+          <p className="subtitle">
+            {n.topicLabel} · {when(n.createdAt)}
+            {EMAIL_NOTE[n.email] && <> · {EMAIL_NOTE[n.email]}</>}
+          </p>
+        </div>
+        <Tabs active="notifications" go={go} busy={busy} unread={unread} />
+      </div>
+      <div className="inbox-body">
+        <pre>{n.body}</pre>
+      </div>
+      <div className="row" style={{ gap: 8 }}>
+        <button type="button" className="btn ghost" onClick={onBack}>
+          {t`목록`}
+        </button>
+        {related && (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => void ask(t`이 알림의 ${related} 열어줘: ${n.title}`)}
+          >
+            {t`${related} 열기`}
+          </button>
+        )}
+      </div>
     </>
   );
 }

@@ -59,6 +59,8 @@ export const priceSetInput = z
   .refine((v) => !v.validTo || v.validTo >= v.validFrom, '종료일은 시작일 이후여야 합니다');
 export type PriceSetInput = z.infer<typeof priceSetInput>;
 
+export const priceGetInput = z.object({ priceId: z.uuid() });
+
 export const priceEndInput = z.object({
   priceId: z.uuid(),
   validTo: isoDate.describe('마지막 적용일'),

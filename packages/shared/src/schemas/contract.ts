@@ -26,7 +26,10 @@ const page = {
 
 export const clauseListInput = z.object({
   query: z.string().trim().max(200).optional().describe('코드·제목·본문 검색'),
-  category: z.enum(CONTRACT_CLAUSE_CATEGORIES).optional(),
+  category: z
+    .union([z.enum(CONTRACT_CLAUSE_CATEGORIES), z.array(z.enum(CONTRACT_CLAUSE_CATEGORIES))])
+    .optional()
+    .describe('분류 (하나 또는 여러 개)'),
   includeInactive: z.boolean().default(false),
   ...page,
   pageSize: page.pageSize.default(50),

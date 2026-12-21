@@ -73,4 +73,5 @@ export const en: Catalog = {
   '신규/수정/건너뜀/오류': 'New/updated/skipped/errors',
   등록자: 'Uploaded by',
   일자: 'Date',
+  '전체 {0}': 'All {0}',
 };

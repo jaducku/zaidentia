@@ -285,7 +285,8 @@ export class ImportService {
 
   async list(input: ImportListInput): Promise<Page<ImportBatchView>> {
     const filters: SQL[] = [];
-    if (input.kind) filters.push(eq(importBatches.kind, input.kind));
+    const kinds = [input.kind ?? []].flat();
+    if (kinds.length) filters.push(inArray(importBatches.kind, kinds));
     if (input.status?.length) filters.push(inArray(importBatches.status, input.status));
     const where = filters.length ? and(...filters) : undefined;
     const [rows, totals] = await Promise.all([

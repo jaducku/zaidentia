@@ -695,7 +695,8 @@ export class QualityService {
     const filters: SQL[] = [];
     if (input.statuses?.length) filters.push(inArray(ncrs.status, input.statuses));
     if (input.open) filters.push(inArray(ncrs.status, ['open', 'issued']));
-    if (input.source) filters.push(eq(ncrs.source, input.source));
+    const sources = [input.source ?? []].flat();
+    if (sources.length) filters.push(inArray(ncrs.source, sources));
     if (input.supplier)
       filters.push(eq(ncrs.supplierId, (await this.supplierRow(this.db, input.supplier)).id));
     if (input.item) filters.push(eq(ncrs.itemId, (await this.itemRow(this.db, input.item)).id));

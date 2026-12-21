@@ -54,4 +54,11 @@ export const en: Catalog = {
   '리비전 {0}({1}) → {2}({3}) · 동일 {4}개': 'Revision {0} ({1}) → {2} ({3}) · {4} unchanged',
   '변경된 구성품이 없습니다.': 'No components changed.',
   구분: 'Change',
+  'BOM 목록': 'BOMs',
+  '모품목별 BOM 리비전입니다. 행을 눌러 구성을 확인하세요.':
+    'BOM revisions by parent item. Select a row to see its structure.',
+  '모품목 코드·이름': 'Parent item code or name',
+  'BOM 유형': 'BOM type',
+  '조건에 맞는 BOM이 없습니다.': 'No BOMs match the criteria.',
+  '라인 수': 'Lines',
 };

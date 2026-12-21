@@ -3,6 +3,8 @@ import { SUPPLIER_STATUS_LABELS, type SupplierStatus } from '@zaidentia/shared/l
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
+import { FilterBar, MultiSelect } from '../shared/filters.js';
+import { BackToList, rememberList } from '../shared/nav.js';
 import { Badge, Field, formatDate, Loading, Pager } from '../shared/ui.js';
 import '../shared/styles.css';
 
@@ -105,8 +107,7 @@ function SupplierList({
 }) {
   const [query, setQuery] = useState(data.query.query ?? '');
   const status = data.query.status ?? [];
-  const toggle = (s: SupplierStatus) =>
-    onSearch({ query, status: status.includes(s) ? status.filter((x) => x !== s) : [...status, s], page: 1 });
+  rememberList('supplier_search', { ...data.query, page: data.page, pageSize: data.pageSize });
 
   return (
     <>
@@ -116,36 +117,32 @@ function SupplierList({
           <p className="subtitle">{t`이름·코드·사업자번호로 검색하고 행을 눌러 상세를 확인하세요.`}</p>
         </div>
       </div>
-      <form
-        className="toolbar"
-        onSubmit={(e) => {
-          e.preventDefault();
-          onSearch({ query, status, page: 1 });
-        }}
-      >
-        <input
-          className="input search"
-          value={query}
-          placeholder={t`협력사 검색`}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <button type="submit" className="btn" disabled={busy}>
-          {t`검색`}
-        </button>
-      </form>
-      <fieldset className="chips" aria-label={t`상태 필터`}>
-        {FILTERS.map((s) => (
-          <button
-            key={s}
-            type="button"
-            className="chip"
-            aria-pressed={status.includes(s)}
-            onClick={() => toggle(s)}
-          >
-            {SUPPLIER_STATUS_LABELS[s]}
+      <FilterBar>
+        <form
+          className="row"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSearch({ query, status, page: 1 });
+          }}
+        >
+          <input
+            className="input search"
+            value={query}
+            placeholder={t`협력사 검색`}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <button type="submit" className="btn" disabled={busy}>
+            {t`검색`}
           </button>
-        ))}
-      </fieldset>
+        </form>
+        <MultiSelect
+          label={t`상태`}
+          options={FILTERS.map((s) => ({ value: s, label: SUPPLIER_STATUS_LABELS[s] }))}
+          selected={status}
+          disabled={busy}
+          onChange={(values) => onSearch({ query, status: values as SupplierStatus[], page: 1 })}
+        />
+      </FilterBar>
       {data.items.length === 0 ? (
         <div className="empty">{t`조건에 맞는 협력사가 없습니다.`}</div>
       ) : (
@@ -194,12 +191,12 @@ function SupplierList({
 
 function SupplierDetailView({
   data,
-  onBack,
+  go,
   onStatus,
   busy,
 }: {
   data: DetailData;
-  onBack?: () => void;
+  go: (tool: string, args: Record<string, unknown>) => unknown;
   onStatus: (to: SupplierStatus, reason: string) => Promise<void>;
   busy: boolean;
 }) {
@@ -222,11 +219,7 @@ function SupplierDetailView({
             <span className="mono">{s.bizRegNo}</span>
           </p>
         </div>
-        {onBack && (
-          <button type="button" className="btn ghost" onClick={onBack}>
-            {t`← 목록`}
-          </button>
-        )}
+        <BackToList go={go} busy={busy} tool="supplier_search" args={{}} />
       </div>
 
       {actions.length > 0 && !pending && (
@@ -337,7 +330,6 @@ function SuppliersView() {
   const { isConnected, connectError, data, setData, error, setError, call, informModel } =
     useSrmView<ViewData>('suppliers');
   const [busy, setBusy] = useState(false);
-  const [lastList, setLastList] = useState<ListData | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const run = async (fn: () => Promise<void>) => {
@@ -386,7 +378,6 @@ function SuppliersView() {
           }
           onOpen={(id) =>
             run(async () => {
-              setLastList(data);
               setData(await call<DetailData>('supplier_get', { id }));
             })
           }
@@ -395,7 +386,11 @@ function SuppliersView() {
         <SupplierDetailView
           data={data}
           busy={busy}
-          {...(lastList ? { onBack: () => setData(lastList) } : {})}
+          go={(tool, args) =>
+            run(async () => {
+              setData(await call<ViewData>(tool, args));
+            })
+          }
           onStatus={(to, reason) =>
             run(async () => {
               const next = await call<DetailData>('supplier_change_status', {

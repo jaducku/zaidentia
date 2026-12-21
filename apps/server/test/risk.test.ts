@@ -420,6 +420,11 @@ describeDb('Supplier risk and ESG', () => {
     const report = await svc.esg.mineralsReport({ issuesOnly: true }, reader);
     expect(report.suppliers.find((s) => s.supplier.id === sup.id)?.issues).toEqual(['확인 불가 1곳']);
     expect(report.smelters.some((s) => s.name === '미상 제련소')).toBe(true);
+    const tinOnly = await svc.esg.mineralsReport({ metal: ['tin'] }, reader);
+    expect(tinOnly.metal).toEqual(['tin']);
+    expect(tinOnly.smelters.every((s) => s.metal === 'tin')).toBe(true);
+    const both = await svc.esg.mineralsReport({ metal: ['tin', 'tantalum'] }, reader);
+    expect(both.smelters.some((s) => s.metal === 'tantalum')).toBe(true);
     const closed = await svc.esg.closeCampaign({ campaignId: c.id }, buyer);
     expect(closed.progress).toMatchObject({ accepted: 1, expired: 1 });
     const r2 = await svc.risk.get(sup2.code, reader);

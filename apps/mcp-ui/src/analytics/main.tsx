@@ -2,6 +2,8 @@ import { currentLocale, intlLocale, msg, t, tr, tx } from '@zaidentia/shared/i18
 import { createContext, StrictMode, useContext, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
+import { MultiSelect } from '../shared/filters.js';
+import { openInOwnView } from '../shared/nav.js';
 import { Badge, Loading } from '../shared/ui.js';
 import '../shared/styles.css';
 
@@ -331,6 +333,11 @@ const yoy = (n: number | null) =>
 
 type View = ReturnType<typeof useSrmView<ViewData>>;
 const NoticeContext = createContext<(notice: string | null) => void>(() => {});
+
+/** RFx·역경매·발주 are shown by other views: ask the assistant to open them there. */
+const openEvent = (view: View, event: 'rfx' | 'auction', code: string) =>
+  void openInOwnView(view, event === 'rfx' ? t`RFx ${code} 보여줘` : t`역경매 ${code} 보여줘`);
+const openPo = (view: View, code: string) => void openInOwnView(view, t`발주 ${code} 보여줘`);
 
 function useRunner(view: View) {
   const [busy, setBusy] = useState(false);
@@ -1068,26 +1075,17 @@ function SpendView({ s, view }: { s: Spend; view: View }) {
             ))}
           </select>
         </label>
-        <div className="chips">
-          {(
-            [
-              [t`전체`, undefined],
-              [t`계약 단가`, true],
-              [t`비계약`, false],
-            ] as const
-          ).map(([l, v]) => (
-            <button
-              key={l}
-              type="button"
-              className="chip"
-              aria-pressed={(s.contracted ?? undefined) === v}
-              disabled={busy}
-              onClick={() => void run({ contracted: v })}
-            >
-              {l}
-            </button>
-          ))}
-        </div>
+        <MultiSelect
+          label={t`계약 여부`}
+          options={[
+            { value: 'yes', label: t`계약 단가` },
+            { value: 'no', label: t`비계약` },
+          ]}
+          selected={s.contracted === true ? ['yes'] : s.contracted === false ? ['no'] : []}
+          // Both or none picked = no filter.
+          onChange={(v) => void run({ contracted: v.length === 1 ? v[0] === 'yes' : undefined })}
+          disabled={busy}
+        />
       </div>
       <FilterTags filters={s.filters} onRemove={(k) => void run({ [k]: undefined })} />
       <div className="kpis wide">
@@ -1202,6 +1200,14 @@ function SavingsView({ s, view }: { s: Savings; view: View }) {
   const pe = s.priceEffect;
   const run = (extra: Query) =>
     go('analytics_savings', { from: s.period.from, to: s.period.to, ...filterArgs(s.filters), ...extra });
+  const drillItem = (item: string) =>
+    go('analytics_spend', {
+      from: s.period.from,
+      to: s.period.to,
+      ...filterArgs(s.filters),
+      item,
+      by: 'supplier',
+    });
   return (
     <>
       <div className="header">
@@ -1274,7 +1280,13 @@ function SavingsView({ s, view }: { s: Savings; view: View }) {
             </thead>
             <tbody>
               {s.events.map((e) => (
-                <tr key={e.eventId}>
+                <tr
+                  key={e.eventId}
+                  className="clickable"
+                  tabIndex={0}
+                  onClick={() => openEvent(view, e.event, e.code)}
+                  onKeyDown={(ev) => ev.key === 'Enter' && openEvent(view, e.event, e.code)}
+                >
                   <td>
                     <span className="mono">{e.code}</span> {e.title}
                     <div className="muted">
@@ -1310,7 +1322,13 @@ function SavingsView({ s, view }: { s: Savings; view: View }) {
             </thead>
             <tbody>
               {s.entries.slice(0, 40).map((e) => (
-                <tr key={`${e.eventId}/${e.item.id}/${e.supplier.id}`}>
+                <tr
+                  key={`${e.eventId}/${e.item.id}/${e.supplier.id}`}
+                  className="clickable"
+                  tabIndex={0}
+                  onClick={() => openEvent(view, e.event, e.eventCode)}
+                  onKeyDown={(ev) => ev.key === 'Enter' && openEvent(view, e.event, e.eventCode)}
+                >
                   <td>
                     {e.item.name}
                     <div className="mono">
@@ -1364,7 +1382,13 @@ function SavingsView({ s, view }: { s: Savings; view: View }) {
             </thead>
             <tbody>
               {pe.items.map((r) => (
-                <tr key={r.item.id}>
+                <tr
+                  key={r.item.id}
+                  className="clickable"
+                  tabIndex={0}
+                  onClick={() => !busy && void drillItem(r.item.id)}
+                  onKeyDown={(ev) => ev.key === 'Enter' && !busy && void drillItem(r.item.id)}
+                >
                   <td>
                     {r.item.name}
                     <div className="mono">{r.item.code}</div>
@@ -1487,7 +1511,7 @@ function DeliveryTable({
   );
 }
 
-function OverdueTable({ rows }: { rows: Overdue[] }) {
+function OverdueTable({ rows, view }: { rows: Overdue[]; view: View }) {
   if (!rows.length) return <div className="empty">{t`현재 납기가 지난 미입고 라인이 없습니다.`}</div>;
   return (
     <table className="plain">
@@ -1503,7 +1527,13 @@ function OverdueTable({ rows }: { rows: Overdue[] }) {
       </thead>
       <tbody>
         {rows.map((l) => (
-          <tr key={`${l.poId}/${l.lineNo}`}>
+          <tr
+            key={`${l.poId}/${l.lineNo}`}
+            className="clickable"
+            tabIndex={0}
+            onClick={() => openPo(view, l.poCode)}
+            onKeyDown={(e) => e.key === 'Enter' && openPo(view, l.poCode)}
+          >
             <td className="mono nowrap">
               {l.poCode}-{l.lineNo}
             </td>
@@ -1596,7 +1626,7 @@ function DeliveryView({ d, view }: { d: Delivery; view: View }) {
       />
       <div className="section">
         <h3>{t`현재 납기 경과 미입고 라인`}</h3>
-        <OverdueTable rows={d.overdue} />
+        <OverdueTable rows={d.overdue} view={view} />
       </div>
     </>
   );
@@ -1864,7 +1894,7 @@ function SupplierView({ s, view }: { s: SupplierReport; view: View }) {
       </div>
       <div className="section">
         <h3>{t`현재 납기 경과 미입고 라인`}</h3>
-        <OverdueTable rows={s.delivery.overdue} />
+        <OverdueTable rows={s.delivery.overdue} view={view} />
       </div>
     </>
   );

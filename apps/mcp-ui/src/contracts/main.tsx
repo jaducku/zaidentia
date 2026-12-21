@@ -1,7 +1,17 @@
-import { intlLocale, msg, t, tr, tx } from '@zaidentia/shared/i18n';
+import { intlLocale, t, tx } from '@zaidentia/shared/i18n';
+import {
+  CONTRACT_CLAUSE_CATEGORIES,
+  CONTRACT_CLAUSE_CATEGORY_LABELS,
+  CONTRACT_KIND_LABELS,
+  CONTRACT_KINDS,
+  CONTRACT_STATUS_LABELS,
+  CONTRACT_STATUSES,
+} from '@zaidentia/shared/labels';
 import { Fragment, StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
+import { FilterBar, MultiSelect } from '../shared/filters.js';
+import { BackToList, rememberList } from '../shared/nav.js';
 import { Badge, Field, Loading, Pager, ReasonConfirm } from '../shared/ui.js';
 import '../shared/styles.css';
 
@@ -229,24 +239,26 @@ function ContractApp() {
   );
 }
 
-const FILTERS: Array<{ label: string; args: Record<string, unknown> }> = [
-  { label: msg('전체'), args: {} },
-  { label: msg('진행중'), args: { statuses: ['draft', 'approving', 'signing', 'changes_requested'] } },
-  { label: msg('체결'), args: { statuses: ['active'] } },
-  { label: msg('90일 안 만료'), args: { expiringWithinDays: 90 } },
-];
+/** Days used by the "90일 안 만료" condition. */
+const EXPIRING_DAYS = 90;
 
 function ListView({ data, view }: { data: Extract<ViewData, { kind: 'contract_list' }>; view: View }) {
   const { busy, go } = useRunner(view);
   const { page, query } = data;
-  const active = FILTERS.findIndex(
-    (f) =>
-      JSON.stringify(f.args) ===
-      JSON.stringify({
-        ...(query.statuses ? { statuses: query.statuses } : {}),
-        ...(query.expiringWithinDays !== undefined ? { expiringWithinDays: query.expiringWithinDays } : {}),
-      }),
-  );
+  const statuses = (query.statuses as string[] | undefined) ?? [];
+  const kinds = (query.kinds as string[] | undefined) ?? [];
+  const expiring = query.expiringWithinDays !== undefined;
+  const search = (next: { statuses: string[]; kinds: string[]; expiring: boolean }) => {
+    const { statuses: _s, kinds: _k, expiringWithinDays: _e, page: _p, ...rest } = query;
+    void go('contract_list', {
+      ...rest,
+      ...(next.statuses.length ? { statuses: next.statuses } : {}),
+      ...(next.kinds.length ? { kinds: next.kinds } : {}),
+      ...(next.expiring ? { expiringWithinDays: (query.expiringWithinDays as number) ?? EXPIRING_DAYS } : {}),
+      page: 1,
+    });
+  };
+  rememberList('contract_list', { ...query, page: page.page });
   return (
     <>
       <div className="header">
@@ -275,22 +287,37 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'contract_li
           </button>
         </div>
       </div>
-      <div className="chips">
-        {FILTERS.map((f, i) => (
-          <button
-            key={f.label}
-            type="button"
-            className="chip"
-            aria-pressed={i === active}
-            disabled={busy}
-            onClick={() =>
-              void go('contract_list', { ...(query.query ? { query: query.query } : {}), ...f.args })
-            }
-          >
-            {tr(f.label)}
-          </button>
-        ))}
-      </div>
+      <FilterBar>
+        <MultiSelect
+          label={t`상태`}
+          options={CONTRACT_STATUSES.map((v) => ({ value: v, label: CONTRACT_STATUS_LABELS[v] }))}
+          selected={statuses}
+          disabled={busy}
+          onChange={(values) => search({ statuses: values, kinds, expiring })}
+        />
+        <MultiSelect
+          label={t`유형`}
+          options={CONTRACT_KINDS.map((v) => ({ value: v, label: CONTRACT_KIND_LABELS[v] }))}
+          selected={kinds}
+          disabled={busy}
+          onChange={(values) => search({ statuses, kinds: values, expiring })}
+        />
+        <MultiSelect
+          label={t`조건`}
+          options={[
+            {
+              value: 'expiring',
+              label:
+                query.expiringWithinDays !== undefined && query.expiringWithinDays !== EXPIRING_DAYS
+                  ? t`${query.expiringWithinDays}일 안 만료`
+                  : t`90일 안 만료`,
+            },
+          ]}
+          selected={expiring ? ['expiring'] : []}
+          disabled={busy}
+          onChange={(values) => search({ statuses, kinds, expiring: values.includes('expiring') })}
+        />
+      </FilterBar>
       {page.items.length === 0 ? (
         <div className="empty">{t`조건에 맞는 계약이 없습니다.`}</div>
       ) : (
@@ -437,9 +464,7 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
               {tx('action')`취소`}
             </button>
           )}
-          <button type="button" className="btn" disabled={busy} onClick={() => void go('contract_list', {})}>
-            {t`목록`}
-          </button>
+          <BackToList go={go} busy={busy} tool="contract_list" className="btn" />
         </div>
       </div>
 
@@ -892,6 +917,24 @@ function DiffView({ data, view }: { data: Extract<ViewData, { kind: 'contract_di
 function ClausesView({ data, view }: { data: Extract<ViewData, { kind: 'contract_clauses' }>; view: View }) {
   const { busy, go } = useRunner(view);
   const { page } = data;
+  // No server "get" for a clause: the row already holds it, so the detail is drawn locally.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = page.items.find((c) => c.id === selectedId) ?? null;
+  rememberList('contract_clause_list', { ...data.query, page: page.page });
+  const rawCategory = data.query.category as string | string[] | undefined;
+  const categories =
+    rawCategory === undefined ? [] : Array.isArray(rawCategory) ? rawCategory : [rawCategory];
+  const includeInactive = data.query.includeInactive === true;
+  const search = (next: { categories: string[]; includeInactive: boolean }) => {
+    const { category: _c, includeInactive: _i, page: _p, ...rest } = data.query;
+    void go('contract_clause_list', {
+      ...rest,
+      ...(next.categories.length ? { category: next.categories } : {}),
+      ...(next.includeInactive ? { includeInactive: true } : {}),
+      page: 1,
+    });
+  };
+  if (selected) return <ClauseDetail c={selected} onBack={() => setSelectedId(null)} />;
   return (
     <>
       <div className="header">
@@ -905,23 +948,55 @@ function ClausesView({ data, view }: { data: Extract<ViewData, { kind: 'contract
           {t`계약 목록`}
         </button>
       </div>
+      <FilterBar>
+        <MultiSelect
+          label={t`분류`}
+          options={CONTRACT_CLAUSE_CATEGORIES.map((v) => ({
+            value: v,
+            label: CONTRACT_CLAUSE_CATEGORY_LABELS[v],
+          }))}
+          selected={categories}
+          disabled={busy}
+          onChange={(values) => search({ categories: values, includeInactive })}
+        />
+        <MultiSelect
+          label={t`조건`}
+          options={[{ value: 'inactive', label: t`사용 중지 포함` }]}
+          selected={includeInactive ? ['inactive'] : []}
+          disabled={busy}
+          onChange={(values) => search({ categories, includeInactive: values.includes('inactive') })}
+        />
+      </FilterBar>
       {page.items.length === 0 ? (
         <div className="empty">{t`조항이 없습니다.`}</div>
       ) : (
-        page.items.map((c) => (
-          <details key={c.id} className="section">
-            <summary>
-              <span className="mono">{c.code}</span> {c.title} <span className="tag">{c.categoryLabel}</span>
-              {c.mandatory && <span className="tag">{t`필수`}</span>}
-              {!c.active && <span className="tag warn">{t`사용 중지`}</span>}
-              <span className="muted">
-                {' '}
-                rev{c.revision} · {c.usedBy.join(', ') || t`템플릿 없음`}
-              </span>
-            </summary>
-            <ClauseText text={c.body} />
-          </details>
-        ))
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>{t`코드`}</th>
+                <th>{t`제목`}</th>
+                <th>{t`분류`}</th>
+                <th>{t`개정`}</th>
+                <th>{t`사용 템플릿`}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {page.items.map((c) => (
+                <tr key={c.id} className="clickable" onClick={() => setSelectedId(c.id)}>
+                  <td className="mono nowrap">{c.code}</td>
+                  <td>
+                    <strong>{c.title}</strong> {c.mandatory && <span className="tag">{t`필수`}</span>}
+                    {!c.active && <span className="tag warn">{t`사용 중지`}</span>}
+                  </td>
+                  <td>{c.categoryLabel}</td>
+                  <td className="nowrap">rev{c.revision}</td>
+                  <td className="muted">{c.usedBy.join(', ') || t`템플릿 없음`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       <Pager
         page={page.page}
@@ -935,8 +1010,38 @@ function ClausesView({ data, view }: { data: Extract<ViewData, { kind: 'contract
   );
 }
 
+function ClauseDetail({ c, onBack }: { c: ClauseRow; onBack: () => void }) {
+  return (
+    <>
+      <div className="header">
+        <div>
+          <div className="row">
+            <h1 className="title">{c.title}</h1>
+            <span className="tag">{c.categoryLabel}</span>
+            {c.mandatory && <span className="tag">{t`필수`}</span>}
+            {!c.active && <span className="tag warn">{t`사용 중지`}</span>}
+          </div>
+          <p className="subtitle mono">
+            {c.code} · rev{c.revision}
+          </p>
+        </div>
+        <button type="button" className="btn" onClick={onBack}>
+          {t`목록`}
+        </button>
+      </div>
+      <div className="grid">
+        <Field label={t`사용 템플릿`}>{c.usedBy.join(', ') || t`템플릿 없음`}</Field>
+      </div>
+      <div className="section doc">
+        <ClauseText text={c.body} />
+      </div>
+    </>
+  );
+}
+
 function TemplatesView({ templates, view }: { templates: Template[]; view: View }) {
   const { busy, go } = useRunner(view);
+  rememberList('contract_template_list', {});
   return (
     <>
       <div className="header">
@@ -1003,14 +1108,7 @@ function TemplateView({ t: tpl, view }: { t: Template; view: View }) {
             {tpl.defaultAutoRenew ? t` · 자동 갱신` : ''}
           </p>
         </div>
-        <button
-          type="button"
-          className="btn"
-          disabled={busy}
-          onClick={() => void go('contract_template_list', {})}
-        >
-          {t`템플릿 목록`}
-        </button>
+        <BackToList go={go} busy={busy} tool="contract_template_list" className="btn" />
       </div>
       {tpl.description && <div className="notice info">{tpl.description}</div>}
       {Object.keys(tpl.variables).length > 0 && (

@@ -4,6 +4,8 @@ import {
   IMPORT_KINDS,
   IMPORT_MAX_FILE_BYTES,
   IMPORT_ROW_ACTION_LABELS,
+  IMPORT_STATUS_LABELS,
+  IMPORT_STATUSES,
   type ImportKind,
   type ImportRowAction,
   type ImportStatus,
@@ -11,6 +13,8 @@ import {
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
+import { FilterBar, MultiSelect } from '../shared/filters.js';
+import { BackToList, rememberList } from '../shared/nav.js';
 import { Badge, formatDate, Loading, Pager } from '../shared/ui.js';
 import '../shared/styles.css';
 
@@ -74,7 +78,7 @@ type ViewData =
   | { kind: 'import_batch'; batch: Batch }
   | {
       kind: 'import_list';
-      query: { kind?: ImportKind; page: number; pageSize: number };
+      query: { kind?: ImportKind | ImportKind[]; status?: ImportStatus[]; page: number; pageSize: number };
       items: Batch[];
       page: number;
       pageSize: number;
@@ -339,19 +343,23 @@ function toBase64(file: File): Promise<string> {
 
 // ------------------------------------------------------------------ batch report
 
-type Filter = 'all' | ImportRowAction | 'warning';
+/** Row report filters (none picked = all rows); a row shows if it matches any picked one. */
+type Filter = ImportRowAction | 'warning';
 
 function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
   const rows = s.rows?.batchId === batch.id ? s.rows.rows : null;
-  const [filter, setFilter] = useState<Filter>(batch.errorCount ? 'error' : 'all');
+  const [filter, setFilter] = useState<Filter[]>(batch.errorCount ? ['error'] : []);
   const [page, setPage] = useState(1);
   const [confirm, setConfirm] = useState<'all' | 'valid_only' | null>(null);
 
   const filtered = useMemo(() => {
     if (!rows) return [];
-    if (filter === 'all') return rows;
-    if (filter === 'warning') return rows.filter((r) => r.issues.some((i) => i.level === 'warning'));
-    return rows.filter((r) => r.action === filter);
+    if (filter.length === 0) return rows;
+    return rows.filter(
+      (r) =>
+        filter.includes(r.action) ||
+        (filter.includes('warning') && r.issues.some((i) => i.level === 'warning')),
+    );
   }, [rows, filter]);
   const visible = filtered.slice((page - 1) * ROWS_PER_PAGE, page * ROWS_PER_PAGE);
   const applicable = batch.summary.create + batch.summary.update;
@@ -371,7 +379,7 @@ function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
       );
     } else {
       s.setError(t`반영 직전 다시 검증한 결과 오류가 있어 반영하지 않았습니다. 결과를 확인하세요.`);
-      setFilter('error');
+      setFilter(['error']);
     }
   }
 
@@ -380,20 +388,15 @@ function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
     if (b) await s.informModel(t`사용자가 일괄 등록 ${b.code}를 반영하지 않고 취소했습니다.`);
   }
 
-  const chip = (f: Filter, label: string, n: number) => (
-    <button
-      key={f}
-      type="button"
-      className="chip"
-      aria-pressed={filter === f}
-      onClick={() => {
-        setFilter(f);
-        setPage(1);
-      }}
-    >
-      {label} {n.toLocaleString(intlLocale())}
-    </button>
-  );
+  const filterOptions: Array<{ value: Filter; label: string }> = (
+    [
+      ['create', t`신규`, batch.summary.create],
+      ['update', t`수정`, batch.summary.update],
+      ['skip', t`건너뜀`, batch.summary.skip],
+      ['error', t`오류`, batch.summary.error],
+      ['warning', t`경고`, batch.warningCount],
+    ] as const
+  ).map(([value, label, n]) => ({ value, label: `${label} ${n.toLocaleString(intlLocale())}` }));
 
   return (
     <>
@@ -411,6 +414,7 @@ function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
             {formatDate(batch.createdAt)}
           </div>
         </div>
+        <BackToList go={s.open} busy={s.busy} tool="import_batches" args={{ page: 1 }} />
       </div>
 
       {(batch.columns.missingRequired.length > 0 || batch.columns.unknown.length > 0) && (
@@ -508,14 +512,18 @@ function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
       )}
 
       <div className="row">
-        <fieldset className="chips" aria-label={t`결과 필터`}>
-          {chip('all', t`전체`, batch.rowCount)}
-          {chip('create', t`신규`, batch.summary.create)}
-          {chip('update', t`수정`, batch.summary.update)}
-          {chip('skip', t`건너뜀`, batch.summary.skip)}
-          {chip('error', t`오류`, batch.summary.error)}
-          {chip('warning', t`경고`, batch.warningCount)}
-        </fieldset>
+        <FilterBar>
+          <MultiSelect
+            label={t`결과 필터`}
+            options={filterOptions}
+            selected={filter}
+            allLabel={t`전체 ${batch.rowCount.toLocaleString(intlLocale())}`}
+            onChange={(values) => {
+              setFilter(values as Filter[]);
+              setPage(1);
+            }}
+          />
+        </FilterBar>
         <span className="spacer" />
         {batch.source === 'file' || batch.errorCount > 0 ? (
           <button
@@ -594,7 +602,15 @@ function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
 // ------------------------------------------------------------------ history
 
 function BatchList({ data, s }: { data: ViewData & { kind: 'import_list' }; s: Shared }) {
-  const kind = data.query.kind;
+  const kinds: string[] = [data.query.kind ?? []].flat();
+  const status = data.query.status ?? [];
+  rememberList('import_batches', { ...data.query, page: data.page });
+  const search = (next: { kinds: string[]; status: string[] }) =>
+    s.open('import_batches', {
+      ...(next.kinds.length ? { kind: next.kinds } : {}),
+      ...(next.status.length ? { status: next.status } : {}),
+      page: 1,
+    });
   return (
     <>
       <div className="header">
@@ -606,34 +622,27 @@ function BatchList({ data, s }: { data: ViewData & { kind: 'import_list' }; s: S
           type="button"
           className="btn"
           disabled={s.busy}
-          onClick={() => s.open('import_template', { kind: kind ?? 'items' })}
+          onClick={() => s.open('import_template', { kind: kinds.length === 1 ? kinds[0] : 'items' })}
         >
           {t`새로 올리기`}
         </button>
       </div>
-      <fieldset className="chips" aria-label={t`대상`}>
-        <button
-          type="button"
-          className="chip"
-          aria-pressed={!kind}
+      <FilterBar>
+        <MultiSelect
+          label={t`대상`}
+          options={IMPORT_KINDS.map((k) => ({ value: k, label: IMPORT_KIND_LABELS[k] }))}
+          selected={kinds}
           disabled={s.busy}
-          onClick={() => s.open('import_batches', { page: 1 })}
-        >
-          {t`전체`}
-        </button>
-        {IMPORT_KINDS.map((k) => (
-          <button
-            key={k}
-            type="button"
-            className="chip"
-            aria-pressed={kind === k}
-            disabled={s.busy}
-            onClick={() => s.open('import_batches', { kind: k, page: 1 })}
-          >
-            {IMPORT_KIND_LABELS[k]}
-          </button>
-        ))}
-      </fieldset>
+          onChange={(values) => search({ kinds: values, status })}
+        />
+        <MultiSelect
+          label={t`상태`}
+          options={IMPORT_STATUSES.map((v) => ({ value: v, label: IMPORT_STATUS_LABELS[v] }))}
+          selected={status}
+          disabled={s.busy}
+          onChange={(values) => search({ kinds, status: values })}
+        />
+      </FilterBar>
       {data.items.length === 0 ? (
         <div className="empty">{t`일괄 등록 이력이 없습니다.`}</div>
       ) : (
@@ -685,7 +694,7 @@ function BatchList({ data, s }: { data: ViewData & { kind: 'import_list' }; s: S
         pageSize={data.pageSize}
         total={data.total}
         busy={s.busy}
-        onPage={(p) => s.open('import_batches', { ...(kind ? { kind } : {}), page: p })}
+        onPage={(p) => s.open('import_batches', { ...data.query, page: p })}
       />
     </>
   );

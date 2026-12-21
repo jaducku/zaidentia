@@ -5,7 +5,7 @@ import { expect, type Mcp, type ToolResult, test } from './lib/fixtures.js';
 const ENTRY: Array<[view: string, tool: string, args?: Record<string, unknown>]> = [
   ['suppliers', 'supplier_search'],
   ['items', 'item_search'],
-  ['bom', 'bom_sourcing_coverage', { itemCode: 'FG-0000001' }],
+  ['bom', 'bom_list'],
   ['avl', 'avl_list', { itemCode: 'CP-0000001' }],
   ['rfx', 'rfx_list'],
   ['auctions', 'auction_list'],
@@ -223,5 +223,80 @@ test('incoming inspection lists every supplier, filters in the view, and returns
   // Clearing the filters brings the whole list back.
   await frame.getByRole('button', { name: '조건 지우기' }).click();
   await expect(frame.locator('.subtitle').first()).toContainText(`${all.total}`);
+  expect(host.errors).toEqual([]);
+});
+
+/** A list tool's result once the demo dataset has rows for it. */
+async function withRows(mcp: Mcp, tool: string): Promise<ToolResult> {
+  let found: ToolResult | undefined;
+  await expect
+    .poll(
+      async () => {
+        found = await mcp.call(tool);
+        return (found.structuredContent as { page: ListPage }).page.items.length;
+      },
+      { message: `${tool} lists demo rows`, timeout: 90_000 },
+    )
+    .toBeGreaterThan(0);
+  return found!;
+}
+
+/** Picks options in a list filter (multi-select combo box) and applies them. */
+async function pickFilter(frame: import('@playwright/test').FrameLocator, label: string, options: string[]) {
+  const button = frame.locator('.multiselect-button', { hasText: label });
+  await button.click();
+  const panel = frame.getByRole('listbox', { name: label });
+  for (const o of options) await panel.getByLabel(o, { exact: true }).check();
+  await panel.getByRole('button', { name: '적용하기' }).click();
+  await expect(panel).toBeHidden();
+}
+
+test('list filters are multi-select combo boxes, and a detail returns to the filtered list', async ({
+  mcp,
+  host,
+}) => {
+  const { result } = await firstOfSeveralPages(mcp, 'inspection_list');
+  const frame = await host.open('quality', result, 'light');
+  // No radio-like chip rows for filtering.
+  await expect(frame.locator('.chip[aria-pressed]')).toHaveCount(0);
+  const rows = frame.locator('tbody tr');
+  await pickFilter(frame, '상태', ['합격', '불합격']);
+  await expect(frame.locator('.multiselect-button', { hasText: '상태' })).toContainText('외 1');
+  await expect(rows.first()).toBeVisible();
+  const statuses = await frame.locator('tbody tr .badge').allTextContents();
+  expect(statuses.every((s) => /합격/.test(s))).toBe(true);
+  expect(statuses.some((s) => s.includes('검사 대기'))).toBe(false);
+
+  const code = (await rows.first().locator('td').first().textContent())!.trim();
+  await rows.first().click();
+  await expect(frame.locator('h1.title')).toHaveText(code);
+  await frame.getByRole('button', { name: '목록' }).click();
+  await expect(frame.locator('.multiselect-button', { hasText: '상태' })).toContainText('외 1');
+  await expect(rows.first()).toContainText(code);
+  expect(host.errors).toEqual([]);
+});
+
+test('the BOM list opens a BOM and returns to the list', async ({ mcp, host }) => {
+  const result = await withRows(mcp, 'bom_list');
+  const frame = await host.open('bom', result, 'light');
+  const rows = frame.locator('tbody tr');
+  await expect(rows.first()).toBeVisible();
+  await rows.first().click();
+  await expect(frame.locator('h1.title')).not.toHaveText('BOM 목록');
+  await frame.getByRole('button', { name: '목록' }).first().click();
+  await expect(frame.locator('h1.title')).toHaveText('BOM 목록');
+  expect(host.errors).toEqual([]);
+});
+
+test('a price row opens the price detail instead of expanding in place', async ({ mcp, host }) => {
+  const result = await withRows(mcp, 'price_list');
+  const frame = await host.open('prices', result, 'light');
+  const rows = frame.locator('tbody tr');
+  const count = await rows.count();
+  await rows.first().click();
+  await expect(frame.locator('h1.title')).not.toHaveText('단가 마스터');
+  await frame.getByRole('button', { name: '목록' }).first().click();
+  await expect(frame.locator('h1.title')).toHaveText('단가 마스터');
+  await expect(rows).toHaveCount(count);
   expect(host.errors).toEqual([]);
 });

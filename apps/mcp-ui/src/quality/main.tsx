@@ -1,7 +1,19 @@
 import { intlLocale, t, tx } from '@zaidentia/shared/i18n';
+import {
+  INSPECTION_LOT_STATUS_LABELS,
+  INSPECTION_LOT_STATUSES,
+  NCR_SOURCE_LABELS,
+  NCR_SOURCES,
+  NCR_STATUS_LABELS,
+  NCR_STATUSES,
+  PPAP_STATUS_LABELS,
+  PPAP_STATUSES,
+} from '@zaidentia/shared/labels';
 import { createContext, StrictMode, useContext, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
+import { FilterBar, MultiSelect } from '../shared/filters.js';
+import { BackToList, openInOwnView, rememberList } from '../shared/nav.js';
 import { Badge, Field, fmtQty, Loading, Pager, ReasonConfirm } from '../shared/ui.js';
 import '../shared/styles.css';
 
@@ -389,51 +401,20 @@ function Nav({
   );
 }
 
-function Chips({
-  filters,
-  query,
-  keys,
-  busy,
-  onPick,
-}: {
-  filters: Array<{ label: string; args: Record<string, unknown> }>;
-  query: Record<string, unknown>;
-  keys: string[];
-  busy: boolean;
-  onPick: (args: Record<string, unknown>) => void;
-}) {
-  const key = (q: Record<string, unknown>) =>
-    JSON.stringify(Object.fromEntries(keys.filter((k) => q[k] !== undefined).map((k) => [k, q[k]])));
-  const active = filters.findIndex((f) => key(f.args) === key(query));
-  return (
-    <div className="chips">
-      {filters.map((f, i) => (
-        <button
-          key={f.label}
-          type="button"
-          className="chip"
-          aria-pressed={i === active}
-          disabled={busy}
-          onClick={() => onPick(f.args)}
-        >
-          {f.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 // ================================================================ inspection lots
 
-const lotFilters = () => [
-  { label: t`검사 대기`, args: { statuses: ['pending'] } },
-  { label: t`불합격`, args: { statuses: ['rejected'] } },
-  { label: t`합격`, args: { statuses: ['accepted'] } },
-  { label: t`전체`, args: {} },
-];
+const options = <K extends string>(values: readonly K[], labels: Record<K, string>) =>
+  values.map((value) => ({ value, label: labels[value] }));
+const arrayOf = (v: unknown): string[] => (Array.isArray(v) ? v : typeof v === 'string' ? [v] : []);
+/** Statuses picked in a list's query; `open: true` stands for the open statuses. */
+const statusesIn = (query: Record<string, unknown>, open: readonly string[]) =>
+  Array.isArray(query.statuses) ? (query.statuses as string[]) : query.open ? [...open] : [];
+/** The query with new statuses (replacing the `open` shortcut), back to page 1. */
+const withStatuses = (query: Record<string, unknown>, statuses: string[]) => {
+  const { open: _open, statuses: _s, page: _p, ...rest } = query;
+  return { ...rest, ...(statuses.length ? { statuses } : {}) };
+};
 
-/** Filters of the last lot list shown, so "목록" on a lot returns to the same list. */
-let lastLotQuery: Record<string, unknown> | null = null;
 const LOT_FILTER_KEYS = ['statuses', 'q', 'supplier', 'item', 'poId', 'from', 'to'] as const;
 const lotBase = (query: Record<string, unknown>) =>
   Object.fromEntries(
@@ -444,7 +425,7 @@ function LotListView({ data, view }: { data: Extract<ViewData, { kind: 'inspecti
   const { busy, go } = useRunner(view);
   const { page, query } = data;
   const base = lotBase(query);
-  lastLotQuery = { ...base, page: page.page };
+  rememberList('inspection_list', { ...base, page: page.page });
   const [q, setQ] = useState(typeof query.q === 'string' ? query.q : '');
   const [from, setFrom] = useState(typeof query.from === 'string' ? query.from : '');
   const [to, setTo] = useState(typeof query.to === 'string' ? query.to : '');
@@ -470,12 +451,19 @@ function LotListView({ data, view }: { data: Extract<ViewData, { kind: 'inspecti
         <Nav go={go} busy={busy} active="inspection_list" />
       </div>
       <form
-        className="toolbar period"
+        className="toolbar period filterbar"
         onSubmit={(e) => {
           e.preventDefault();
           list({ ...base, q: q.trim(), from, to });
         }}
       >
+        <MultiSelect
+          label={t`상태`}
+          options={options(INSPECTION_LOT_STATUSES, INSPECTION_LOT_STATUS_LABELS)}
+          selected={arrayOf(base.statuses)}
+          disabled={busy}
+          onChange={(statuses) => list({ ...base, statuses: statuses.length ? statuses : undefined })}
+        />
         <input
           className="input search"
           value={q}
@@ -535,13 +523,6 @@ function LotListView({ data, view }: { data: Extract<ViewData, { kind: 'inspecti
           ))}
         </div>
       )}
-      <Chips
-        filters={lotFilters()}
-        query={query}
-        keys={['statuses']}
-        busy={busy}
-        onPick={(a) => list({ ...base, statuses: undefined, ...a })}
-      />
       {page.items.length === 0 ? (
         <div className="empty">{t`해당하는 검사 로트가 없습니다.`}</div>
       ) : (
@@ -640,18 +621,11 @@ function LotView({ d, view }: { d: LotDetail; view: View }) {
             type="button"
             className="btn"
             disabled={busy}
-            onClick={() => void go('po_get', { poId: d.po.id })}
+            onClick={() => void openInOwnView(view, t`발주 ${d.po.code} 보여줘`)}
           >
             {t`발주 보기`}
           </button>
-          <button
-            type="button"
-            className="btn ghost"
-            disabled={busy}
-            onClick={() => void go('inspection_list', lastLotQuery ?? { statuses: ['pending'] })}
-          >
-            {t`목록`}
-          </button>
+          <BackToList go={go} busy={busy} tool="inspection_list" args={{ statuses: ['pending'] }} />
         </div>
       </div>
       <div className="grid">
@@ -911,16 +885,9 @@ function RecordForm({
 
 // ================================================================ NCR
 
-const ncrFilters = () => [
-  { label: t`진행중`, args: { open: true } },
-  { label: t`처리중`, args: { statuses: ['open'] } },
-  { label: t`협력사 통보`, args: { statuses: ['issued'] } },
-  { label: tx('status')`종결`, args: { statuses: ['closed'] } },
-  { label: t`전체`, args: {} },
-];
-
 function NcrListView({ data, view }: { data: Extract<ViewData, { kind: 'ncr_list' }>; view: View }) {
   const { busy, go } = useRunner(view);
+  rememberList('ncr_list', { ...data.query, page: data.page.page });
   const { page, query } = data;
   return (
     <>
@@ -933,13 +900,25 @@ function NcrListView({ data, view }: { data: Extract<ViewData, { kind: 'ncr_list
         </div>
         <Nav go={go} busy={busy} active="ncr_list" />
       </div>
-      <Chips
-        filters={ncrFilters()}
-        query={query}
-        keys={['statuses', 'open']}
-        busy={busy}
-        onPick={(a) => void go('ncr_list', a)}
-      />
+      <FilterBar>
+        <MultiSelect
+          label={t`상태`}
+          options={options(NCR_STATUSES, NCR_STATUS_LABELS)}
+          selected={statusesIn(query, ['open', 'issued'])}
+          disabled={busy}
+          onChange={(v) => void go('ncr_list', withStatuses(query, v))}
+        />
+        <MultiSelect
+          label={t`출처`}
+          options={options(NCR_SOURCES, NCR_SOURCE_LABELS)}
+          selected={arrayOf(query.source)}
+          disabled={busy}
+          onChange={(v) => {
+            const { source: _s, page: _p, ...rest } = query;
+            void go('ncr_list', { ...rest, ...(v.length ? { source: v } : {}) });
+          }}
+        />
+      </FilterBar>
       {page.items.length === 0 ? (
         <div className="empty">{t`해당하는 부적합 보고서가 없습니다.`}</div>
       ) : (
@@ -1054,14 +1033,7 @@ function NcrView({ d, view }: { d: NcrDetail; view: View }) {
               {tx('verb')`취소`}
             </button>
           )}
-          <button
-            type="button"
-            className="btn ghost"
-            disabled={busy}
-            onClick={() => void go('ncr_list', { open: true })}
-          >
-            {t`목록`}
-          </button>
+          <BackToList go={go} busy={busy} tool="ncr_list" args={{ open: true }} />
         </div>
       </div>
       {d.ack?.disputed && (
@@ -1121,7 +1093,11 @@ function NcrView({ d, view }: { d: NcrDetail; view: View }) {
         </Field>
         {d.po && (
           <Field label={t`발주`}>
-            <button type="button" className="btn ghost" onClick={() => void go('po_get', { poId: d.po!.id })}>
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={() => void openInOwnView(view, t`발주 ${d.po!.code} 보여줘`)}
+            >
               {d.po.code}
             </button>
           </Field>
@@ -1432,16 +1408,9 @@ function CommentConfirm({
 
 // ================================================================ PPAP
 
-const ppapFilters = () => [
-  { label: t`진행중`, args: { open: true } },
-  { label: t`검토 대기`, args: { statuses: ['submitted'] } },
-  { label: t`임시 승인`, args: { statuses: ['interim'] } },
-  { label: tx('status')`승인`, args: { statuses: ['approved'] } },
-  { label: t`전체`, args: {} },
-];
-
 function PpapListView({ data, view }: { data: Extract<ViewData, { kind: 'ppap_list' }>; view: View }) {
   const { busy, go } = useRunner(view);
+  rememberList('ppap_list', { ...data.query, page: data.page.page });
   const { page, query } = data;
   return (
     <>
@@ -1454,13 +1423,15 @@ function PpapListView({ data, view }: { data: Extract<ViewData, { kind: 'ppap_li
         </div>
         <Nav go={go} busy={busy} active="ppap_list" />
       </div>
-      <Chips
-        filters={ppapFilters()}
-        query={query}
-        keys={['statuses', 'open']}
-        busy={busy}
-        onPick={(a) => void go('ppap_list', a)}
-      />
+      <FilterBar>
+        <MultiSelect
+          label={t`상태`}
+          options={options(PPAP_STATUSES, PPAP_STATUS_LABELS)}
+          selected={statusesIn(query, ['draft', 'requested', 'submitted', 'interim'])}
+          disabled={busy}
+          onChange={(v) => void go('ppap_list', withStatuses(query, v))}
+        />
+      </FilterBar>
       {page.items.length === 0 ? (
         <div className="empty">{t`해당하는 PPAP가 없습니다.`}</div>
       ) : (
@@ -1564,14 +1535,7 @@ function PpapView({ d, view }: { d: PpapDetail; view: View }) {
               {tx('verb')`취소`}
             </button>
           )}
-          <button
-            type="button"
-            className="btn ghost"
-            disabled={busy}
-            onClick={() => void go('ppap_list', { open: true })}
-          >
-            {t`목록`}
-          </button>
+          <BackToList go={go} busy={busy} tool="ppap_list" args={{ open: true }} />
         </div>
       </div>
       {mode === 'request' && (
@@ -1955,6 +1919,7 @@ function PlanListView({
 }) {
   const { busy, go } = useRunner(view);
   const { page, query } = data;
+  rememberList('inspection_plan_list', { ...query, page: page.page });
   return (
     <>
       <div className="header">
@@ -2046,7 +2011,10 @@ function PlanView({ data, view }: { data: Extract<ViewData, { kind: 'inspection_
             {data.supplier ? t` · ${data.supplier.name}에 적용` : ''}
           </p>
         </div>
-        <Nav go={go} busy={busy} active="" />
+        <div className="row">
+          <Nav go={go} busy={busy} active="" />
+          <BackToList go={go} busy={busy} tool="inspection_plan_list" />
+        </div>
       </div>
       {!plan ? (
         <div className="empty">{t`이 품목에는 검사 기준이 없어 입고 즉시 합격 처리됩니다.`}</div>
@@ -2108,7 +2076,19 @@ function PlanView({ data, view }: { data: Extract<ViewData, { kind: 'inspection_
           <ul className="list">
             {plans.map((p) => (
               <li key={p.id}>
-                <span>{p.supplier ? p.supplier.name : t`공통`}</span>
+                <button
+                  type="button"
+                  className="btn ghost"
+                  disabled={busy || p.id === plan?.id}
+                  onClick={() =>
+                    void go('inspection_plan_get', {
+                      item: item.id,
+                      ...(p.supplier ? { supplier: p.supplier.id } : {}),
+                    })
+                  }
+                >
+                  {p.supplier ? p.supplier.name : t`공통`}
+                </button>
                 <span className="muted">
                   {p.modeLabel}
                   {p.aql ? ` AQL ${aqlText(p.aql)}` : ''} · r{p.revision}

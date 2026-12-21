@@ -162,4 +162,9 @@ export const en: Catalog = {
   '위임 등록': 'Register delegation',
   '{0}님 · {1} · {2}': '{0} · {1} · {2}',
   '대결자를 고르세요.': 'Choose a delegate.',
+  'RFx {0} 보여줘': 'Show RFx {0}',
+  '역경매 {0} 보여줘': 'Show reverse auction {0}',
+  '계약 {0} 보여줘': 'Show contract {0}',
+  '평가 {0} 보여줘': 'Show evaluation {0}',
+  '{0} 보기': 'View {0}',
 };

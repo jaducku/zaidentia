@@ -1,7 +1,10 @@
 import { intlLocale, msg, t, tr, tx } from '@zaidentia/shared/i18n';
+import { RFX_STATUS_LABELS, RFX_STATUSES } from '@zaidentia/shared/labels';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
+import { FilterBar, MultiSelect } from '../shared/filters.js';
+import { BackToList, rememberList } from '../shared/nav.js';
 import { Badge, Field, fmtQty, Loading, Pager, ReasonConfirm } from '../shared/ui.js';
 import '../shared/styles.css';
 
@@ -257,6 +260,17 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'rfx_list' }
     }
   }
   const { page } = data;
+  rememberList('rfx_list', { ...data.query, page: page.page });
+  const { status: _s, mine: _m, ...rest } = data.query;
+  const status = (data.query.status as string[] | undefined) ?? [];
+  const mine = data.query.mine === true;
+  const search = (next: { status: string[]; mine: boolean }) =>
+    void go('rfx_list', {
+      ...rest,
+      ...(next.status.length ? { status: next.status } : {}),
+      ...(next.mine ? { mine: true } : {}),
+      page: 1,
+    });
   return (
     <>
       <div className="header">
@@ -267,6 +281,22 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'rfx_list' }
           </p>
         </div>
       </div>
+      <FilterBar>
+        <MultiSelect
+          label={t`상태`}
+          options={RFX_STATUSES.map((v) => ({ value: v, label: RFX_STATUS_LABELS[v] }))}
+          selected={status}
+          disabled={busy}
+          onChange={(values) => search({ status: values, mine })}
+        />
+        <MultiSelect
+          label={t`조건`}
+          options={[{ value: 'mine', label: t`내 담당` }]}
+          selected={mine ? ['mine'] : []}
+          disabled={busy}
+          onChange={(values) => search({ status, mine: values.includes('mine') })}
+        />
+      </FilterBar>
       {page.items.length === 0 ? (
         <div className="empty">{t`RFx가 없습니다.`}</div>
       ) : (
@@ -325,6 +355,18 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
   const [mode, setMode] = useState<'none' | 'publish' | 'cancel' | 'extend' | 'open'>('none');
   const [due, setDue] = useState(() => localInput(new Date(Date.now() + 3 * 86400_000)));
   const [extendReason, setExtendReason] = useState('');
+
+  async function go(tool: string, args: Record<string, unknown>) {
+    setBusy(true);
+    try {
+      view.setData(await view.call<ViewData>(tool, args));
+      view.setError(null);
+    } catch (err) {
+      view.setError(errText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function act(tool: string, args: Record<string, unknown>, done: string, tell: string) {
     setBusy(true);
@@ -400,6 +442,7 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
               {tx('action')`취소`}
             </button>
           )}
+          <BackToList go={go} busy={busy} tool="rfx_list" />
         </div>
       </div>
 

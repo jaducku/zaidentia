@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AVL_STATUSES, BOM_TYPES, PROCUREMENT_TYPES } from '../labels.js';
+import { AVL_STATUSES, BOM_STATUSES, BOM_TYPES, PROCUREMENT_TYPES } from '../labels.js';
 
 export const bomTypeSchema = z.enum(BOM_TYPES);
 
@@ -56,6 +56,18 @@ export const bomRefInput = z
   })
   .refine((v) => !!v.bomId || !!v.itemId || !!v.itemCode, 'bomId, itemId, itemCode 중 하나가 필요합니다');
 export type BomRefInput = z.infer<typeof bomRefInput>;
+
+export const bomListInput = z.object({
+  q: z.string().trim().max(100).optional().describe('모품목 코드·이름 검색'),
+  bomType: bomTypeSchema.optional().describe('생략하면 전체'),
+  statuses: z
+    .array(z.enum(BOM_STATUSES))
+    .optional()
+    .describe('생략하면 확정본과 작성중 (폐기된 리비전은 obsolete로 따로 봅니다)'),
+  page: z.number().int().min(1).default(1),
+  pageSize: z.number().int().min(1).max(100).default(20),
+});
+export type BomListInput = z.infer<typeof bomListInput>;
 
 export const bomLineEdit = z.discriminatedUnion('op', [
   z.object({ op: z.literal('add'), line: bomLineInput }),

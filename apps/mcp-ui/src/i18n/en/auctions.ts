@@ -52,4 +52,6 @@ export const en: Catalog = {
   '1위 단가': 'Best unit price',
   '입찰 내역 (최근 {0}건)': 'Bids (latest {0})',
   시각: 'Time',
+  'RFx {0} 보여줘': 'Show RFx {0}',
+  'RFx 보기': 'View RFx',
 };

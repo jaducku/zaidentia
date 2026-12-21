@@ -807,4 +807,17 @@ export const en: Catalog = {
   "{0}의 {1}{2}이(가) {3}.\n협력사 포털의 '서류' 메뉴에서 갱신된 서류를 올려 주세요.":
     "The {1}{2} of {0} {3}.\nPlease upload a renewed document from the 'Documents' menu of the supplier portal.",
   'todo\u0004견적 제출': 'Submit quote',
+  'BOM 목록': 'BOM list',
+  'BOM(모품목별 리비전) 목록입니다. 기본은 확정본과 작성중인 리비전이며 statuses=["obsolete"]로 폐기된 리비전도 봅니다. q로 모품목 코드·이름을 찾고 bomType으로 제조/설계 BOM을 구분합니다. 한 BOM의 구성은 bom_get(bomId).':
+    'Lists BOMs (revisions per parent item). By default released and draft revisions; statuses=["obsolete"] shows obsolete ones. q searches the parent item code/name and bomType separates manufacturing and engineering BOMs. For one BOM\'s structure use bom_get(bomId).',
+  'BOM {0}개:\n{1}': 'BOMs: {0}\n{1}',
+  '  {0} {1} · {2} 리비전 {3} ({4}) · 라인 {5} · bomId={6}':
+    '  {0} {1} · {2} revision {3} ({4}) · {5} lines · bomId={6}',
+  '조건에 맞는 BOM이 없습니다.': 'No matching BOMs.',
+  '품목 보기': 'Item detail',
+  '품목 한 건의 세부 정보(유형, 단위, 규격, 품목군, 도면번호, 제조사 정보)를 보여줍니다.':
+    'Shows one item in detail (type, unit, spec, category, drawing number, manufacturer).',
+  '단가 보기': 'Price detail',
+  '단가 한 건의 세부 정보(품목, 협력사, 금액, 수량 구간, 유효기간, 출처, 등록자)를 보여줍니다.':
+    'Shows one price record in detail (item, supplier, amount, quantity break, validity, source, created by).',
 };

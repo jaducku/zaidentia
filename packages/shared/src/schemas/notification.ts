@@ -3,7 +3,10 @@ import { EMAIL_MODES, NOTIFICATION_TOPICS } from '../labels.js';
 
 export const notificationListInput = z.object({
   unreadOnly: z.boolean().default(false).describe('true면 읽지 않은 알림만'),
-  topic: z.enum(NOTIFICATION_TOPICS).optional().describe('주제로 거르기'),
+  topic: z
+    .union([z.enum(NOTIFICATION_TOPICS), z.array(z.enum(NOTIFICATION_TOPICS))])
+    .optional()
+    .describe('주제로 거르기 (하나 또는 여러 개)'),
   limit: z.number().int().min(1).max(100).default(30),
   before: z.iso.datetime({ offset: true }).optional().describe('이 시각 이전 알림 (다음 페이지)'),
 });

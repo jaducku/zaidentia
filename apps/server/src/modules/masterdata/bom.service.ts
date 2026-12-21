@@ -6,17 +6,19 @@ import {
   type BomEditLinesInput,
   type BomExplodeInput,
   type BomLineInput,
+  type BomListInput,
   type BomRefInput,
   type BomReviseInput,
   type BomStatus,
   type BomType,
   ITEM_TYPE_LABELS,
   type ItemType,
+  type Page,
   PROCUREMENT_LABELS,
   type ProcurementType,
 } from '@zaidentia/shared';
 import { t } from '@zaidentia/shared/i18n';
-import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, ne, or, type SQL, sql } from 'drizzle-orm';
 import { appendAudit } from '../../platform/audit.js';
 import { conflict, DomainError, invalidState, isUniqueViolation, notFound } from '../../platform/errors.js';
 import type { Actor } from '../actor.js';
@@ -65,6 +67,20 @@ export interface BomHeaderView {
   effectiveTo: string | null;
   releasedAt: string | null;
   createdAt: string;
+  updatedAt: string;
+}
+
+export interface BomSummary {
+  id: string;
+  item: ItemRef;
+  bomType: BomType;
+  bomTypeLabel: string;
+  revision: string;
+  status: BomStatus;
+  statusLabel: string;
+  lineCount: number;
+  ecoNo: string | null;
+  releasedAt: string | null;
   updatedAt: string;
 }
 
@@ -208,6 +224,54 @@ export class BomService {
       releasedAt: iso(h.releasedAt),
       createdAt: h.createdAt.toISOString(),
       updatedAt: h.updatedAt.toISOString(),
+    };
+  }
+
+  /** BOM revisions, one row each: current ones (released and draft) unless statuses say otherwise. */
+  async list(input: BomListInput): Promise<Page<BomSummary>> {
+    const filters: SQL[] = [
+      inArray(bomHeaders.status, input.statuses?.length ? input.statuses : ['released', 'draft']),
+    ];
+    if (input.bomType) filters.push(eq(bomHeaders.bomType, input.bomType));
+    if (input.q) {
+      const like = `%${input.q}%`;
+      filters.push(or(ilike(items.code, like), ilike(items.name, like))!);
+    }
+    const where = and(...filters);
+    const [{ total }] = (await this.db
+      .select({ total: count() })
+      .from(bomHeaders)
+      .innerJoin(items, eq(items.id, bomHeaders.itemId))
+      .where(where)) as [{ total: number }];
+    const rows = await this.db
+      .select({
+        h: bomHeaders,
+        item: itemCols,
+        lineCount: sql<number>`(select count(*)::int from ${bomLines} l where l.bom_id = ${bomHeaders.id})`,
+      })
+      .from(bomHeaders)
+      .innerJoin(items, eq(items.id, bomHeaders.itemId))
+      .where(where)
+      .orderBy(asc(items.code), asc(bomHeaders.bomType), desc(bomHeaders.createdAt))
+      .limit(input.pageSize)
+      .offset((input.page - 1) * input.pageSize);
+    return {
+      items: rows.map(({ h, item, lineCount }) => ({
+        id: h.id,
+        item: toItemRef(item),
+        bomType: h.bomType,
+        bomTypeLabel: BOM_TYPE_LABELS[h.bomType],
+        revision: h.revision,
+        status: h.status,
+        statusLabel: BOM_STATUS_LABELS[h.status],
+        lineCount: Number(lineCount),
+        ecoNo: h.ecoNo,
+        releasedAt: iso(h.releasedAt),
+        updatedAt: h.updatedAt.toISOString(),
+      })),
+      page: input.page,
+      pageSize: input.pageSize,
+      total: Number(total),
     };
   }
 

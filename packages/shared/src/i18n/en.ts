@@ -657,6 +657,15 @@ export const en: Catalog = {
     '{0}: measured characteristics need an upper or lower limit.',
   '로트 크기 (입고 수량)': 'Lot size (received quantity)',
   '입고일 시작': 'Receipt date from',
+  '모품목 코드·이름 검색': 'Search parent item code/name',
+  '생략하면 전체': 'All when omitted',
+  '분류 (하나 또는 여러 개)': 'Category (one or several)',
+  '주제로 거르기 (하나 또는 여러 개)': 'Filter by topic (one or several)',
+  '출처 (하나 또는 여러 개)': 'Source (one or several)',
+  '대상 (하나 또는 여러 개)': 'Target (one or several)',
+  '광물 (하나 또는 여러 개)': 'Mineral (one or several)',
+  '생략하면 확정본과 작성중 (폐기된 리비전은 obsolete로 따로 봅니다)':
+    'Released and draft when omitted (obsolete revisions are listed with obsolete)',
   '로트번호·LOT·협력사명/코드·품목 코드/이름 검색':
     'Search lot number, LOT, supplier name/code, item code/name',
   '검사 로트 id(uuid) 또는 로트번호(IL-2026-00001)': 'Inspection lot id (uuid) or lot number (IL-2026-00001)',

@@ -79,7 +79,8 @@ export class NotificationService {
     const userId = this.me(actor);
     const conds: SQL[] = [eq(notifications.userId, userId)];
     if (input.unreadOnly) conds.push(isNull(notifications.readAt));
-    if (input.topic) conds.push(eq(notifications.topic, input.topic));
+    const topics = [input.topic ?? []].flat();
+    if (topics.length) conds.push(inArray(notifications.topic, topics));
     if (input.before) conds.push(lt(notifications.createdAt, new Date(input.before)));
     const rows = await this.db
       .select()

@@ -12,7 +12,6 @@ export const en: Catalog = {
   '협력사 {0}': 'Supplier {0}',
   '호스트 연결 실패: {0}': 'Could not connect to the host: {0}',
   'AVL 저장: {0} → {1} ({2})': 'AVL saved: {0} → {1} ({2})',
-  'AVL 전체 보기': 'View full AVL',
   '{0}: {1}(으)로 변경했습니다.': '{0}: changed to {1}.',
   '사용자가 AVL을 변경했습니다: {0} → {1}, {2} → {3}. 사유: {4}':
     'The user changed the AVL: {0} → {1}, {2} → {3}. Reason: {4}',
@@ -38,4 +37,10 @@ export const en: Catalog = {
   품목군: 'Category',
   '{0}일': '{0} days',
   '협력사 승인 후 AVL 승인 가능': 'AVL approval possible after supplier approval',
+  'AVL 정보': 'AVL details',
+  예: 'Yes',
+  아니오: 'No',
+  승인일: 'Approved on',
+  '상태 사유': 'Status reason',
+  메모: 'Note',
 };

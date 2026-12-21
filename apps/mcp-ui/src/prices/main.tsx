@@ -1,7 +1,10 @@
-import { intlLocale, localized, msg, t, tr, tx } from '@zaidentia/shared/i18n';
+import { intlLocale, localized, t, tx } from '@zaidentia/shared/i18n';
+import { PRICE_STATE_LABELS, PRICE_STATES } from '@zaidentia/shared/labels';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
+import { FilterBar, MultiSelect } from '../shared/filters.js';
+import { BackToList, rememberList } from '../shared/nav.js';
 import { Badge, Field, fmtQty, Loading, Pager } from '../shared/ui.js';
 import '../shared/styles.css';
 
@@ -81,21 +84,11 @@ const COST_LABELS: Record<CostCategory, string> = localized({
   profit: '이윤',
   other: '기타',
 });
-const STATE_FILTERS: Array<{ label: string; states: PriceState[] }> = [
-  { label: msg('유효·예정'), states: ['current', 'future'] },
-  { label: msg('유효'), states: ['current'] },
-  { label: msg('만료'), states: ['expired'] },
-  { label: msg('전체 이력'), states: ['current', 'future', 'expired', 'superseded', 'cancelled'] },
-];
 
 const money = (n: number | null | undefined) =>
   n === null || n === undefined ? '-' : n.toLocaleString(intlLocale(), { maximumFractionDigits: 4 });
 const errText = (err: unknown) =>
   err instanceof ToolCallError ? err.message : t`요청을 처리하지 못했습니다.`;
-const sameStates = (a: unknown, b: PriceState[]) =>
-  Array.isArray(a)
-    ? a.length === b.length && b.every((s) => a.includes(s))
-    : b.length === 2 && b[0] === 'current';
 
 function PricesApp() {
   const view = useSrmView<ViewData>('prices');
@@ -109,7 +102,9 @@ function PricesApp() {
         </div>
       )}
       {data.kind === 'price_list' && <ListView data={data} view={view} />}
-      {data.kind === 'price' && <PriceDetail p={data.price} canWrite={data.canWrite} view={view} />}
+      {data.kind === 'price' && (
+        <PriceDetail key={data.price.id} p={data.price} canWrite={data.canWrite} view={view} />
+      )}
       {data.kind === 'should_cost' && <ShouldCostView s={data.shouldCost} view={view} />}
     </main>
   );
@@ -142,8 +137,10 @@ function period(p: Price) {
 function ListView({ data, view }: { data: Extract<ViewData, { kind: 'price_list' }>; view: View }) {
   const { busy, go } = useGo(view);
   const [q, setQ] = useState(String(data.query.query ?? ''));
-  const [open, setOpen] = useState<string | null>(null);
   const { page } = data;
+  rememberList('price_list', { ...data.query, page: page.page, pageSize: page.pageSize });
+  // No states sent = the server's default (in force and upcoming).
+  const states = Array.isArray(data.query.states) ? (data.query.states as string[]) : ['current', 'future'];
   const reload = (extra: Record<string, unknown>) => go('price_list', { ...data.query, page: 1, ...extra });
   return (
     <>
@@ -155,47 +152,43 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'price_list'
           </p>
         </div>
       </div>
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void reload({ query: q.trim() || undefined });
-        }}
-      >
-        <input
-          className="input"
-          placeholder={t`품목코드·품목명·협력사명`}
-          aria-label={t`검색어`}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-        <button type="submit" className="btn" disabled={busy}>
-          {t`검색`}
-        </button>
-        <div className="chips">
-          {STATE_FILTERS.map((f) => (
-            <button
-              type="button"
-              key={f.label}
-              className="chip"
-              aria-pressed={sameStates(data.query.states, f.states) && !data.query.expiringWithinDays}
-              disabled={busy}
-              onClick={() => void reload({ states: f.states, expiringWithinDays: undefined })}
-            >
-              {tr(f.label)}
-            </button>
-          ))}
-          <button
-            type="button"
-            className="chip"
-            aria-pressed={!!data.query.expiringWithinDays}
-            disabled={busy}
-            onClick={() => void reload({ states: undefined, expiringWithinDays: 30 })}
-          >
-            {t`30일 내 만료`}
+      <FilterBar>
+        <form
+          className="row"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void reload({ query: q.trim() || undefined });
+          }}
+        >
+          <input
+            className="input"
+            placeholder={t`품목코드·품목명·협력사명`}
+            aria-label={t`검색어`}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          <button type="submit" className="btn" disabled={busy}>
+            {t`검색`}
           </button>
-        </div>
-      </form>
+        </form>
+        <MultiSelect
+          label={t`상태`}
+          options={PRICE_STATES.map((st) => ({ value: st, label: PRICE_STATE_LABELS[st] }))}
+          selected={states}
+          disabled={busy}
+          onChange={(values) => void reload({ states: values.length ? values : undefined })}
+        />
+        <MultiSelect
+          label={t`조건`}
+          allLabel={t`없음`}
+          options={[{ value: 'expiring', label: t`30일 내 만료` }]}
+          selected={data.query.expiringWithinDays ? ['expiring'] : []}
+          disabled={busy}
+          onChange={(values) =>
+            void reload({ expiringWithinDays: values.includes('expiring') ? 30 : undefined })
+          }
+        />
+      </FilterBar>
       {page.items.length === 0 ? (
         <div className="empty">{t`조건에 맞는 단가가 없습니다.`}</div>
       ) : (
@@ -214,15 +207,7 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'price_list'
             </thead>
             <tbody>
               {page.items.map((p) => (
-                <PriceRow
-                  key={p.id}
-                  p={p}
-                  open={open === p.id}
-                  onToggle={() => setOpen(open === p.id ? null : p.id)}
-                  canWrite={data.canWrite}
-                  view={view}
-                  onChanged={() => void go('price_list', data.query)}
-                />
+                <PriceRow key={p.id} p={p} onOpen={() => void go('price_get', { priceId: p.id })} />
               ))}
             </tbody>
           </table>
@@ -240,55 +225,32 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'price_list'
   );
 }
 
-function PriceRow({
-  p,
-  open,
-  onToggle,
-  canWrite,
-  view,
-  onChanged,
-}: {
-  p: Price;
-  open: boolean;
-  onToggle: () => void;
-  canWrite: boolean;
-  view: View;
-  onChanged: () => void;
-}) {
+function PriceRow({ p, onOpen }: { p: Price; onOpen: () => void }) {
   return (
-    <>
-      <tr className="clickable" onClick={onToggle} aria-expanded={open}>
-        <td>
-          <strong>{p.item.name}</strong>
-          <div className="mono">{p.item.code}</div>
-        </td>
-        <td>{p.supplier.name}</td>
-        <td className="num">
-          <strong>{money(p.unitPrice)}</strong> {p.currency}/{p.uom}
-        </td>
-        <td className="num">{p.minQty ? t`${fmtQty(p.minQty)} 이상` : t`전체`}</td>
-        <td className="mono">{period(p)}</td>
-        <td>
-          <Badge tone={p.daysToExpiry !== null && p.daysToExpiry <= 30 ? 'warn' : STATE_TONE[p.state]}>
-            {p.stateLabel}
-            {p.daysToExpiry !== null && p.daysToExpiry <= 30
-              ? ` · ${p.daysToExpiry === 0 ? t`오늘 만료` : t`${p.daysToExpiry}일 남음`}`
-              : ''}
-          </Badge>
-        </td>
-        <td className="muted">
-          {p.sourceLabel}
-          {p.auction ? ` ${p.auction.code}` : p.rfx ? ` ${p.rfx.code}` : ''}
-        </td>
-      </tr>
-      {open && (
-        <tr>
-          <td colSpan={7}>
-            <PriceBody p={p} canWrite={canWrite} view={view} onChanged={onChanged} />
-          </td>
-        </tr>
-      )}
-    </>
+    <tr className="clickable" onClick={onOpen}>
+      <td>
+        <strong>{p.item.name}</strong>
+        <div className="mono">{p.item.code}</div>
+      </td>
+      <td>{p.supplier.name}</td>
+      <td className="num">
+        <strong>{money(p.unitPrice)}</strong> {p.currency}/{p.uom}
+      </td>
+      <td className="num">{p.minQty ? t`${fmtQty(p.minQty)} 이상` : t`전체`}</td>
+      <td className="mono">{period(p)}</td>
+      <td>
+        <Badge tone={p.daysToExpiry !== null && p.daysToExpiry <= 30 ? 'warn' : STATE_TONE[p.state]}>
+          {p.stateLabel}
+          {p.daysToExpiry !== null && p.daysToExpiry <= 30
+            ? ` · ${p.daysToExpiry === 0 ? t`오늘 만료` : t`${p.daysToExpiry}일 남음`}`
+            : ''}
+        </Badge>
+      </td>
+      <td className="muted">
+        {p.sourceLabel}
+        {p.auction ? ` ${p.auction.code}` : p.rfx ? ` ${p.rfx.code}` : ''}
+      </td>
+    </tr>
   );
 }
 
@@ -296,14 +258,15 @@ function PriceBody({
   p,
   canWrite,
   view,
-  onChanged,
+  busy,
+  go,
 }: {
   p: Price;
   canWrite: boolean;
   view: View;
-  onChanged?: () => void;
+  busy: boolean;
+  go: (tool: string, args: Record<string, unknown>) => Promise<boolean>;
 }) {
-  const { busy, go } = useGo(view);
   const [ending, setEnding] = useState(false);
   const [to, setTo] = useState(() => new Date().toISOString().slice(0, 10));
   const [reason, setReason] = useState('');
@@ -319,13 +282,8 @@ function PriceBody({
           : t`사용자가 ${p.item.code} / ${p.supplier.name} 단가(${money(p.unitPrice)} ${p.currency})를 ${to}까지로 종료했습니다. 사유: ${reason.trim()}`,
       );
       setEnding(false);
-      if (onChanged) onChanged();
-      else
-        await go('price_list', {
-          itemId: p.item.id,
-          supplierId: p.supplier.id,
-          states: STATE_FILTERS[3]!.states,
-        });
+      // Show the price as it is now (expired/cancelled); "목록" goes back to the list.
+      await go('price_get', { priceId: p.id });
     } catch (err) {
       view.setError(errText(err));
     }
@@ -352,7 +310,7 @@ function PriceBody({
             void go('price_list', {
               itemId: p.item.id,
               supplierId: p.supplier.id,
-              states: STATE_FILTERS[3]!.states,
+              states: [...PRICE_STATES],
             })
           }
         >
@@ -414,6 +372,7 @@ function PriceBody({
 }
 
 function PriceDetail({ p, canWrite, view }: { p: Price; canWrite: boolean; view: View }) {
+  const { busy, go } = useGo(view);
   return (
     <>
       <div className="header">
@@ -430,8 +389,9 @@ function PriceDetail({ p, canWrite, view }: { p: Price; canWrite: boolean; view:
             {p.auction ? ` ${p.auction.code}` : p.rfx ? ` ${p.rfx.code}` : ''}
           </p>
         </div>
+        <BackToList go={go} busy={busy} tool="price_list" args={{}} />
       </div>
-      <PriceBody p={p} canWrite={canWrite} view={view} />
+      <PriceBody p={p} canWrite={canWrite} view={view} busy={busy} go={go} />
     </>
   );
 }
@@ -440,9 +400,14 @@ function ShouldCostView({ s, view }: { s: ShouldCost | null; view: View }) {
   const { busy, go } = useGo(view);
   if (!s) {
     return (
-      <div className="empty">
-        {t`이 품목에는 적정 원가가 등록되지 않았습니다. 대화에서 “재료비·가공비로 적정 원가 등록해줘”라고 요청하세요.`}
-      </div>
+      <>
+        <div className="row">
+          <BackToList go={go} busy={busy} tool="price_list" args={{}} />
+        </div>
+        <div className="empty">
+          {t`이 품목에는 적정 원가가 등록되지 않았습니다. 대화에서 “재료비·가공비로 적정 원가 등록해줘”라고 요청하세요.`}
+        </div>
+      </>
     );
   }
   const cats = (Object.keys(COST_LABELS) as CostCategory[]).filter((k) => s.totals[k]);
@@ -456,14 +421,17 @@ function ShouldCostView({ s, view }: { s: ShouldCost | null; view: View }) {
             {new Date(s.createdAt).toLocaleDateString(intlLocale())}
           </p>
         </div>
-        <button
-          type="button"
-          className="btn"
-          disabled={busy}
-          onClick={() => void go('price_list', { itemId: s.item.id })}
-        >
-          {t`현재 단가`}
-        </button>
+        <div className="row">
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => void go('price_list', { itemId: s.item.id })}
+          >
+            {t`현재 단가`}
+          </button>
+          <BackToList go={go} busy={busy} tool="price_list" args={{}} />
+        </div>
       </div>
       <div className="chips">
         {cats.map((k) => (

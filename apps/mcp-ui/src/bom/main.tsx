@@ -1,9 +1,19 @@
 import { msg, t, tr, tx } from '@zaidentia/shared/i18n';
-import type { BomStatus, ProcurementType } from '@zaidentia/shared/labels';
+import {
+  BOM_STATUS_LABELS,
+  BOM_STATUSES,
+  BOM_TYPE_LABELS,
+  BOM_TYPES,
+  type BomStatus,
+  type BomType,
+  type ProcurementType,
+} from '@zaidentia/shared/labels';
 import { StrictMode, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
-import { Badge, Field, fmtQty, formatDate, Loading, ReasonConfirm } from '../shared/ui.js';
+import { FilterBar, MultiSelect } from '../shared/filters.js';
+import { BackToList, rememberList } from '../shared/nav.js';
+import { Badge, Field, fmtQty, formatDate, Loading, Pager, ReasonConfirm } from '../shared/ui.js';
 import '../shared/styles.css';
 
 interface ItemRef {
@@ -108,7 +118,33 @@ interface Diff {
   unchanged: number;
 }
 
+interface BomSummary {
+  id: string;
+  item: ItemRef;
+  bomType: BomType;
+  bomTypeLabel: string;
+  revision: string;
+  status: BomStatus;
+  statusLabel: string;
+  lineCount: number;
+  ecoNo: string | null;
+  releasedAt: string | null;
+  updatedAt: string;
+}
+interface BomListQuery {
+  q?: string;
+  bomType?: BomType;
+  statuses?: BomStatus[];
+  page: number;
+  pageSize: number;
+}
+
 type ViewData =
+  | {
+      kind: 'bom_list';
+      page: { items: BomSummary[]; page: number; pageSize: number; total: number };
+      query: BomListQuery;
+    }
   | { kind: 'bom_detail'; bom: BomDetail; canEdit: boolean; canSeeSuppliers: boolean }
   | {
       kind: 'bom_explosion';
@@ -183,6 +219,19 @@ function BomView() {
     }
   }
 
+  if (data.kind === 'bom_list')
+    return (
+      <main className="app">
+        {error && (
+          <div className="notice error" role="alert">
+            {error}
+          </div>
+        )}
+        <BomList data={data} busy={busy} go={run} />
+      </main>
+    );
+
+  const back = <BackToList go={run} busy={busy} tool="bom_list" args={{}} />;
   const tab: Tab =
     data.kind === 'bom_explosion'
       ? 'explode'
@@ -204,6 +253,7 @@ function BomView() {
         </div>
       )}
       {data.kind === 'bom_discarded' && <div className="notice success">{t`작성중 BOM을 삭제했습니다.`}</div>}
+      {!h && <div className="row">{back}</div>}
       {h && (
         <>
           <div className="header">
@@ -220,6 +270,7 @@ function BomView() {
                 {h.item.spec ? ` · ${h.item.spec}` : ''}
               </p>
             </div>
+            {back}
           </div>
           <fieldset className="chips" aria-label={t`BOM 화면`}>
             <button
@@ -328,13 +379,130 @@ function BomView() {
           </button>
         </form>
       )}
-      {data.kind === 'bom_explosion' && <Explosion ex={data.explosion} />}
+      {data.kind === 'bom_explosion' && (
+        <Explosion
+          ex={data.explosion}
+          onOpen={(itemId) => void run('bom_get', { itemId, bomType: data.explosion.root.bomType })}
+        />
+      )}
       {data.kind === 'bom_coverage' && <CoverageTable rows={data.rows} />}
       {data.kind === 'bom_where_used' && (
         <WhereUsed data={data} onOpen={(bomId) => void run('bom_get', { bomId })} />
       )}
       {data.kind === 'bom_compare' && <Compare diff={data.diff} />}
     </main>
+  );
+}
+
+function BomList({
+  data,
+  busy,
+  go,
+}: {
+  data: Extract<ViewData, { kind: 'bom_list' }>;
+  busy: boolean;
+  go: (tool: string, args: Record<string, unknown>) => unknown;
+}) {
+  const { page, query } = data;
+  const [q, setQ] = useState(query.q ?? '');
+  rememberList('bom_list', { ...query, page: page.page, pageSize: page.pageSize });
+  // No statuses sent = the server's default (released and draft).
+  const statuses: string[] = query.statuses?.length ? query.statuses : ['released', 'draft'];
+  const reload = (extra: Partial<BomListQuery>) =>
+    go('bom_list', { ...query, pageSize: page.pageSize, page: 1, ...extra });
+  return (
+    <>
+      <div className="header">
+        <div>
+          <h1 className="title">{t`BOM 목록`}</h1>
+          <p className="subtitle">{t`모품목별 BOM 리비전입니다. 행을 눌러 구성을 확인하세요.`}</p>
+        </div>
+      </div>
+      <FilterBar>
+        <form
+          className="row"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void reload({ q: q.trim() || undefined });
+          }}
+        >
+          <input
+            className="input search"
+            value={q}
+            placeholder={t`모품목 코드·이름`}
+            aria-label={t`검색어`}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          <button type="submit" className="btn" disabled={busy}>
+            {t`검색`}
+          </button>
+        </form>
+        <MultiSelect
+          label={t`상태`}
+          options={BOM_STATUSES.map((st) => ({ value: st, label: BOM_STATUS_LABELS[st] }))}
+          selected={statuses}
+          disabled={busy}
+          onChange={(values) =>
+            void reload({ statuses: values.length ? (values as BomStatus[]) : undefined })
+          }
+        />
+        <MultiSelect
+          label={t`BOM 유형`}
+          options={BOM_TYPES.map((bt) => ({ value: bt, label: BOM_TYPE_LABELS[bt] }))}
+          selected={query.bomType ? [query.bomType] : []}
+          disabled={busy}
+          onChange={(values) =>
+            void reload({ bomType: values.length === 1 ? (values[0] as BomType) : undefined })
+          }
+        />
+      </FilterBar>
+      {page.items.length === 0 ? (
+        <div className="empty">{t`조건에 맞는 BOM이 없습니다.`}</div>
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>{t`모품목`}</th>
+                <th>{t`BOM 유형`}</th>
+                <th>{t`리비전`}</th>
+                <th>{t`상태`}</th>
+                <th className="num">{t`라인 수`}</th>
+                <th>{t`확정일`}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {page.items.map((b) => (
+                <tr key={b.id} className="clickable" onClick={() => void go('bom_get', { bomId: b.id })}>
+                  <td>
+                    <strong>{b.item.name}</strong>
+                    <div className="mono">{b.item.code}</div>
+                  </td>
+                  <td>{b.bomTypeLabel}</td>
+                  <td className="mono">
+                    {b.revision}
+                    {b.ecoNo ? <span className="muted"> · {b.ecoNo}</span> : null}
+                  </td>
+                  <td>
+                    <Badge tone={STATUS_TONE[b.status]}>{b.statusLabel}</Badge>
+                  </td>
+                  <td className="num">{b.lineCount}</td>
+                  <td className="muted">{b.releasedAt ? formatDate(b.releasedAt) : '-'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <Pager
+        page={page.page}
+        shown={page.items.length}
+        pageSize={page.pageSize}
+        total={page.total}
+        busy={busy}
+        onPage={(n) => void go('bom_list', { ...query, pageSize: page.pageSize, page: n })}
+      />
+    </>
   );
 }
 
@@ -475,7 +643,13 @@ function Structure({
   );
 }
 
-function Explosion({ ex }: { ex: Extract<ViewData, { kind: 'bom_explosion' }>['explosion'] }) {
+function Explosion({
+  ex,
+  onOpen,
+}: {
+  ex: Extract<ViewData, { kind: 'bom_explosion' }>['explosion'];
+  onOpen: (itemId: string) => void;
+}) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const visible = ex.rows.filter((r) => ![...collapsed].some((p) => r.path.startsWith(`${p}.`)));
   return (
@@ -515,7 +689,19 @@ function Explosion({ ex }: { ex: Extract<ViewData, { kind: 'bom_explosion' }>['e
                     ) : (
                       <span style={{ display: 'inline-block', width: 22 }} />
                     )}
-                    <span className="mono">L{r.depth}</span> <strong>{r.component.name}</strong>{' '}
+                    <span className="mono">L{r.depth}</span>{' '}
+                    {r.expanded ? (
+                      <button
+                        type="button"
+                        className="link"
+                        title={t`하위 BOM 열기`}
+                        onClick={() => onOpen(r.component.id)}
+                      >
+                        <strong>{r.component.name}</strong>
+                      </button>
+                    ) : (
+                      <strong>{r.component.name}</strong>
+                    )}{' '}
                     <span className="mono">{r.component.code}</span>
                   </td>
                   <td className="num">

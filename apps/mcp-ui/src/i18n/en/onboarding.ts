@@ -97,4 +97,12 @@ export const en: Catalog = {
   '확인 대기': 'Awaiting verification',
   '{0}일 내 만료': 'Expiring in {0} days',
   '{0} {1} 반려 — 협력사에 사유가 메일로 안내됩니다': 'Reject {0} {1} — the supplier is e-mailed the reason',
+  초대일: 'Invited',
+  '초대를 다시 보냈습니다.': 'Invitation sent again.',
+  인증번호: 'Certificate no.',
+  발급기관: 'Issuer',
+  발급일: 'Issued',
+  업로드: 'Uploaded',
+  '만료 예정': 'Expiring',
+  '{0}일 이내': 'Within {0} days',
 };
