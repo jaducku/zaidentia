@@ -227,6 +227,14 @@ describeDb('BOM and AVL', () => {
     expect(boltAvl.entries).toHaveLength(1);
     expect(boltAvl.entries[0]).toMatchObject({ scope: 'category', usable: true });
 
+    // With no item, category or supplier: every entry, searchable and paged.
+    const all = await svc.avl.list({ page: 1, pageSize: 2 } as never);
+    expect(all.target).toEqual({ kind: 'all' });
+    expect(all.entries).toHaveLength(2);
+    expect(all.total).toBeGreaterThanOrEqual(4);
+    const byItem = await svc.avl.list({ q: it_.PCB!.code, page: 1, pageSize: 20 } as never);
+    expect(byItem.entries.map((e) => e.id)).toEqual([ep.id]);
+
     // A buyer without supplier:approve may not approve.
     const buyer = await makeActor(db, { permissions: ['supplier:read', 'supplier:write'] });
     await expect(svc.avl.changeStatus(ep.id, 'approved', 'x', buyer)).rejects.toThrow(/권한/);

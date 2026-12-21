@@ -3,6 +3,7 @@ import type { Catalog } from '@zaidentia/shared/i18n';
 /** English for the analytics view (spend, savings, delivery, quality, exchange rates). */
 export const en: Catalog = {
   '{0}원': '₩{0}',
+  '최신 {0}원 · {1}부터': 'Latest ₩{0} · from {1}',
   '목표 {0}{1}': 'Target {0}{1}',
   '✓ 목표 {0}{1} 달성': '✓ Target {0}{1} met',
   '! 목표 {0}{1} 미달': '! Below target {0}{1}',

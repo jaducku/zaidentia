@@ -3,7 +3,7 @@ import { AVL_STATUS_LABELS, AVL_STATUSES, type AvlStatus } from '@zaidentia/shar
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
-import { FilterBar, MultiSelect } from '../shared/filters.js';
+import { FilterBar, MultiSelect, SearchBox } from '../shared/filters.js';
 import { BackToList, rememberList } from '../shared/nav.js';
 import {
   Badge,
@@ -13,6 +13,7 @@ import {
   formatDate,
   Loading,
   Notice,
+  Pager,
   ReasonConfirm,
   Section,
   Tag,
@@ -44,12 +45,17 @@ interface Entry {
 type Target =
   | { kind: 'item'; item: { id: string; code: string; name: string } }
   | { kind: 'category'; category: { id: string; code: string; name: string } }
-  | { kind: 'supplier'; supplier: { id: string; code: string; name: string } };
+  | { kind: 'supplier'; supplier: { id: string; code: string; name: string } }
+  | { kind: 'all' };
 type ListData = {
   kind: 'avl_list';
   query: Record<string, unknown>;
   target: Target;
   entries: Entry[];
+  /** Paging of the whole-AVL list (target kind `all`). */
+  page?: number;
+  pageSize?: number;
+  total?: number;
   canEdit: boolean;
   canApprove: boolean;
 };
@@ -139,6 +145,7 @@ const validity = (e: Entry) =>
     : null;
 
 function targetTitle(target: Target) {
+  if (target.kind === 'all') return { title: t`AVL 전체`, sub: t`품목·품목군별 승인 협력사` };
   if (target.kind === 'item') return { title: target.item.name, sub: t`품목 ${target.item.code}` };
   if (target.kind === 'category')
     return { title: target.category.name, sub: t`품목군 ${target.category.code}` };
@@ -156,6 +163,7 @@ function AvlView() {
     danger?: boolean;
   } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [q, setQ] = useState('');
 
   if (connectError)
     return (
@@ -278,6 +286,8 @@ function AvlView() {
 
   rememberList('avl_list', data.query);
   const list = data;
+  const all = data.target.kind === 'all';
+  const showTarget = data.target.kind === 'supplier' || all;
 
   return (
     <main className="app">
@@ -291,27 +301,43 @@ function AvlView() {
           </div>
           <p className="subtitle mono">{sub}</p>
         </div>
+        {!all && (
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => void go('avl_list', {})}>
+            {t`AVL 전체`}
+          </Button>
+        )}
       </div>
       <FilterBar>
+        {all && (
+          <SearchBox
+            value={q}
+            onChange={setQ}
+            busy={busy}
+            placeholder={t`협력사·품목·품목군 검색`}
+            onSearch={(value) => void go('avl_list', { ...list.query, q: value || undefined, page: 1 })}
+          />
+        )}
         <MultiSelect
           label={t`AVL 상태`}
           options={AVL_STATUSES.map((st) => ({ value: st, label: AVL_STATUS_LABELS[st] }))}
           selected={Array.isArray(data.query.status) ? (data.query.status as string[]) : []}
           disabled={busy}
           onChange={(values) =>
-            void go('avl_list', { ...list.query, status: values.length ? values : undefined })
+            void go('avl_list', { ...list.query, status: values.length ? values : undefined, page: 1 })
           }
         />
       </FilterBar>
-      <div className="row">
-        <Badge tone={usable.length === 0 ? 'bad' : usable.length === 1 ? 'warn' : 'ok'}>
-          {t`사용 가능 ${usable.length}곳`}
-        </Badge>
-        {data.target.kind === 'item' && share > 0 && (
-          <Badge tone={share === 100 ? 'ok' : 'info'}>{t`배분 합계 ${share}%`}</Badge>
-        )}
-        <span className="muted">{t`사용 가능 = AVL 승인/조건부 + 협력사 승인 + 유효기간 내`}</span>
-      </div>
+      {!all && (
+        <div className="row">
+          <Badge tone={usable.length === 0 ? 'bad' : usable.length === 1 ? 'warn' : 'ok'}>
+            {t`사용 가능 ${usable.length}곳`}
+          </Badge>
+          {data.target.kind === 'item' && share > 0 && (
+            <Badge tone={share === 100 ? 'ok' : 'info'}>{t`배분 합계 ${share}%`}</Badge>
+          )}
+          <span className="muted">{t`사용 가능 = AVL 승인/조건부 + 협력사 승인 + 유효기간 내`}</span>
+        </div>
+      )}
       {confirm}
       {data.entries.length === 0 ? (
         <Empty>{t`등록된 AVL이 없습니다. 대화로 “○○ 협력사를 이 품목 AVL에 추가해줘”라고 요청하세요.`}</Empty>
@@ -320,7 +346,7 @@ function AvlView() {
           <TableHeader>
             <TableRow>
               <TableHead>{t`협력사`}</TableHead>
-              {data.target.kind === 'supplier' && <TableHead>{t`대상`}</TableHead>}
+              {showTarget && <TableHead>{t`대상`}</TableHead>}
               <TableHead>{t`AVL 상태`}</TableHead>
               <TableHead className="num">{t`우선순위`}</TableHead>
               <TableHead className="num">{t`배분`}</TableHead>
@@ -328,7 +354,7 @@ function AvlView() {
               <TableHead className="num">MOQ</TableHead>
               <TableHead>{t`협력사 품번`}</TableHead>
               <TableHead>{t`유효기간`}</TableHead>
-              {data.canEdit && <TableHead />}
+              {data.canEdit && !all && <TableHead />}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -350,11 +376,20 @@ function AvlView() {
               >
                 <TableCell>
                   <strong>{e.supplier.name}</strong>
-                  <div className="mono">{t`${e.supplier.code} · 협력사 ${e.supplier.statusLabel}`}</div>
+                  <div className="muted text-xs whitespace-nowrap">
+                    <span className="mono">{e.supplier.code}</span> · {t`협력사 ${e.supplier.statusLabel}`}
+                  </div>
                 </TableCell>
-                {data.target.kind === 'supplier' && (
+                {showTarget && (
                   <TableCell>
-                    {e.item ? `${e.item.code} ${e.item.name}` : t`품목군 ${e.category?.name}`}
+                    {e.item ? (
+                      <>
+                        {e.item.name}
+                        <div className="mono muted text-xs whitespace-nowrap">{e.item.code}</div>
+                      </>
+                    ) : (
+                      t`품목군 ${e.category?.name}`
+                    )}
                   </TableCell>
                 )}
                 <TableCell>
@@ -373,7 +408,7 @@ function AvlView() {
                 <TableCell className="num">{e.moq != null ? fmtQty(e.moq) : '-'}</TableCell>
                 <TableCell className="mono">{e.supplierPartNo ?? '-'}</TableCell>
                 <TableCell className="muted">{validity(e) ?? '-'}</TableCell>
-                {data.canEdit && (
+                {data.canEdit && !all && (
                   <TableCell>
                     <StatusActions
                       entry={e}
@@ -390,6 +425,15 @@ function AvlView() {
             ))}
           </TableBody>
         </Table>
+      )}
+      {all && data.page && data.pageSize && (
+        <Pager
+          page={data.page}
+          pageSize={data.pageSize}
+          total={data.total ?? data.entries.length}
+          busy={busy}
+          onPage={(p) => void go('avl_list', { ...list.query, page: p })}
+        />
       )}
     </main>
   );

@@ -12,7 +12,7 @@ import {
 import { createContext, StrictMode, useContext, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
-import { FilterBar, MultiSelect } from '../shared/filters.js';
+import { FilterBar, MultiSelect, SearchBox } from '../shared/filters.js';
 import { BackToList, rememberList } from '../shared/nav.js';
 import {
   Badge,
@@ -94,6 +94,16 @@ interface Financial {
   ratedBy: string | null;
   source: string | null;
   ratios: { debtRatio: number | null; currentRatio: number | null; operatingMargin: number | null };
+}
+/** One supplier in the financials list: its latest fiscal year, if any. */
+interface FinancialRow {
+  id: string;
+  supplier: Ref;
+  years: number;
+  latest: Financial | null;
+  financialScore: number | null;
+  level: Level | null;
+  levelLabel: string | null;
 }
 interface SingleSource {
   item: Ref & { uom: string };
@@ -297,6 +307,7 @@ type ViewData =
   | { kind: 'risk_single_source'; page: Page<SingleSource>; query: Query }
   | { kind: 'risk_event_list'; page: Page<RiskEvent>; query: Query }
   | { kind: 'risk_event'; event: RiskEvent; risk: RiskSummary | null }
+  | { kind: 'risk_financial_list'; page: Page<FinancialRow>; query: Query }
   | { kind: 'risk_financials'; supplier: Ref; financials: Financial[]; risk: RiskSummary | null }
   | { kind: 'esg_questionnaire_list'; questionnaires: Questionnaire[] }
   | { kind: 'esg_questionnaire'; questionnaire: Questionnaire }
@@ -424,6 +435,7 @@ function RiskApp() {
         {data.kind === 'risk_single_source' && <SingleSourceView data={data} view={view} />}
         {data.kind === 'risk_event_list' && <EventListView data={data} view={view} />}
         {data.kind === 'risk_event' && <EventResultView event={data.event} risk={data.risk} view={view} />}
+        {data.kind === 'risk_financial_list' && <FinancialListView data={data} view={view} />}
         {data.kind === 'risk_financials' && <FinancialsView data={data} view={view} />}
         {data.kind === 'esg_questionnaire_list' && (
           <QuestionnaireListView list={data.questionnaires} view={view} />
@@ -464,6 +476,7 @@ function Nav({
     ['risk_list', t`협력사 리스크`, {}],
     ['risk_event_list', t`이벤트`, { open: true }],
     ['risk_single_source', t`단일 공급원`, {}],
+    ['risk_financial_list', t`재무`, {}],
     ['esg_campaign_list', t`ESG 자가진단`, {}],
     ['esg_minerals_report', t`분쟁광물`, {}],
   ];
@@ -1021,6 +1034,115 @@ function FinancialTable({ rows }: { rows: Financial[] }) {
   );
 }
 
+function FinancialListView({
+  data,
+  view,
+}: {
+  data: Extract<ViewData, { kind: 'risk_financial_list' }>;
+  view: View;
+}) {
+  const { busy, go } = useRunner(view);
+  const { page, query } = data;
+  const [q, setQ] = useState(typeof query.q === 'string' ? query.q : '');
+  rememberList('risk_financial_list', query);
+  return (
+    <>
+      <div className="header">
+        <div>
+          <h1 className="title">{t`협력사 재무`}</h1>
+          <p className="subtitle">{t`협력사별 최근 회계연도 재무와 재무 리스크입니다. 금액 단위: 백만원.`}</p>
+        </div>
+        <Nav go={go} busy={busy} active="risk_financial_list" />
+      </div>
+      <FilterBar>
+        <SearchBox
+          value={q}
+          onChange={setQ}
+          busy={busy}
+          placeholder={t`협력사명·코드`}
+          onSearch={(value) => void go('risk_financial_list', { ...query, q: value || undefined, page: 1 })}
+        />
+        <MultiSelect
+          label={t`재무 정보`}
+          options={[
+            { value: 'registered', label: t`등록됨` },
+            { value: 'missing', label: t`미등록` },
+          ]}
+          selected={Array.isArray(query.coverage) ? (query.coverage as string[]) : []}
+          disabled={busy}
+          onChange={(v) =>
+            void go('risk_financial_list', { ...query, coverage: v.length ? v : undefined, page: 1 })
+          }
+        />
+      </FilterBar>
+      {page.items.length === 0 ? (
+        <Empty>{t`조건에 맞는 협력사가 없습니다.`}</Empty>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`협력사`}</TableHead>
+              <TableHead>{t`연도`}</TableHead>
+              <TableHead className="num">{t`매출`}</TableHead>
+              <TableHead className="num">{t`부채비율`}</TableHead>
+              <TableHead className="num">{t`유동비율`}</TableHead>
+              <TableHead>{t`신용등급`}</TableHead>
+              <TableHead>{t`재무 리스크`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {page.items.map((r) => (
+              <TableRow
+                key={r.id}
+                className="clickable"
+                onClick={() => void go('risk_financial_list', { supplier: r.supplier.id })}
+              >
+                <TableCell>
+                  <strong>{r.supplier.name}</strong>
+                  <div className="mono muted">{r.supplier.code}</div>
+                </TableCell>
+                <TableCell>
+                  {r.latest ? (
+                    <>
+                      {r.latest.fiscalYear}
+                      {r.years > 1 && <span className="muted">{t` 외 ${r.years - 1}개년`}</span>}
+                    </>
+                  ) : (
+                    <Badge tone="warn">{t`미등록`}</Badge>
+                  )}
+                </TableCell>
+                <TableCell className="num">{num(r.latest?.revenue)}</TableCell>
+                <TableCell className="num">
+                  {r.latest?.ratios.debtRatio != null ? `${num(r.latest.ratios.debtRatio, 1)}%` : '-'}
+                </TableCell>
+                <TableCell className="num">
+                  {r.latest?.ratios.currentRatio != null ? `${num(r.latest.ratios.currentRatio, 1)}%` : '-'}
+                </TableCell>
+                <TableCell>{r.latest?.creditRating ?? '-'}</TableCell>
+                <TableCell className="nowrap">
+                  {r.financialScore != null ? (
+                    <Badge tone={scoreTone(r.financialScore)}>{t`${num(r.financialScore)}점`}</Badge>
+                  ) : (
+                    <span className="muted">-</span>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      <Pager
+        page={page.page}
+        shown={page.items.length}
+        pageSize={page.pageSize}
+        total={page.total}
+        busy={busy}
+        onPage={(p) => void go('risk_financial_list', { ...query, page: p })}
+      />
+    </>
+  );
+}
+
 function FinancialsView({
   data,
   view,
@@ -1048,6 +1170,7 @@ function FinancialsView({
         >
           {t`리스크 보기`}
         </Button>
+        <BackToList go={go} busy={busy} tool="risk_financial_list" />
       </div>
       {data.financials.length ? (
         <FinancialTable rows={data.financials} />

@@ -4,6 +4,14 @@ import type { Catalog } from '@zaidentia/shared/i18n';
 export const en: Catalog = {
   이벤트: 'Events',
   '단일 공급원': 'Single source',
+  '협력사 재무': 'Supplier financials',
+  '협력사별 최근 회계연도 재무와 재무 리스크입니다. 금액 단위: 백만원.':
+    "Each supplier's latest fiscal year and financial risk. Amounts in KRW millions.",
+  협력사명·코드: 'Supplier name or code',
+  '재무 정보': 'Financials',
+  등록됨: 'Registered',
+  '재무 리스크': 'Financial risk',
+  ' 외 {0}개년': ' +{0} more years',
   'ESG 자가진단': 'ESG self-assessment',
   분쟁광물: 'Conflict minerals',
   '공급 리스크 현황': 'Supply risk overview',

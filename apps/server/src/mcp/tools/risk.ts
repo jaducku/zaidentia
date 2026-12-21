@@ -331,13 +331,28 @@ export const riskTools = [
   defineTool({
     name: 'risk_financial_list',
     title: '협력사 재무 정보',
-    description: '협력사의 연도별 재무 정보와 부채비율·유동비율·영업이익률·신용등급을 보여줍니다.',
+    description:
+      '협력사 재무 정보를 보여줍니다. 협력사를 생략하면 전체 협력사의 최근 회계연도 재무 목록(검색 q, 등록 여부 coverage, 페이지)을, 협력사를 주면 그 협력사의 연도별 재무와 부채비율·유동비율·영업이익률·신용등급을 보여줍니다.',
     permission: 'risk:read',
     input: riskFinancialListInput,
     annotations: READ,
     ui: { view: VIEW },
-    handler: async ({ supplier }, { services, actor }) => {
-      const r = await services.risk.listFinancials(supplier, actor);
+    handler: async (input, { services, actor }) => {
+      if (!input.supplier) {
+        const { supplier: _s, ...query } = input;
+        const page = await services.risk.listFinancialsAll(input, actor);
+        const lines = page.items.map(
+          (r) =>
+            `- ${r.supplier.name} (${r.supplier.code}) ${r.latest ? finLine(r.latest) : t`재무 정보 없음`}`,
+        );
+        return {
+          text: page.total
+            ? [t`협력사 재무 ${page.total}곳 (${page.page}쪽):`, ...lines].join('\n')
+            : t`조건에 맞는 협력사가 없습니다.`,
+          data: { kind: 'risk_financial_list', page, query },
+        };
+      }
+      const r = await services.risk.listFinancials(input.supplier, actor);
       return {
         text: r.financials.length
           ? t`${r.supplier.name} 재무:\n${r.financials.map((f) => `  ${finLine(f)}`).join('\n')}`

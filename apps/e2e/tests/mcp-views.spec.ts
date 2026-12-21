@@ -301,3 +301,48 @@ test('a price row opens the price detail instead of expanding in place', async (
   await expect(rows).toHaveCount(count);
   expect(host.errors).toEqual([]);
 });
+
+test('the AVL opens as the whole list without an item, and an entry returns to it', async ({ mcp, host }) => {
+  const result = await mcp.call('avl_list');
+  expect(result.isError).toBeFalsy();
+  const frame = await host.open('avl', result, 'light');
+  await expect(frame.locator('h1.title')).toHaveText('AVL 전체');
+  const rows = frame.locator('tbody tr');
+  await expect(rows.first()).toBeVisible();
+  const supplier = (await rows.first().locator('td strong').first().textContent())!.trim();
+  await rows.first().click();
+  await expect(frame.locator('h1.title')).toHaveText(supplier);
+  await frame.getByRole('button', { name: '목록' }).click();
+  await expect(frame.locator('h1.title')).toHaveText('AVL 전체');
+  expect(host.errors).toEqual([]);
+});
+
+test('supplier financials list every supplier, and a supplier returns to the list', async ({ mcp, host }) => {
+  const result = await mcp.call('risk_financial_list');
+  expect(result.isError).toBeFalsy();
+  const frame = await host.open('risk', result, 'light');
+  await expect(frame.locator('h1.title')).toHaveText('협력사 재무');
+  const rows = frame.locator('tbody tr');
+  await expect(rows.first()).toBeVisible();
+  const supplier = (await rows.first().locator('td strong').first().textContent())!.trim();
+  await rows.first().click();
+  await expect(frame.locator('h1.title')).toHaveText(`${supplier} 재무`);
+  await frame.getByRole('button', { name: '목록' }).click();
+  await expect(frame.locator('h1.title')).toHaveText('협력사 재무');
+  expect(host.errors).toEqual([]);
+});
+
+test('an exchange-rate currency opens its rate history and returns to the currencies', async ({
+  mcp,
+  host,
+}) => {
+  const result = await mcp.call('fx_rate_list');
+  const frame = await host.open('analytics', result, 'light');
+  const rows = frame.locator('tbody tr');
+  const code = (await rows.first().locator('td').first().textContent())!.trim();
+  await rows.first().click();
+  await expect(frame.locator('h1.title')).toContainText(code);
+  await frame.getByRole('button', { name: '목록' }).click();
+  await expect(frame.locator('h1.title')).toHaveText('환율');
+  expect(host.errors).toEqual([]);
+});

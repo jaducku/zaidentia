@@ -35,6 +35,7 @@ import {
   type RiskEventCreateInput,
   type RiskEventListInput,
   type RiskEventUpdateInput,
+  type RiskFinancialListInput,
   type RiskFinancialSetInput,
   type RiskLevel,
   type RiskListInput,
@@ -852,6 +853,68 @@ export class RiskService {
       supplier: { id: s.id, code: s.code, name: s.name },
       financials: rows.map(financialView),
       risk: await this.scoreOf(this.db, s.id),
+    };
+  }
+
+  /** Latest fiscal year of every scored supplier (or none yet), searchable and paged. */
+  async listFinancialsAll(input: RiskFinancialListInput, actor: Actor) {
+    requirePermission(actor, 'risk:read');
+    const latest = this.db
+      .select({
+        supplierId: supplierFinancials.supplierId,
+        year: sql<number>`max(${supplierFinancials.fiscalYear})`.as('year'),
+        years: sql<number>`count(*)::int`.as('years'),
+      })
+      .from(supplierFinancials)
+      .groupBy(supplierFinancials.supplierId)
+      .as('latest');
+    const where: SQL[] = [inArray(suppliers.status, [...SCORED_STATUSES])];
+    if (input.q) {
+      const q = `%${input.q}%`;
+      where.push(or(ilike(suppliers.name, q), ilike(suppliers.code, q))!);
+    }
+    const coverage = input.coverage ?? [];
+    if (coverage.length === 1)
+      where.push(
+        coverage[0] === 'registered' ? sql`${latest.year} is not null` : sql`${latest.year} is null`,
+      );
+    const cond = and(...where);
+    const [total] = await this.db
+      .select({ n: count() })
+      .from(suppliers)
+      .leftJoin(latest, eq(latest.supplierId, suppliers.id))
+      .where(cond);
+    const rows = await this.db
+      .select({
+        supplier: { id: suppliers.id, code: suppliers.code, name: suppliers.name },
+        years: latest.years,
+        fin: supplierFinancials,
+        score: supplierRiskScores,
+      })
+      .from(suppliers)
+      .leftJoin(latest, eq(latest.supplierId, suppliers.id))
+      .leftJoin(
+        supplierFinancials,
+        and(eq(supplierFinancials.supplierId, suppliers.id), eq(supplierFinancials.fiscalYear, latest.year)),
+      )
+      .leftJoin(supplierRiskScores, eq(supplierRiskScores.supplierId, suppliers.id))
+      .where(cond)
+      .orderBy(sql`${latest.year} is null`, asc(suppliers.name), asc(suppliers.id))
+      .limit(input.pageSize)
+      .offset((input.page - 1) * input.pageSize);
+    return {
+      items: rows.map((r) => ({
+        id: r.supplier.id,
+        supplier: r.supplier,
+        years: r.years ?? 0,
+        latest: r.fin ? financialView(r.fin) : null,
+        financialScore: r.score ? (r.score.dimensions.financial?.score ?? null) : null,
+        level: r.score?.level ?? null,
+        levelLabel: r.score ? RISK_LEVEL_LABELS[r.score.level] : null,
+      })),
+      page: input.page,
+      pageSize: input.pageSize,
+      total: total?.n ?? 0,
     };
   }
 

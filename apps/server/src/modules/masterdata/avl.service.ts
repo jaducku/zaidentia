@@ -8,7 +8,7 @@ import {
   type SupplierStatus,
 } from '@zaidentia/shared';
 import { t } from '@zaidentia/shared/i18n';
-import { and, eq, inArray, isNotNull, ne, type SQL, sql } from 'drizzle-orm';
+import { and, asc, count, eq, ilike, inArray, isNotNull, ne, or, type SQL, sql } from 'drizzle-orm';
 import { appendAudit } from '../../platform/audit.js';
 import { DomainError, invalidState, notFound } from '../../platform/errors.js';
 import { type Actor, requirePermission } from '../actor.js';
@@ -138,9 +138,16 @@ export class AvlService {
    * AVL of an item including entries inherited from its categories (an item-level entry of
    * the same supplier wins), or the entries of a category or a supplier.
    */
-  async list(input: AvlListInput): Promise<{ target: Record<string, unknown>; entries: AvlEntryView[] }> {
+  async list(input: AvlListInput): Promise<{
+    target: Record<string, unknown>;
+    entries: AvlEntryView[];
+    page?: number;
+    pageSize?: number;
+    total?: number;
+  }> {
     const statusFilter: SQL[] = input.status?.length ? [inArray(avlEntries.status, input.status)] : [];
     const itemId = await this.resolveItemId(input);
+    if (!itemId && !input.categoryId && !input.supplierId) return this.listAll(input, statusFilter);
     let entries: AvlEntryView[];
     let target: Record<string, unknown>;
     if (itemId) {
@@ -188,6 +195,49 @@ export class AvlService {
         a.supplier.name.localeCompare(b.supplier.name, 'ko'),
     );
     return { target, entries };
+  }
+
+  /** Every AVL entry (item and category level), searchable and paged: the list a detail opens from. */
+  private async listAll(input: AvlListInput, statusFilter: SQL[]) {
+    const where: SQL[] = [...statusFilter];
+    if (input.q) {
+      const q = `%${input.q}%`;
+      where.push(
+        or(
+          ilike(suppliers.name, q),
+          ilike(suppliers.code, q),
+          ilike(items.name, q),
+          ilike(items.code, q),
+          ilike(itemCategories.name, q),
+          ilike(itemCategories.code, q),
+        )!,
+      );
+    }
+    const cond = where.length ? and(...where) : undefined;
+    const [total] = await this.db
+      .select({ n: count() })
+      .from(avlEntries)
+      .innerJoin(suppliers, eq(suppliers.id, avlEntries.supplierId))
+      .leftJoin(items, eq(items.id, avlEntries.itemId))
+      .leftJoin(itemCategories, eq(itemCategories.id, avlEntries.categoryId))
+      .where(cond);
+    const rows = await this.select()
+      .where(cond)
+      .orderBy(
+        sql`coalesce(${items.code}, ${itemCategories.code})`,
+        asc(avlEntries.priority),
+        asc(suppliers.name),
+        asc(avlEntries.id),
+      )
+      .limit(input.pageSize)
+      .offset((input.page - 1) * input.pageSize);
+    return {
+      target: { kind: 'all' },
+      entries: rows.map((r) => this.toView(r)),
+      page: input.page,
+      pageSize: input.pageSize,
+      total: total?.n ?? 0,
+    };
   }
 
   async get(id: string, db: DbOrTx = this.db): Promise<AvlEntryView> {

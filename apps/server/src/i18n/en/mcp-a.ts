@@ -601,8 +601,8 @@ export const en: Catalog = {
   '작성중(draft) BOM 리비전을 삭제합니다 (화면 전용).': 'Deletes a draft BOM revision (screen only).',
   '작성중 BOM을 삭제했습니다.': 'Draft BOM deleted.',
   'AVL(승인 협력사) 조회': 'Approved vendor list (AVL)',
-  '품목·품목군·협력사 기준으로 승인 협력사 목록(AVL)을 조회합니다. 품목으로 조회하면 품목군에 등록된 협력사도 함께 보여줍니다. usable=true인 협력사만 발주·견적 대상으로 쓸 수 있습니다.':
-    "Looks up the approved vendor list (AVL) by item, category or supplier. Looking up by item also shows suppliers registered for the item's category. Only suppliers with usable=true may be used for POs and RFQs.",
+  '승인 협력사 목록(AVL)을 조회합니다. 인자 없이 부르면 전체 AVL 목록(검색 q, 상태, 페이지)을, 품목·품목군·협력사를 주면 그 대상의 AVL을 보여줍니다. 품목으로 조회하면 품목군에 등록된 협력사도 함께 보여줍니다. usable=true인 협력사만 발주·견적 대상으로 쓸 수 있습니다.':
+    "Looks up the approved vendor list (AVL). Called with no arguments it lists the whole AVL (search q, status, page); given an item, category or supplier it shows that target's AVL. Looking up by item also shows suppliers registered for the item's category. Only suppliers with usable=true may be used for POs and RFQs.",
   '- {0} ({1}) → {2} · {3}{4} · 우선순위 {5}{6}{7} id={8}':
     '- {0} ({1}) → {2} · {3}{4} · priority {5}{6}{7} id={8}',
   ' ✓사용가능': ' ✓usable',

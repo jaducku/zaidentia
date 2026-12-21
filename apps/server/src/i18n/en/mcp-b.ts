@@ -77,8 +77,11 @@ export const en: Catalog = {
   '리스크 이벤트를 종결하고 리스크 점수를 다시 계산합니다. 화면에서 실행합니다.':
     'Closes a risk event and recalculates the risk score. Run from the view.',
   '협력사 재무 정보': 'Supplier financials',
-  '협력사의 연도별 재무 정보와 부채비율·유동비율·영업이익률·신용등급을 보여줍니다.':
-    "Shows a supplier's financials by year with debt ratio, current ratio, operating margin and credit rating.",
+  '협력사 재무 정보를 보여줍니다. 협력사를 생략하면 전체 협력사의 최근 회계연도 재무 목록(검색 q, 등록 여부 coverage, 페이지)을, 협력사를 주면 그 협력사의 연도별 재무와 부채비율·유동비율·영업이익률·신용등급을 보여줍니다.':
+    "Shows supplier financials. Without a supplier it lists every supplier's latest fiscal year (search q, coverage, page); given a supplier it shows that supplier's financials by year with debt ratio, current ratio, operating margin and credit rating.",
+  '재무 정보 없음': 'no financials',
+  '협력사 재무 {0}곳 ({1}쪽):': 'Supplier financials, {0} suppliers (page {1}):',
+  '조건에 맞는 협력사가 없습니다.': 'No suppliers match.',
   '{0} 재무:\n{1}': '{0} financials:\n{1}',
   '{0}의 재무 정보가 없습니다. 감사보고서·DART 수치를 알려주시면 등록합니다 (risk_financial_set).':
     'No financial data for {0}. Provide figures from audit reports or DART and they will be recorded (risk_financial_set).',
