@@ -240,7 +240,7 @@ export const qualityTools = [
     name: 'inspection_list',
     title: '수입검사 로트',
     description:
-      '입고 시 자동으로 만들어진 수입검사 로트를 보여줍니다. statuses=["pending"]면 검사 대기만 (오래된 순). 검사 기준이 있는 품목만 로트가 생깁니다.',
+      '입고 시 자동으로 만들어진 수입검사 로트 전체 목록입니다. 모든 조건은 선택이며, 조건 없이 부르면 전체 협력사의 로트를 보여줍니다 — 협력사를 묻지 말고 먼저 전체를 보여주세요. statuses=["pending"]면 검사 대기만 (오래된 순). q로 로트번호·LOT·협력사·품목 검색, supplier·item·from·to로 좁힙니다. 로트 한 건의 세부 현황은 inspection_get. 검사 기준이 있는 품목만 로트가 생깁니다.',
     permission: 'quality:read',
     input: inspectionListInput,
     annotations: READ,
@@ -259,7 +259,8 @@ export const qualityTools = [
   defineTool({
     name: 'inspection_get',
     title: '검사 로트 보기',
-    description: '검사 로트의 샘플링 계획, 검사 항목, 결과를 보여줍니다.',
+    description:
+      '검사 로트 한 건의 세부 현황(샘플링 계획, 검사 항목, 항목별 결과, 판정, 부적합)을 보여줍니다. lotId에 id 또는 로트번호(IL-2026-00001)를 줍니다.',
     permission: 'quality:read',
     input: inspectionRefInput,
     annotations: READ,

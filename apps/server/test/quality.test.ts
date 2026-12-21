@@ -179,6 +179,24 @@ describeDb('Supplier quality: incoming inspection, NCR/8D, PPAP', () => {
     const shfLot = pending.items.find((l) => l.item.id === item.SHF!.id)!;
     expect(shfLot.sampling).toMatchObject({ mode: 'fixed', sampleSize: 5, accept: 0 });
 
+    // The list needs no supplier: free-text search finds lots by lot number, LOT or item, and a lot
+    // opens by its number as well as its id.
+    const all = await svc.quality.listLots({ page: 1, pageSize: 100 } as never, inspector);
+    expect(all.total).toBeGreaterThanOrEqual(2);
+    const byLotNo = await svc.quality.listLots(
+      { q: 'h-01', poId: po.id, page: 1, pageSize: 20 } as never,
+      inspector,
+    );
+    expect(byLotNo.items.map((l) => l.id)).toEqual([hsgLot.id]);
+    const byItem = await svc.quality.listLots(
+      { q: item.SHF!.code, poId: po.id, page: 1, pageSize: 20 } as never,
+      inspector,
+    );
+    expect(byItem.items.map((l) => l.id)).toEqual([shfLot.id]);
+    const byCode = await svc.quality.listLots({ q: hsgLot.code, page: 1, pageSize: 20 } as never, inspector);
+    expect(byCode.items.map((l) => l.id)).toEqual([hsgLot.id]);
+    expect((await svc.quality.getLot(hsgLot.code.toLowerCase(), inspector)).id).toBe(hsgLot.id);
+
     // Shaft passes (generic attribute key when the plan has no characteristics).
     await expect(
       svc.quality.recordInspection(

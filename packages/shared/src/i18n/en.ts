@@ -657,6 +657,9 @@ export const en: Catalog = {
     '{0}: measured characteristics need an upper or lower limit.',
   '로트 크기 (입고 수량)': 'Lot size (received quantity)',
   '입고일 시작': 'Receipt date from',
+  '로트번호·LOT·협력사명/코드·품목 코드/이름 검색':
+    'Search lot number, LOT, supplier name/code, item code/name',
+  '검사 로트 id(uuid) 또는 로트번호(IL-2026-00001)': 'Inspection lot id (uuid) or lot number (IL-2026-00001)',
   '입고일 끝': 'Receipt date to',
   '종결·취소되지 않은 것만': 'Only those not closed or cancelled',
   '협력사 귀책 비용 청구액': 'Amount charged back to the supplier',

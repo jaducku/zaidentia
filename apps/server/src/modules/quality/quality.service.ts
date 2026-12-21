@@ -417,6 +417,17 @@ export class QualityService {
       filters.push(eq(inspectionLots.supplierId, (await this.supplierRow(this.db, input.supplier)).id));
     if (input.item) filters.push(eq(inspectionLots.itemId, (await this.itemRow(this.db, input.item)).id));
     if (input.poId) filters.push(eq(inspectionLots.poId, input.poId));
+    if (input.q) {
+      const like = `%${input.q}%`;
+      filters.push(
+        or(
+          ilike(inspectionLots.code, like),
+          ilike(inspectionLots.lotNo, like),
+          sql`exists (select 1 from ${suppliers} s where s.id = ${inspectionLots.supplierId} and (s.name ilike ${like} or s.code ilike ${like}))`,
+          sql`exists (select 1 from ${items} i where i.id = ${inspectionLots.itemId} and (i.code ilike ${like} or i.name ilike ${like}))`,
+        )!,
+      );
+    }
     if (input.from) filters.push(sql`${inspectionLots.receivedOn} >= ${input.from}`);
     if (input.to) filters.push(sql`${inspectionLots.receivedOn} <= ${input.to}`);
     const where = filters.length ? and(...filters) : undefined;
@@ -2341,9 +2352,18 @@ export class QualityService {
       .where(inArray(correctiveActions.id, ids));
   }
 
-  private async lotRow(db: DbOrTx, id: string) {
-    const [r] = await db.select().from(inspectionLots).where(eq(inspectionLots.id, id)).limit(1);
-    if (!r) throw notFound(t`검사 로트`, id);
+  /** Looks a lot up by id or by its code (IL-2026-00001). */
+  private async lotRow(db: DbOrTx, ref: string) {
+    const [r] = await db
+      .select()
+      .from(inspectionLots)
+      .where(
+        /^[0-9a-f-]{36}$/i.test(ref)
+          ? eq(inspectionLots.id, ref)
+          : eq(inspectionLots.code, ref.toUpperCase()),
+      )
+      .limit(1);
+    if (!r) throw notFound(t`검사 로트`, ref);
     return r;
   }
 
