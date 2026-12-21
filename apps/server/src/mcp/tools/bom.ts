@@ -83,7 +83,7 @@ export const bomTools = [
     name: 'bom_get',
     title: 'BOM 조회',
     description:
-      '품목의 BOM(한 단계 구성)을 조회합니다. 리비전을 생략하면 확정본, 없으면 작성중인 최신본을 보여줍니다. 리비전 목록도 함께 반환합니다.',
+      'BOM 한 건(한 모품목의 한 단계 구성)을 조회합니다. 리비전을 생략하면 확정본, 없으면 작성중인 최신본을 보여줍니다. 리비전 목록도 함께 반환합니다. 여러 BOM을 보려면 bom_list를 쓰고, 이 도구를 반복 호출하지 마세요.',
     permission: 'bom:read',
     input: bomRefInput,
     annotations: READ,

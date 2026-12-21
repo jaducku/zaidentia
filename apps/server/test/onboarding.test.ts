@@ -275,10 +275,9 @@ describeHttp('supplier onboarding: invite → self-registration → application 
     const url = new URL(signFileLink(ctx.keys.fileLink, 'http://localhost:3000', lic.body.file.id));
     const signed = await app.inject({ method: 'GET', url: `${url.pathname}${url.search}` });
     expect(signed.statusCode).toBe(200);
-    const bad = await app.inject({
-      method: 'GET',
-      url: `${url.pathname}${url.search.replace(/sig=./, 'sig=A')}`,
-    });
+    // Change the signature's first character to a different one (a fixed 'A' is a no-op when it already starts with A).
+    const tampered = url.search.replace(/sig=(.)/, (_m, c: string) => `sig=${c === 'A' ? 'B' : 'A'}`);
+    const bad = await app.inject({ method: 'GET', url: `${url.pathname}${tampered}` });
     expect(bad.statusCode).toBe(403);
 
     // Return for correction, supplier resubmits, then documents verified and approved.

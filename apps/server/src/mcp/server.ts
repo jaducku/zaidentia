@@ -21,6 +21,7 @@ import { VIEW_NAMES, viewUri } from './views.js';
 
 export const SERVER_INSTRUCTIONS = msg(`Zaidentia SRM (제조업 협력사 관리) 서버입니다.
 - 업무 데이터는 항상 도구로 조회하고 추측하지 마세요.
+- 여러 건(목록)을 보여 달라는 요청에는 목록 도구(bom_list, supplier_search, item_search, po_list, *_list 등)를 한 번 호출하세요. 목록 화면에서 사용자가 행을 눌러 세부로 들어갑니다. 단건 조회 도구(*_get)를 여러 번 불러 목록을 만들지 마세요.
 - 신규 협력사 등록 전에는 supplier_check_duplicates, 신규 품목 등록 전에는 item_search로 중복을 확인하세요.
 - BOM은 작성중(draft)일 때만 수정할 수 있습니다. 확정본을 바꾸려면 bom_revise로 새 리비전을 만드세요. 소싱 리스크는 bom_sourcing_coverage로 확인합니다.
 - AVL에서 usable=true인 협력사만 견적·발주 대상으로 제안하세요.
