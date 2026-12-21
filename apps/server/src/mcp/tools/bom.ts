@@ -292,7 +292,7 @@ export const avlTools = [
     name: 'avl_list',
     title: 'AVL(승인 협력사) 조회',
     description:
-      '품목·품목군·협력사 기준으로 승인 협력사 목록(AVL)을 조회합니다. 품목으로 조회하면 품목군에 등록된 협력사도 함께 보여줍니다. usable=true인 협력사만 발주·견적 대상으로 쓸 수 있습니다.',
+      '승인 협력사 목록(AVL)을 조회합니다. 인자 없이 부르면 전체 AVL 목록(검색 q, 상태, 페이지)을, 품목·품목군·협력사를 주면 그 대상의 AVL을 보여줍니다. 품목으로 조회하면 품목군에 등록된 협력사도 함께 보여줍니다. usable=true인 협력사만 발주·견적 대상으로 쓸 수 있습니다.',
     permission: 'supplier:read',
     input: avlListInput,
     annotations: READ,
@@ -307,7 +307,7 @@ export const avlTools = [
         );
       return {
         text: res.entries.length
-          ? [t`AVL ${res.entries.length}건:`, ...lines].join('\n')
+          ? [t`AVL ${res.total ?? res.entries.length}건:`, ...lines].join('\n')
           : t`등록된 AVL이 없습니다.`,
         data: {
           kind: 'avl_list',

@@ -3,10 +3,10 @@ import { createContext, StrictMode, useContext, useEffect, useRef, useState } fr
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
 import { MultiSelect } from '../shared/filters.js';
-import { openInOwnView } from '../shared/nav.js';
+import { BackToList, openInOwnView, rememberList } from '../shared/nav.js';
 import { Badge, Empty, Kpi, Kpis, Loading, Notice, Section, Tag } from '../shared/ui.js';
 import '../shared/styles.css';
-import { X } from 'lucide-react';
+import { ArrowLeft, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input, NativeSelect } from '@/components/ui/input';
@@ -422,7 +422,7 @@ function AnalyticsApp() {
         {data.kind === 'delivery' && <DeliveryView d={data.delivery} view={view} />}
         {data.kind === 'quality' && <QualityView q={data.quality} view={view} />}
         {data.kind === 'supplier' && <SupplierView s={data.supplier} view={view} />}
-        {data.kind === 'fx' && <FxView key={data.fx.rates.length} fx={data.fx} view={view} />}
+        {data.kind === 'fx' && <FxView fx={data.fx} view={view} />}
       </main>
     </NoticeContext.Provider>
   );
@@ -1489,20 +1489,13 @@ function DeliveryTable({
       </TableHeader>
       <TableBody>
         {rows.map((r) => (
-          <TableRow key={r.key}>
+          <TableRow
+            key={r.key}
+            className={by === 'supplier' && onSupplier ? 'clickable' : undefined}
+            onClick={by === 'supplier' && onSupplier && !busy ? () => onSupplier(r.key) : undefined}
+          >
             <TableCell>
-              {by === 'supplier' && onSupplier ? (
-                <Button
-                  variant="link"
-                  className="h-auto p-0 text-left whitespace-normal"
-                  disabled={busy}
-                  onClick={() => onSupplier(r.key)}
-                >
-                  {r.name}
-                </Button>
-              ) : (
-                r.name
-              )}
+              {by === 'supplier' && onSupplier ? <strong>{r.name}</strong> : r.name}
               {r.code && <div className="mono">{r.code}</div>}
             </TableCell>
             <TableCell className="num">{pct(r.otd)}</TableCell>
@@ -1571,6 +1564,12 @@ function DeliveryView({ d, view }: { d: Delivery; view: View }) {
       ...filterArgs(d.filters),
       ...extra,
     });
+  rememberList('analytics_delivery', {
+    from: d.period.from,
+    to: d.period.to,
+    by: d.by,
+    ...filterArgs(d.filters),
+  });
   const tot = d.totals;
   return (
     <>
@@ -1659,20 +1658,13 @@ function QualityTable({
       </TableHeader>
       <TableBody>
         {rows.map((r) => (
-          <TableRow key={r.key}>
+          <TableRow
+            key={r.key}
+            className={by === 'supplier' && onSupplier ? 'clickable' : undefined}
+            onClick={by === 'supplier' && onSupplier && !busy ? () => onSupplier(r.key) : undefined}
+          >
             <TableCell>
-              {by === 'supplier' && onSupplier ? (
-                <Button
-                  variant="link"
-                  className="h-auto p-0 text-left whitespace-normal"
-                  disabled={busy}
-                  onClick={() => onSupplier(r.key)}
-                >
-                  {r.name}
-                </Button>
-              ) : (
-                r.name
-              )}
+              {by === 'supplier' && onSupplier ? <strong>{r.name}</strong> : r.name}
               {r.code && <div className="mono">{r.code}</div>}
             </TableCell>
             <TableCell className="num">{num(r.ppm)}</TableCell>
@@ -1706,6 +1698,12 @@ function QualityView({ q, view }: { q: Quality; view: View }) {
       ...filterArgs(q.filters),
       ...extra,
     });
+  rememberList('analytics_quality', {
+    from: q.period.from,
+    to: q.period.to,
+    by: q.by,
+    ...filterArgs(q.filters),
+  });
   const tot = q.totals;
   const maxDefect = Math.max(1, ...q.defectTypes.map((d) => d.count));
   return (
@@ -1801,7 +1799,10 @@ function SupplierView({ s, view }: { s: SupplierReport; view: View }) {
             {s.supplier.grade ? t` · 등급 ${s.supplier.grade}` : ''}
           </p>
         </div>
-        <Nav go={go} busy={busy} active="analytics_supplier" period={s.period} spend={s.can.spend} />
+        <div className="flex flex-wrap items-center gap-2">
+          <BackToList go={go} busy={busy} tool="analytics_delivery" args={{ ...p, by: 'supplier' }} />
+          <Nav go={go} busy={busy} active="analytics_supplier" period={s.period} spend={s.can.spend} />
+        </div>
       </div>
       <PeriodBar
         period={s.period}
@@ -1897,6 +1898,15 @@ function FxView({ fx, view }: { fx: Fx; view: View }) {
   const [rateText, setRateText] = useState('');
   const [source, setSource] = useState('');
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  /** The currency whose detail (rate history) is open; null: the currency list. */
+  const [picked, setPicked] = useState<string | null>(null);
+  const pickedCurrency = picked ? fx.currencies.find((c) => c.code === picked) : undefined;
+  const history = picked ? fx.rates.filter((r) => r.currency === picked) : [];
+  const open = (code: string | null) => {
+    setPicked(code);
+    setConfirmId(null);
+    if (code) setCurrency(code);
+  };
   const rateValue = Number(rateText.replaceAll(',', ''));
   const valid = currency && validFrom && rateText && Number.isFinite(rateValue) && rateValue > 0;
   const missing = fx.currencies.filter((c) => c.missing);
@@ -1904,12 +1914,27 @@ function FxView({ fx, view }: { fx: Fx; view: View }) {
     <>
       <div className="header">
         <div>
-          <h1 className="title">{t`환율`}</h1>
-          <p className="subtitle">{t`분석용 환율 (1 단위당 원화) · 발주일·입고일에 유효한 환율로 환산`}</p>
+          <h1 className="title">
+            {pickedCurrency ? `${pickedCurrency.code} ${pickedCurrency.name}` : t`환율`}
+          </h1>
+          <p className="subtitle">
+            {pickedCurrency
+              ? pickedCurrency.latest
+                ? t`최신 ${num(pickedCurrency.latest.rate, 4)}원 · ${pickedCurrency.latest.validFrom}부터`
+                : t`등록된 환율이 없습니다.`
+              : t`분석용 환율 (1 단위당 원화) · 발주일·입고일에 유효한 환율로 환산`}
+          </p>
         </div>
-        <Nav go={go} busy={busy} active="fx_rate_list" />
+        {picked ? (
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => open(null)}>
+            <ArrowLeft />
+            {t`목록`}
+          </Button>
+        ) : (
+          <Nav go={go} busy={busy} active="fx_rate_list" />
+        )}
       </div>
-      {missing.length > 0 && (
+      {!picked && missing.length > 0 && (
         <Notice tone="error">
           {t`발주에 쓰였지만 환율이 없는 통화: ${missing.map((c) => c.code).join(', ')} — 이 통화의 금액은 지출·절감 합계에서 빠집니다.`}
         </Notice>
@@ -1917,7 +1942,7 @@ function FxView({ fx, view }: { fx: Fx; view: View }) {
       <Section title={t`환율 등록`}>
         <div className="row">
           <NativeSelect
-            className="w-auto [&>select]:h-8"
+            className={picked ? 'hidden' : 'w-auto [&>select]:h-8'}
             aria-label={t`통화`}
             value={currency}
             disabled={busy}
@@ -1930,14 +1955,14 @@ function FxView({ fx, view }: { fx: Fx; view: View }) {
             ))}
           </NativeSelect>
           <Input
-            className="h-8"
+            className="h-8 w-auto"
             type="date"
             aria-label={t`적용 시작일`}
             value={validFrom}
             onChange={(e) => setValidFrom(e.target.value)}
           />
           <Input
-            className="h-8"
+            className="h-8 w-36"
             inputMode="decimal"
             aria-label={t`1 단위당 원화`}
             placeholder={t`1 단위당 원화`}
@@ -1945,7 +1970,7 @@ function FxView({ fx, view }: { fx: Fx; view: View }) {
             onChange={(e) => setRateText(e.target.value)}
           />
           <Input
-            className="h-8"
+            className="h-8 w-auto min-w-0 flex-1"
             aria-label={t`출처`}
             placeholder={t`출처 (선택)`}
             value={source}
@@ -1962,6 +1987,8 @@ function FxView({ fx, view }: { fx: Fx; view: View }) {
                 source: source.trim() || null,
               });
               if (next) {
+                setRateText('');
+                setSource('');
                 setNotice(t`${currency} ${num(rateValue, 4)}원 (${validFrom}부터) 등록했습니다.`);
                 await view.informModel(
                   t`사용자가 환율을 등록했습니다: ${currency} ${rateValue}원, ${validFrom}부터.`,
@@ -1974,86 +2001,95 @@ function FxView({ fx, view }: { fx: Fx; view: View }) {
         </div>
         <p className="muted">{t`같은 통화·적용일이 있으면 덮어씁니다. 다음 적용일 전까지 유효합니다.`}</p>
       </Section>
-      <Section title={t`통화별 최신 환율`}>
-        <Table className="plain wrap-rows" frameClassName={PLAIN_FRAME}>
-          <TableBody>
-            {fx.currencies.map((c) => (
-              <TableRow key={c.code}>
-                <TableCell className="mono">{c.code}</TableCell>
-                <TableCell>{c.name}</TableCell>
-                <TableCell className="num">{c.latest ? t`${num(c.latest.rate, 4)}원` : '-'}</TableCell>
-                <TableCell className="muted">{c.latest ? t`${c.latest.validFrom}부터` : ''}</TableCell>
-                <TableCell>
-                  {c.missing ? (
-                    <Badge tone="bad">{t`! 환율 없음 · 발주 사용 중`}</Badge>
-                  ) : c.usedInOrders ? (
-                    <Badge tone="ok">{t`발주 사용 중`}</Badge>
-                  ) : null}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </Section>
-      <Section title={t`등록 이력`}>
-        {fx.rates.length === 0 ? (
-          <Empty>{t`등록된 환율이 없습니다.`}</Empty>
-        ) : (
-          <Table className="plain" frameClassName={PLAIN_FRAME}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t`통화`}</TableHead>
-                <TableHead>{t`적용일`}</TableHead>
-                <TableHead className="num">{t`환율`}</TableHead>
-                <TableHead>{t`출처`}</TableHead>
-                <TableHead>{tx('by')`등록`}</TableHead>
-                <TableHead />
-              </TableRow>
-            </TableHeader>
+      {!picked && (
+        <Section title={t`통화별 최신 환율`}>
+          <Table className="plain wrap-rows" frameClassName={PLAIN_FRAME}>
             <TableBody>
-              {fx.rates.map((r) => (
-                <TableRow key={r.id}>
-                  <TableCell className="mono">{r.currency}</TableCell>
-                  <TableCell>{r.validFrom}</TableCell>
-                  <TableCell className="num">{num(r.rate, 4)}</TableCell>
-                  <TableCell>{r.source ?? '-'}</TableCell>
-                  <TableCell className="muted">{r.createdBy ?? '-'}</TableCell>
-                  <TableCell className="nowrap">
-                    {confirmId === r.id ? (
-                      <span className="row">
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          disabled={busy}
-                          onClick={async () => {
-                            const next = await go('fx_rate_delete', { id: r.id });
-                            setConfirmId(null);
-                            if (next) {
-                              setNotice(t`${r.currency} ${r.validFrom} 환율을 삭제했습니다.`);
-                              await view.informModel(
-                                t`사용자가 환율 ${r.currency} ${r.validFrom}을 삭제했습니다.`,
-                              );
-                            }
-                          }}
-                        >
-                          {t`삭제 확인`}
-                        </Button>
-                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirmId(null)}>
-                          {tx('verb')`취소`}
-                        </Button>
-                      </span>
-                    ) : (
-                      <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirmId(r.id)}>
-                        {t`삭제`}
-                      </Button>
-                    )}
+              {fx.currencies.map((c) => (
+                <TableRow key={c.code} className="clickable" onClick={() => !busy && open(c.code)}>
+                  <TableCell className="mono">{c.code}</TableCell>
+                  <TableCell>{c.name}</TableCell>
+                  <TableCell className="num">{c.latest ? t`${num(c.latest.rate, 4)}원` : '-'}</TableCell>
+                  <TableCell className="muted">{c.latest ? t`${c.latest.validFrom}부터` : ''}</TableCell>
+                  <TableCell>
+                    {c.missing ? (
+                      <Badge tone="bad">{t`! 환율 없음 · 발주 사용 중`}</Badge>
+                    ) : c.usedInOrders ? (
+                      <Badge tone="ok">{t`발주 사용 중`}</Badge>
+                    ) : null}
                   </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-        )}
-      </Section>
+        </Section>
+      )}
+      {picked && (
+        <Section title={t`등록 이력`}>
+          {history.length === 0 ? (
+            <Empty>{t`등록된 환율이 없습니다.`}</Empty>
+          ) : (
+            <Table className="plain" frameClassName={PLAIN_FRAME}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t`통화`}</TableHead>
+                  <TableHead>{t`적용일`}</TableHead>
+                  <TableHead className="num">{t`환율`}</TableHead>
+                  <TableHead>{t`출처`}</TableHead>
+                  <TableHead>{tx('by')`등록`}</TableHead>
+                  <TableHead />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {history.map((r) => (
+                  <TableRow key={r.id}>
+                    <TableCell className="mono">{r.currency}</TableCell>
+                    <TableCell>{r.validFrom}</TableCell>
+                    <TableCell className="num">{num(r.rate, 4)}</TableCell>
+                    <TableCell>{r.source ?? '-'}</TableCell>
+                    <TableCell className="muted">{r.createdBy ?? '-'}</TableCell>
+                    <TableCell className="nowrap">
+                      {confirmId === r.id ? (
+                        <span className="row">
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            disabled={busy}
+                            onClick={async () => {
+                              const next = await go('fx_rate_delete', { id: r.id });
+                              setConfirmId(null);
+                              if (next) {
+                                setNotice(t`${r.currency} ${r.validFrom} 환율을 삭제했습니다.`);
+                                await view.informModel(
+                                  t`사용자가 환율 ${r.currency} ${r.validFrom}을 삭제했습니다.`,
+                                );
+                              }
+                            }}
+                          >
+                            {t`삭제 확인`}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => setConfirmId(null)}
+                          >
+                            {tx('verb')`취소`}
+                          </Button>
+                        </span>
+                      ) : (
+                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirmId(r.id)}>
+                          {t`삭제`}
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </Section>
+      )}
     </>
   );
 }

@@ -130,16 +130,14 @@ export const avlUpsertInput = z
   );
 export type AvlUpsertInput = z.infer<typeof avlUpsertInput>;
 
-export const avlListInput = z
-  .object({
-    itemId: z.uuid().optional(),
-    itemCode: z.string().trim().max(60).optional(),
-    categoryId: z.uuid().optional(),
-    supplierId: z.uuid().optional(),
-    status: z.array(avlStatusSchema).optional(),
-  })
-  .refine(
-    (v) => !!(v.itemId || v.itemCode || v.categoryId || v.supplierId),
-    '품목, 품목군, 협력사 중 하나로 조회하세요',
-  );
+export const avlListInput = z.object({
+  itemId: z.uuid().optional(),
+  itemCode: z.string().trim().max(60).optional(),
+  categoryId: z.uuid().optional(),
+  supplierId: z.uuid().optional(),
+  status: z.array(avlStatusSchema).optional(),
+  q: z.string().trim().max(100).optional().describe('전체 목록에서 협력사·품목·품목군 이름/코드 검색'),
+  page: z.number().int().min(1).default(1).describe('전체 목록의 페이지'),
+  pageSize: z.number().int().min(1).max(100).default(20),
+});
 export type AvlListInput = z.infer<typeof avlListInput>;

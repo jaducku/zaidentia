@@ -220,6 +220,16 @@ describeDb('Supplier risk and ESG', () => {
     // Weighted average of financial 88, supply 40, events 0 is 50, but never below 88 − 15.
     expect(fin.risk).toMatchObject({ score: 73, level: 'high' });
 
+    // The financials list shows every scored supplier with its latest fiscal year.
+    const all = await svc.risk.listFinancialsAll({ q: sup.code, page: 1, pageSize: 20 } as never, buyer);
+    expect(all.total).toBe(1);
+    expect(all.items[0]).toMatchObject({ years: 2, financialScore: 88, latest: { fiscalYear: 2025 } });
+    const missing = await svc.risk.listFinancialsAll(
+      { q: sup.code, coverage: ['missing'], page: 1, pageSize: 20 } as never,
+      buyer,
+    );
+    expect(missing.total).toBe(0);
+
     // A critical event; then closing it brings the events dimension back to 0.
     const ev = await svc.risk.createEvent(
       {

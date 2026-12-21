@@ -104,7 +104,18 @@ export const riskFinancialSetInput = z.object({
   note: text(1000),
 });
 export type RiskFinancialSetInput = z.infer<typeof riskFinancialSetInput>;
-export const riskFinancialListInput = z.object({ supplier: supplierRef });
+export const FINANCIAL_COVERAGES = ['registered', 'missing'] as const;
+export const riskFinancialListInput = z.object({
+  supplier: supplierRef.optional().describe('생략하면 전체 협력사의 최근 재무 목록'),
+  q: z.string().trim().max(100).optional().describe('협력사명·코드 검색 (전체 목록)'),
+  coverage: z
+    .array(z.enum(FINANCIAL_COVERAGES))
+    .max(2)
+    .optional()
+    .describe('registered: 재무 정보 있음, missing: 없음 (전체 목록)'),
+  ...page,
+});
+export type RiskFinancialListInput = z.infer<typeof riskFinancialListInput>;
 
 // ================================================================ ESG questionnaires
 
