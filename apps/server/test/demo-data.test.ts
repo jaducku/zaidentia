@@ -22,8 +22,9 @@ describeDb('IT hardware demo dataset', () => {
       const one = async (query: ReturnType<typeof sql>) =>
         Number(((await scoped.execute(query)) as unknown as Array<{ n: number }>)[0]!.n);
 
-      // A fresh install (the cascade empties the libraries too, so they are seeded again).
-      await scoped.execute(sql`truncate suppliers, items cascade`);
+      // A fresh install (the cascade empties the libraries too, so they are seeded again), with no
+      // mail left queued by earlier test files.
+      await scoped.execute(sql`truncate suppliers, items, outbound_messages cascade`);
       await bootstrap(scoped, { INITIAL_ADMIN_EMAIL: undefined, INITIAL_ADMIN_NAME: '관리자' }, logger);
       // Without the base demo there is nothing to extend.
       expect(await seedItHardwareDemo(scoped, logger, defaultServiceOptions())).toBe(false);
@@ -90,7 +91,8 @@ describeDb('IT hardware demo dataset', () => {
       db.transaction(async (tx) => {
         const scoped = tx as unknown as Db;
         await scoped.execute(
-          sql`truncate suppliers, items, item_categories, currencies, uoms, payment_terms, approval_policies cascade`,
+          // Logs too: earlier test files leave Korean audit entries and MCP error messages there.
+          sql`truncate suppliers, items, item_categories, currencies, uoms, payment_terms, approval_policies, audit_events, mcp_tool_calls, mcp_requests cascade`,
         );
         await bootstrap(scoped, { INITIAL_ADMIN_EMAIL: undefined, INITIAL_ADMIN_NAME: 'Admin' }, logger);
         await seedDemo(scoped, logger);
