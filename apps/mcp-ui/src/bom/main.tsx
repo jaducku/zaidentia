@@ -11,10 +11,27 @@ import {
 import { StrictMode, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
-import { FilterBar, MultiSelect } from '../shared/filters.js';
+import { FilterBar, MultiSelect, SearchBox } from '../shared/filters.js';
 import { BackToList, rememberList } from '../shared/nav.js';
-import { Badge, Field, fmtQty, formatDate, Loading, Pager, ReasonConfirm } from '../shared/ui.js';
+import {
+  Badge,
+  Empty,
+  Field,
+  fmtQty,
+  formatDate,
+  Loading,
+  Notice,
+  Pager,
+  ReasonConfirm,
+  Section,
+  Tag,
+} from '../shared/ui.js';
 import '../shared/styles.css';
+import { ChevronDown, ChevronRight } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 interface ItemRef {
   id: string;
@@ -197,11 +214,11 @@ function BomView() {
   if (connectError)
     return (
       <div className="app">
-        <div className="notice error">{t`호스트 연결 실패: ${connectError.message}`}</div>
+        <Notice tone="error">{t`호스트 연결 실패: ${connectError.message}`}</Notice>
       </div>
     );
   if (!isConnected || !data)
-    return <div className="app">{error ? <div className="notice error">{error}</div> : <Loading />}</div>;
+    return <div className="app">{error ? <Notice tone="error">{error}</Notice> : <Loading />}</div>;
 
   async function run(tool: string, args: Record<string, unknown>) {
     setBusy(true);
@@ -222,11 +239,7 @@ function BomView() {
   if (data.kind === 'bom_list')
     return (
       <main className="app">
-        {error && (
-          <div className="notice error" role="alert">
-            {error}
-          </div>
-        )}
+        {error && <Notice tone="error">{error}</Notice>}
         <BomList data={data} busy={busy} go={run} />
       </main>
     );
@@ -247,12 +260,8 @@ function BomView() {
 
   return (
     <main className="app">
-      {error && (
-        <div className="notice error" role="alert">
-          {error}
-        </div>
-      )}
-      {data.kind === 'bom_discarded' && <div className="notice success">{t`작성중 BOM을 삭제했습니다.`}</div>}
+      {error && <Notice tone="error">{error}</Notice>}
+      {data.kind === 'bom_discarded' && <Notice tone="success">{t`작성중 BOM을 삭제했습니다.`}</Notice>}
       {!h && <div className="row">{back}</div>}
       {h && (
         <>
@@ -261,9 +270,9 @@ function BomView() {
               <div className="row">
                 <h1 className="title">{h.item.name}</h1>
                 <Badge tone={STATUS_TONE[h.status]}>{h.statusLabel}</Badge>
-                <span className="tag">
+                <Tag>
                   {h.bomTypeLabel} · {t`리비전 ${h.revision}`}
-                </span>
+                </Tag>
               </div>
               <p className="subtitle mono">
                 {h.item.code}
@@ -272,57 +281,41 @@ function BomView() {
             </div>
             {back}
           </div>
-          <fieldset className="chips" aria-label={t`BOM 화면`}>
-            <button
-              type="button"
-              className="chip"
-              aria-pressed={tab === 'structure'}
-              disabled={busy}
-              onClick={() => void run('bom_get', { bomId: h.id })}
-            >
-              {t`구성`}
-            </button>
-            <button
-              type="button"
-              className="chip"
-              aria-pressed={tab === 'explode'}
-              disabled={busy || h.status === 'obsolete'}
-              onClick={() => void run('bom_explode', { bomId: h.id, qty, maxDepth: 10 })}
-            >
-              {t`정전개`}
-            </button>
-            {current?.canSeeSuppliers && (
-              <button
-                type="button"
-                className="chip"
-                aria-pressed={tab === 'coverage'}
-                disabled={busy}
-                onClick={() => void run('bom_sourcing_coverage', { bomId: h.id, qty, maxDepth: 10 })}
-              >
-                {t`소싱 커버리지`}
-              </button>
-            )}
-            <button
-              type="button"
-              className="chip"
-              aria-pressed={tab === 'where'}
-              disabled={busy}
-              onClick={() => void run('bom_where_used', { itemId: h.item.id })}
-            >
-              {t`사용처`}
-            </button>
-            {previous && (
-              <button
-                type="button"
-                className="chip"
-                aria-pressed={tab === 'compare'}
-                disabled={busy}
-                onClick={() => void run('bom_compare', { fromBomId: previous.id, toBomId: h.id })}
-              >
-                {t`${previous.revision} 대비 변경`}
-              </button>
-            )}
-          </fieldset>
+          <Tabs
+            value={tab}
+            activationMode="manual"
+            onValueChange={(v) => {
+              if (v === 'structure') void run('bom_get', { bomId: h.id });
+              else if (v === 'explode') void run('bom_explode', { bomId: h.id, qty, maxDepth: 10 });
+              else if (v === 'coverage')
+                void run('bom_sourcing_coverage', { bomId: h.id, qty, maxDepth: 10 });
+              else if (v === 'where') void run('bom_where_used', { itemId: h.item.id });
+              else if (v === 'compare' && previous)
+                void run('bom_compare', { fromBomId: previous.id, toBomId: h.id });
+            }}
+          >
+            <TabsList aria-label={t`BOM 화면`}>
+              <TabsTrigger value="structure" disabled={busy}>
+                {t`구성`}
+              </TabsTrigger>
+              <TabsTrigger value="explode" disabled={busy || h.status === 'obsolete'}>
+                {t`정전개`}
+              </TabsTrigger>
+              {current?.canSeeSuppliers && (
+                <TabsTrigger value="coverage" disabled={busy}>
+                  {t`소싱 커버리지`}
+                </TabsTrigger>
+              )}
+              <TabsTrigger value="where" disabled={busy}>
+                {t`사용처`}
+              </TabsTrigger>
+              {previous && (
+                <TabsTrigger value="compare" disabled={busy}>
+                  {t`${previous.revision} 대비 변경`}
+                </TabsTrigger>
+              )}
+            </TabsList>
+          </Tabs>
         </>
       )}
 
@@ -364,8 +357,8 @@ function BomView() {
         >
           <label className="row">
             <span className="muted">{t`생산 수량`}</span>
-            <input
-              className="input"
+            <Input
+              className="h-8"
               type="number"
               min={0.000001}
               step="any"
@@ -374,9 +367,9 @@ function BomView() {
               style={{ width: 120 }}
             />
           </label>
-          <button type="submit" className="btn" disabled={busy}>
+          <Button variant="outline" size="sm" type="submit" disabled={busy}>
             {t`다시 계산`}
-          </button>
+          </Button>
         </form>
       )}
       {data.kind === 'bom_explosion' && (
@@ -419,24 +412,13 @@ function BomList({
         </div>
       </div>
       <FilterBar>
-        <form
-          className="row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void reload({ q: q.trim() || undefined });
-          }}
-        >
-          <input
-            className="input search"
-            value={q}
-            placeholder={t`모품목 코드·이름`}
-            aria-label={t`검색어`}
-            onChange={(e) => setQ(e.target.value)}
-          />
-          <button type="submit" className="btn" disabled={busy}>
-            {t`검색`}
-          </button>
-        </form>
+        <SearchBox
+          value={q}
+          onChange={setQ}
+          onSearch={(v) => void reload({ q: v || undefined })}
+          placeholder={t`모품목 코드·이름`}
+          busy={busy}
+        />
         <MultiSelect
           label={t`상태`}
           options={BOM_STATUSES.map((st) => ({ value: st, label: BOM_STATUS_LABELS[st] }))}
@@ -457,42 +439,40 @@ function BomList({
         />
       </FilterBar>
       {page.items.length === 0 ? (
-        <div className="empty">{t`조건에 맞는 BOM이 없습니다.`}</div>
+        <Empty>{t`조건에 맞는 BOM이 없습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`모품목`}</th>
-                <th>{t`BOM 유형`}</th>
-                <th>{t`리비전`}</th>
-                <th>{t`상태`}</th>
-                <th className="num">{t`라인 수`}</th>
-                <th>{t`확정일`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.items.map((b) => (
-                <tr key={b.id} className="clickable" onClick={() => void go('bom_get', { bomId: b.id })}>
-                  <td>
-                    <strong>{b.item.name}</strong>
-                    <div className="mono">{b.item.code}</div>
-                  </td>
-                  <td>{b.bomTypeLabel}</td>
-                  <td className="mono">
-                    {b.revision}
-                    {b.ecoNo ? <span className="muted"> · {b.ecoNo}</span> : null}
-                  </td>
-                  <td>
-                    <Badge tone={STATUS_TONE[b.status]}>{b.statusLabel}</Badge>
-                  </td>
-                  <td className="num">{b.lineCount}</td>
-                  <td className="muted">{b.releasedAt ? formatDate(b.releasedAt) : '-'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`모품목`}</TableHead>
+              <TableHead>{t`BOM 유형`}</TableHead>
+              <TableHead>{t`리비전`}</TableHead>
+              <TableHead>{t`상태`}</TableHead>
+              <TableHead className="num">{t`라인 수`}</TableHead>
+              <TableHead>{t`확정일`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {page.items.map((b) => (
+              <TableRow key={b.id} className="clickable" onClick={() => void go('bom_get', { bomId: b.id })}>
+                <TableCell>
+                  <strong>{b.item.name}</strong>
+                  <div className="mono">{b.item.code}</div>
+                </TableCell>
+                <TableCell>{b.bomTypeLabel}</TableCell>
+                <TableCell className="mono">
+                  {b.revision}
+                  {b.ecoNo ? <span className="muted"> · {b.ecoNo}</span> : null}
+                </TableCell>
+                <TableCell>
+                  <Badge tone={STATUS_TONE[b.status]}>{b.statusLabel}</Badge>
+                </TableCell>
+                <TableCell className="num">{b.lineCount}</TableCell>
+                <TableCell className="muted">{b.releasedAt ? formatDate(b.releasedAt) : '-'}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Pager
         page={page.page}
@@ -524,31 +504,30 @@ function Structure({
   return (
     <>
       {revisions.length > 1 && (
-        <div className="row" style={{ marginBottom: 10 }}>
-          <span className="muted">{t`리비전`}</span>
-          {revisions.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              className="chip"
-              aria-pressed={r.id === h.id}
-              disabled={busy}
-              onClick={() => onOpen({ bomId: r.id })}
-            >
-              {r.revision} · {r.statusLabel}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-muted-foreground text-sm">{t`리비전`}</span>
+          <Tabs value={h.id} activationMode="manual" onValueChange={(id) => onOpen({ bomId: id })}>
+            <TabsList aria-label={t`리비전`}>
+              {revisions.map((r) => (
+                <TabsTrigger key={r.id} value={r.id} disabled={busy}>
+                  {r.revision} · {r.statusLabel}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
         </div>
       )}
       {data.canEdit && h.status === 'draft' && !confirm && (
-        <div className="row" style={{ marginBottom: 10 }}>
-          <button type="button" className="btn primary" disabled={busy} onClick={() => setConfirm('release')}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" disabled={busy} onClick={() => setConfirm('release')}>
             {tx('action')`확정`}
-          </button>
-          <button type="button" className="btn danger" disabled={busy} onClick={() => setConfirm('discard')}>
+          </Button>
+          <Button variant="destructive" size="sm" disabled={busy} onClick={() => setConfirm('discard')}>
             {t`작성본 삭제`}
-          </button>
-          <span className="muted">{t`라인 수정은 대화로 요청하세요 (예: “20번 라인 수량을 6으로”).`}</span>
+          </Button>
+          <span className="text-muted-foreground text-sm">
+            {t`라인 수정은 대화로 요청하세요 (예: “20번 라인 수량을 6으로”).`}
+          </span>
         </div>
       )}
       {confirm === 'release' && (
@@ -564,12 +543,12 @@ function Structure({
         />
       )}
       {confirm === 'discard' && (
-        <div className="confirm">
+        <div className="bg-card grid gap-2 rounded-lg border p-3 shadow-xs">
           <strong>{t`리비전 ${h.revision} 작성본을 삭제할까요?`}</strong>
-          <div className="row">
-            <button
-              type="button"
-              className="btn danger"
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="destructive"
+              size="sm"
               disabled={busy}
               onClick={async () => {
                 await onDiscard();
@@ -577,14 +556,14 @@ function Structure({
               }}
             >
               {t`삭제`}
-            </button>
-            <button type="button" className="btn" onClick={() => setConfirm(null)}>
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setConfirm(null)}>
               {tx('action')`취소`}
-            </button>
+            </Button>
           </div>
         </div>
       )}
-      <div className="section">
+      <Section>
         <div className="grid">
           <Field label={t`기준수량`}>
             {fmtQty(h.baseQty)} {h.item.uom}
@@ -597,48 +576,45 @@ function Structure({
           <Field label={t`확정일`}>{h.releasedAt ? formatDate(h.releasedAt) : null}</Field>
           <Field label={t`설명`}>{h.description}</Field>
         </div>
-      </div>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th className="num">{t`라인`}</th>
-              <th>{t`구성품`}</th>
-              <th>{t`규격`}</th>
-              <th className="num">{t`소요량`}</th>
-              <th className="num">{t`손실률`}</th>
-              <th>{t`조달`}</th>
-              <th>{t`위치`}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l) => (
-              <tr
-                key={l.id}
-                className={l.hasBom ? 'clickable' : undefined}
-                onClick={l.hasBom ? () => onOpen({ itemId: l.component.id, bomType: h.bomType }) : undefined}
-                title={l.hasBom ? t`하위 BOM 열기` : undefined}
-              >
-                <td className="num mono">{l.lineNo}</td>
-                <td>
-                  <strong>{l.component.name}</strong>{' '}
-                  {l.hasBom && <span className="tag">{t`하위 BOM ▸`}</span>}
-                  <div className="mono">{l.component.code}</div>
-                </td>
-                <td className="muted">{l.component.spec ?? '-'}</td>
-                <td className="num">
-                  {fmtQty(l.qty)} {l.uom}
-                </td>
-                <td className="num">{l.scrapPct ? `${l.scrapPct}%` : '-'}</td>
-                <td>
-                  <Badge tone={l.procurement === 'make' ? 'info' : 'neutral'}>{l.procurementLabel}</Badge>
-                </td>
-                <td className="muted">{l.position ?? '-'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      </Section>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="num">{t`라인`}</TableHead>
+            <TableHead>{t`구성품`}</TableHead>
+            <TableHead>{t`규격`}</TableHead>
+            <TableHead className="num">{t`소요량`}</TableHead>
+            <TableHead className="num">{t`손실률`}</TableHead>
+            <TableHead>{t`조달`}</TableHead>
+            <TableHead>{t`위치`}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {lines.map((l) => (
+            <TableRow
+              key={l.id}
+              className={l.hasBom ? 'clickable' : undefined}
+              onClick={l.hasBom ? () => onOpen({ itemId: l.component.id, bomType: h.bomType }) : undefined}
+              title={l.hasBom ? t`하위 BOM 열기` : undefined}
+            >
+              <TableCell className="num mono">{l.lineNo}</TableCell>
+              <TableCell>
+                <strong>{l.component.name}</strong> {l.hasBom && <Tag>{t`하위 BOM ▸`}</Tag>}
+                <div className="mono">{l.component.code}</div>
+              </TableCell>
+              <TableCell className="muted">{l.component.spec ?? '-'}</TableCell>
+              <TableCell className="num">
+                {fmtQty(l.qty)} {l.uom}
+              </TableCell>
+              <TableCell className="num">{l.scrapPct ? `${l.scrapPct}%` : '-'}</TableCell>
+              <TableCell>
+                <Badge tone={l.procurement === 'make' ? 'info' : 'neutral'}>{l.procurementLabel}</Badge>
+              </TableCell>
+              <TableCell className="muted">{l.position ?? '-'}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     </>
   );
 }
@@ -654,99 +630,95 @@ function Explosion({
   const visible = ex.rows.filter((r) => ![...collapsed].some((p) => r.path.startsWith(`${p}.`)));
   return (
     <>
-      {ex.truncated && <div className="notice info">{t`행이 많아 일부만 표시합니다.`}</div>}
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>{t`레벨 · 구성품`}</th>
-              <th className="num">{t`단위당`}</th>
-              <th className="num">{t`총소요량`}</th>
-              <th>{t`조달`}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map((r) => {
-              const isCollapsed = collapsed.has(r.path);
-              return (
-                <tr key={r.path}>
-                  <td style={{ paddingLeft: 10 + (r.depth - 1) * 18 }}>
-                    {r.expanded ? (
-                      <button
-                        type="button"
-                        className="btn ghost"
-                        style={{ padding: '0 6px', minHeight: 0 }}
-                        aria-expanded={!isCollapsed}
-                        onClick={() => {
-                          const next = new Set(collapsed);
-                          if (isCollapsed) next.delete(r.path);
-                          else next.add(r.path);
-                          setCollapsed(next);
-                        }}
-                      >
-                        {isCollapsed ? '▸' : '▾'}
-                      </button>
-                    ) : (
-                      <span style={{ display: 'inline-block', width: 22 }} />
-                    )}
-                    <span className="mono">L{r.depth}</span>{' '}
-                    {r.expanded ? (
-                      <button
-                        type="button"
-                        className="link"
-                        title={t`하위 BOM 열기`}
-                        onClick={() => onOpen(r.component.id)}
-                      >
-                        <strong>{r.component.name}</strong>
-                      </button>
-                    ) : (
-                      <strong>{r.component.name}</strong>
-                    )}{' '}
-                    <span className="mono">{r.component.code}</span>
-                  </td>
-                  <td className="num">
-                    {fmtQty(r.qtyPer)}
-                    {r.scrapPct ? <span className="muted"> (+{r.scrapPct}%)</span> : null}
-                  </td>
-                  <td className="num">
-                    <strong>{fmtQty(r.extendedQty)}</strong> {r.uom}
-                  </td>
-                  <td>
-                    <Badge tone={r.leaf ? 'neutral' : 'info'}>{r.procurementLabel}</Badge>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <div className="section">
-        <h3>{t`조달 자재 총소요량 (${ex.materials.length}종)`}</h3>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`자재`}</th>
-                <th className="num">{t`총소요량`}</th>
-                <th className="num">{t`사용 위치 수`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ex.materials.map((m) => (
-                <tr key={`${m.component.id}|${m.uom}`}>
-                  <td>
-                    <strong>{m.component.name}</strong> <span className="mono">{m.component.code}</span>
-                  </td>
-                  <td className="num">
-                    {fmtQty(m.totalQty)} {m.uom}
-                  </td>
-                  <td className="num">{m.occurrences}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      {ex.truncated && <Notice tone="info">{t`행이 많아 일부만 표시합니다.`}</Notice>}
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t`레벨 · 구성품`}</TableHead>
+            <TableHead className="num">{t`단위당`}</TableHead>
+            <TableHead className="num">{t`총소요량`}</TableHead>
+            <TableHead>{t`조달`}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {visible.map((r) => {
+            const isCollapsed = collapsed.has(r.path);
+            return (
+              <TableRow key={r.path}>
+                <TableCell style={{ paddingLeft: 10 + (r.depth - 1) * 18 }}>
+                  {r.expanded ? (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="mr-1 size-6"
+                      aria-label={isCollapsed ? t`펼치기` : t`접기`}
+                      aria-expanded={!isCollapsed}
+                      onClick={() => {
+                        const next = new Set(collapsed);
+                        if (isCollapsed) next.delete(r.path);
+                        else next.add(r.path);
+                        setCollapsed(next);
+                      }}
+                    >
+                      {isCollapsed ? <ChevronRight /> : <ChevronDown />}
+                    </Button>
+                  ) : (
+                    <span className="mr-1 inline-block w-6" />
+                  )}
+                  <span className="mono">L{r.depth}</span>{' '}
+                  {r.expanded ? (
+                    <Button
+                      variant="link"
+                      className="h-auto p-0 font-semibold"
+                      title={t`하위 BOM 열기`}
+                      onClick={() => onOpen(r.component.id)}
+                    >
+                      {r.component.name}
+                    </Button>
+                  ) : (
+                    <strong>{r.component.name}</strong>
+                  )}{' '}
+                  <span className="mono">{r.component.code}</span>
+                </TableCell>
+                <TableCell className="num">
+                  {fmtQty(r.qtyPer)}
+                  {r.scrapPct ? <span className="muted"> (+{r.scrapPct}%)</span> : null}
+                </TableCell>
+                <TableCell className="num">
+                  <strong>{fmtQty(r.extendedQty)}</strong> {r.uom}
+                </TableCell>
+                <TableCell>
+                  <Badge tone={r.leaf ? 'neutral' : 'info'}>{r.procurementLabel}</Badge>
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+      <Section title={t`조달 자재 총소요량 (${ex.materials.length}종)`}>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`자재`}</TableHead>
+              <TableHead className="num">{t`총소요량`}</TableHead>
+              <TableHead className="num">{t`사용 위치 수`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {ex.materials.map((m) => (
+              <TableRow key={`${m.component.id}|${m.uom}`}>
+                <TableCell>
+                  <strong>{m.component.name}</strong> <span className="mono">{m.component.code}</span>
+                </TableCell>
+                <TableCell className="num">
+                  {fmtQty(m.totalQty)} {m.uom}
+                </TableCell>
+                <TableCell className="num">{m.occurrences}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Section>
     </>
   );
 }
@@ -756,7 +728,7 @@ function CoverageTable({ rows }: { rows: Array<Material & { coverage: Coverage }
   for (const r of rows) counts[r.coverage.risk] += 1;
   return (
     <>
-      <div className="row" style={{ marginBottom: 10 }}>
+      <div className="flex flex-wrap gap-2">
         <Badge tone="bad">
           {t`공급처 없음`} {counts.none}
         </Badge>
@@ -767,52 +739,50 @@ function CoverageTable({ rows }: { rows: Array<Material & { coverage: Coverage }
           {t`복수 공급처`} {counts.multi}
         </Badge>
       </div>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>{t`자재`}</th>
-              <th className="num">{t`총소요량`}</th>
-              <th>{t`리스크`}</th>
-              <th>{t`AVL 협력사`}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[...rows]
-              .sort((a, b) => a.coverage.usableCount - b.coverage.usableCount)
-              .map((r) => (
-                <tr key={r.component.id}>
-                  <td>
-                    <strong>{r.component.name}</strong>
-                    <div className="mono">{r.component.code}</div>
-                  </td>
-                  <td className="num">
-                    {fmtQty(r.totalQty)} {r.uom}
-                  </td>
-                  <td>
-                    <Badge tone={RISK[r.coverage.risk].tone}>{tr(RISK[r.coverage.risk].label)}</Badge>
-                  </td>
-                  <td>
-                    {r.coverage.suppliers.length ? (
-                      <div className="chips">
-                        {r.coverage.suppliers.map((s) => (
-                          <span key={s.code} className="tag" title={s.status}>
-                            {s.usable ? '✓ ' : ''}
-                            {s.name}
-                            {s.sharePct != null ? ` ${s.sharePct}%` : ''}
-                            {!s.usable ? t` (미승인)` : ''}
-                          </span>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="muted">{t`등록된 협력사 없음`}</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-          </tbody>
-        </table>
-      </div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t`자재`}</TableHead>
+            <TableHead className="num">{t`총소요량`}</TableHead>
+            <TableHead>{t`리스크`}</TableHead>
+            <TableHead>{t`AVL 협력사`}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {[...rows]
+            .sort((a, b) => a.coverage.usableCount - b.coverage.usableCount)
+            .map((r) => (
+              <TableRow key={r.component.id}>
+                <TableCell>
+                  <strong>{r.component.name}</strong>
+                  <div className="mono">{r.component.code}</div>
+                </TableCell>
+                <TableCell className="num">
+                  {fmtQty(r.totalQty)} {r.uom}
+                </TableCell>
+                <TableCell>
+                  <Badge tone={RISK[r.coverage.risk].tone}>{tr(RISK[r.coverage.risk].label)}</Badge>
+                </TableCell>
+                <TableCell>
+                  {r.coverage.suppliers.length ? (
+                    <div className="flex flex-wrap gap-1">
+                      {r.coverage.suppliers.map((s) => (
+                        <Tag key={s.code} title={s.status}>
+                          {s.usable ? '✓ ' : ''}
+                          {s.name}
+                          {s.sharePct != null ? ` ${s.sharePct}%` : ''}
+                          {!s.usable ? t` (미승인)` : ''}
+                        </Tag>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="muted">{t`등록된 협력사 없음`}</span>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+        </TableBody>
+      </Table>
     </>
   );
 }
@@ -824,45 +794,42 @@ function WhereUsed({
   data: Extract<ViewData, { kind: 'bom_where_used' }>;
   onOpen: (bomId: string) => void;
 }) {
-  if (!data.usages.length)
-    return <div className="empty">{t`${data.item.name}을(를) 사용하는 BOM이 없습니다.`}</div>;
+  if (!data.usages.length) return <Empty>{t`${data.item.name}을(를) 사용하는 BOM이 없습니다.`}</Empty>;
   return (
     <>
       <h3>
         {data.item.name} <span className="mono">{data.item.code}</span> {t`사용처`}
       </h3>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>{t`레벨`}</th>
-              <th>{t`모품목`}</th>
-              <th>{t`리비전`}</th>
-              <th className="num">{t`소요량`}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.usages.map((u) => (
-              <tr
-                key={`${u.depth}-${u.bomId}-${u.lineNo}`}
-                className="clickable"
-                onClick={() => onOpen(u.bomId)}
-              >
-                <td className="mono">L{u.depth}</td>
-                <td style={{ paddingLeft: 10 + (u.depth - 1) * 18 }}>
-                  <strong>{u.parent.name}</strong> <span className="mono">{u.parent.code}</span>
-                </td>
-                <td>
-                  {u.revision} <Badge tone={STATUS_TONE[u.status]}>{u.statusLabel}</Badge>
-                </td>
-                <td className="num">
-                  {fmtQty(u.qty)} {u.uom}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t`레벨`}</TableHead>
+            <TableHead>{t`모품목`}</TableHead>
+            <TableHead>{t`리비전`}</TableHead>
+            <TableHead className="num">{t`소요량`}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {data.usages.map((u) => (
+            <TableRow
+              key={`${u.depth}-${u.bomId}-${u.lineNo}`}
+              className="clickable"
+              onClick={() => onOpen(u.bomId)}
+            >
+              <TableCell className="mono">L{u.depth}</TableCell>
+              <TableCell style={{ paddingLeft: 10 + (u.depth - 1) * 18 }}>
+                <strong>{u.parent.name}</strong> <span className="mono">{u.parent.code}</span>
+              </TableCell>
+              <TableCell>
+                {u.revision} <Badge tone={STATUS_TONE[u.status]}>{u.statusLabel}</Badge>
+              </TableCell>
+              <TableCell className="num">
+                {fmtQty(u.qty)} {u.uom}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     </>
   );
 }
@@ -881,62 +848,60 @@ function Compare({ diff }: { diff: Diff }) {
       <p className="muted">
         {t`리비전 ${diff.from.revision}(${diff.from.status}) → ${diff.to.revision}(${diff.to.status}) · 동일 ${diff.unchanged}개`}
       </p>
-      {none && <div className="empty">{t`변경된 구성품이 없습니다.`}</div>}
+      {none && <Empty>{t`변경된 구성품이 없습니다.`}</Empty>}
       {!none && (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`구분`}</th>
-                <th>{t`구성품`}</th>
-                <th>{t`내용`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {diff.added.map((l) => (
-                <tr key={`a${l.id}`}>
-                  <td>
-                    <Badge tone="ok">{t`추가`}</Badge>
-                  </td>
-                  <td>
-                    <strong>{l.component.name}</strong> <span className="mono">{l.component.code}</span>
-                  </td>
-                  <td>
-                    {fmtQty(l.qty)} {l.uom} · {l.procurementLabel}
-                  </td>
-                </tr>
-              ))}
-              {diff.removed.map((l) => (
-                <tr key={`r${l.id}`}>
-                  <td>
-                    <Badge tone="bad">{tx('diff')`삭제`}</Badge>
-                  </td>
-                  <td>
-                    <strong>{l.component.name}</strong> <span className="mono">{l.component.code}</span>
-                  </td>
-                  <td>
-                    {fmtQty(l.qty)} {l.uom}
-                  </td>
-                </tr>
-              ))}
-              {diff.changed.map((c) => (
-                <tr key={`c${c.component.id}`}>
-                  <td>
-                    <Badge tone="warn">{t`변경`}</Badge>
-                  </td>
-                  <td>
-                    <strong>{c.component.name}</strong> <span className="mono">{c.component.code}</span>
-                  </td>
-                  <td>
-                    {c.fields
-                      .map((f) => `${LABEL[f] ?? f} ${String(c.before[f])} → ${String(c.after[f])}`)
-                      .join(', ')}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`구분`}</TableHead>
+              <TableHead>{t`구성품`}</TableHead>
+              <TableHead>{t`내용`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {diff.added.map((l) => (
+              <TableRow key={`a${l.id}`}>
+                <TableCell>
+                  <Badge tone="ok">{t`추가`}</Badge>
+                </TableCell>
+                <TableCell>
+                  <strong>{l.component.name}</strong> <span className="mono">{l.component.code}</span>
+                </TableCell>
+                <TableCell>
+                  {fmtQty(l.qty)} {l.uom} · {l.procurementLabel}
+                </TableCell>
+              </TableRow>
+            ))}
+            {diff.removed.map((l) => (
+              <TableRow key={`r${l.id}`}>
+                <TableCell>
+                  <Badge tone="bad">{tx('diff')`삭제`}</Badge>
+                </TableCell>
+                <TableCell>
+                  <strong>{l.component.name}</strong> <span className="mono">{l.component.code}</span>
+                </TableCell>
+                <TableCell>
+                  {fmtQty(l.qty)} {l.uom}
+                </TableCell>
+              </TableRow>
+            ))}
+            {diff.changed.map((c) => (
+              <TableRow key={`c${c.component.id}`}>
+                <TableCell>
+                  <Badge tone="warn">{t`변경`}</Badge>
+                </TableCell>
+                <TableCell>
+                  <strong>{c.component.name}</strong> <span className="mono">{c.component.code}</span>
+                </TableCell>
+                <TableCell>
+                  {c.fields
+                    .map((f) => `${LABEL[f] ?? f} ${String(c.before[f])} → ${String(c.after[f])}`)
+                    .join(', ')}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
     </>
   );

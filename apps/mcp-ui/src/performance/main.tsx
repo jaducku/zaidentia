@@ -10,8 +10,43 @@ import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
 import { FilterBar, MultiSelect } from '../shared/filters.js';
 import { BackToList, rememberList } from '../shared/nav.js';
-import { Badge, Field, Loading, Pager, ReasonConfirm } from '../shared/ui.js';
+import { Badge, Empty, Field, Loading, Notice, Pager, ReasonConfirm, Section, Tag } from '../shared/ui.js';
 import '../shared/styles.css';
+import { Paperclip } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input, NativeSelect, Textarea } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+
+/** An inline form under the item it acts on: a small shadcn/ui card. */
+const FORM_BOX = 'bg-card grid gap-2 rounded-lg border p-3 shadow-xs';
+
+/** A choice between two or three answers (accept / reject): shadcn/ui's Tabs as a segmented control. */
+function Choice<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: Array<[T, string]>;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <Tabs value={value} onValueChange={(v) => onChange(v as T)}>
+      <TabsList aria-label={label}>
+        {options.map(([k, l]) => (
+          <TabsTrigger key={k} value={k}>
+            {l}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
+  );
+}
 
 type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
 type CycleStatus = 'draft' | 'scoring' | 'review' | 'approving' | 'published' | 'cancelled';
@@ -368,12 +403,8 @@ function PerformanceApp() {
   return (
     <NoticeContext.Provider value={setNotice}>
       <main className="app">
-        {error && (
-          <div className="notice error" role="alert">
-            {error}
-          </div>
-        )}
-        {notice && !error && <div className="notice success">{notice}</div>}
+        {error && <Notice tone="error">{error}</Notice>}
+        {notice && !error && <Notice tone="success">{notice}</Notice>}
         {data.kind === 'evaluation_templates' && <TemplatesView templates={data.templates} view={view} />}
         {data.kind === 'evaluation_template' && <TemplateView t={data.template} view={view} />}
         {data.kind === 'evaluation_cycles' && <CyclesView data={data} view={view} />}
@@ -389,12 +420,12 @@ function PerformanceApp() {
         {data.kind === 'car_list' && <CarListView data={data} view={view} />}
         {data.kind === 'car' && <CarView key={data.car.id + data.car.status} d={data.car} view={view} />}
         {data.kind === 'car_attachment_link' && (
-          <div className="section">
+          <Section>
             <p>{data.fileName}</p>
-            <button type="button" className="btn primary" onClick={() => void view.openLink(data.url)}>
+            <Button size="sm" onClick={() => void view.openLink(data.url)}>
               {t`파일 열기 (5분간 유효)`}
-            </button>
-          </div>
+            </Button>
+          </Section>
         )}
       </main>
     </NoticeContext.Provider>
@@ -412,49 +443,49 @@ function TemplatesView({ templates, view }: { templates: Template[]; view: View 
           <h1 className="title">{t`협력사 평가표`}</h1>
           <p className="subtitle">{t`“납기 배점을 30점으로 올린 평가표 만들어줘”처럼 대화로 등록·수정합니다.`}</p>
         </div>
-        <button
-          type="button"
-          className="btn"
+        <Button
+          variant="outline"
+          size="sm"
           disabled={busy}
           onClick={() => void go('evaluation_cycle_list', {})}
         >
           {t`평가 회차`}
-        </button>
+        </Button>
       </div>
       {templates.length === 0 ? (
-        <div className="empty">{t`평가표가 없습니다.`}</div>
+        <Empty>{t`평가표가 없습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`코드`}</th>
-                <th>{t`이름`}</th>
-                <th>{t`영역 배점`}</th>
-                <th className="num">{t`항목`}</th>
-                <th>{t`등급`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {templates.map((tpl) => (
-                <tr
-                  key={tpl.id}
-                  className="clickable"
-                  onClick={() => void go('evaluation_template_get', { templateId: tpl.id })}
-                >
-                  <td className="mono">{tpl.code}</td>
-                  <td>
-                    <strong>{tpl.name}</strong> <span className="muted">r{tpl.revision}</span>
-                    {!tpl.active && <Badge tone="neutral">{t`사용 중지`}</Badge>}
-                  </td>
-                  <td className="muted">{tpl.areas.map((a) => `${a.label} ${a.weight}`).join(' · ')}</td>
-                  <td className="num">{tpl.criteria.length}</td>
-                  <td className="muted">{tpl.grades.map((g) => g.grade).join(' ')}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`코드`}</TableHead>
+              <TableHead>{t`이름`}</TableHead>
+              <TableHead>{t`영역 배점`}</TableHead>
+              <TableHead className="num">{t`항목`}</TableHead>
+              <TableHead>{t`등급`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {templates.map((tpl) => (
+              <TableRow
+                key={tpl.id}
+                className="clickable"
+                onClick={() => void go('evaluation_template_get', { templateId: tpl.id })}
+              >
+                <TableCell className="mono">{tpl.code}</TableCell>
+                <TableCell>
+                  <strong>{tpl.name}</strong> <span className="muted">r{tpl.revision}</span>
+                  {!tpl.active && <Badge tone="neutral">{t`사용 중지`}</Badge>}
+                </TableCell>
+                <TableCell className="muted">
+                  {tpl.areas.map((a) => `${a.label} ${a.weight}`).join(' · ')}
+                </TableCell>
+                <TableCell className="num">{tpl.criteria.length}</TableCell>
+                <TableCell className="muted">{tpl.grades.map((g) => g.grade).join(' ')}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
     </>
   );
@@ -479,56 +510,46 @@ function TemplateView({ t: tpl, view }: { t: Template; view: View }) {
           </h1>
           <p className="subtitle mono">{tpl.code}</p>
         </div>
-        <button
-          type="button"
-          className="btn"
+        <Button
+          variant="outline"
+          size="sm"
           disabled={busy}
           onClick={() => void go('evaluation_template_list', {})}
         >
           {t`평가표 목록`}
-        </button>
+        </Button>
       </div>
       {tpl.description && <p className="muted">{tpl.description}</p>}
-      <div className="chips">
+      <div className="flex flex-wrap gap-1.5">
         {tpl.areas.map((a) => (
-          <span key={a.area} className="tag">
-            {t`${a.label} ${a.weight}점`}
-          </span>
+          <Tag key={a.area}>{t`${a.label} ${a.weight}점`}</Tag>
         ))}
       </div>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>{t`키`}</th>
-              <th>{t`영역`}</th>
-              <th>{t`항목`}</th>
-              <th className="num">{t`배점`}</th>
-              <th>{t`방식`}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {tpl.criteria.map((c) => (
-              <tr key={c.key}>
-                <td className="mono">{c.key}</td>
-                <td>{c.areaLabel}</td>
-                <td>
-                  {c.name}
-                  {c.description && (
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      {c.description}
-                    </div>
-                  )}
-                </td>
-                <td className="num">{c.weight}</td>
-                <td className="muted" style={{ fontSize: 12 }}>
-                  {methodText(c)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t`키`}</TableHead>
+            <TableHead>{t`영역`}</TableHead>
+            <TableHead>{t`항목`}</TableHead>
+            <TableHead className="num">{t`배점`}</TableHead>
+            <TableHead>{t`방식`}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {tpl.criteria.map((c) => (
+            <TableRow key={c.key}>
+              <TableCell className="mono">{c.key}</TableCell>
+              <TableCell>{c.areaLabel}</TableCell>
+              <TableCell>
+                {c.name}
+                {c.description && <div className="muted text-xs">{c.description}</div>}
+              </TableCell>
+              <TableCell className="num">{c.weight}</TableCell>
+              <TableCell className="muted text-xs">{methodText(c)}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
       <GradeTable grades={tpl.grades} carGrades={tpl.carGrades} />
     </>
   );
@@ -536,8 +557,7 @@ function TemplateView({ t: tpl, view }: { t: Template; view: View }) {
 
 function GradeTable({ grades, carGrades }: { grades: Grade[]; carGrades: string[] }) {
   return (
-    <div className="section">
-      <h3>{t`등급 기준`}</h3>
+    <Section title={t`등급 기준`}>
       <ul className="list">
         {grades.map((g) => (
           <li key={g.grade}>
@@ -549,7 +569,7 @@ function GradeTable({ grades, carGrades }: { grades: Grade[]; carGrades: string[
           </li>
         ))}
       </ul>
-    </div>
+    </Section>
   );
 }
 
@@ -571,17 +591,17 @@ function CyclesView({ data, view }: { data: Extract<ViewData, { kind: 'evaluatio
           </p>
         </div>
         <div className="row">
-          <button
-            type="button"
-            className="btn"
+          <Button
+            variant="outline"
+            size="sm"
             disabled={busy}
             onClick={() => void go('evaluation_template_list', {})}
           >
             {t`평가표`}
-          </button>
-          <button type="button" className="btn" disabled={busy} onClick={() => void go('car_list', {})}>
+          </Button>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => void go('car_list', {})}>
             {t`시정조치(CAR)`}
-          </button>
+          </Button>
         </div>
       </div>
       <FilterBar>
@@ -605,52 +625,49 @@ function CyclesView({ data, view }: { data: Extract<ViewData, { kind: 'evaluatio
         />
       </FilterBar>
       {page.items.length === 0 ? (
-        <div className="empty">{t`평가 회차가 없습니다.`}</div>
+        <Empty>{t`평가 회차가 없습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`번호`}</th>
-                <th>{t`회차`}</th>
-                <th>{t`상태`}</th>
-                <th>{t`평가 기간`}</th>
-                <th className="num">{t`협력사`}</th>
-                <th>{t`입력`}</th>
-                <th>{tx('due')`마감`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.items.map((c) => (
-                <tr
-                  key={c.id}
-                  className="clickable"
-                  onClick={() => void go('evaluation_cycle_get', { cycleId: c.id })}
-                >
-                  <td className="mono">{c.code}</td>
-                  <td>
-                    <strong>{c.name}</strong>
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      {c.template.code} r{c.template.revision}
-                    </div>
-                  </td>
-                  <td>
-                    <Badge tone={CYCLE_TONE[c.status]}>{c.statusLabel}</Badge>
-                  </td>
-                  <td className="muted">
-                    {c.periodStart} ~ {c.periodEnd}
-                  </td>
-                  <td className="num">{c.supplierCount}</td>
-                  <td>
-                    <Meter percent={c.progress.percent} />{' '}
-                    <span className="muted">{c.progress.percent}%</span>
-                  </td>
-                  <td className={c.overdue ? 'warn-text' : 'muted'}>{c.dueDate}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`번호`}</TableHead>
+              <TableHead>{t`회차`}</TableHead>
+              <TableHead>{t`상태`}</TableHead>
+              <TableHead>{t`평가 기간`}</TableHead>
+              <TableHead className="num">{t`협력사`}</TableHead>
+              <TableHead>{t`입력`}</TableHead>
+              <TableHead>{tx('due')`마감`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {page.items.map((c) => (
+              <TableRow
+                key={c.id}
+                className="clickable"
+                onClick={() => void go('evaluation_cycle_get', { cycleId: c.id })}
+              >
+                <TableCell className="mono">{c.code}</TableCell>
+                <TableCell>
+                  <strong>{c.name}</strong>
+                  <div className="muted text-xs">
+                    {c.template.code} r{c.template.revision}
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <Badge tone={CYCLE_TONE[c.status]}>{c.statusLabel}</Badge>
+                </TableCell>
+                <TableCell className="muted">
+                  {c.periodStart} ~ {c.periodEnd}
+                </TableCell>
+                <TableCell className="num">{c.supplierCount}</TableCell>
+                <TableCell>
+                  <Meter percent={c.progress.percent} /> <span className="muted">{c.progress.percent}%</span>
+                </TableCell>
+                <TableCell className={c.overdue ? 'warn-text' : 'muted'}>{c.dueDate}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Pager
         page={page.page}
@@ -693,34 +710,34 @@ function CycleView({ d, view }: { d: CycleDetail; view: View }) {
         </div>
         <div className="row">
           {d.can.score && (
-            <button
-              type="button"
-              className="btn"
+            <Button
+              variant="outline"
+              size="sm"
               disabled={busy}
               onClick={() => void go('evaluation_sheet', { cycleId: d.id })}
             >
               {t`내 평가표 입력`}
-            </button>
+            </Button>
           )}
           {d.can.start && (
-            <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('start')}>
+            <Button size="sm" disabled={busy} onClick={() => setMode('start')}>
               {t`평가 시작`}
-            </button>
+            </Button>
           )}
           {d.can.close && (
-            <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('close')}>
+            <Button size="sm" disabled={busy} onClick={() => setMode('close')}>
               {t`입력 마감`}
-            </button>
+            </Button>
           )}
           {d.can.submit && (
-            <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('submit')}>
+            <Button size="sm" disabled={busy} onClick={() => setMode('submit')}>
               {t`결재 올리기`}
-            </button>
+            </Button>
           )}
           {d.can.cancel && (
-            <button type="button" className="btn danger" disabled={busy} onClick={() => setMode('cancel')}>
+            <Button variant="destructive" size="sm" disabled={busy} onClick={() => setMode('cancel')}>
               {tx('verb')`취소`}
-            </button>
+            </Button>
           )}
           <BackToList go={go} busy={busy} tool="evaluation_cycle_list" />
         </div>
@@ -769,9 +786,9 @@ function CycleView({ d, view }: { d: CycleDetail; view: View }) {
       )}
 
       {d.warnings.map((w) => (
-        <div key={w} className="notice info">
+        <Notice key={w} tone="info">
           {w}
-        </div>
+        </Notice>
       ))}
 
       <div className="grid">
@@ -800,19 +817,18 @@ function CycleView({ d, view }: { d: CycleDetail; view: View }) {
         {d.cancelReason && <Field label={t`취소 사유`}>{d.cancelReason}</Field>}
       </div>
 
-      <div className="section">
-        <h3>{t`평가자`}</h3>
+      <Section title={t`평가자`}>
         <ul className="list">
           {d.evaluators
             .filter((e) => e.needed || e.users.length)
             .map((e) => (
               <li key={e.area}>
-                <strong style={{ minWidth: 70 }}>{e.areaLabel}</strong>
+                <strong className="min-w-[70px]">{e.areaLabel}</strong>
                 {e.users.length ? (
                   e.users.map((u) => (
-                    <span key={u.id} className="tag" title={u.email}>
+                    <Tag key={u.id} title={u.email}>
                       {u.name} {u.entered}/{u.expected}
-                    </span>
+                    </Tag>
                   ))
                 ) : (
                   <Badge tone="bad">{t`미지정`}</Badge>
@@ -828,72 +844,68 @@ function CycleView({ d, view }: { d: CycleDetail; view: View }) {
             </li>
           )}
         </ul>
-      </div>
+      </Section>
 
       {scored && (
-        <div className="chips">
-          <span className="tag">{t`평균 ${pts(d.average)}점`}</span>
+        <div className="flex flex-wrap gap-1.5">
+          <Tag>{t`평균 ${pts(d.average)}점`}</Tag>
           {d.grades.map((g) => (
-            <span key={g.grade} className="tag">
-              {t`${g.grade} ${g.label} ${d.gradeCounts[g.grade] ?? 0}곳`}
-            </span>
+            <Tag key={g.grade}>{t`${g.grade} ${g.label} ${d.gradeCounts[g.grade] ?? 0}곳`}</Tag>
           ))}
         </div>
       )}
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th className="num">{t`순위`}</th>
-              <th>{t`협력사`}</th>
-              <th className="num">{t`종합`}</th>
-              <th>{t`등급`}</th>
-              {areas.map((a) => (
-                <th key={a} className="num">
-                  {areaLabel(a)}
-                </th>
-              ))}
-              <th>{t`비고`}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {d.scorecards.map((s) => (
-              <tr
-                key={s.id}
-                className="clickable"
-                onClick={() => void go('evaluation_scorecard_get', { scorecardId: s.id })}
-              >
-                <td className="num">{s.rank ?? '-'}</td>
-                <td>
-                  <strong>{s.supplier.name}</strong> <span className="mono">{s.supplier.code}</span>
-                </td>
-                <td className="num">
-                  <strong>{pts(s.total)}</strong>
-                </td>
-                <td>
-                  <GradeBadge grade={s.grade} grades={d.grades} carGrades={d.carGrades} />
-                  {s.previousGrade && <span className="muted"> ← {s.previousGrade}</span>}
-                </td>
-                {areas.map((a) => (
-                  <td key={a} className="num">
-                    {pts(s.areas[a])}
-                  </td>
-                ))}
-                <td className="muted" style={{ fontSize: 12 }}>
-                  {[
-                    !s.complete && t`미입력 ${s.missing}`,
-                    s.weak && t`약점 ${s.weak}`,
-                    s.openObjections && t`이의신청`,
-                    s.cars && `CAR ${s.cars}`,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </td>
-              </tr>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="num">{t`순위`}</TableHead>
+            <TableHead>{t`협력사`}</TableHead>
+            <TableHead className="num">{t`종합`}</TableHead>
+            <TableHead>{t`등급`}</TableHead>
+            {areas.map((a) => (
+              <TableHead key={a} className="num">
+                {areaLabel(a)}
+              </TableHead>
             ))}
-          </tbody>
-        </table>
-      </div>
+            <TableHead>{t`비고`}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {d.scorecards.map((s) => (
+            <TableRow
+              key={s.id}
+              className="clickable"
+              onClick={() => void go('evaluation_scorecard_get', { scorecardId: s.id })}
+            >
+              <TableCell className="num">{s.rank ?? '-'}</TableCell>
+              <TableCell>
+                <strong>{s.supplier.name}</strong> <span className="mono">{s.supplier.code}</span>
+              </TableCell>
+              <TableCell className="num">
+                <strong>{pts(s.total)}</strong>
+              </TableCell>
+              <TableCell>
+                <GradeBadge grade={s.grade} grades={d.grades} carGrades={d.carGrades} />
+                {s.previousGrade && <span className="muted"> ← {s.previousGrade}</span>}
+              </TableCell>
+              {areas.map((a) => (
+                <TableCell key={a} className="num">
+                  {pts(s.areas[a])}
+                </TableCell>
+              ))}
+              <TableCell className="muted text-xs">
+                {[
+                  !s.complete && t`미입력 ${s.missing}`,
+                  s.weak && t`약점 ${s.weak}`,
+                  s.openObjections && t`이의신청`,
+                  s.cars && `CAR ${s.cars}`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     </>
   );
 }
@@ -912,15 +924,15 @@ function SimpleConfirm({
   onCancel: () => void;
 }) {
   return (
-    <div className="confirm">
+    <div className="bg-card grid gap-2 rounded-lg border p-3 shadow-xs">
       <strong>{title}</strong>
       <div className="row">
-        <button type="button" className="btn primary" disabled={busy} onClick={() => void onConfirm()}>
+        <Button size="sm" disabled={busy} onClick={() => void onConfirm()}>
           {actionLabel}
-        </button>
-        <button type="button" className="btn" onClick={onCancel}>
+        </Button>
+        <Button variant="outline" size="sm" onClick={onCancel}>
           {tx('verb')`취소`}
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -1001,27 +1013,22 @@ function SheetView({ s, view }: { s: Sheet; view: View }) {
         </div>
         <div className="row">
           {s.editable && (
-            <button
-              type="button"
-              className="btn primary"
-              disabled={busy || !changed.length || invalid}
-              onClick={() => void save()}
-            >
+            <Button size="sm" disabled={busy || !changed.length || invalid} onClick={() => void save()}>
               {t`저장 ${changed.length ? `(${changed.length})` : ''}`}
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
-            className="btn ghost"
+          <Button
+            variant="ghost"
+            size="sm"
             disabled={busy}
             onClick={() => void go('evaluation_cycle_get', { cycleId: s.cycle.id })}
           >
             {t`회차로`}
-          </button>
+          </Button>
         </div>
       </div>
-      {!s.editable && <div className="notice info">{t`입력이 마감되어 읽기 전용입니다.`}</div>}
-      <div className="section">
+      {!s.editable && <Notice tone="info">{t`입력이 마감되어 읽기 전용입니다.`}</Notice>}
+      <Section>
         <ul className="list">
           {s.criteria.map((c) => (
             <li key={c.key}>
@@ -1031,94 +1038,91 @@ function SheetView({ s, view }: { s: Sheet; view: View }) {
             </li>
           ))}
         </ul>
-      </div>
-      <div className="table-wrap">
-        <table className="sheet">
-          <thead>
-            <tr>
-              <th>{t`협력사`}</th>
-              {s.criteria.map((c) => (
-                <th key={c.key} title={c.name}>
-                  {c.key} {c.name}
-                  {c.unit && !c.name.includes(`(${c.unit})`) ? ` (${c.unit})` : ''}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {s.rows.map((r) => (
-              <tr key={r.scorecardId}>
-                <td>
-                  <strong>{r.supplier.name}</strong>
-                  <div className="mono">
-                    {r.supplier.code} · {r.done}/{s.criteria.length}
-                  </div>
-                </td>
-                {s.criteria.map((c) => {
-                  const k = `${r.scorecardId}|${c.key}`;
-                  const v = drafts[k]!;
-                  return (
-                    <td key={c.key}>
-                      <div className="cell">
-                        {c.method === 'rating' ? (
-                          <select
-                            className="input"
-                            aria-label={`${r.supplier.name} ${c.name}`}
-                            value={v.na ? 'na' : v.rating}
-                            disabled={!s.editable || busy}
-                            onChange={(e) =>
-                              e.target.value === 'na'
-                                ? set(k, { na: true, rating: '' })
-                                : set(k, { na: false, rating: e.target.value })
-                            }
-                          >
-                            <option value="">-</option>
-                            {[5, 4, 3, 2, 1].map((n) => (
-                              <option key={n} value={n}>
-                                {n} {rating(n)}
-                              </option>
-                            ))}
-                            <option value="na">{t`해당 없음`}</option>
-                          </select>
-                        ) : (
-                          <>
-                            <input
-                              className="input"
-                              inputMode="decimal"
-                              aria-label={`${r.supplier.name} ${c.name}`}
-                              value={v.na ? '' : v.value}
-                              placeholder={v.na ? t`해당 없음` : (c.unit ?? '')}
-                              disabled={!s.editable || busy || v.na}
-                              onChange={(e) => set(k, { value: e.target.value })}
-                            />
-                            <label className="muted" style={{ fontSize: 12 }}>
-                              <input
-                                type="checkbox"
-                                checked={v.na}
-                                disabled={!s.editable || busy}
-                                onChange={(e) => set(k, { na: e.target.checked, value: '' })}
-                              />{' '}
-                              {t`해당 없음`}
-                            </label>
-                          </>
-                        )}
-                        <input
-                          className="input comment"
-                          aria-label={t`${r.supplier.name} ${c.name} 의견`}
-                          value={v.comment}
-                          placeholder={t`내부 의견`}
-                          disabled={!s.editable || busy}
-                          onChange={(e) => set(k, { comment: e.target.value })}
-                        />
-                      </div>
-                    </td>
-                  );
-                })}
-              </tr>
+      </Section>
+      <Table className="sheet">
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t`협력사`}</TableHead>
+            {s.criteria.map((c) => (
+              <TableHead key={c.key} title={c.name}>
+                {c.key} {c.name}
+                {c.unit && !c.name.includes(`(${c.unit})`) ? ` (${c.unit})` : ''}
+              </TableHead>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {s.rows.map((r) => (
+            <TableRow key={r.scorecardId}>
+              <TableCell>
+                <strong>{r.supplier.name}</strong>
+                <div className="mono">
+                  {r.supplier.code} · {r.done}/{s.criteria.length}
+                </div>
+              </TableCell>
+              {s.criteria.map((c) => {
+                const k = `${r.scorecardId}|${c.key}`;
+                const v = drafts[k]!;
+                return (
+                  <TableCell key={c.key}>
+                    <div className="cell">
+                      {c.method === 'rating' ? (
+                        <NativeSelect
+                          className="w-auto [&>select]:h-8"
+                          aria-label={`${r.supplier.name} ${c.name}`}
+                          value={v.na ? 'na' : v.rating}
+                          disabled={!s.editable || busy}
+                          onChange={(e) =>
+                            e.target.value === 'na'
+                              ? set(k, { na: true, rating: '' })
+                              : set(k, { na: false, rating: e.target.value })
+                          }
+                        >
+                          <option value="">-</option>
+                          {[5, 4, 3, 2, 1].map((n) => (
+                            <option key={n} value={n}>
+                              {n} {rating(n)}
+                            </option>
+                          ))}
+                          <option value="na">{t`해당 없음`}</option>
+                        </NativeSelect>
+                      ) : (
+                        <>
+                          <Input
+                            className="h-8"
+                            inputMode="decimal"
+                            aria-label={`${r.supplier.name} ${c.name}`}
+                            value={v.na ? '' : v.value}
+                            placeholder={v.na ? t`해당 없음` : (c.unit ?? '')}
+                            disabled={!s.editable || busy || v.na}
+                            onChange={(e) => set(k, { value: e.target.value })}
+                          />
+                          <Label className="text-muted-foreground text-xs font-normal">
+                            <Checkbox
+                              checked={v.na}
+                              disabled={!s.editable || busy}
+                              onCheckedChange={(c) => set(k, { na: c === true, value: '' })}
+                            />
+                            {t`해당 없음`}
+                          </Label>
+                        </>
+                      )}
+                      <Input
+                        className="h-8 comment"
+                        aria-label={t`${r.supplier.name} ${c.name} 의견`}
+                        value={v.comment}
+                        placeholder={t`내부 의견`}
+                        disabled={!s.editable || busy}
+                        onChange={(e) => set(k, { comment: e.target.value })}
+                      />
+                    </div>
+                  </TableCell>
+                );
+              })}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     </>
   );
 }
@@ -1154,25 +1158,25 @@ function ScorecardView({ d, view }: { d: Scorecard; view: View }) {
         </div>
         <div className="row">
           {d.can.createCar && (
-            <button
-              type="button"
-              className="btn"
+            <Button
+              variant="outline"
+              size="sm"
               disabled={busy}
               onClick={() =>
                 void act('car_create', { scorecardId: d.id }, t`시정조치 요구 초안을 만들었습니다.`)
               }
             >
               {t`CAR 작성`}
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
-            className="btn ghost"
+          <Button
+            variant="ghost"
+            size="sm"
             disabled={busy}
             onClick={() => void go('evaluation_cycle_get', { cycleId: d.cycle.id })}
           >
             {t`회차로`}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -1193,10 +1197,10 @@ function ScorecardView({ d, view }: { d: Scorecard; view: View }) {
         {d.consequence && <div className="muted">{d.consequence}</div>}
       </div>
       {!d.complete && (
-        <div className="notice info">
+        <Notice tone="info">
           {t`점수가 빠진 항목이 있습니다.`}
           {d.can.adjust ? t` [조정]으로 점수를 넣거나 해당 없음으로 처리하세요.` : ''}
-        </div>
+        </Notice>
       )}
 
       <div className="areas">
@@ -1209,72 +1213,65 @@ function ScorecardView({ d, view }: { d: Scorecard; view: View }) {
         ))}
       </div>
 
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>{t`항목`}</th>
-              <th className="num">{t`배점`}</th>
-              <th>{t`측정·평가`}</th>
-              <th className="num">{t`점수`}</th>
-              <th className="num">{t`득점`}</th>
-              {d.can.adjust && <th />}
-            </tr>
-          </thead>
-          <tbody>
-            {d.criteria.map((c) => (
-              <tr key={c.key} className={c.weak ? 'weak' : undefined}>
-                <td>
-                  <span className="mono">{c.key}</span> {c.name}
-                  <div className="muted" style={{ fontSize: 12 }}>
-                    {c.areaLabel}
-                    {c.adjustment &&
-                      t` · 조정 ${pts(c.adjustment.from)} → ${c.adjustment.na ? t`해당 없음` : pts(c.adjustment.score)} (${c.adjustment.by}: ${c.adjustment.reason})`}
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t`항목`}</TableHead>
+            <TableHead className="num">{t`배점`}</TableHead>
+            <TableHead>{t`측정·평가`}</TableHead>
+            <TableHead className="num">{t`점수`}</TableHead>
+            <TableHead className="num">{t`득점`}</TableHead>
+            {d.can.adjust && <TableHead />}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {d.criteria.map((c) => (
+            <TableRow key={c.key} className={c.weak ? 'weak' : undefined}>
+              <TableCell>
+                <span className="mono">{c.key}</span> {c.name}
+                <div className="muted text-xs">
+                  {c.areaLabel}
+                  {c.adjustment &&
+                    t` · 조정 ${pts(c.adjustment.from)} → ${c.adjustment.na ? t`해당 없음` : pts(c.adjustment.score)} (${c.adjustment.by}: ${c.adjustment.reason})`}
+                </div>
+                {c.evaluations.some((e) => e.comment) && (
+                  <div className="muted text-xs">
+                    {c.evaluations
+                      .filter((e) => e.comment)
+                      .map((e) => `${e.evaluator}: ${e.comment}`)
+                      .join(' / ')}
                   </div>
-                  {c.evaluations.some((e) => e.comment) && (
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      {c.evaluations
-                        .filter((e) => e.comment)
-                        .map((e) => `${e.evaluator}: ${e.comment}`)
-                        .join(' / ')}
-                    </div>
-                  )}
-                </td>
-                <td className="num">{c.weight}</td>
-                <td className="muted" style={{ fontSize: 12 }}>
-                  {c.method === 'metric'
-                    ? `${c.value ?? '-'}${c.unit ?? ''}${c.valueDetail ? ` · ${c.valueDetail}` : ''}`
-                    : c.rating !== null
-                      ? t`평균 ${c.rating}/5 (${c.evaluations.filter((e) => !e.na).length}명)`
-                      : '-'}
-                </td>
-                <td className="num">
-                  {c.na ? (
-                    <span className="muted">{t`해당 없음`}</span>
-                  ) : c.origin === 'missing' ? (
-                    <Badge tone="warn">{t`미입력`}</Badge>
-                  ) : (
-                    pts(c.score)
-                  )}
-                </td>
-                <td className="num">{pts(c.points)}</td>
-                {d.can.adjust && (
-                  <td>
-                    <button
-                      type="button"
-                      className="btn ghost"
-                      disabled={busy}
-                      onClick={() => setAdjusting(c.key)}
-                    >
-                      {t`조정`}
-                    </button>
-                  </td>
                 )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+              </TableCell>
+              <TableCell className="num">{c.weight}</TableCell>
+              <TableCell className="muted text-xs">
+                {c.method === 'metric'
+                  ? `${c.value ?? '-'}${c.unit ?? ''}${c.valueDetail ? ` · ${c.valueDetail}` : ''}`
+                  : c.rating !== null
+                    ? t`평균 ${c.rating}/5 (${c.evaluations.filter((e) => !e.na).length}명)`
+                    : '-'}
+              </TableCell>
+              <TableCell className="num">
+                {c.na ? (
+                  <span className="muted">{t`해당 없음`}</span>
+                ) : c.origin === 'missing' ? (
+                  <Badge tone="warn">{t`미입력`}</Badge>
+                ) : (
+                  pts(c.score)
+                )}
+              </TableCell>
+              <TableCell className="num">{pts(c.points)}</TableCell>
+              {d.can.adjust && (
+                <TableCell>
+                  <Button variant="ghost" size="sm" disabled={busy} onClick={() => setAdjusting(c.key)}>
+                    {t`조정`}
+                  </Button>
+                </TableCell>
+              )}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
       {adjusting && (
         <AdjustForm
           c={d.criteria.find((c) => c.key === adjusting)!}
@@ -1290,10 +1287,9 @@ function ScorecardView({ d, view }: { d: Scorecard; view: View }) {
         />
       )}
 
-      <div className="section">
-        <h3>{t`협력사 공개 의견`}</h3>
+      <Section title={t`협력사 공개 의견`}>
         {d.feedback ? (
-          <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{d.feedback}</p>
+          <p className="m-0 whitespace-pre-wrap">{d.feedback}</p>
         ) : (
           <span className="muted">
             {t`없음`}
@@ -1301,14 +1297,13 @@ function ScorecardView({ d, view }: { d: Scorecard; view: View }) {
           </span>
         )}
         {d.acknowledgedAt && <p className="muted">{t`협력사 확인 ${when(d.acknowledgedAt)}`}</p>}
-      </div>
+      </Section>
 
       {d.objections.length > 0 && (
-        <div className="section">
-          <h3>{t`이의신청`}</h3>
+        <Section title={t`이의신청`}>
           <ul className="list">
             {d.objections.map((o) => (
-              <li key={o.id} style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+              <li key={o.id} className="flex-col items-stretch">
                 <div className="row">
                   <Badge tone={o.status === 'open' ? 'warn' : o.status === 'accepted' ? 'ok' : 'neutral'}>
                     {o.statusLabel}
@@ -1318,12 +1313,12 @@ function ScorecardView({ d, view }: { d: Scorecard; view: View }) {
                     {o.criterionName ? ` · ${o.criterionKey} ${o.criterionName}` : ''}
                   </span>
                   {o.status === 'open' && d.can.resolve && (
-                    <button type="button" className="btn" disabled={busy} onClick={() => setResolving(o.id)}>
+                    <Button variant="outline" size="sm" disabled={busy} onClick={() => setResolving(o.id)}>
                       {t`처리`}
-                    </button>
+                    </Button>
                   )}
                 </div>
-                <div style={{ whiteSpace: 'pre-wrap' }}>{o.body}</div>
+                <div className="whitespace-pre-wrap">{o.body}</div>
                 {o.response && <div className="muted">{t`답변: ${o.response}`}</div>}
                 {resolving === o.id && (
                   <ResolveForm
@@ -1343,34 +1338,32 @@ function ScorecardView({ d, view }: { d: Scorecard; view: View }) {
               </li>
             ))}
           </ul>
-        </div>
+        </Section>
       )}
 
       {d.cars.length > 0 && (
-        <div className="section">
-          <h3>{t`시정조치 요구`}</h3>
+        <Section title={t`시정조치 요구`}>
           <ul className="list">
             {d.cars.map((c) => (
               <li key={c.id}>
-                <button
-                  type="button"
-                  className="btn ghost"
+                <Button
+                  variant="ghost"
+                  size="sm"
                   disabled={busy}
                   onClick={() => void go('car_get', { carId: c.id })}
                 >
                   {c.code}
-                </button>
+                </Button>
                 <span>{c.title}</span>
                 <Badge tone={CAR_TONE[c.status]}>{c.statusLabel}</Badge>
               </li>
             ))}
           </ul>
-        </div>
+        </Section>
       )}
 
       {d.history.length > 0 && (
-        <div className="section">
-          <h3>{t`이전 평가`}</h3>
+        <Section title={t`이전 평가`}>
           <ul className="list">
             {d.history.map((h) => (
               <li key={h.cycleCode}>
@@ -1379,7 +1372,7 @@ function ScorecardView({ d, view }: { d: Scorecard; view: View }) {
               </li>
             ))}
           </ul>
-        </div>
+        </Section>
       )}
     </>
   );
@@ -1403,46 +1396,48 @@ function AdjustForm({
   const valid = reason.trim().length >= 2 && (na || (score.trim() !== '' && n >= 0 && n <= 100));
   return (
     <form
-      className="confirm"
+      className={FORM_BOX}
       onSubmit={(e) => {
         e.preventDefault();
         void onSubmit({ score: na ? null : n, na, revert: false, reason: reason.trim() });
       }}
     >
       <strong>{t`${c.key} ${c.name} 점수 조정 (현재 ${c.na ? t`해당 없음` : pts(c.score)})`}</strong>
-      <span className="muted">{t`0~100 환산 점수로 넣습니다. 사유는 감사 로그와 결재 화면에 남습니다.`}</span>
-      <div className="row">
-        <input
-          className="input"
-          style={{ width: 100 }}
+      <span className="text-muted-foreground text-xs">
+        {t`0~100 환산 점수로 넣습니다. 사유는 감사 로그와 결재 화면에 남습니다.`}
+      </span>
+      <div className="flex flex-wrap items-center gap-3">
+        <Input
+          className="h-8 w-24"
           inputMode="decimal"
           aria-label={t`조정 점수`}
           value={na ? '' : score}
           disabled={na}
           onChange={(e) => setScore(e.target.value)}
         />
-        <label>
-          <input type="checkbox" checked={na} onChange={(e) => setNa(e.target.checked)} /> {t`해당 없음`}
-        </label>
+        <Label className="font-normal">
+          <Checkbox checked={na} onCheckedChange={(c) => setNa(c === true)} />
+          {t`해당 없음`}
+        </Label>
       </div>
-      <textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t`사유 (2자 이상)`} />
+      <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t`사유 (2자 이상)`} />
       <div className="row">
-        <button type="submit" className="btn primary" disabled={busy || !valid}>
+        <Button size="sm" type="submit" disabled={busy || !valid}>
           {t`조정`}
-        </button>
+        </Button>
         {c.adjustment && (
-          <button
-            type="button"
-            className="btn"
+          <Button
+            variant="outline"
+            size="sm"
             disabled={busy || reason.trim().length < 2}
             onClick={() => void onSubmit({ revert: true, na: false, reason: reason.trim() })}
           >
             {t`조정 취소`}
-          </button>
+          </Button>
         )}
-        <button type="button" className="btn" onClick={onCancel}>
+        <Button variant="outline" size="sm" onClick={onCancel}>
           {t`닫기`}
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -1470,7 +1465,7 @@ function ResolveForm({
   const valid = response.trim().length >= 2 && (!adjust || (score.trim() !== '' && n >= 0 && n <= 100));
   return (
     <form
-      className="confirm"
+      className={FORM_BOX}
       onSubmit={(e) => {
         e.preventDefault();
         void onSubmit({
@@ -1482,36 +1477,25 @@ function ResolveForm({
         });
       }}
     >
-      <div className="row">
-        <label>
-          <input
-            type="radio"
-            name="decision"
-            checked={decision === 'accepted'}
-            onChange={() => setDecision('accepted')}
-          />{' '}
-          {tx('action')`수용`}
-        </label>
-        <label>
-          <input
-            type="radio"
-            name="decision"
-            checked={decision === 'rejected'}
-            onChange={() => setDecision('rejected')}
-          />{' '}
-          {tx('action')`기각`}
-        </label>
-      </div>
+      <Choice
+        label={t`처리 결과`}
+        value={decision}
+        options={[
+          ['accepted', tx('action')`수용`],
+          ['rejected', tx('action')`기각`],
+        ]}
+        onChange={setDecision}
+      />
       {decision === 'accepted' && (
-        <div className="row">
-          <label>
-            <input type="checkbox" checked={adjust} onChange={(e) => setAdjust(e.target.checked)} />{' '}
+        <div className="flex flex-wrap items-center gap-2">
+          <Label className="font-normal">
+            <Checkbox checked={adjust} onCheckedChange={(c) => setAdjust(c === true)} />
             {t`점수 고치기`}
-          </label>
+          </Label>
           {adjust && (
             <>
-              <select
-                className="input"
+              <NativeSelect
+                className="w-auto [&>select]:h-8"
                 aria-label={t`항목`}
                 value={key}
                 onChange={(e) => setKey(e.target.value)}
@@ -1521,10 +1505,9 @@ function ResolveForm({
                     {c.key} {c.name} ({pts(c.score)})
                   </option>
                 ))}
-              </select>
-              <input
-                className="input"
-                style={{ width: 90 }}
+              </NativeSelect>
+              <Input
+                className="h-8 w-24"
                 inputMode="decimal"
                 aria-label={t`새 점수`}
                 placeholder="0~100"
@@ -1535,18 +1518,18 @@ function ResolveForm({
           )}
         </div>
       )}
-      <textarea
+      <Textarea
         value={response}
         onChange={(e) => setResponse(e.target.value)}
         placeholder={t`협력사에 보낼 답변`}
       />
       <div className="row">
-        <button type="submit" className="btn primary" disabled={busy || !valid}>
+        <Button size="sm" type="submit" disabled={busy || !valid}>
           {t`답변 보내기`}
-        </button>
-        <button type="button" className="btn" onClick={onCancel}>
+        </Button>
+        <Button variant="outline" size="sm" onClick={onCancel}>
           {t`닫기`}
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -1568,14 +1551,14 @@ function CarListView({ data, view }: { data: Extract<ViewData, { kind: 'car_list
             {t`협력사가 포털에서 개선 계획과 완료 보고를 제출하면 이 화면에서 검토합니다.`}
           </p>
         </div>
-        <button
-          type="button"
-          className="btn"
+        <Button
+          variant="outline"
+          size="sm"
           disabled={busy}
           onClick={() => void go('evaluation_cycle_list', {})}
         >
           {t`협력사 평가`}
-        </button>
+        </Button>
       </div>
       <FilterBar>
         <MultiSelect
@@ -1595,46 +1578,42 @@ function CarListView({ data, view }: { data: Extract<ViewData, { kind: 'car_list
         />
       </FilterBar>
       {page.items.length === 0 ? (
-        <div className="empty">{t`조건에 맞는 시정조치 요구가 없습니다.`}</div>
+        <Empty>{t`조건에 맞는 시정조치 요구가 없습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`번호`}</th>
-                <th>{t`제목`}</th>
-                <th>{t`협력사`}</th>
-                <th>{t`상태`}</th>
-                <th>{t`중요도`}</th>
-                <th>{t`기한`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.items.map((c) => (
-                <tr key={c.id} className="clickable" onClick={() => void go('car_get', { carId: c.id })}>
-                  <td className="mono">{c.code}</td>
-                  <td>
-                    <strong>{c.title}</strong>
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      {c.sourceLabel}
-                    </div>
-                  </td>
-                  <td>{c.supplier.name}</td>
-                  <td>
-                    <Badge tone={CAR_TONE[c.status]}>{c.statusLabel}</Badge>
-                  </td>
-                  <td>
-                    <Badge tone={c.severity === 'minor' ? 'neutral' : 'bad'}>{c.severityLabel}</Badge>
-                  </td>
-                  <td className={c.overdueDays ? 'warn-text' : 'muted'}>
-                    {c.dueDate ?? '-'}
-                    {c.overdueDays ? t` (${c.overdueDays}일 지연)` : ''}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`번호`}</TableHead>
+              <TableHead>{t`제목`}</TableHead>
+              <TableHead>{t`협력사`}</TableHead>
+              <TableHead>{t`상태`}</TableHead>
+              <TableHead>{t`중요도`}</TableHead>
+              <TableHead>{t`기한`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {page.items.map((c) => (
+              <TableRow key={c.id} className="clickable" onClick={() => void go('car_get', { carId: c.id })}>
+                <TableCell className="mono">{c.code}</TableCell>
+                <TableCell>
+                  <strong>{c.title}</strong>
+                  <div className="muted text-xs">{c.sourceLabel}</div>
+                </TableCell>
+                <TableCell>{c.supplier.name}</TableCell>
+                <TableCell>
+                  <Badge tone={CAR_TONE[c.status]}>{c.statusLabel}</Badge>
+                </TableCell>
+                <TableCell>
+                  <Badge tone={c.severity === 'minor' ? 'neutral' : 'bad'}>{c.severityLabel}</Badge>
+                </TableCell>
+                <TableCell className={c.overdueDays ? 'warn-text' : 'muted'}>
+                  {c.dueDate ?? '-'}
+                  {c.overdueDays ? t` (${c.overdueDays}일 지연)` : ''}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Pager
         page={page.page}
@@ -1687,29 +1666,29 @@ function CarView({ d, view }: { d: CarDetail; view: View }) {
         </div>
         <div className="row">
           {d.can.issue && (
-            <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('issue')}>
+            <Button size="sm" disabled={busy} onClick={() => setMode('issue')}>
               {tx('action')`발행`}
-            </button>
+            </Button>
           )}
           {d.can.review && (
-            <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('review')}>
+            <Button size="sm" disabled={busy} onClick={() => setMode('review')}>
               {t`회신 검토`}
-            </button>
+            </Button>
           )}
           {d.can.cancel && (
-            <button type="button" className="btn danger" disabled={busy} onClick={() => setMode('cancel')}>
+            <Button variant="destructive" size="sm" disabled={busy} onClick={() => setMode('cancel')}>
               {tx('verb')`취소`}
-            </button>
+            </Button>
           )}
           {d.evaluation && (
-            <button
-              type="button"
-              className="btn ghost"
+            <Button
+              variant="ghost"
+              size="sm"
               disabled={busy}
               onClick={() => void go('evaluation_scorecard_get', { scorecardId: d.evaluation!.scorecardId })}
             >
               {t`평가 결과`}
-            </button>
+            </Button>
           )}
           <BackToList go={go} busy={busy} tool="car_list" />
         </div>
@@ -1717,7 +1696,7 @@ function CarView({ d, view }: { d: CarDetail; view: View }) {
 
       {mode === 'issue' && (
         <form
-          className="confirm"
+          className={FORM_BOX}
           onSubmit={(e) => {
             e.preventDefault();
             void act(
@@ -1728,23 +1707,23 @@ function CarView({ d, view }: { d: CarDetail; view: View }) {
           }}
         >
           <strong>{t`${d.supplier.name}에 시정조치 요구를 보냅니다.`}</strong>
-          <label className="row">
+          <Label className="font-normal">
             {t`개선 계획 회신 기한`}
-            <input
-              className="input"
+            <Input
+              className="h-8 w-auto"
               type="date"
               value={due}
               min={today()}
               onChange={(e) => setDue(e.target.value)}
             />
-          </label>
+          </Label>
           <div className="row">
-            <button type="submit" className="btn primary" disabled={busy || !due}>
+            <Button size="sm" type="submit" disabled={busy || !due}>
               {tx('action')`발행`}
-            </button>
-            <button type="button" className="btn" onClick={() => setMode('none')}>
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setMode('none')}>
               {t`닫기`}
-            </button>
+            </Button>
           </div>
         </form>
       )}
@@ -1760,7 +1739,7 @@ function CarView({ d, view }: { d: CarDetail; view: View }) {
       )}
       {mode === 'review' && d.pending && (
         <form
-          className="confirm"
+          className={FORM_BOX}
           onSubmit={(e) => {
             e.preventDefault();
             void act(
@@ -1781,50 +1760,39 @@ function CarView({ d, view }: { d: CarDetail; view: View }) {
           }}
         >
           <strong>{t`${d.pending.kindLabel} ${d.pending.round}차 검토`}</strong>
-          <div className="row">
-            <label>
-              <input
-                type="radio"
-                name="d"
-                checked={decision === 'accepted'}
-                onChange={() => setDecision('accepted')}
-              />{' '}
-              {d.pending.kind === 'plan' ? t`승인 (개선 진행)` : t`승인 (종결)`}
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="d"
-                checked={decision === 'rejected'}
-                onChange={() => setDecision('rejected')}
-              />{' '}
-              {t`반려 (재제출 요청)`}
-            </label>
-          </div>
+          <Choice
+            label={t`검토 결과`}
+            value={decision}
+            options={[
+              ['accepted', d.pending.kind === 'plan' ? t`승인 (개선 진행)` : t`승인 (종결)`],
+              ['rejected', t`반려 (재제출 요청)`],
+            ]}
+            onChange={setDecision}
+          />
           {decision === 'accepted' && d.pending.kind === 'plan' && (
-            <label className="row">
+            <Label className="font-normal">
               {t`완료 기한`}
-              <input
-                className="input"
+              <Input
+                className="h-8 w-auto"
                 type="date"
                 value={completionDue}
                 min={today()}
                 onChange={(e) => setCompletionDue(e.target.value)}
               />
-            </label>
+            </Label>
           )}
-          <textarea
+          <Textarea
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             placeholder={t`협력사에 보낼 검토 의견 (2자 이상)`}
           />
           <div className="row">
-            <button type="submit" className="btn primary" disabled={busy || comment.trim().length < 2}>
+            <Button size="sm" type="submit" disabled={busy || comment.trim().length < 2}>
               {decision === 'accepted' ? tx('action')`승인` : tx('action')`반려`}
-            </button>
-            <button type="button" className="btn" onClick={() => setMode('none')}>
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setMode('none')}>
               {t`닫기`}
-            </button>
+            </Button>
           </div>
         </form>
       )}
@@ -1841,11 +1809,10 @@ function CarView({ d, view }: { d: CarDetail; view: View }) {
         {d.closedAt && <Field label={t`종결`}>{when(d.closedAt)}</Field>}
         {d.cancelReason && <Field label={t`취소 사유`}>{d.cancelReason}</Field>}
       </div>
-      <div className="section">
-        <h3>{t`요구 내용`}</h3>
-        <p style={{ whiteSpace: 'pre-wrap', margin: '0 0 8px' }}>{d.description}</p>
+      <Section title={t`요구 내용`}>
+        <p className="m-0 whitespace-pre-wrap">{d.description}</p>
         {d.findings.length > 0 && (
-          <ol style={{ margin: 0, paddingLeft: 20 }}>
+          <ol className="m-0 list-decimal pl-5">
             {d.findings.map((f) => (
               <li key={f.title}>
                 {f.title}
@@ -1854,24 +1821,26 @@ function CarView({ d, view }: { d: CarDetail; view: View }) {
             ))}
           </ol>
         )}
-      </div>
+      </Section>
       {d.responses.length === 0 ? (
-        <div className="empty">
-          {d.status === 'draft' ? t`발행 전입니다.` : t`협력사 회신을 기다리고 있습니다.`}
-        </div>
+        <Empty>{d.status === 'draft' ? t`발행 전입니다.` : t`협력사 회신을 기다리고 있습니다.`}</Empty>
       ) : (
         d.responses.map((r) => (
-          <div key={r.id} className="section">
-            <h3>
-              {t`${r.kindLabel} ${r.round}차 · ${when(r.submittedAt)} ${r.submittedBy ?? ''}`}{' '}
-              {r.decision ? (
-                <Badge tone={r.decision === 'accepted' ? 'ok' : 'bad'}>
-                  {r.decision === 'accepted' ? t`승인` : t`반려`}
-                </Badge>
-              ) : (
-                <Badge tone="info">{t`검토 대기`}</Badge>
-              )}
-            </h3>
+          <Section
+            key={r.id}
+            title={
+              <span className="flex flex-wrap items-center gap-2">
+                {t`${r.kindLabel} ${r.round}차 · ${when(r.submittedAt)} ${r.submittedBy ?? ''}`}
+                {r.decision ? (
+                  <Badge tone={r.decision === 'accepted' ? 'ok' : 'bad'}>
+                    {r.decision === 'accepted' ? t`승인` : t`반려`}
+                  </Badge>
+                ) : (
+                  <Badge tone="info">{t`검토 대기`}</Badge>
+                )}
+              </span>
+            }
+          >
             {r.kind === 'plan' ? (
               <div className="grid">
                 <Field label={t`긴급 조치`}>{r.content.containment}</Field>
@@ -1882,23 +1851,24 @@ function CarView({ d, view }: { d: CarDetail; view: View }) {
                 <Field label={t`완료 목표일`}>{r.content.targetDate}</Field>
               </div>
             ) : (
-              <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{r.content.result}</p>
+              <p className="m-0 whitespace-pre-wrap">{r.content.result}</p>
             )}
             {r.attachments.length > 0 && (
-              <div className="row" style={{ marginTop: 8 }}>
+              <div className="row">
                 {r.attachments.map((a) => (
-                  <button key={a.id} type="button" className="btn" onClick={() => void open(a.fileId)}>
-                    📎 {a.name}
-                  </button>
+                  <Button variant="outline" size="sm" key={a.id} onClick={() => void open(a.fileId)}>
+                    <Paperclip />
+                    {a.name}
+                  </Button>
                 ))}
               </div>
             )}
             {r.reviewComment && (
-              <p className="muted" style={{ marginBottom: 0 }}>
+              <p className="muted m-0">
                 {t`검토 의견${r.reviewedBy ? ` (${r.reviewedBy})` : ''}: ${r.reviewComment}`}
               </p>
             )}
-          </div>
+          </Section>
         ))
       )}
     </>

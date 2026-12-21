@@ -123,4 +123,6 @@ export const en: Catalog = {
   '송장 번호': 'Tracking no.',
   메모: 'Note',
   '내 담당': 'Mine',
+  '발주 화면': 'Order views',
+  결정: 'Decision',
 };

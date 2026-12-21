@@ -241,11 +241,10 @@ async function withRows(mcp: Mcp, tool: string): Promise<ToolResult> {
   return found!;
 }
 
-/** Picks options in a list filter (multi-select combo box) and applies them. */
+/** Picks options in a list filter (shadcn faceted filter: a popover of check boxes) and applies them. */
 async function pickFilter(frame: import('@playwright/test').FrameLocator, label: string, options: string[]) {
-  const button = frame.locator('.multiselect-button', { hasText: label });
-  await button.click();
-  const panel = frame.getByRole('listbox', { name: label });
+  await frame.locator(`[data-filter="${label}"]`).click();
+  const panel = frame.getByRole('dialog', { name: label });
   for (const o of options) await panel.getByLabel(o, { exact: true }).check();
   await panel.getByRole('button', { name: '적용하기' }).click();
   await expect(panel).toBeHidden();
@@ -261,9 +260,11 @@ test('list filters are multi-select combo boxes, and a detail returns to the fil
   await expect(frame.locator('.chip[aria-pressed]')).toHaveCount(0);
   const rows = frame.locator('tbody tr');
   await pickFilter(frame, '상태', ['합격', '불합격']);
-  await expect(frame.locator('.multiselect-button', { hasText: '상태' })).toContainText('외 1');
+  const filter = frame.locator('[data-filter="상태"]');
+  await expect(filter).toContainText('합격');
+  await expect(filter).toContainText('불합격');
   await expect(rows.first()).toBeVisible();
-  const statuses = await frame.locator('tbody tr .badge').allTextContents();
+  const statuses = await frame.locator('tbody tr [data-slot="badge"]').allTextContents();
   expect(statuses.every((s) => /합격/.test(s))).toBe(true);
   expect(statuses.some((s) => s.includes('검사 대기'))).toBe(false);
 
@@ -271,7 +272,7 @@ test('list filters are multi-select combo boxes, and a detail returns to the fil
   await rows.first().click();
   await expect(frame.locator('h1.title')).toHaveText(code);
   await frame.getByRole('button', { name: '목록' }).click();
-  await expect(frame.locator('.multiselect-button', { hasText: '상태' })).toContainText('외 1');
+  await expect(filter).toContainText('불합격');
   await expect(rows.first()).toContainText(code);
   expect(host.errors).toEqual([]);
 });

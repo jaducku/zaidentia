@@ -2,6 +2,7 @@ import type { Catalog } from '@zaidentia/shared/i18n';
 
 /** English for apps/mcp-ui/src/shared (bridge, common components). */
 export const en: Catalog = {
+  '{0}개 선택': '{0} selected',
   목록: 'List',
   전체: 'All',
   '{0} 외 {1}': '{0} +{1}',

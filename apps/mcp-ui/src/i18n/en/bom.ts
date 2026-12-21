@@ -2,6 +2,8 @@ import type { Catalog } from '@zaidentia/shared/i18n';
 
 /** English for the bom view. */
 export const en: Catalog = {
+  펼치기: 'Expand',
+  접기: 'Collapse',
   '공급처 없음': 'No source',
   '단일 공급처': 'Single source',
   '복수 공급처': 'Multiple sources',

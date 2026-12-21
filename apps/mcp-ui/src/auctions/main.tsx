@@ -1,12 +1,17 @@
 import { intlLocale, t, tx } from '@zaidentia/shared/i18n';
 import { AUCTION_STATUS_LABELS, AUCTION_STATUSES } from '@zaidentia/shared/labels';
-import { StrictMode, useEffect, useRef, useState } from 'react';
+import { StrictMode, useEffect, useId, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
 import { FilterBar, MultiSelect } from '../shared/filters.js';
 import { BackToList, openInOwnView, rememberList } from '../shared/nav.js';
-import { Badge, Field, fmtQty, Loading, Pager, ReasonConfirm } from '../shared/ui.js';
+import { Badge, Empty, Field, fmtQty, Loading, Notice, Pager, ReasonConfirm, Section } from '../shared/ui.js';
 import '../shared/styles.css';
+import { Button } from '@/components/ui/button';
+import { Input, Textarea } from '@/components/ui/input';
+import { Field as FormField } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
 type Status = 'draft' | 'scheduled' | 'running' | 'closed' | 'awarding' | 'awarded' | 'cancelled';
@@ -95,14 +100,17 @@ const live = (s: Status) => s === 'scheduled' || s === 'running';
 function AuctionApp() {
   const view = useSrmView<ViewData>('auctions');
   const { data, error } = view;
-  if (!data) return error ? <div className="app notice error">{error}</div> : <Loading />;
+  if (!data)
+    return error ? (
+      <div className="app">
+        <Notice tone="error">{error}</Notice>
+      </div>
+    ) : (
+      <Loading />
+    );
   return (
     <main className="app">
-      {error && (
-        <div className="notice error" role="alert">
-          {error}
-        </div>
-      )}
+      {error && <Notice tone="error">{error}</Notice>}
       {data.kind === 'auction_list' && <ListView data={data} view={view} />}
       {data.kind === 'auction' && <DetailView d={data.auction} view={view} />}
     </main>
@@ -150,50 +158,48 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'auction_lis
         />
       </FilterBar>
       {page.items.length === 0 ? (
-        <div className="empty">{t`역경매가 없습니다.`}</div>
+        <Empty>{t`역경매가 없습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`번호`}</th>
-                <th>{t`제목`}</th>
-                <th>{t`상태`}</th>
-                <th>{t`일정`}</th>
-                <th className="num">{t`입찰`}</th>
-                <th className="num">{t`최저 합계`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.items.map((a) => (
-                <tr
-                  key={a.id}
-                  className="clickable"
-                  onClick={() => void go('auction_get', { auctionId: a.id })}
-                >
-                  <td className="mono">{a.code}</td>
-                  <td>
-                    <strong>{a.title}</strong>
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      {t`${a.lineCount}개 라인`} · {a.visibilityLabel}
-                    </div>
-                  </td>
-                  <td>
-                    <Badge tone={TONE[a.status]}>{a.statusLabel}</Badge>
-                  </td>
-                  <td className="muted">
-                    {when(a.startsAt)}
-                    <br />~ {when(a.endsAt)}
-                  </td>
-                  <td className="num">
-                    {a.bidderCount}/{a.supplierCount}
-                  </td>
-                  <td className="num">{money(a.bestTotal)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`번호`}</TableHead>
+              <TableHead>{t`제목`}</TableHead>
+              <TableHead>{t`상태`}</TableHead>
+              <TableHead>{t`일정`}</TableHead>
+              <TableHead className="num">{t`입찰`}</TableHead>
+              <TableHead className="num">{t`최저 합계`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {page.items.map((a) => (
+              <TableRow
+                key={a.id}
+                className="clickable"
+                onClick={() => void go('auction_get', { auctionId: a.id })}
+              >
+                <TableCell className="mono">{a.code}</TableCell>
+                <TableCell>
+                  <strong>{a.title}</strong>
+                  <div className="muted text-xs">
+                    {t`${a.lineCount}개 라인`} · {a.visibilityLabel}
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <Badge tone={TONE[a.status]}>{a.statusLabel}</Badge>
+                </TableCell>
+                <TableCell className="muted">
+                  {when(a.startsAt)}
+                  <br />~ {when(a.endsAt)}
+                </TableCell>
+                <TableCell className="num">
+                  {a.bidderCount}/{a.supplierCount}
+                </TableCell>
+                <TableCell className="num">{money(a.bestTotal)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Pager
         page={page.page}
@@ -234,6 +240,7 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [mode, setMode] = useState<'none' | 'publish' | 'extend' | 'cancel'>('none');
   const [minutes, setMinutes] = useState('10');
+  const formId = useId();
   const [winner, setWinner] = useState(() => d.ranking.find((r) => r.rank === 1)?.supplierId ?? '');
   const [reason, setReason] = useState('');
   const target = d.status === 'scheduled' ? d.startsAt : d.endsAt;
@@ -296,7 +303,7 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
   const picked = d.ranking.find((r) => r.supplierId === winner);
   return (
     <>
-      {notice && <div className="notice success">{notice}</div>}
+      {notice && <Notice tone="success">{notice}</Notice>}
       <div className="header">
         <div>
           <div className="row">
@@ -310,29 +317,29 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
         </div>
         <div className="row">
           {d.status === 'draft' && d.can.write && (
-            <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('publish')}>
+            <Button size="sm" disabled={busy} onClick={() => setMode('publish')}>
               {t`공지`}
-            </button>
+            </Button>
           )}
           {live(d.status) && d.can.write && (
-            <button type="button" className="btn" disabled={busy} onClick={() => setMode('extend')}>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setMode('extend')}>
               {t`연장`}
-            </button>
+            </Button>
           )}
           {['draft', 'scheduled', 'running', 'closed'].includes(d.status) && d.can.write && (
-            <button type="button" className="btn danger" disabled={busy} onClick={() => setMode('cancel')}>
+            <Button variant="destructive" size="sm" disabled={busy} onClick={() => setMode('cancel')}>
               {tx('action')`취소`}
-            </button>
+            </Button>
           )}
           {d.rfx && (
-            <button
-              type="button"
-              className="btn"
+            <Button
+              variant="outline"
+              size="sm"
               disabled={busy}
               onClick={() => void openInOwnView(view, t`RFx ${d.rfx!.code} 보여줘`)}
             >
               {t`RFx 보기`}
-            </button>
+            </Button>
           )}
           <BackToList go={go} busy={busy} tool="auction_list" />
         </div>
@@ -347,22 +354,21 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
               ? t`종료 ${when(d.endsAt)} · 연장 ${d.extensionCount}/${d.maxExtensions}회`
               : t`시작 ${when(d.startsAt)}`}
           </span>
-          <button type="button" className="btn" onClick={() => void refresh()}>
+          <Button variant="outline" size="sm" onClick={() => void refresh()}>
             {t`새로고침`}
-          </button>
+          </Button>
         </div>
       )}
 
       {mode === 'publish' && (
-        <div className="confirm">
+        <div className="bg-card grid gap-2 rounded-lg border p-3 shadow-xs">
           <strong>{t`${d.code} 공지`}</strong>
           <span className="muted">
             {t`초대 협력사 ${d.supplierCount}곳에 메일과 포털로 알립니다. ${when(d.startsAt)}에 시작해 ${when(d.endsAt)}에 종료됩니다(연장 가능).`}
           </span>
           <div className="row">
-            <button
-              type="button"
-              className="btn primary"
+            <Button
+              size="sm"
               disabled={busy}
               onClick={() =>
                 void act(
@@ -374,23 +380,23 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
               }
             >
               {t`공지 확정`}
-            </button>
-            <button type="button" className="btn" onClick={() => setMode('none')}>
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setMode('none')}>
               {t`닫기`}
-            </button>
+            </Button>
           </div>
         </div>
       )}
       {mode === 'extend' && (
-        <label className="field">
-          <span className="field-label">{t`연장할 시간(분)`}</span>
-          <input
-            className="input"
+        <FormField label={t`연장할 시간(분)`} htmlFor={`${formId}-minutes`}>
+          <Input
+            id={`${formId}-minutes`}
+            className="h-8 w-32"
             inputMode="numeric"
             value={minutes}
             onChange={(e) => setMinutes(e.target.value.replace(/\D/g, ''))}
           />
-        </label>
+        </FormField>
       )}
       {mode === 'extend' && (
         <ReasonConfirm
@@ -426,10 +432,10 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
         />
       )}
       {d.approval && (
-        <div className="notice info">
+        <Notice tone="info">
           {t`낙찰 결재 ${d.approval.code}: ${d.approval.statusLabel}`}
           {d.award ? ` · ${d.award.name} ${money(d.award.total)} ${d.currency}` : ''}
-        </div>
+        </Notice>
       )}
 
       <div className="grid">
@@ -459,73 +465,62 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
         </Field>
       </div>
 
-      <div className="section">
-        <h3>{t`순위`}</h3>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th className="num">{t`순위`}</th>
-                <th>{t`협력사`}</th>
-                <th className="num">{t`최저 합계`}</th>
-                <th className="num">{t`기준 대비`}</th>
-                <th className="num">{t`입찰`}</th>
-                <th>{t`마지막 입찰`}</th>
-                {d.status === 'closed' && d.can.award && <th>{tx('action')`낙찰`}</th>}
-              </tr>
-            </thead>
-            <tbody>
+      <Section title={t`순위`}>
+        <RadioGroup className="block" value={winner ?? ''} onValueChange={setWinner} aria-label={t`낙찰자`}>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="num">{t`순위`}</TableHead>
+                <TableHead>{t`협력사`}</TableHead>
+                <TableHead className="num">{t`최저 합계`}</TableHead>
+                <TableHead className="num">{t`기준 대비`}</TableHead>
+                <TableHead className="num">{t`입찰`}</TableHead>
+                <TableHead>{t`마지막 입찰`}</TableHead>
+                {d.status === 'closed' && d.can.award && <TableHead>{tx('action')`낙찰`}</TableHead>}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {d.ranking.map((r) => (
-                <tr key={r.supplierId} className={r.rank === 1 ? 'lead' : undefined}>
-                  <td className="num">{r.rank ?? '-'}</td>
-                  <td>
+                <TableRow key={r.supplierId} className={r.rank === 1 ? 'lead' : undefined}>
+                  <TableCell className="num">{r.rank ?? '-'}</TableCell>
+                  <TableCell>
                     <strong>{r.name}</strong>
                     {!r.accepted && r.bestTotal === null && (
                       <span className="muted"> {t`· 규칙 미동의`}</span>
                     )}
-                  </td>
-                  <td className="num">{money(r.bestTotal)}</td>
-                  <td className="num">{r.savingPct !== null ? `-${r.savingPct}%` : '-'}</td>
-                  <td className="num">{r.bidCount}</td>
-                  <td className="muted">{when(r.lastBidAt)}</td>
+                  </TableCell>
+                  <TableCell className="num">{money(r.bestTotal)}</TableCell>
+                  <TableCell className="num">{r.savingPct !== null ? `-${r.savingPct}%` : '-'}</TableCell>
+                  <TableCell className="num">{r.bidCount}</TableCell>
+                  <TableCell className="muted">{when(r.lastBidAt)}</TableCell>
                   {d.status === 'closed' && d.can.award && (
-                    <td>
+                    <TableCell>
                       {r.bestTotal !== null && (
-                        <input
-                          type="radio"
-                          name="winner"
-                          aria-label={t`${r.name} 낙찰`}
-                          checked={winner === r.supplierId}
-                          onChange={() => setWinner(r.supplierId)}
-                        />
+                        <RadioGroupItem value={r.supplierId} aria-label={t`${r.name} 낙찰`} />
                       )}
-                    </td>
+                    </TableCell>
                   )}
-                </tr>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+            </TableBody>
+          </Table>
+        </RadioGroup>
+      </Section>
 
       {d.status === 'closed' && d.can.award && bidders.length > 0 && (
-        <div className="section">
-          <h3>{t`낙찰 상신`}</h3>
-          <p className="muted">
+        <Section title={t`낙찰 상신`}>
+          <p className="muted m-0">
             {picked?.name} {money(picked?.bestTotal)} {d.currency}
             {picked && picked.rank !== 1 ? t` — 1위가 아닙니다. 사유를 구체적으로 적어 주세요.` : ''}
           </p>
-          <textarea
-            className="input"
-            style={{ width: '100%', minHeight: 64 }}
+          <Textarea
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder={t`상신 사유 (2자 이상)`}
           />
           <div className="row">
-            <button
-              type="button"
-              className="btn primary"
+            <Button
+              size="sm"
               disabled={busy || !winner || reason.trim().length < 2}
               onClick={() =>
                 void act(
@@ -537,68 +532,62 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
               }
             >
               {t`결재 올리기`}
-            </button>
+            </Button>
           </div>
-        </div>
+        </Section>
       )}
 
-      <div className="section">
-        <h3>{t`라인`}</h3>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`라인`}</th>
-                <th>{t`품목`}</th>
-                <th className="num">{t`수량`}</th>
-                <th className="num">{t`목표 단가`}</th>
-                <th className="num">{t`1위 단가`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.lines.map((l) => (
-                <tr key={l.id}>
-                  <td className="mono">{l.lineNo}</td>
-                  <td>
-                    <strong>{l.item.name}</strong>
-                    <div className="mono">{l.item.code}</div>
-                  </td>
-                  <td className="num">
-                    {fmtQty(l.qty)} {l.uom}
-                  </td>
-                  <td className="num">{money(l.targetPrice)}</td>
-                  <td className="num">{money(l.leaderUnitPrice)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Section title={t`라인`}>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`라인`}</TableHead>
+              <TableHead>{t`품목`}</TableHead>
+              <TableHead className="num">{t`수량`}</TableHead>
+              <TableHead className="num">{t`목표 단가`}</TableHead>
+              <TableHead className="num">{t`1위 단가`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {d.lines.map((l) => (
+              <TableRow key={l.id}>
+                <TableCell className="mono">{l.lineNo}</TableCell>
+                <TableCell>
+                  <strong>{l.item.name}</strong>
+                  <div className="mono">{l.item.code}</div>
+                </TableCell>
+                <TableCell className="num">
+                  {fmtQty(l.qty)} {l.uom}
+                </TableCell>
+                <TableCell className="num">{money(l.targetPrice)}</TableCell>
+                <TableCell className="num">{money(l.leaderUnitPrice)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Section>
 
       {d.bids.length > 0 && (
-        <div className="section">
-          <h3>{t`입찰 내역 (최근 ${d.bids.length}건)`}</h3>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>{t`시각`}</th>
-                  <th>{t`협력사`}</th>
-                  <th className="num">{t`합계`}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.bids.map((b) => (
-                  <tr key={`${b.at}-${b.supplierName}`}>
-                    <td className="mono">{when(b.at)}</td>
-                    <td>{b.supplierName}</td>
-                    <td className="num">{money(b.total)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <Section title={t`입찰 내역 (최근 ${d.bids.length}건)`}>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t`시각`}</TableHead>
+                <TableHead>{t`협력사`}</TableHead>
+                <TableHead className="num">{t`합계`}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {d.bids.map((b) => (
+                <TableRow key={`${b.at}-${b.supplierName}`}>
+                  <TableCell className="mono">{when(b.at)}</TableCell>
+                  <TableCell>{b.supplierName}</TableCell>
+                  <TableCell className="num">{money(b.total)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Section>
       )}
     </>
   );

@@ -5,8 +5,13 @@ import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
 import { FilterBar, MultiSelect } from '../shared/filters.js';
 import { BackToList, rememberList } from '../shared/nav.js';
-import { Badge, Field, fmtQty, Loading, Pager, ReasonConfirm } from '../shared/ui.js';
+import { Badge, Empty, Field, fmtQty, Loading, Notice, Pager, ReasonConfirm, Section } from '../shared/ui.js';
 import '../shared/styles.css';
+import { Button } from '@/components/ui/button';
+import { Input, NativeSelect, Textarea } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
 type PoStatus = 'draft' | 'approving' | 'issued' | 'confirmed' | 'closed' | 'cancelled';
@@ -243,16 +248,19 @@ function OrdersApp() {
   const view = useSrmView<ViewData>('orders');
   const { data, error } = view;
   const [notice, setNotice] = useState<string | null>(null);
-  if (!data) return error ? <div className="app notice error">{error}</div> : <Loading />;
+  if (!data)
+    return error ? (
+      <main className="app">
+        <Notice tone="error">{error}</Notice>
+      </main>
+    ) : (
+      <Loading />
+    );
   return (
     <NoticeContext.Provider value={setNotice}>
       <main className="app">
-        {error && (
-          <div className="notice error" role="alert">
-            {error}
-          </div>
-        )}
-        {notice && !error && <div className="notice success">{notice}</div>}
+        {error && <Notice tone="error">{error}</Notice>}
+        {notice && !error && <Notice tone="success">{notice}</Notice>}
         {data.kind === 'po_list' && <PoListView data={data} view={view} />}
         {data.kind === 'po' && (
           <PoView key={`${data.po.id}:${data.po.status}:${data.po.revision}`} d={data.po} view={view} />
@@ -261,12 +269,12 @@ function OrdersApp() {
         {data.kind === 'asn_list' && <AsnListView data={data} view={view} />}
         {data.kind === 'asn' && <AsnView a={data.asn} view={view} />}
         {data.kind === 'asn_packing_link' && (
-          <div className="section">
+          <Section>
             <p>{data.fileName}</p>
-            <button type="button" className="btn primary" onClick={() => void view.openLink(data.url)}>
+            <Button size="sm" onClick={() => void view.openLink(data.url)}>
               {t`파일 열기 (5분간 유효)`}
-            </button>
-          </div>
+            </Button>
+          </Section>
         )}
       </main>
     </NoticeContext.Provider>
@@ -288,21 +296,22 @@ function Nav({
     ['asn_list', t`출하 통지`, { statuses: ['shipped'] }],
   ];
   return (
-    <div className="row">
-      {items
-        .filter(([tool]) => tool !== active)
-        .map(([tool, label, args]) => (
-          <button
-            key={tool}
-            type="button"
-            className="btn"
-            disabled={busy}
-            onClick={() => void go(tool, args)}
-          >
+    <Tabs
+      value={active}
+      activationMode="manual"
+      onValueChange={(tool) => {
+        const item = items.find(([k]) => k === tool);
+        if (item) void go(item[0], item[2]);
+      }}
+    >
+      <TabsList aria-label={t`발주 화면`}>
+        {items.map(([tool, label]) => (
+          <TabsTrigger key={tool} value={tool} disabled={busy}>
             {label}
-          </button>
+          </TabsTrigger>
         ))}
-    </div>
+      </TabsList>
+    </Tabs>
   );
 }
 
@@ -357,56 +366,52 @@ function PoListView({ data, view }: { data: Extract<ViewData, { kind: 'po_list' 
         />
       </FilterBar>
       {page.items.length === 0 ? (
-        <div className="empty">{t`조건에 맞는 발주가 없습니다.`}</div>
+        <Empty>{t`조건에 맞는 발주가 없습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`발주번호`}</th>
-                <th>{t`협력사`}</th>
-                <th>{t`상태`}</th>
-                <th className="num">{t`금액`}</th>
-                <th>{t`입고`}</th>
-                <th>{t`다음 납기`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.items.map((p) => (
-                <tr key={p.id} className="clickable" onClick={() => void go('po_get', { poId: p.id })}>
-                  <td className="mono nowrap">
-                    {p.code}
-                    {p.revision > 0 && <span className="muted"> r{p.revision}</span>}
-                  </td>
-                  <td>
-                    {p.supplier.name}
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      {t`${p.sourceLabel} · 라인 ${p.lineCount}`}
-                    </div>
-                  </td>
-                  <td>
-                    <Badge tone={PO_TONE[p.status]}>{p.statusLabel}</Badge>{' '}
-                    {p.openChange && (
-                      <Badge tone="warn">
-                        {p.openChange.initiator === 'supplier' ? t`협력사 제안` : t`변경 회신 대기`}
-                      </Badge>
-                    )}
-                  </td>
-                  <td className="num">
-                    {money(p.totalAmount)} <span className="muted">{p.currency}</span>
-                  </td>
-                  <td>
-                    <Meter percent={p.progress} /> <span className="muted">{p.progress}%</span>
-                  </td>
-                  <td className={p.overdueLines ? 'warn-text nowrap' : 'muted nowrap'}>
-                    {p.nextDue ?? '-'}
-                    {p.overdueLines ? t` (지연 ${p.overdueLines})` : ''}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`발주번호`}</TableHead>
+              <TableHead>{t`협력사`}</TableHead>
+              <TableHead>{t`상태`}</TableHead>
+              <TableHead className="num">{t`금액`}</TableHead>
+              <TableHead>{t`입고`}</TableHead>
+              <TableHead>{t`다음 납기`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {page.items.map((p) => (
+              <TableRow key={p.id} className="clickable" onClick={() => void go('po_get', { poId: p.id })}>
+                <TableCell className="mono nowrap">
+                  {p.code}
+                  {p.revision > 0 && <span className="muted"> r{p.revision}</span>}
+                </TableCell>
+                <TableCell>
+                  {p.supplier.name}
+                  <div className="muted text-xs">{t`${p.sourceLabel} · 라인 ${p.lineCount}`}</div>
+                </TableCell>
+                <TableCell>
+                  <Badge tone={PO_TONE[p.status]}>{p.statusLabel}</Badge>{' '}
+                  {p.openChange && (
+                    <Badge tone="warn">
+                      {p.openChange.initiator === 'supplier' ? t`협력사 제안` : t`변경 회신 대기`}
+                    </Badge>
+                  )}
+                </TableCell>
+                <TableCell className="num">
+                  {money(p.totalAmount)} <span className="muted">{p.currency}</span>
+                </TableCell>
+                <TableCell>
+                  <Meter percent={p.progress} /> <span className="muted">{p.progress}%</span>
+                </TableCell>
+                <TableCell className={p.overdueLines ? 'warn-text nowrap' : 'muted nowrap'}>
+                  {p.nextDue ?? '-'}
+                  {p.overdueLines ? t` (지연 ${p.overdueLines})` : ''}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Pager
         page={page.page}
@@ -471,43 +476,38 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
         </div>
         <div className="row">
           {d.can.submit && (
-            <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('submit')}>
+            <Button size="sm" disabled={busy} onClick={() => setMode('submit')}>
               {tx('action')`발행`}
-            </button>
+            </Button>
           )}
           {d.can.decide && pending && (
-            <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('decide')}>
+            <Button size="sm" disabled={busy} onClick={() => setMode('decide')}>
               {t`협력사 제안 검토`}
-            </button>
+            </Button>
           )}
           {d.can.receive && (
-            <button
-              type="button"
-              className="btn primary"
-              disabled={busy}
-              onClick={() => startReceive(shipped[0] ?? null)}
-            >
+            <Button size="sm" disabled={busy} onClick={() => startReceive(shipped[0] ?? null)}>
               {tx('action')`입고`}
-            </button>
+            </Button>
           )}
           {d.can.close && (
-            <button type="button" className="btn" disabled={busy} onClick={() => setMode('close')}>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setMode('close')}>
               {t`잔량 마감`}
-            </button>
+            </Button>
           )}
           {d.can.cancel && (
-            <button type="button" className="btn danger" disabled={busy} onClick={() => setMode('cancel')}>
+            <Button variant="destructive" size="sm" disabled={busy} onClick={() => setMode('cancel')}>
               {tx('verb')`취소`}
-            </button>
+            </Button>
           )}
           <BackToList go={go} busy={busy} tool="po_list" />
         </div>
       </div>
 
       {d.warnings.map((w) => (
-        <div key={w} className="notice info">
+        <Notice key={w} tone="info">
           {w}
-        </div>
+        </Notice>
       ))}
 
       {mode === 'submit' && (
@@ -605,225 +605,193 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
         {d.note && <Field label={t`비고`}>{d.note}</Field>}
       </div>
 
-      <div className="section">
-        <h3>{t`라인`}</h3>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>{t`품목`}</th>
-                <th className="num">{t`수량`}</th>
-                <th className="num">{t`단가`}</th>
-                <th className="num">{t`금액`}</th>
-                <th>{t`요청 납기`}</th>
-                <th>{t`확약일`}</th>
-                <th className="num">{t`입고/운송중`}</th>
-                <th>{t`상태`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.lines.map((l) => (
-                <tr key={l.id} className={l.status === 'cancelled' ? 'muted' : undefined}>
-                  <td>{l.lineNo}</td>
-                  <td>
-                    <span className="mono nowrap">{l.item.code}</span> {l.item.name}
-                    {l.note && (
-                      <div className="muted" style={{ fontSize: 12 }}>
-                        {l.note}
-                      </div>
-                    )}
-                  </td>
-                  <td className="num">
-                    {fmtQty(l.qty)} <span className="muted">{l.uom}</span>
-                  </td>
-                  <td className="num">{money(l.unitPrice)}</td>
-                  <td className="num">{money(l.amount)}</td>
-                  <td className="nowrap">{l.needDate}</td>
-                  <td className={l.late ? 'warn-text nowrap' : 'nowrap'}>{l.promisedDate ?? '-'}</td>
-                  <td className="num">
-                    {fmtQty(l.receivedQty)}
-                    {l.inTransitQty > 0 && <span className="muted"> / {fmtQty(l.inTransitQty)}</span>}
-                    {l.rejectedQty > 0 && (
-                      <div className="warn-text">{t`불합격 ${fmtQty(l.rejectedQty)}`}</div>
-                    )}
-                  </td>
-                  <td>
-                    <Badge tone={LINE_TONE[l.state]}>{l.stateLabel}</Badge>
-                    {l.overdueDays ? <div className="warn-text">{t`${l.overdueDays}일 지연`}</div> : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Section title={t`라인`}>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>#</TableHead>
+              <TableHead>{t`품목`}</TableHead>
+              <TableHead className="num">{t`수량`}</TableHead>
+              <TableHead className="num">{t`단가`}</TableHead>
+              <TableHead className="num">{t`금액`}</TableHead>
+              <TableHead>{t`요청 납기`}</TableHead>
+              <TableHead>{t`확약일`}</TableHead>
+              <TableHead className="num">{t`입고/운송중`}</TableHead>
+              <TableHead>{t`상태`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {d.lines.map((l) => (
+              <TableRow key={l.id} className={l.status === 'cancelled' ? 'muted' : undefined}>
+                <TableCell>{l.lineNo}</TableCell>
+                <TableCell>
+                  <span className="mono nowrap">{l.item.code}</span> {l.item.name}
+                  {l.note && <div className="muted text-xs">{l.note}</div>}
+                </TableCell>
+                <TableCell className="num">
+                  {fmtQty(l.qty)} <span className="muted">{l.uom}</span>
+                </TableCell>
+                <TableCell className="num">{money(l.unitPrice)}</TableCell>
+                <TableCell className="num">{money(l.amount)}</TableCell>
+                <TableCell className="nowrap">{l.needDate}</TableCell>
+                <TableCell className={l.late ? 'warn-text nowrap' : 'nowrap'}>
+                  {l.promisedDate ?? '-'}
+                </TableCell>
+                <TableCell className="num">
+                  {fmtQty(l.receivedQty)}
+                  {l.inTransitQty > 0 && <span className="muted"> / {fmtQty(l.inTransitQty)}</span>}
+                  {l.rejectedQty > 0 && <div className="warn-text">{t`불합격 ${fmtQty(l.rejectedQty)}`}</div>}
+                </TableCell>
+                <TableCell>
+                  <Badge tone={LINE_TONE[l.state]}>{l.stateLabel}</Badge>
+                  {l.overdueDays ? <div className="warn-text">{t`${l.overdueDays}일 지연`}</div> : null}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Section>
 
       {d.asns.length > 0 && (
-        <div className="section">
-          <h3>{t`출하 통지`}</h3>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>{t`번호`}</th>
-                  <th>{t`상태`}</th>
-                  <th>{t`출하일 / 도착 예정`}</th>
-                  <th>{t`운송`}</th>
-                  <th>{t`라인`}</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {d.asns.map((a) => (
-                  <tr key={a.id} className="clickable" onClick={() => void go('asn_get', { asnId: a.id })}>
-                    <td className="mono nowrap">{a.code}</td>
-                    <td>
-                      <Badge tone={ASN_TONE[a.status]}>{a.statusLabel}</Badge>
-                    </td>
-                    <td>
-                      {a.shipDate} / {a.eta ?? '-'}
-                    </td>
-                    <td>{[a.carrier, a.trackingNo].filter(Boolean).join(' ') || '-'}</td>
-                    <td>
-                      {a.lines.map((l) => (
-                        <div key={l.poLineId}>
-                          #{l.lineNo} {fmtQty(l.qty)} {l.uom}
-                          {l.lotNo && <span className="muted"> LOT {l.lotNo}</span>}
-                        </div>
-                      ))}
-                    </td>
-                    <td>
-                      <div className="row">
-                        {a.status === 'shipped' && d.can.receive && (
-                          <button
-                            type="button"
-                            className="btn"
-                            disabled={busy}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              startReceive(a);
-                            }}
-                          >
-                            {tx('action')`입고`}
-                          </button>
-                        )}
-                        {a.packingFile && (
-                          <button
-                            type="button"
-                            className="btn ghost"
-                            disabled={busy}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void go('asn_packing_open', { asnId: a.id });
-                            }}
-                          >
-                            {t`📎 포장 명세서`}
-                          </button>
-                        )}
+        <Section title={t`출하 통지`}>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t`번호`}</TableHead>
+                <TableHead>{t`상태`}</TableHead>
+                <TableHead>{t`출하일 / 도착 예정`}</TableHead>
+                <TableHead>{t`운송`}</TableHead>
+                <TableHead>{t`라인`}</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {d.asns.map((a) => (
+                <TableRow
+                  key={a.id}
+                  className="clickable"
+                  onClick={() => void go('asn_get', { asnId: a.id })}
+                >
+                  <TableCell className="mono nowrap">{a.code}</TableCell>
+                  <TableCell>
+                    <Badge tone={ASN_TONE[a.status]}>{a.statusLabel}</Badge>
+                  </TableCell>
+                  <TableCell>
+                    {a.shipDate} / {a.eta ?? '-'}
+                  </TableCell>
+                  <TableCell>{[a.carrier, a.trackingNo].filter(Boolean).join(' ') || '-'}</TableCell>
+                  <TableCell>
+                    {a.lines.map((l) => (
+                      <div key={l.poLineId}>
+                        #{l.lineNo} {fmtQty(l.qty)} {l.uom}
+                        {l.lotNo && <span className="muted"> LOT {l.lotNo}</span>}
                       </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                    ))}
+                  </TableCell>
+                  <TableCell>
+                    <div className="row">
+                      {a.status === 'shipped' && d.can.receive && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={busy}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            startReceive(a);
+                          }}
+                        >
+                          {tx('action')`입고`}
+                        </Button>
+                      )}
+                      {a.packingFile && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={busy}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void go('asn_packing_open', { asnId: a.id });
+                          }}
+                        >
+                          {t`📎 포장 명세서`}
+                        </Button>
+                      )}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Section>
       )}
 
       {d.receipts.length > 0 && (
-        <div className="section">
-          <h3>{t`입고 기록`}</h3>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>{t`번호`}</th>
-                  <th>{t`입고일`}</th>
-                  <th>{t`출하 통지`}</th>
-                  <th>{t`라인`}</th>
-                  <th>{t`처리자`}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.receipts.map((r) => (
-                  <tr key={r.id}>
-                    <td className="mono nowrap">{r.code}</td>
-                    <td className="nowrap">{r.receivedOn}</td>
-                    <td className="mono nowrap">{r.asnCode ?? '-'}</td>
-                    <td>
-                      {r.lines.map((l) => (
-                        <div key={l.lineNo}>
-                          {t`#${l.lineNo} 합격 ${fmtQty(l.acceptedQty)}`}
-                          {l.rejectedQty > 0 && (
-                            <span className="warn-text">
+        <Section title={t`입고 기록`}>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t`번호`}</TableHead>
+                <TableHead>{t`입고일`}</TableHead>
+                <TableHead>{t`출하 통지`}</TableHead>
+                <TableHead>{t`라인`}</TableHead>
+                <TableHead>{t`처리자`}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {d.receipts.map((r) => (
+                <TableRow key={r.id}>
+                  <TableCell className="mono nowrap">{r.code}</TableCell>
+                  <TableCell className="nowrap">{r.receivedOn}</TableCell>
+                  <TableCell className="mono nowrap">{r.asnCode ?? '-'}</TableCell>
+                  <TableCell>
+                    {r.lines.map((l) => (
+                      <div key={l.lineNo}>
+                        {t`#${l.lineNo} 합격 ${fmtQty(l.acceptedQty)}`}
+                        {l.rejectedQty > 0 && (
+                          <span className="warn-text">
+                            {' '}
+                            {t`· 불합격 ${fmtQty(l.rejectedQty)} (${l.rejectReason})`}
+                          </span>
+                        )}
+                        {l.lotNo && <span className="muted"> LOT {l.lotNo}</span>}
+                        {l.inspection && (
+                          <span>
+                            {' '}
+                            <Badge
+                              tone={
+                                l.inspection.status === 'accepted'
+                                  ? 'ok'
+                                  : l.inspection.status === 'rejected'
+                                    ? 'bad'
+                                    : 'warn'
+                              }
+                            >
+                              {t`수입검사 ${l.inspection.statusLabel}`}
+                            </Badge>
+                            <span className="muted">
                               {' '}
-                              {t`· 불합격 ${fmtQty(l.rejectedQty)} (${l.rejectReason})`}
+                              {l.inspection.code}
+                              {l.inspection.ncrCode ? ` · ${l.inspection.ncrCode}` : ''}
+                              {l.inspection.disposition ? ` · ${l.inspection.disposition}` : ''}
                             </span>
-                          )}
-                          {l.lotNo && <span className="muted"> LOT {l.lotNo}</span>}
-                          {l.inspection && (
-                            <span>
-                              {' '}
-                              <Badge
-                                tone={
-                                  l.inspection.status === 'accepted'
-                                    ? 'ok'
-                                    : l.inspection.status === 'rejected'
-                                      ? 'bad'
-                                      : 'warn'
-                                }
-                              >
-                                {t`수입검사 ${l.inspection.statusLabel}`}
-                              </Badge>
-                              <span className="muted">
-                                {' '}
-                                {l.inspection.code}
-                                {l.inspection.ncrCode ? ` · ${l.inspection.ncrCode}` : ''}
-                                {l.inspection.disposition ? ` · ${l.inspection.disposition}` : ''}
-                              </span>
-                            </span>
-                          )}
-                          {l.inspection && (
-                            <span>
-                              {' '}
-                              <Badge
-                                tone={
-                                  l.inspection.status === 'accepted'
-                                    ? 'ok'
-                                    : l.inspection.status === 'rejected'
-                                      ? 'bad'
-                                      : 'warn'
-                                }
-                              >
-                                {t`수입검사 ${l.inspection.statusLabel}`}
-                              </Badge>
-                              <span className="muted">
-                                {' '}
-                                {l.inspection.code}
-                                {l.inspection.ncrCode ? ` · ${l.inspection.ncrCode}` : ''}
-                                {l.inspection.disposition ? ` · ${l.inspection.disposition}` : ''}
-                              </span>
-                            </span>
-                          )}
-                        </div>
-                      ))}
-                      {r.note && <div className="muted">{r.note}</div>}
-                    </td>
-                    <td>{r.receivedBy ?? '-'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                    {r.note && <div className="muted">{r.note}</div>}
+                  </TableCell>
+                  <TableCell>{r.receivedBy ?? '-'}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Section>
       )}
 
       {d.changes.length > 0 && (
-        <div className="section">
-          <h3>{t`확인·변경 이력`}</h3>
+        <Section title={t`확인·변경 이력`}>
           {d.changes.map((c) => (
-            <div key={c.id} style={{ marginBottom: 10 }}>
+            <div key={c.id} className="grid gap-1">
               <div className="row">
                 <strong>
                   #{c.seq} {c.initiatorLabel} {c.kindLabel}
@@ -834,7 +802,7 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
                 </span>
               </div>
               {c.reason && <div className="muted">{t`사유: ${c.reason}`}</div>}
-              <ul style={{ margin: '4px 0', paddingLeft: 20 }}>
+              <ul className="m-0 list-disc pl-5">
                 {c.lines.map((line) => (
                   <li key={line}>{line}</li>
                 ))}
@@ -844,7 +812,7 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
               )}
             </div>
           ))}
-        </div>
+        </Section>
       )}
     </>
   );
@@ -864,7 +832,7 @@ function SubmitForm({
   const [reason, setReason] = useState('');
   return (
     <form
-      className="confirm"
+      className="bg-card grid gap-2 rounded-lg border p-3 shadow-xs"
       onSubmit={(e) => {
         e.preventDefault();
         void onSubmit(reason.trim());
@@ -876,19 +844,19 @@ function SubmitForm({
           ? t`단가 마스터와 비교한 내용으로 결재를 올리고, 승인되면 협력사에 발행됩니다.`
           : t`낙찰 조건 그대로면 결재 없이 바로 협력사에 발행되고, 단가·수량이 낙찰과 다르면 결재를 올립니다.`}
       </span>
-      <textarea
+      <Textarea
         value={reason}
         onChange={(e) => setReason(e.target.value)}
         placeholder={t`결재 의견 (선택)`}
         maxLength={1000}
       />
       <div className="row">
-        <button type="submit" className="btn primary" disabled={busy}>
+        <Button size="sm" type="submit" disabled={busy}>
           {tx('action')`발행`}
-        </button>
-        <button type="button" className="btn" onClick={onCancel}>
+        </Button>
+        <Button variant="outline" size="sm" onClick={onCancel}>
           {t`닫기`}
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -910,7 +878,7 @@ function DecideForm({
   const valid = decision === 'accepted' || response.trim().length >= 2;
   return (
     <form
-      className="confirm"
+      className="bg-card grid gap-2 rounded-lg border p-3 shadow-xs"
       onSubmit={(e) => {
         e.preventDefault();
         void onDecide(decision, response.trim());
@@ -920,32 +888,18 @@ function DecideForm({
         {t`협력사 ${change.kindLabel} (${change.createdBy ?? t`협력사`}, ${when(change.createdAt)})`}
       </strong>
       {change.reason && <span>{t`사유: ${change.reason}`}</span>}
-      <ul style={{ margin: 0, paddingLeft: 20 }}>
+      <ul className="m-0 list-disc pl-5">
         {change.lines.map((line) => (
           <li key={line}>{line}</li>
         ))}
       </ul>
-      <div className="row">
-        <label className="row">
-          <input
-            type="radio"
-            name="decision"
-            checked={decision === 'accepted'}
-            onChange={() => setDecision('accepted')}
-          />
-          {t`수락 (발주에 반영)`}
-        </label>
-        <label className="row">
-          <input
-            type="radio"
-            name="decision"
-            checked={decision === 'rejected'}
-            onChange={() => setDecision('rejected')}
-          />
-          {tx('action')`거절`}
-        </label>
-      </div>
-      <textarea
+      <Tabs value={decision} onValueChange={(v) => setDecision(v as 'accepted' | 'rejected')}>
+        <TabsList aria-label={t`결정`}>
+          <TabsTrigger value="accepted">{t`수락 (발주에 반영)`}</TabsTrigger>
+          <TabsTrigger value="rejected">{tx('action')`거절`}</TabsTrigger>
+        </TabsList>
+      </Tabs>
+      <Textarea
         value={response}
         onChange={(e) => setResponse(e.target.value)}
         placeholder={
@@ -954,16 +908,17 @@ function DecideForm({
         maxLength={2000}
       />
       <div className="row">
-        <button
+        <Button
+          variant={decision === 'rejected' ? 'destructive' : 'default'}
+          size="sm"
           type="submit"
-          className={`btn ${decision === 'rejected' ? 'danger' : 'primary'}`}
           disabled={busy || !valid}
         >
           {decision === 'accepted' ? tx('action')`수락` : tx('action')`거절`}
-        </button>
-        <button type="button" className="btn" onClick={onCancel}>
+        </Button>
+        <Button variant="outline" size="sm" onClick={onCancel}>
           {t`닫기`}
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -1033,7 +988,7 @@ function ReceiveForm({
   const rejected = lines.reduce((s, l) => s + l.rejectedQty, 0);
   return (
     <form
-      className="confirm"
+      className="bg-card grid gap-2 rounded-lg border p-3 shadow-xs"
       onSubmit={(e) => {
         e.preventDefault();
         void onReceive(
@@ -1048,11 +1003,11 @@ function ReceiveForm({
       }}
     >
       <strong>{t`입고 처리`}</strong>
-      <div className="row">
-        <label className="row">
+      <div className="flex flex-wrap items-center gap-3">
+        <Label className="font-normal">
           {t`기준`}
-          <select
-            className="input"
+          <NativeSelect
+            className="w-auto [&>select]:h-8"
             value={asn?.id ?? ''}
             onChange={(e) => onPick(shipped.find((a) => a.id === e.target.value) ?? null)}
           >
@@ -1062,92 +1017,87 @@ function ReceiveForm({
               </option>
             ))}
             <option value="">{t`출하 통지 없이 직접 입고`}</option>
-          </select>
-        </label>
-        <label className="row">
+          </NativeSelect>
+        </Label>
+        <Label className="font-normal">
           {t`입고일`}
-          <input
-            className="input"
+          <Input
+            className="h-8"
             type="date"
             value={receivedOn}
             max={today()}
             onChange={(e) => setReceivedOn(e.target.value)}
           />
-        </label>
+        </Label>
       </div>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>{t`품목`}</th>
-              <th className="num">{asn ? t`출하 수량` : t`잔량`}</th>
-              <th>{t`합격`}</th>
-              <th>{t`불합격`}</th>
-              <th>{t`불합격 사유`}</th>
-              <th>LOT</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows
-              .filter((r) => r.line)
-              .map(({ line, qty }) => {
-                const v = drafts[line.lineNo]!;
-                return (
-                  <tr key={line.id}>
-                    <td>{line.lineNo}</td>
-                    <td>
-                      <span className="mono nowrap">{line.item.code}</span> {line.item.name}
-                    </td>
-                    <td className="num">
-                      {fmtQty(qty)} {line.uom}
-                    </td>
-                    <td>
-                      <input
-                        className="input"
-                        style={{ width: 90 }}
-                        inputMode="decimal"
-                        aria-label={t`${line.lineNo} 합격 수량`}
-                        value={v.accepted}
-                        onChange={(e) => set(line.lineNo, { accepted: e.target.value })}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        className="input"
-                        style={{ width: 80 }}
-                        inputMode="decimal"
-                        aria-label={t`${line.lineNo} 불합격 수량`}
-                        value={v.rejected}
-                        onChange={(e) => set(line.lineNo, { rejected: e.target.value })}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        className="input"
-                        aria-label={t`${line.lineNo} 불합격 사유`}
-                        value={v.reason}
-                        disabled={!Number(v.rejected)}
-                        onChange={(e) => set(line.lineNo, { reason: e.target.value })}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        className="input"
-                        style={{ width: 110 }}
-                        aria-label={`${line.lineNo} LOT`}
-                        value={v.lot}
-                        onChange={(e) => set(line.lineNo, { lot: e.target.value })}
-                      />
-                    </td>
-                  </tr>
-                );
-              })}
-          </tbody>
-        </table>
-      </div>
-      <input
-        className="input"
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>#</TableHead>
+            <TableHead>{t`품목`}</TableHead>
+            <TableHead className="num">{asn ? t`출하 수량` : t`잔량`}</TableHead>
+            <TableHead>{t`합격`}</TableHead>
+            <TableHead>{t`불합격`}</TableHead>
+            <TableHead>{t`불합격 사유`}</TableHead>
+            <TableHead>LOT</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows
+            .filter((r) => r.line)
+            .map(({ line, qty }) => {
+              const v = drafts[line.lineNo]!;
+              return (
+                <TableRow key={line.id}>
+                  <TableCell>{line.lineNo}</TableCell>
+                  <TableCell>
+                    <span className="mono nowrap">{line.item.code}</span> {line.item.name}
+                  </TableCell>
+                  <TableCell className="num">
+                    {fmtQty(qty)} {line.uom}
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      className="h-8 w-[90px]"
+                      inputMode="decimal"
+                      aria-label={t`${line.lineNo} 합격 수량`}
+                      value={v.accepted}
+                      onChange={(e) => set(line.lineNo, { accepted: e.target.value })}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      className="h-8 w-20"
+                      inputMode="decimal"
+                      aria-label={t`${line.lineNo} 불합격 수량`}
+                      value={v.rejected}
+                      onChange={(e) => set(line.lineNo, { rejected: e.target.value })}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      className="h-8"
+                      aria-label={t`${line.lineNo} 불합격 사유`}
+                      value={v.reason}
+                      disabled={!Number(v.rejected)}
+                      onChange={(e) => set(line.lineNo, { reason: e.target.value })}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      className="h-8 w-[110px]"
+                      aria-label={`${line.lineNo} LOT`}
+                      value={v.lot}
+                      onChange={(e) => set(line.lineNo, { lot: e.target.value })}
+                    />
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+        </TableBody>
+      </Table>
+      <Input
+        className="h-8"
         value={note}
         onChange={(e) => setNote(e.target.value)}
         placeholder={t`입고 메모 (선택)`}
@@ -1159,12 +1109,12 @@ function ReceiveForm({
         </span>
       ))}
       <div className="row">
-        <button type="submit" className="btn primary" disabled={busy || !lines.length || problems.length > 0}>
+        <Button size="sm" type="submit" disabled={busy || !lines.length || problems.length > 0}>
           {t`입고 확정`}
-        </button>
-        <button type="button" className="btn" onClick={onCancel}>
+        </Button>
+        <Button variant="outline" size="sm" onClick={onCancel}>
           {t`닫기`}
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -1218,60 +1168,56 @@ function DeliveryView({ data, view }: { data: Extract<ViewData, { kind: 'po_deli
         />
       </FilterBar>
       {page.items.length === 0 ? (
-        <div className="empty">{t`해당하는 미입고 라인이 없습니다.`}</div>
+        <Empty>{t`해당하는 미입고 라인이 없습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`납기`}</th>
-                <th>{t`발주`}</th>
-                <th>{t`협력사`}</th>
-                <th>{t`품목`}</th>
-                <th className="num">{t`잔량`}</th>
-                <th className="num">{t`운송중`}</th>
-                <th>{t`상태`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.items.map((r) => (
-                <tr
-                  key={`${r.poId}:${r.lineNo}`}
-                  className="clickable"
-                  onClick={() => void go('po_get', { poId: r.poId })}
-                >
-                  <td className={r.overdueDays ? 'warn-text nowrap' : 'nowrap'}>
-                    {r.dueDate}
-                    {r.overdueDays ? t` (${r.overdueDays}일 지연)` : ''}
-                    {r.promisedDate && r.promisedDate !== r.needDate && (
-                      <div className="muted" style={{ fontSize: 12 }}>
-                        {t`요청 ${r.needDate}`}
-                      </div>
-                    )}
-                  </td>
-                  <td className="mono nowrap">
-                    {r.poCode}-{r.lineNo}
-                  </td>
-                  <td>{r.supplier.name}</td>
-                  <td>
-                    <span className="mono nowrap">{r.item.code}</span> {r.item.name}
-                  </td>
-                  <td className="num">
-                    {fmtQty(r.remainingQty)} <span className="muted">{r.uom}</span>
-                  </td>
-                  <td className="num">{r.inTransitQty ? fmtQty(r.inTransitQty) : '-'}</td>
-                  <td>
-                    {r.confirmed ? (
-                      <Badge tone="info">{t`확인됨`}</Badge>
-                    ) : (
-                      <Badge tone="warn">{t`미확인`}</Badge>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`납기`}</TableHead>
+              <TableHead>{t`발주`}</TableHead>
+              <TableHead>{t`협력사`}</TableHead>
+              <TableHead>{t`품목`}</TableHead>
+              <TableHead className="num">{t`잔량`}</TableHead>
+              <TableHead className="num">{t`운송중`}</TableHead>
+              <TableHead>{t`상태`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {page.items.map((r) => (
+              <TableRow
+                key={`${r.poId}:${r.lineNo}`}
+                className="clickable"
+                onClick={() => void go('po_get', { poId: r.poId })}
+              >
+                <TableCell className={r.overdueDays ? 'warn-text nowrap' : 'nowrap'}>
+                  {r.dueDate}
+                  {r.overdueDays ? t` (${r.overdueDays}일 지연)` : ''}
+                  {r.promisedDate && r.promisedDate !== r.needDate && (
+                    <div className="muted text-xs">{t`요청 ${r.needDate}`}</div>
+                  )}
+                </TableCell>
+                <TableCell className="mono nowrap">
+                  {r.poCode}-{r.lineNo}
+                </TableCell>
+                <TableCell>{r.supplier.name}</TableCell>
+                <TableCell>
+                  <span className="mono nowrap">{r.item.code}</span> {r.item.name}
+                </TableCell>
+                <TableCell className="num">
+                  {fmtQty(r.remainingQty)} <span className="muted">{r.uom}</span>
+                </TableCell>
+                <TableCell className="num">{r.inTransitQty ? fmtQty(r.inTransitQty) : '-'}</TableCell>
+                <TableCell>
+                  {r.confirmed ? (
+                    <Badge tone="info">{t`확인됨`}</Badge>
+                  ) : (
+                    <Badge tone="warn">{t`미확인`}</Badge>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Pager
         page={page.page}
@@ -1318,38 +1264,36 @@ function AsnListView({ data, view }: { data: Extract<ViewData, { kind: 'asn_list
         />
       </FilterBar>
       {page.items.length === 0 ? (
-        <div className="empty">{t`출하 통지가 없습니다.`}</div>
+        <Empty>{t`출하 통지가 없습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`번호`}</th>
-                <th>{t`발주`}</th>
-                <th>{t`협력사`}</th>
-                <th>{t`상태`}</th>
-                <th>{t`출하일`}</th>
-                <th>{t`도착 예정`}</th>
-                <th className="num">{t`라인`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.items.map((a) => (
-                <tr key={a.id} className="clickable" onClick={() => void go('asn_get', { asnId: a.id })}>
-                  <td className="mono nowrap">{a.code}</td>
-                  <td className="mono nowrap">{a.poCode}</td>
-                  <td>{a.supplier.name}</td>
-                  <td>
-                    <Badge tone={ASN_TONE[a.status]}>{a.statusLabel}</Badge>
-                  </td>
-                  <td className="nowrap">{a.shipDate}</td>
-                  <td className="nowrap">{a.eta ?? '-'}</td>
-                  <td className="num">{a.lines.length}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`번호`}</TableHead>
+              <TableHead>{t`발주`}</TableHead>
+              <TableHead>{t`협력사`}</TableHead>
+              <TableHead>{t`상태`}</TableHead>
+              <TableHead>{t`출하일`}</TableHead>
+              <TableHead>{t`도착 예정`}</TableHead>
+              <TableHead className="num">{t`라인`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {page.items.map((a) => (
+              <TableRow key={a.id} className="clickable" onClick={() => void go('asn_get', { asnId: a.id })}>
+                <TableCell className="mono nowrap">{a.code}</TableCell>
+                <TableCell className="mono nowrap">{a.poCode}</TableCell>
+                <TableCell>{a.supplier.name}</TableCell>
+                <TableCell>
+                  <Badge tone={ASN_TONE[a.status]}>{a.statusLabel}</Badge>
+                </TableCell>
+                <TableCell className="nowrap">{a.shipDate}</TableCell>
+                <TableCell className="nowrap">{a.eta ?? '-'}</TableCell>
+                <TableCell className="num">{a.lines.length}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Pager
         page={page.page}
@@ -1376,24 +1320,19 @@ function AsnView({ a, view }: { a: Asn; view: View }) {
           <p className="subtitle">{t`${a.supplier.name} · 발주 ${a.poCode}`}</p>
         </div>
         <div className="row">
-          <button
-            type="button"
-            className="btn primary"
-            disabled={busy}
-            onClick={() => void go('po_get', { poId: a.poId })}
-          >
+          <Button size="sm" disabled={busy} onClick={() => void go('po_get', { poId: a.poId })}>
             {t`발주 보기`}
-          </button>
+          </Button>
           <BackToList go={go} busy={busy} tool="asn_list" args={{ statuses: ['shipped'] }} />
           {a.packingFile && (
-            <button
-              type="button"
-              className="btn"
+            <Button
+              variant="outline"
+              size="sm"
               disabled={busy}
               onClick={() => void go('asn_packing_open', { asnId: a.id })}
             >
               📎 {a.packingFile.name}
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -1406,30 +1345,28 @@ function AsnView({ a, view }: { a: Asn; view: View }) {
         {a.receivedAt && <Field label={t`입고`}>{when(a.receivedAt)}</Field>}
         {a.note && <Field label={t`메모`}>{a.note}</Field>}
       </div>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>{t`품목`}</th>
-              <th className="num">{t`수량`}</th>
-              <th>LOT</th>
-            </tr>
-          </thead>
-          <tbody>
-            {a.lines.map((l) => (
-              <tr key={l.poLineId}>
-                <td>{l.lineNo}</td>
-                <td>{l.item}</td>
-                <td className="num">
-                  {fmtQty(l.qty)} <span className="muted">{l.uom}</span>
-                </td>
-                <td className="mono nowrap">{l.lotNo ?? '-'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>#</TableHead>
+            <TableHead>{t`품목`}</TableHead>
+            <TableHead className="num">{t`수량`}</TableHead>
+            <TableHead>LOT</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {a.lines.map((l) => (
+            <TableRow key={l.poLineId}>
+              <TableCell>{l.lineNo}</TableCell>
+              <TableCell>{l.item}</TableCell>
+              <TableCell className="num">
+                {fmtQty(l.qty)} <span className="muted">{l.uom}</span>
+              </TableCell>
+              <TableCell className="mono nowrap">{l.lotNo ?? '-'}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     </>
   );
 }

@@ -15,8 +15,13 @@ import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
 import { FilterBar, MultiSelect } from '../shared/filters.js';
 import { BackToList, rememberList } from '../shared/nav.js';
-import { Badge, formatDate, Loading, Pager } from '../shared/ui.js';
+import { Badge, Empty, formatDate, Loading, Notice, Pager, Section } from '../shared/ui.js';
 import '../shared/styles.css';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { cn } from '@/lib/utils';
 
 type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
 
@@ -167,20 +172,16 @@ function View() {
   if (s.connectError)
     return (
       <div className="app">
-        <div className="notice error">{t`호스트 연결 실패: ${s.connectError.message}`}</div>
+        <Notice tone="error">{t`호스트 연결 실패: ${s.connectError.message}`}</Notice>
       </div>
     );
   if (!s.isConnected || !data)
-    return <div className="app">{s.error ? <div className="notice error">{s.error}</div> : <Loading />}</div>;
+    return <div className="app">{s.error ? <Notice tone="error">{s.error}</Notice> : <Loading />}</div>;
 
   return (
     <main className="app">
-      {s.error && (
-        <div className="notice error" role="alert">
-          {s.error}
-        </div>
-      )}
-      {s.notice && <div className="notice success">{s.notice}</div>}
+      {s.error && <Notice tone="error">{s.error}</Notice>}
+      {s.notice && <Notice tone="success">{s.notice}</Notice>}
       {data.kind === 'import_template' && <Template data={data} s={s} />}
       {data.kind === 'import_batch' && <BatchView batch={data.batch} s={s} />}
       {data.kind === 'import_list' && <BatchList data={data} s={s} />}
@@ -201,69 +202,65 @@ function Template({ data, s }: { data: ViewData & { kind: 'import_template' }; s
           </div>
         </div>
       </div>
-      <fieldset className="chips" aria-label={t`대상`}>
-        {IMPORT_KINDS.map((k) => (
-          <button
-            key={k}
-            type="button"
-            className="chip"
-            aria-pressed={k === data.importKind}
-            disabled={s.busy}
-            onClick={() => s.open('import_template', { kind: k })}
-          >
-            {IMPORT_KIND_LABELS[k]}
-          </button>
-        ))}
-      </fieldset>
-      <div className="section">
+      <Tabs
+        value={data.importKind}
+        activationMode="manual"
+        onValueChange={(k) => s.open('import_template', { kind: k })}
+      >
+        <TabsList aria-label={t`대상`}>
+          {IMPORT_KINDS.map((k) => (
+            <TabsTrigger key={k} value={k} disabled={s.busy}>
+              {IMPORT_KIND_LABELS[k]}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+      <Section>
         <div className="row">
-          <button
-            type="button"
-            className="btn"
+          <Button
+            variant="outline"
+            size="sm"
             disabled={s.busy}
             onClick={() => s.openLinkFrom('import_template', { kind: data.importKind }).then(() => undefined)}
           >
             {t`양식 다운로드 (.xlsx)`}
-          </button>
-          <button
-            type="button"
-            className="btn ghost"
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
             disabled={s.busy}
             onClick={() => s.open('import_batches', { kind: data.importKind })}
           >
             {t`최근 이력`}
-          </button>
+          </Button>
         </div>
         {data.importKind === 'bom' && (
           <p className="muted">
             {t`BOM의 모품목·구성품은 먼저 품목으로 등록되어 있어야 합니다. 같은 모품목·리비전의 행이 하나의 BOM이 됩니다.`}
           </p>
         )}
-      </div>
+      </Section>
       <Upload kind={data.importKind} s={s} />
-      <div className="section">
-        <h3>{t`열 안내`}</h3>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`열`}</th>
-                <th>{t`필수`}</th>
-                <th>{t`설명`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.columns.map((c) => (
-                <tr key={c.key}>
-                  <td>{c.header}</td>
-                  <td>{c.required ? <Badge tone="warn">{t`필수`}</Badge> : ''}</td>
-                  <td className="muted">{c.description}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Section title={t`열 안내`}>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`열`}</TableHead>
+              <TableHead>{t`필수`}</TableHead>
+              <TableHead>{t`설명`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.columns.map((c) => (
+              <TableRow key={c.key}>
+                <TableCell>{c.header}</TableCell>
+                <TableCell>{c.required ? <Badge tone="warn">{t`필수`}</Badge> : ''}</TableCell>
+                <TableCell className="muted">{c.description}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Section>
     </>
   );
 }
@@ -299,7 +296,10 @@ function Upload({ kind, s, label = t`파일 올려 검증` }: { kind: ImportKind
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: drop target only; the file input below is the accessible path
     <div
-      className={`section dropzone${dragging ? ' active' : ''}`}
+      className={cn(
+        'bg-card grid gap-2 rounded-lg border border-dashed p-4 shadow-xs transition-colors',
+        dragging && 'border-primary bg-accent',
+      )}
       onDragOver={(e) => {
         e.preventDefault();
         setDragging(true);
@@ -311,21 +311,22 @@ function Upload({ kind, s, label = t`파일 올려 검증` }: { kind: ImportKind
         pick(e.dataTransfer.files[0]);
       }}
     >
-      <h3>{t`${IMPORT_KIND_LABELS[kind]} 파일 올리기`}</h3>
+      <h3 className="text-sm font-semibold">{t`${IMPORT_KIND_LABELS[kind]} 파일 올리기`}</h3>
       <p className="muted">
         {t`xlsx 또는 csv(UTF-8/한글 Excel CSV), 최대 ${IMPORT_MAX_FILE_BYTES / 1024 / 1024}MB · 2,000행. 여기로 끌어다 놓아도 됩니다.`}
       </p>
       <div className="row">
-        <input
+        <Input
           ref={input}
+          className="h-8 w-full min-w-0 sm:w-auto"
           type="file"
           accept=".xlsx,.csv,.tsv,.txt"
           aria-label={t`일괄 등록 파일`}
           onChange={(e) => pick(e.target.files?.[0])}
         />
-        <button type="button" className="btn primary" disabled={!file || s.busy} onClick={submit}>
+        <Button size="sm" disabled={!file || s.busy} onClick={submit}>
           {s.busy ? t`검증 중…` : label}
-        </button>
+        </Button>
       </div>
       {file && <p className="muted">{t`선택한 파일: ${file.name} (${(file.size / 1024).toFixed(0)}KB)`}</p>}
     </div>
@@ -418,19 +419,18 @@ function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
       </div>
 
       {(batch.columns.missingRequired.length > 0 || batch.columns.unknown.length > 0) && (
-        <div className="notice info">
+        <Notice tone="info">
           {batch.columns.missingRequired.length > 0 && (
             <div>{t`필수 열이 없습니다: ${batch.columns.missingRequired.join(', ')}`}</div>
           )}
           {batch.columns.unknown.length > 0 && (
             <div>{t`인식하지 못한 열은 무시했습니다: ${batch.columns.unknown.join(', ')}`}</div>
           )}
-        </div>
+        </Notice>
       )}
 
       {batch.result && (
-        <div className="section">
-          <h3>{t`반영 결과`}</h3>
+        <Section title={t`반영 결과`}>
           <p>
             {t`신규`} <strong>{batch.result.created}</strong> · {t`수정`}{' '}
             <strong>{batch.result.updated}</strong> · {t`건너뜀`} {batch.result.skipped} · {t`실패`}{' '}
@@ -448,15 +448,15 @@ function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
                 ))}
             </ul>
           )}
-        </div>
+        </Section>
       )}
 
       {batch.status === 'validated' && (
-        <div className="section">
+        <Section>
           {expired ? (
             <p className="muted">{t`검증 후 24시간이 지나 반영할 수 없습니다. 파일을 다시 올려 주세요.`}</p>
           ) : confirm ? (
-            <div className="confirm">
+            <div className="bg-card grid gap-2 rounded-lg border p-3 shadow-xs">
               <strong>
                 {confirm === 'all'
                   ? t`${applicable.toLocaleString(intlLocale())}행을 반영할까요?`
@@ -466,49 +466,34 @@ function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
                 {t`반영 직전에 현재 데이터로 다시 검증합니다. 반영 내역은 감사 로그에 남습니다.`}
               </span>
               <div className="row">
-                <button
-                  type="button"
-                  className="btn primary"
-                  disabled={s.busy}
-                  onClick={() => commit(confirm)}
-                >
+                <Button size="sm" disabled={s.busy} onClick={() => commit(confirm)}>
                   {s.busy ? t`반영 중…` : t`반영`}
-                </button>
-                <button type="button" className="btn" disabled={s.busy} onClick={() => setConfirm(null)}>
+                </Button>
+                <Button variant="outline" size="sm" disabled={s.busy} onClick={() => setConfirm(null)}>
                   {t`돌아가기`}
-                </button>
+                </Button>
               </div>
             </div>
           ) : (
             <div className="row">
               {applicable > 0 && batch.summary.error === 0 && (
-                <button
-                  type="button"
-                  className="btn primary"
-                  disabled={s.busy}
-                  onClick={() => setConfirm('all')}
-                >
+                <Button size="sm" disabled={s.busy} onClick={() => setConfirm('all')}>
                   {t`반영 (${applicable.toLocaleString(intlLocale())}행)`}
-                </button>
+                </Button>
               )}
               {applicable > 0 && batch.summary.error > 0 && (
-                <button
-                  type="button"
-                  className="btn primary"
-                  disabled={s.busy}
-                  onClick={() => setConfirm('valid_only')}
-                >
+                <Button size="sm" disabled={s.busy} onClick={() => setConfirm('valid_only')}>
                   {t`오류 행 제외하고 반영 (${applicable.toLocaleString(intlLocale())}행)`}
-                </button>
+                </Button>
               )}
               {applicable === 0 && <span className="muted">{t`반영할 행이 없습니다.`}</span>}
               <span className="spacer" />
-              <button type="button" className="btn danger" disabled={s.busy} onClick={discard}>
+              <Button variant="destructive" size="sm" disabled={s.busy} onClick={discard}>
                 {tx('action')`취소`}
-              </button>
+              </Button>
             </div>
           )}
-        </div>
+        </Section>
       )}
 
       <div className="row">
@@ -526,66 +511,64 @@ function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
         </FilterBar>
         <span className="spacer" />
         {batch.source === 'file' || batch.errorCount > 0 ? (
-          <button
-            type="button"
-            className="btn ghost"
+          <Button
+            variant="ghost"
+            size="sm"
             disabled={s.busy}
             onClick={() => s.openLinkFrom('import_report_link', { batchId: batch.id })}
           >
             {t`검증 결과 파일`}
-          </button>
+          </Button>
         ) : null}
       </div>
 
       {!rows ? (
         <Loading />
       ) : filtered.length === 0 ? (
-        <div className="empty">{t`해당하는 행이 없습니다.`}</div>
+        <Empty>{t`해당하는 행이 없습니다.`}</Empty>
       ) : (
         <>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th className="num">{t`행`}</th>
-                  <th>{t`결과`}</th>
-                  <th>
-                    {batch.kind === 'bom' ? 'BOM' : batch.kind === 'items' ? t`품목코드` : t`사업자등록번호`}
-                  </th>
-                  <th>{batch.kind === 'bom' ? t`구성품` : t`이름`}</th>
-                  <th>{t`메시지`}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((r) => (
-                  <tr key={r.rowNo}>
-                    <td className="num mono">{r.rowNo}</td>
-                    <td>
-                      <Badge tone={ACTION_TONE[r.action]}>{IMPORT_ROW_ACTION_LABELS[r.action]}</Badge>
-                    </td>
-                    <td className="mono">{r.key}</td>
-                    <td>{r.label}</td>
-                    <td>
-                      {r.issues.map((i) => (
-                        <div
-                          key={`${i.level}:${i.field ?? ''}:${i.message}`}
-                          className={
-                            i.level === 'error'
-                              ? 'issue error'
-                              : i.level === 'warning'
-                                ? 'issue warn'
-                                : 'issue muted'
-                          }
-                        >
-                          {i.message}
-                        </div>
-                      ))}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="num">{t`행`}</TableHead>
+                <TableHead>{t`결과`}</TableHead>
+                <TableHead>
+                  {batch.kind === 'bom' ? 'BOM' : batch.kind === 'items' ? t`품목코드` : t`사업자등록번호`}
+                </TableHead>
+                <TableHead>{batch.kind === 'bom' ? t`구성품` : t`이름`}</TableHead>
+                <TableHead>{t`메시지`}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {visible.map((r) => (
+                <TableRow key={r.rowNo}>
+                  <TableCell className="num mono">{r.rowNo}</TableCell>
+                  <TableCell>
+                    <Badge tone={ACTION_TONE[r.action]}>{IMPORT_ROW_ACTION_LABELS[r.action]}</Badge>
+                  </TableCell>
+                  <TableCell className="mono">{r.key}</TableCell>
+                  <TableCell>{r.label}</TableCell>
+                  <TableCell>
+                    {r.issues.map((i) => (
+                      <div
+                        key={`${i.level}:${i.field ?? ''}:${i.message}`}
+                        className={
+                          i.level === 'error'
+                            ? 'issue error'
+                            : i.level === 'warning'
+                              ? 'issue warn'
+                              : 'issue muted'
+                        }
+                      >
+                        {i.message}
+                      </div>
+                    ))}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
           {filtered.length > ROWS_PER_PAGE && (
             <Pager page={page} pageSize={ROWS_PER_PAGE} total={filtered.length} onPage={setPage} />
           )}
@@ -618,14 +601,14 @@ function BatchList({ data, s }: { data: ViewData & { kind: 'import_list' }; s: S
           <h1 className="title">{t`일괄 등록 이력`}</h1>
           <div className="subtitle">{t`검증만 하고 반영하지 않은 배치는 24시간 동안 반영할 수 있습니다.`}</div>
         </div>
-        <button
-          type="button"
-          className="btn"
+        <Button
+          variant="outline"
+          size="sm"
           disabled={s.busy}
           onClick={() => s.open('import_template', { kind: kinds.length === 1 ? kinds[0] : 'items' })}
         >
           {t`새로 올리기`}
-        </button>
+        </Button>
       </div>
       <FilterBar>
         <MultiSelect
@@ -644,49 +627,47 @@ function BatchList({ data, s }: { data: ViewData & { kind: 'import_list' }; s: S
         />
       </FilterBar>
       {data.items.length === 0 ? (
-        <div className="empty">{t`일괄 등록 이력이 없습니다.`}</div>
+        <Empty>{t`일괄 등록 이력이 없습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`번호`}</th>
-                <th>{t`대상`}</th>
-                <th>{t`상태`}</th>
-                <th className="num">{t`행`}</th>
-                <th>{t`신규/수정/건너뜀/오류`}</th>
-                <th>{t`등록자`}</th>
-                <th>{t`일자`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.items.map((b) => (
-                <tr
-                  key={b.id}
-                  className="clickable"
-                  tabIndex={0}
-                  onClick={() => s.batchCall('import_get', { batchId: b.id })}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void s.batchCall('import_get', { batchId: b.id });
-                  }}
-                >
-                  <td className="mono">{b.code}</td>
-                  <td>{b.kindLabel}</td>
-                  <td>
-                    <Badge tone={STATUS_TONE[b.status]}>{b.statusLabel}</Badge>
-                  </td>
-                  <td className="num">{b.rowCount.toLocaleString(intlLocale())}</td>
-                  <td>
-                    {b.summary.create}/{b.summary.update}/{b.summary.skip}/
-                    <span className={b.summary.error ? 'issue error' : ''}>{b.summary.error}</span>
-                  </td>
-                  <td>{b.createdByName ?? '-'}</td>
-                  <td>{formatDate(b.createdAt)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`번호`}</TableHead>
+              <TableHead>{t`대상`}</TableHead>
+              <TableHead>{t`상태`}</TableHead>
+              <TableHead className="num">{t`행`}</TableHead>
+              <TableHead>{t`신규/수정/건너뜀/오류`}</TableHead>
+              <TableHead>{t`등록자`}</TableHead>
+              <TableHead>{t`일자`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.items.map((b) => (
+              <TableRow
+                key={b.id}
+                className="clickable"
+                tabIndex={0}
+                onClick={() => s.batchCall('import_get', { batchId: b.id })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void s.batchCall('import_get', { batchId: b.id });
+                }}
+              >
+                <TableCell className="mono">{b.code}</TableCell>
+                <TableCell>{b.kindLabel}</TableCell>
+                <TableCell>
+                  <Badge tone={STATUS_TONE[b.status]}>{b.statusLabel}</Badge>
+                </TableCell>
+                <TableCell className="num">{b.rowCount.toLocaleString(intlLocale())}</TableCell>
+                <TableCell>
+                  {b.summary.create}/{b.summary.update}/{b.summary.skip}/
+                  <span className={b.summary.error ? 'issue error' : ''}>{b.summary.error}</span>
+                </TableCell>
+                <TableCell>{b.createdByName ?? '-'}</TableCell>
+                <TableCell>{formatDate(b.createdAt)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Pager
         page={data.page}

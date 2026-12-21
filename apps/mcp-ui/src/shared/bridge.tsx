@@ -80,8 +80,11 @@ export function useSrmView<T extends Record<string, unknown>>(name: string) {
   useEffect(() => watchTables(), []);
 
   useEffect(() => {
-    const theme = app?.getHostContext()?.theme;
-    if (theme) document.documentElement.dataset.theme = theme;
+    // Without a host theme, the platform's decides; data-theme drives Tailwind's dark: variant.
+    const theme =
+      app?.getHostContext()?.theme ??
+      (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    document.documentElement.dataset.theme = theme;
   }, [app]);
 
   const call = useCallback(

@@ -43,6 +43,11 @@ window.startView = async (html, result, theme, width) => {
     window.sentMessages.push(params.content.map((c) => ('text' in c ? c.text : '')).join(''));
     return {};
   };
+  // Real hosts (Claude, ChatGPT) size an inline view to the height it reports; the harness does the
+  // same, so anything drawn outside the document's height (a popover) is clipped here as it is there.
+  bridge.onsizechange = ({ height }) => {
+    if (height) iframe.style.height = `${height}px`;
+  };
   bridge.oninitialized = () => {
     void bridge.sendToolResult(result);
   };

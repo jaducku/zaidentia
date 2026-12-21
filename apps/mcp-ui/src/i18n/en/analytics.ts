@@ -164,4 +164,7 @@ export const en: Catalog = {
   '역경매 {0} 보여줘': 'Show reverse auction {0}',
   '발주 {0} 보여줘': 'Show purchase order {0}',
   '계약 여부': 'Contract',
+  '분석 화면': 'Analytics views',
+  '집계 기준': 'Basis',
+  '집계 단위': 'Group by',
 };

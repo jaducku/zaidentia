@@ -189,4 +189,7 @@ export const en: Catalog = {
     'Without characteristics, the lot is judged on a single general inspection (appearance, quantity, labeling).',
   '(기준 {0})': '(nominal {0})',
   '이 품목의 기준': 'Plans for this item',
+
+  '품질 화면': 'Quality views',
+  '판정 방식': 'Decision type',
 };

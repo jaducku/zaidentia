@@ -4,8 +4,45 @@ import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
 import { MultiSelect } from '../shared/filters.js';
 import { openInOwnView } from '../shared/nav.js';
-import { Badge, Loading } from '../shared/ui.js';
+import { Badge, Empty, Kpi, Kpis, Loading, Notice, Section, Tag } from '../shared/ui.js';
 import '../shared/styles.css';
+import { X } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input, NativeSelect } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+
+/** A summary table inside a Section: the section's card is its frame. */
+const PLAIN_FRAME = 'border-0 shadow-none rounded-none bg-transparent';
+
+/** A segmented choice (period preset, basis, dimension): shadcn/ui's Tabs. */
+function Segments({
+  label,
+  value,
+  options,
+  busy,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: Array<[string, ReactNode]>;
+  busy?: boolean;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <Tabs value={value} activationMode="manual" onValueChange={onChange}>
+      <TabsList aria-label={label}>
+        {options.map(([k, l]) => (
+          <TabsTrigger key={k} value={k} disabled={busy}>
+            {l}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
+  );
+}
 
 type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
 interface Ref {
@@ -366,16 +403,19 @@ function AnalyticsApp() {
   const view = useSrmView<ViewData>('analytics');
   const { data, error } = view;
   const [notice, setNotice] = useState<string | null>(null);
-  if (!data) return error ? <div className="app notice error">{error}</div> : <Loading />;
+  if (!data)
+    return error ? (
+      <main className="app">
+        <Notice tone="error">{error}</Notice>
+      </main>
+    ) : (
+      <Loading />
+    );
   return (
     <NoticeContext.Provider value={setNotice}>
       <main className="app">
-        {error && (
-          <div className="notice error" role="alert">
-            {error}
-          </div>
-        )}
-        {notice && !error && <div className="notice success">{notice}</div>}
+        {error && <Notice tone="error">{error}</Notice>}
+        {notice && !error && <Notice tone="success">{notice}</Notice>}
         {data.kind === 'overview' && <OverviewView o={data.overview} view={view} />}
         {data.kind === 'spend' && <SpendView s={data.spend} view={view} />}
         {data.kind === 'savings' && <SavingsView s={data.savings} view={view} />}
@@ -411,23 +451,20 @@ function Nav({
     ['analytics_quality', t`품질`, p],
     ['fx_rate_list', t`환율`, {}],
   ];
+  const shown = items.filter(
+    ([tool]) => spend || (tool !== 'analytics_spend' && tool !== 'analytics_savings'),
+  );
   return (
-    <div className="row">
-      {items
-        .filter(([tool]) => tool !== active)
-        .filter(([tool]) => spend || (tool !== 'analytics_spend' && tool !== 'analytics_savings'))
-        .map(([tool, label, args]) => (
-          <button
-            key={tool}
-            type="button"
-            className="btn"
-            disabled={busy}
-            onClick={() => void go(tool, args)}
-          >
-            {label}
-          </button>
-        ))}
-    </div>
+    <Segments
+      label={t`분석 화면`}
+      value={active}
+      options={shown.map(([tool, label]) => [tool, label])}
+      busy={busy}
+      onChange={(tool) => {
+        const item = shown.find(([k]) => k === tool);
+        if (item) void go(tool, item[2]);
+      }}
+    />
   );
 }
 
@@ -449,75 +486,45 @@ function PeriodBar({
     [t`최근 12개월`, { from: monthStart(now, 11), to: now }],
     [t`작년`, { from: `${y - 1}-01-01`, to: `${y - 1}-12-31` }],
   ];
+  const preset = presets.find(([, p]) => p.from === period.from && p.to === period.to)?.[0] ?? '';
   return (
-    <div className="period">
-      {presets.map(([label, p]) => (
-        <button
-          key={label}
-          type="button"
-          className="chip"
-          aria-pressed={p.from === period.from && p.to === period.to}
-          disabled={busy}
-          onClick={() => onApply(p)}
-        >
-          {label}
-        </button>
-      ))}
-      <input
+    <div className="flex flex-wrap items-center gap-2">
+      <Segments
+        label={t`기간`}
+        value={preset}
+        options={presets.map(([label]) => [label, label])}
+        busy={busy}
+        onChange={(label) => {
+          const p = presets.find(([l]) => l === label)?.[1];
+          if (p) onApply(p);
+        }}
+      />
+      <Input
+        className="h-8 w-auto"
         type="date"
         aria-label={t`시작일`}
         value={from}
         max={to}
         onChange={(e) => setFrom(e.target.value)}
       />
-      <span className="muted">~</span>
-      <input
+      <span className="text-muted-foreground">~</span>
+      <Input
+        className="h-8 w-auto"
         type="date"
         aria-label={t`종료일`}
         value={to}
         min={from}
         onChange={(e) => setTo(e.target.value)}
       />
-      <button
-        type="button"
-        className="btn"
+      <Button
+        variant="outline"
+        size="sm"
         disabled={busy || !from || !to || (from === period.from && to === period.to)}
         onClick={() => onApply({ from, to })}
       >
         {t`조회`}
-      </button>
+      </Button>
     </div>
-  );
-}
-
-function Kpi({
-  label,
-  value,
-  sub,
-  tone = 'neutral',
-  onClick,
-  busy,
-}: {
-  label: string;
-  value: string;
-  sub?: string;
-  tone?: Tone;
-  onClick?: () => void;
-  busy?: boolean;
-}) {
-  const body = (
-    <>
-      <span className="kpi-label">{label}</span>
-      <span className="kpi-value">{value}</span>
-      {sub && <span className="kpi-sub">{sub}</span>}
-    </>
-  );
-  return onClick ? (
-    <button type="button" className={`kpi ${tone}`} disabled={busy} onClick={onClick}>
-      {body}
-    </button>
-  ) : (
-    <div className={`kpi ${tone}`}>{body}</div>
   );
 }
 
@@ -526,19 +533,20 @@ function FilterTags({ filters, onRemove }: { filters: Filters; onRemove: (k: key
   if (!entries.length) return null;
   const label = { supplier: t`협력사`, category: t`분류`, item: t`품목` };
   return (
-    <div className="tags">
+    <div className="flex flex-wrap items-center gap-1.5">
       {entries.map((k) => (
-        <span key={k} className="tag">
-          {t`${label[k]}: ${filters[k]!.name}`}{' '}
-          <button
-            type="button"
-            className="link"
+        <Tag key={k} className="gap-0.5 py-0 pr-0.5">
+          {t`${label[k]}: ${filters[k]!.name}`}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="size-5 rounded-sm"
             aria-label={t`${label[k]} 필터 해제`}
             onClick={() => onRemove(k)}
           >
-            ✕
-          </button>
-        </span>
+            <X className="size-3" />
+          </Button>
+        </Tag>
       ))}
     </div>
   );
@@ -563,12 +571,17 @@ function UnconvertedNote({
 }) {
   if (!u.length) return null;
   return (
-    <div className="notice info">
+    <Notice tone="info">
       {t`환율이 없어 합계에서 빠진 외화 금액이 있습니다: ${u.map((x) => t`${x.currency} ${num(x.amount, 2)} (${x.lines}라인)`).join(', ')}.`}{' '}
-      <button type="button" className="link" disabled={busy} onClick={() => void go('fx_rate_list', {})}>
+      <Button
+        variant="link"
+        className="h-auto p-0"
+        disabled={busy}
+        onClick={() => void go('fx_rate_list', {})}
+      >
         {t`환율 등록`}
-      </button>
-    </div>
+      </Button>
+    </Notice>
   );
 }
 
@@ -805,13 +818,13 @@ function OverviewView({ o, view }: { o: Overview; view: View }) {
         <Nav go={go} busy={busy} active="analytics_overview" period={o.period} spend={o.can.spend} />
       </div>
       <PeriodBar period={o.period} busy={busy} onApply={(np) => void go('analytics_overview', np)} />
-      <div className="kpis wide">
+      <Kpis className="grid-cols-[repeat(auto-fill,minmax(140px,1fr))]">
         {o.spend && (
           <Kpi
             label={t`지출 (발주 기준)`}
             value={won(o.spend.total)}
             sub={yoy(o.spend.change)}
-            busy={busy}
+            disabled={busy}
             onClick={() => void go('analytics_spend', p)}
           />
         )}
@@ -821,7 +834,7 @@ function OverviewView({ o, view }: { o: Overview; view: View }) {
             value={pct(o.spend.contractedShare)}
             tone={vsTarget(o.spend.contractedShare, o.targets.contracted ?? 80)}
             sub={targetNote(o.spend.contractedShare, o.targets.contracted ?? 80, '%')}
-            busy={busy}
+            disabled={busy}
             onClick={() => void go('analytics_spend', { ...p, by: 'source' })}
           />
         )}
@@ -830,7 +843,7 @@ function OverviewView({ o, view }: { o: Overview; view: View }) {
             label={t`소싱 절감`}
             value={won(o.savings.total)}
             sub={t`원가 절감 ${krw(o.savings.hard)} · 회피 ${krw(o.savings.soft)}`}
-            busy={busy}
+            disabled={busy}
             onClick={() => void go('analytics_savings', p)}
           />
         )}
@@ -839,7 +852,7 @@ function OverviewView({ o, view }: { o: Overview; view: View }) {
           value={pct(o.delivery.otd)}
           tone={vsTarget(o.delivery.otd, o.targets.otd)}
           sub={targetNote(o.delivery.otd, o.targets.otd, '%')}
-          busy={busy}
+          disabled={busy}
           onClick={() => void go('analytics_delivery', p)}
         />
         <Kpi
@@ -847,7 +860,7 @@ function OverviewView({ o, view }: { o: Overview; view: View }) {
           value={num(o.delivery.overdue)}
           tone={o.delivery.overdue ? 'warn' : 'ok'}
           sub={t`납기 경과·미입고`}
-          busy={busy}
+          disabled={busy}
           onClick={() => void go('analytics_delivery', p)}
         />
         <Kpi
@@ -855,7 +868,7 @@ function OverviewView({ o, view }: { o: Overview; view: View }) {
           value={num(o.quality.ppm)}
           tone={vsTarget(o.quality.ppm, o.targets.ppm, true)}
           sub={targetNote(o.quality.ppm, o.targets.ppm, '', true)}
-          busy={busy}
+          disabled={busy}
           onClick={() => void go('analytics_quality', p)}
         />
         <Kpi
@@ -863,7 +876,7 @@ function OverviewView({ o, view }: { o: Overview; view: View }) {
           value={pct(o.quality.lar)}
           tone={vsTarget(o.quality.lar, o.targets.lar)}
           sub={targetNote(o.quality.lar, o.targets.lar, '%')}
-          busy={busy}
+          disabled={busy}
           onClick={() => void go('analytics_quality', p)}
         />
         <Kpi
@@ -871,36 +884,31 @@ function OverviewView({ o, view }: { o: Overview; view: View }) {
           value={t`${num(o.quality.ncrs)}건`}
           sub={o.quality.claims ? t`클레임 ${won(o.quality.claims)}` : undefined}
         />
-      </div>
+      </Kpis>
       {o.spend && <UnconvertedNote u={o.spend.unconverted} go={go} busy={busy} />}
       <div className="two-col">
         {o.spend && (
-          <div className="section">
-            <h3>{t`월별 지출`}</h3>
+          <Section title={t`월별 지출`}>
             <SpendChart months={o.spend.months} />
-          </div>
+          </Section>
         )}
-        <div className="section">
-          <h3>{t`월별 납기 준수율`}</h3>
+        <Section title={t`월별 납기 준수율`}>
           <OtdChart months={o.delivery.months} target={o.targets.otd} />
-        </div>
-        <div className="section">
-          <h3>{t`월별 입고 불량 PPM`}</h3>
+        </Section>
+        <Section title={t`월별 입고 불량 PPM`}>
           <PpmChart months={o.quality.months} target={o.targets.ppm} />
-        </div>
+        </Section>
       </div>
       {o.spend && (
         <div className="two-col">
-          <div className="section">
-            <h3>{t`지출 상위 협력사`}</h3>
+          <Section title={t`지출 상위 협력사`}>
             <RankTable
               rows={o.spend.topSuppliers}
               busy={busy}
               onPick={(r) => void go('analytics_supplier', { supplier: r.key, ...p })}
             />
-          </div>
-          <div className="section">
-            <h3>{t`지출 상위 대분류`}</h3>
+          </Section>
+          <Section title={t`지출 상위 대분류`}>
             <RankTable
               rows={o.spend.topCategories}
               busy={busy}
@@ -912,7 +920,7 @@ function OverviewView({ o, view }: { o: Overview; view: View }) {
                 })
               }
             />
-          </div>
+          </Section>
         </div>
       )}
       {!o.can.spend && (
@@ -931,29 +939,34 @@ function RankTable({
   busy: boolean;
   onPick: (r: SpendRow) => void;
 }) {
-  if (!rows.length) return <div className="empty">{t`지출이 없습니다.`}</div>;
+  if (!rows.length) return <Empty>{t`지출이 없습니다.`}</Empty>;
   return (
-    <table className="plain">
-      <tbody>
+    <Table className="plain" frameClassName={PLAIN_FRAME}>
+      <TableBody>
         {rows.map((r) => (
-          <tr key={r.key}>
-            <td>
+          <TableRow key={r.key}>
+            <TableCell>
               {r.key === 'other' ? (
                 r.name
               ) : (
-                <button type="button" className="link" disabled={busy} onClick={() => onPick(r)}>
+                <Button
+                  variant="link"
+                  className="h-auto p-0 text-left whitespace-normal"
+                  disabled={busy}
+                  onClick={() => onPick(r)}
+                >
                   {r.name}
-                </button>
+                </Button>
               )}
-            </td>
-            <td className="num nowrap">{won(r.amount)}</td>
-            <td className="nowrap">
+            </TableCell>
+            <TableCell className="num nowrap">{won(r.amount)}</TableCell>
+            <TableCell className="nowrap">
               <ShareBar share={r.share} /> <span className="muted">{r.share}%</span>
-            </td>
-          </tr>
+            </TableCell>
+          </TableRow>
         ))}
-      </tbody>
-    </table>
+      </TableBody>
+    </Table>
   );
 }
 
@@ -1027,23 +1040,20 @@ function SpendView({ s, view }: { s: Spend; view: View }) {
       </div>
       <PeriodBar period={s.period} busy={busy} onApply={(p) => void run(p)} />
       <div className="toolbar row">
-        <div className="chips">
-          {(['ordered', 'received'] as const).map((b) => (
-            <button
-              key={b}
-              type="button"
-              className="chip"
-              aria-pressed={s.basis === b}
-              disabled={busy}
-              onClick={() => void run({ basis: b })}
-            >
-              {b === 'ordered' ? t`발주 기준` : t`입고 기준`}
-            </button>
-          ))}
-        </div>
-        <label className="row">
-          <span className="muted">{t`행`}</span>
-          <select
+        <Segments
+          label={t`집계 기준`}
+          value={s.basis}
+          options={[
+            ['ordered', t`발주 기준`],
+            ['received', t`입고 기준`],
+          ]}
+          busy={busy}
+          onChange={(b) => void run({ basis: b })}
+        />
+        <Label className="text-muted-foreground font-normal">
+          {t`행`}
+          <NativeSelect
+            className="w-auto [&>select]:h-8"
             value={s.by}
             disabled={busy}
             onChange={(e) =>
@@ -1058,11 +1068,12 @@ function SpendView({ s, view }: { s: Spend; view: View }) {
                 {tr(l)}
               </option>
             ))}
-          </select>
-        </label>
-        <label className="row">
-          <span className="muted">{t`세부`}</span>
-          <select
+          </NativeSelect>
+        </Label>
+        <Label className="text-muted-foreground font-normal">
+          {t`세부`}
+          <NativeSelect
+            className="w-auto [&>select]:h-8"
             value={s.split ?? ''}
             disabled={busy}
             onChange={(e) => void run({ split: e.target.value || undefined })}
@@ -1073,8 +1084,8 @@ function SpendView({ s, view }: { s: Spend; view: View }) {
                 {tr(l)}
               </option>
             ))}
-          </select>
-        </label>
+          </NativeSelect>
+        </Label>
         <MultiSelect
           label={t`계약 여부`}
           options={[
@@ -1088,94 +1099,93 @@ function SpendView({ s, view }: { s: Spend; view: View }) {
         />
       </div>
       <FilterTags filters={s.filters} onRemove={(k) => void run({ [k]: undefined })} />
-      <div className="kpis wide">
+      <Kpis className="grid-cols-[repeat(auto-fill,minmax(140px,1fr))]">
         <Kpi label={t`지출`} value={won(s.total)} sub={yoy(s.change)} />
         <Kpi label={t`전년 동기`} value={won(s.priorTotal)} sub={`${s.prior.from} ~ ${s.prior.to}`} />
         <Kpi label={t`계약 단가 적용`} value={pct(s.contractedShare)} sub={t`RFx·역경매·단가 마스터`} />
         <Kpi label={t`발주`} value={t`${num(s.orders)}건`} sub={t`${num(s.lines)}라인`} />
         <Kpi label={t`협력사`} value={t`${num(s.suppliers)}곳`} />
-      </div>
+      </Kpis>
       <UnconvertedNote u={s.unconverted} go={go} busy={busy} />
       {s.by !== 'month' && s.months.length > 1 && (
-        <div className="section">
-          <h3>{t`월별 지출`}</h3>
+        <Section title={t`월별 지출`}>
           <SpendChart months={s.months} />
-        </div>
+        </Section>
       )}
       {s.rows.length === 0 ? (
-        <div className="empty">{t`조건에 맞는 지출이 없습니다.`}</div>
+        <Empty>{t`조건에 맞는 지출이 없습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{s.byLabel}</th>
-                {isItem && <th className="num">{t`수량`}</th>}
-                {isItem && <th className="num">{t`평균 단가`}</th>}
-                <th className="num">{t`지출`}</th>
-                <th>{t`비중`}</th>
-                {s.by !== 'month' && <th>ABC</th>}
-                <th className="num">{t`전년 대비`}</th>
-                <th className="num">{t`계약 단가`}</th>
-                <th className="num">{t`발주`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {s.rows.map((r) => {
-                const next = drill(s, r);
-                return [
-                  <tr
-                    key={r.key}
-                    className={next ? 'clickable' : undefined}
-                    onClick={next && !busy ? () => void go('analytics_spend', next) : undefined}
-                  >
-                    <td>
-                      {r.name}
-                      {r.code && <div className="mono">{r.code}</div>}
-                    </td>
-                    {isItem && (
-                      <td className="num nowrap">
-                        {num(r.qty, 2)} {r.uom}
-                      </td>
-                    )}
-                    {isItem && <td className="num">{num(r.avgPrice, 2)}</td>}
-                    <td className="num nowrap">{won(r.amount)}</td>
-                    <td className="nowrap">
-                      <ShareBar share={r.share} /> {r.share}%
-                      {s.by !== 'month' && <span className="muted">{t` · 누적 ${r.cumShare}%`}</span>}
-                    </td>
-                    {s.by !== 'month' && <td>{r.abc ? <Badge tone="neutral">{r.abc}</Badge> : '-'}</td>}
-                    <td className="num nowrap">
-                      {r.change === null ? '-' : `${r.change > 0 ? '+' : ''}${r.change}%`}
-                    </td>
-                    <td className="num">{pct(r.contractedShare)}</td>
-                    <td className="num">{num(r.orders)}</td>
-                  </tr>,
-                  ...(r.children ?? []).map((c) => (
-                    <tr key={`${r.key}/${c.key}`} className="child">
-                      <td>└ {c.name}</td>
-                      {isItem && <td />}
-                      {isItem && <td />}
-                      <td className="num nowrap">{won(c.amount)}</td>
-                      <td className="nowrap">
-                        <ShareBar share={c.share} /> {c.share}%
-                      </td>
-                      {s.by !== 'month' && <td />}
-                      <td />
-                      <td className="num">{pct(c.contractedShare)}</td>
-                      <td className="num">{num(c.orders)}</td>
-                    </tr>
-                  )),
-                ];
-              })}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{s.byLabel}</TableHead>
+              {isItem && <TableHead className="num">{t`수량`}</TableHead>}
+              {isItem && <TableHead className="num">{t`평균 단가`}</TableHead>}
+              <TableHead className="num">{t`지출`}</TableHead>
+              <TableHead>{t`비중`}</TableHead>
+              {s.by !== 'month' && <TableHead>ABC</TableHead>}
+              <TableHead className="num">{t`전년 대비`}</TableHead>
+              <TableHead className="num">{t`계약 단가`}</TableHead>
+              <TableHead className="num">{t`발주`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {s.rows.map((r) => {
+              const next = drill(s, r);
+              return [
+                <TableRow
+                  key={r.key}
+                  className={next ? 'clickable' : undefined}
+                  onClick={next && !busy ? () => void go('analytics_spend', next) : undefined}
+                >
+                  <TableCell>
+                    {r.name}
+                    {r.code && <div className="mono">{r.code}</div>}
+                  </TableCell>
+                  {isItem && (
+                    <TableCell className="num nowrap">
+                      {num(r.qty, 2)} {r.uom}
+                    </TableCell>
+                  )}
+                  {isItem && <TableCell className="num">{num(r.avgPrice, 2)}</TableCell>}
+                  <TableCell className="num nowrap">{won(r.amount)}</TableCell>
+                  <TableCell className="nowrap">
+                    <ShareBar share={r.share} /> {r.share}%
+                    {s.by !== 'month' && <span className="muted">{t` · 누적 ${r.cumShare}%`}</span>}
+                  </TableCell>
+                  {s.by !== 'month' && (
+                    <TableCell>{r.abc ? <Badge tone="neutral">{r.abc}</Badge> : '-'}</TableCell>
+                  )}
+                  <TableCell className="num nowrap">
+                    {r.change === null ? '-' : `${r.change > 0 ? '+' : ''}${r.change}%`}
+                  </TableCell>
+                  <TableCell className="num">{pct(r.contractedShare)}</TableCell>
+                  <TableCell className="num">{num(r.orders)}</TableCell>
+                </TableRow>,
+                ...(r.children ?? []).map((c) => (
+                  <TableRow key={`${r.key}/${c.key}`} className="child">
+                    <TableCell>└ {c.name}</TableCell>
+                    {isItem && <TableCell />}
+                    {isItem && <TableCell />}
+                    <TableCell className="num nowrap">{won(c.amount)}</TableCell>
+                    <TableCell className="nowrap">
+                      <ShareBar share={c.share} /> {c.share}%
+                    </TableCell>
+                    {s.by !== 'month' && <TableCell />}
+                    <TableCell />
+                    <TableCell className="num">{pct(c.contractedShare)}</TableCell>
+                    <TableCell className="num">{num(c.orders)}</TableCell>
+                  </TableRow>
+                )),
+              ];
+            })}
+          </TableBody>
+        </Table>
       )}
       {s.filters.supplier && (
-        <button
-          type="button"
-          className="btn"
+        <Button
+          variant="outline"
+          size="sm"
           disabled={busy}
           onClick={() =>
             void go('analytics_supplier', {
@@ -1186,7 +1196,7 @@ function SpendView({ s, view }: { s: Spend; view: View }) {
           }
         >
           {t`${s.filters.supplier.name} 성과 보기`}
-        </button>
+        </Button>
       )}
     </>
   );
@@ -1219,7 +1229,7 @@ function SavingsView({ s, view }: { s: Savings; view: View }) {
       </div>
       <PeriodBar period={s.period} busy={busy} onApply={(p) => void run(p)} />
       <FilterTags filters={s.filters} onRemove={(k) => void run({ [k]: undefined })} />
-      <div className="kpis wide">
+      <Kpis className="grid-cols-[repeat(auto-fill,minmax(140px,1fr))]">
         <Kpi
           label={t`총 절감`}
           value={won(tot.total)}
@@ -1239,15 +1249,14 @@ function SavingsView({ s, view }: { s: Savings; view: View }) {
           sub={t`가격 지수 ${pe.priceIndex ?? '-'} (직전 1년=100)`}
           tone={pe.effect > 0 ? 'ok' : pe.effect < 0 ? 'warn' : 'neutral'}
         />
-      </div>
+      </Kpis>
       {tot.noBaseline > 0 && (
-        <div className="notice info">
+        <Notice tone="info">
           {t`기준 단가(직전 구매·계약 단가·목표가·1차 견적)가 없거나 환율이 없어 절감을 계산하지 못한 라인이 ${tot.noBaseline}개 있습니다.`}
-        </div>
+        </Notice>
       )}
       {s.months.length > 1 && (
-        <div className="section">
-          <h3>{t`월별 절감 (원가 절감 + 원가 회피)`}</h3>
+        <Section title={t`월별 절감 (원가 절감 + 원가 회피)`}>
           <BarChart
             label={t`월별 절감`}
             points={s.months.map((m) => ({
@@ -1259,170 +1268,166 @@ function SavingsView({ s, view }: { s: Savings; view: View }) {
             format={(v) => won(v)}
             axisFormat={(v) => krw(v)}
           />
-        </div>
+        </Section>
       )}
-      <div className="section">
-        <h3>{t`소싱 건별`}</h3>
+      <Section title={t`소싱 건별`}>
         {s.events.length === 0 ? (
-          <div className="empty">{t`기간에 낙찰된 RFx·역경매가 없습니다.`}</div>
+          <Empty>{t`기간에 낙찰된 RFx·역경매가 없습니다.`}</Empty>
         ) : (
-          <table className="plain">
-            <thead>
-              <tr>
-                <th>{t`건`}</th>
-                <th>{t`낙찰일`}</th>
-                <th>{t`협력사`}</th>
-                <th className="num">{t`낙찰액`}</th>
-                <th className="num">{t`기준액`}</th>
-                <th className="num">{t`절감`}</th>
-                <th className="num">{t`절감률`}</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table className="plain" frameClassName={PLAIN_FRAME}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t`건`}</TableHead>
+                <TableHead>{t`낙찰일`}</TableHead>
+                <TableHead>{t`협력사`}</TableHead>
+                <TableHead className="num">{t`낙찰액`}</TableHead>
+                <TableHead className="num">{t`기준액`}</TableHead>
+                <TableHead className="num">{t`절감`}</TableHead>
+                <TableHead className="num">{t`절감률`}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {s.events.map((e) => (
-                <tr
+                <TableRow
                   key={e.eventId}
                   className="clickable"
                   tabIndex={0}
                   onClick={() => openEvent(view, e.event, e.code)}
                   onKeyDown={(ev) => ev.key === 'Enter' && openEvent(view, e.event, e.code)}
                 >
-                  <td>
+                  <TableCell>
                     <span className="mono">{e.code}</span> {e.title}
                     <div className="muted">
                       {t`${e.event === 'rfx' ? 'RFx' : t`역경매`} · ${e.lines}라인`}
                       {e.noBaseline ? t` · 기준 없음 ${e.noBaseline}` : ''}
                     </div>
-                  </td>
-                  <td className="nowrap">{e.awardedOn}</td>
-                  <td>{e.suppliers.join(', ')}</td>
-                  <td className="num nowrap">{won(e.awarded)}</td>
-                  <td className="num nowrap">{won(e.baselineAmount)}</td>
-                  <td className="num nowrap">{won(e.total)}</td>
-                  <td className="num">{pct(e.pct)}</td>
-                </tr>
+                  </TableCell>
+                  <TableCell className="nowrap">{e.awardedOn}</TableCell>
+                  <TableCell>{e.suppliers.join(', ')}</TableCell>
+                  <TableCell className="num nowrap">{won(e.awarded)}</TableCell>
+                  <TableCell className="num nowrap">{won(e.baselineAmount)}</TableCell>
+                  <TableCell className="num nowrap">{won(e.total)}</TableCell>
+                  <TableCell className="num">{pct(e.pct)}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
-      </div>
+      </Section>
       {s.entries.length > 0 && (
-        <div className="section">
-          <h3>{t`라인별 절감`}</h3>
-          <table className="plain">
-            <thead>
-              <tr>
-                <th>{t`품목`}</th>
-                <th>{t`협력사`}</th>
-                <th className="num">{t`수량`}</th>
-                <th>{t`기준`}</th>
-                <th className="num">{t`기준 단가 → 낙찰 단가`}</th>
-                <th className="num">{t`절감`}</th>
-              </tr>
-            </thead>
-            <tbody>
+        <Section title={t`라인별 절감`}>
+          <Table className="plain" frameClassName={PLAIN_FRAME}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t`품목`}</TableHead>
+                <TableHead>{t`협력사`}</TableHead>
+                <TableHead className="num">{t`수량`}</TableHead>
+                <TableHead>{t`기준`}</TableHead>
+                <TableHead className="num">{t`기준 단가 → 낙찰 단가`}</TableHead>
+                <TableHead className="num">{t`절감`}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {s.entries.slice(0, 40).map((e) => (
-                <tr
+                <TableRow
                   key={`${e.eventId}/${e.item.id}/${e.supplier.id}`}
                   className="clickable"
                   tabIndex={0}
                   onClick={() => openEvent(view, e.event, e.eventCode)}
                   onKeyDown={(ev) => ev.key === 'Enter' && openEvent(view, e.event, e.eventCode)}
                 >
-                  <td>
+                  <TableCell>
                     {e.item.name}
                     <div className="mono">
                       {e.item.code} · {e.eventCode}
                     </div>
-                  </td>
-                  <td>{e.supplier.name}</td>
-                  <td className="num nowrap">
+                  </TableCell>
+                  <TableCell>{e.supplier.name}</TableCell>
+                  <TableCell className="num nowrap">
                     {num(e.qty, 2)} {e.item.uom}
-                  </td>
-                  <td>
+                  </TableCell>
+                  <TableCell>
                     {e.typeLabel ? (
                       <Badge tone={e.type === 'hard' ? 'ok' : 'info'}>{e.typeLabel}</Badge>
                     ) : (
                       <Badge tone="neutral">{t`기준 없음`}</Badge>
                     )}
                     {e.baselineLabel && <div className="muted">{e.baselineLabel}</div>}
-                  </td>
-                  <td className="num nowrap">
+                  </TableCell>
+                  <TableCell className="num nowrap">
                     {num(e.baselinePrice, 2)} → {num(e.awardPrice, 2)}{' '}
                     {e.currency !== 'KRW' ? e.currency : ''}
-                  </td>
-                  <td className="num nowrap">
+                  </TableCell>
+                  <TableCell className="num nowrap">
                     {won(e.savings)}
                     {e.pct !== null && <div className="muted">{e.pct}%</div>}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
+        </Section>
       )}
-      <div className="section">
-        <h3>{t`단가 효과 — 직전 1년(${pe.window.from} ~ ${pe.window.to}) 평균 단가 대비`}</h3>
+      <Section title={t`단가 효과 — 직전 1년(${pe.window.from} ~ ${pe.window.to}) 평균 단가 대비`}>
         <p className="muted">
           {t`비교 가능한 지출 ${won(pe.coveredSpend)} (${pct(pe.coverage)}) · 양수는 예전보다 싸게 산 금액입니다.`}
         </p>
         {pe.items.length === 0 ? (
-          <div className="empty">{t`직전 1년에도 구매한 품목이 없습니다.`}</div>
+          <Empty>{t`직전 1년에도 구매한 품목이 없습니다.`}</Empty>
         ) : (
-          <table className="plain">
-            <thead>
-              <tr>
-                <th>{t`품목`}</th>
-                <th className="num">{t`수량`}</th>
-                <th className="num">{t`직전 평균`}</th>
-                <th className="num">{t`이번 평균`}</th>
-                <th className="num">{t`변동`}</th>
-                <th className="num">{t`효과`}</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table className="plain" frameClassName={PLAIN_FRAME}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t`품목`}</TableHead>
+                <TableHead className="num">{t`수량`}</TableHead>
+                <TableHead className="num">{t`직전 평균`}</TableHead>
+                <TableHead className="num">{t`이번 평균`}</TableHead>
+                <TableHead className="num">{t`변동`}</TableHead>
+                <TableHead className="num">{t`효과`}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {pe.items.map((r) => (
-                <tr
+                <TableRow
                   key={r.item.id}
                   className="clickable"
                   tabIndex={0}
                   onClick={() => !busy && void drillItem(r.item.id)}
                   onKeyDown={(ev) => ev.key === 'Enter' && !busy && void drillItem(r.item.id)}
                 >
-                  <td>
+                  <TableCell>
                     {r.item.name}
                     <div className="mono">{r.item.code}</div>
-                  </td>
-                  <td className="num nowrap">
+                  </TableCell>
+                  <TableCell className="num nowrap">
                     {num(r.qty, 2)} {r.item.uom}
-                  </td>
-                  <td className="num">{num(r.prevAvg, 2)}</td>
-                  <td className="num">{num(r.avg, 2)}</td>
-                  <td
+                  </TableCell>
+                  <TableCell className="num">{num(r.prevAvg, 2)}</TableCell>
+                  <TableCell className="num">{num(r.avg, 2)}</TableCell>
+                  <TableCell
                     className={`num ${r.change === null ? '' : r.change > 0 ? 'up' : r.change < 0 ? 'down' : ''}`}
                   >
                     {r.change === null
                       ? '-'
                       : `${r.change > 0 ? '▲ +' : r.change < 0 ? '▼ ' : ''}${r.change}%`}
-                  </td>
-                  <td className="num nowrap">{won(r.effect)}</td>
-                </tr>
+                  </TableCell>
+                  <TableCell className="num nowrap">{won(r.effect)}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
-      </div>
+      </Section>
       {s.suppliers.length > 0 && (
-        <div className="section">
-          <h3>{t`협력사별 절감`}</h3>
-          <table className="plain wrap-rows">
-            <tbody>
+        <Section title={t`협력사별 절감`}>
+          <Table className="plain wrap-rows" frameClassName={PLAIN_FRAME}>
+            <TableBody>
               {s.suppliers.map((r) => (
-                <tr key={r.supplier.id}>
-                  <td>
-                    <button
-                      type="button"
-                      className="link"
+                <TableRow key={r.supplier.id}>
+                  <TableCell>
+                    <Button
+                      variant="link"
+                      className="h-auto p-0 text-left whitespace-normal"
                       disabled={busy}
                       onClick={() =>
                         void go('analytics_supplier', {
@@ -1433,17 +1438,17 @@ function SavingsView({ s, view }: { s: Savings; view: View }) {
                       }
                     >
                       {r.supplier.name}
-                    </button>
-                  </td>
-                  <td className="num nowrap">{won(r.total)}</td>
-                  <td className="muted nowrap">
+                    </Button>
+                  </TableCell>
+                  <TableCell className="num nowrap">{won(r.total)}</TableCell>
+                  <TableCell className="muted nowrap">
                     {t`원가 절감 ${krw(r.hard)} · 회피 ${krw(r.soft)} · ${r.events}건`}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
+        </Section>
       )}
     </>
   );
@@ -1469,87 +1474,90 @@ function DeliveryTable({
   busy: boolean;
   onSupplier?: (id: string) => void;
 }) {
-  if (!rows.length) return <div className="empty">{t`기간에 납기가 든 발주 라인이 없습니다.`}</div>;
+  if (!rows.length) return <Empty>{t`기간에 납기가 든 발주 라인이 없습니다.`}</Empty>;
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>{tr(PERF_DIMS.find(([k]) => k === by)?.[1])}</th>
-            <th className="num">{t`납기 준수`}</th>
-            <th className="num">{t`정시 / 측정`}</th>
-            <th className="num">{t`지연`}</th>
-            <th className="num">{t`평균 지연일`}</th>
-            <th className="num">{t`도래 전`}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.key}>
-              <td>
-                {by === 'supplier' && onSupplier ? (
-                  <button type="button" className="link" disabled={busy} onClick={() => onSupplier(r.key)}>
-                    {r.name}
-                  </button>
-                ) : (
-                  r.name
-                )}
-                {r.code && <div className="mono">{r.code}</div>}
-              </td>
-              <td className="num">{pct(r.otd)}</td>
-              <td className="num">
-                {r.onTime} / {r.measured}
-              </td>
-              <td className="num">{r.late || '-'}</td>
-              <td className="num">{r.avgDaysLate === null ? '-' : t`${r.avgDaysLate}일`}</td>
-              <td className="num">{r.pending || '-'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>{tr(PERF_DIMS.find(([k]) => k === by)?.[1])}</TableHead>
+          <TableHead className="num">{t`납기 준수`}</TableHead>
+          <TableHead className="num">{t`정시 / 측정`}</TableHead>
+          <TableHead className="num">{t`지연`}</TableHead>
+          <TableHead className="num">{t`평균 지연일`}</TableHead>
+          <TableHead className="num">{t`도래 전`}</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((r) => (
+          <TableRow key={r.key}>
+            <TableCell>
+              {by === 'supplier' && onSupplier ? (
+                <Button
+                  variant="link"
+                  className="h-auto p-0 text-left whitespace-normal"
+                  disabled={busy}
+                  onClick={() => onSupplier(r.key)}
+                >
+                  {r.name}
+                </Button>
+              ) : (
+                r.name
+              )}
+              {r.code && <div className="mono">{r.code}</div>}
+            </TableCell>
+            <TableCell className="num">{pct(r.otd)}</TableCell>
+            <TableCell className="num">
+              {r.onTime} / {r.measured}
+            </TableCell>
+            <TableCell className="num">{r.late || '-'}</TableCell>
+            <TableCell className="num">{r.avgDaysLate === null ? '-' : t`${r.avgDaysLate}일`}</TableCell>
+            <TableCell className="num">{r.pending || '-'}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }
 
 function OverdueTable({ rows, view }: { rows: Overdue[]; view: View }) {
-  if (!rows.length) return <div className="empty">{t`현재 납기가 지난 미입고 라인이 없습니다.`}</div>;
+  if (!rows.length) return <Empty>{t`현재 납기가 지난 미입고 라인이 없습니다.`}</Empty>;
   return (
-    <table className="plain">
-      <thead>
-        <tr>
-          <th>{t`발주`}</th>
-          <th>{t`협력사`}</th>
-          <th>{t`품목`}</th>
-          <th className="num">{t`미입고`}</th>
-          <th>{t`납기`}</th>
-          <th className="num">{t`지연`}</th>
-        </tr>
-      </thead>
-      <tbody>
+    <Table className="plain" frameClassName={PLAIN_FRAME}>
+      <TableHeader>
+        <TableRow>
+          <TableHead>{t`발주`}</TableHead>
+          <TableHead>{t`협력사`}</TableHead>
+          <TableHead>{t`품목`}</TableHead>
+          <TableHead className="num">{t`미입고`}</TableHead>
+          <TableHead>{t`납기`}</TableHead>
+          <TableHead className="num">{t`지연`}</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
         {rows.map((l) => (
-          <tr
+          <TableRow
             key={`${l.poId}/${l.lineNo}`}
             className="clickable"
             tabIndex={0}
             onClick={() => openPo(view, l.poCode)}
             onKeyDown={(e) => e.key === 'Enter' && openPo(view, l.poCode)}
           >
-            <td className="mono nowrap">
+            <TableCell className="mono nowrap">
               {l.poCode}-{l.lineNo}
-            </td>
-            <td>{l.supplier.name}</td>
-            <td>{l.item.name}</td>
-            <td className="num nowrap">
+            </TableCell>
+            <TableCell>{l.supplier.name}</TableCell>
+            <TableCell>{l.item.name}</TableCell>
+            <TableCell className="num nowrap">
               {num(l.open, 2)} {l.item.uom}
-            </td>
-            <td className="nowrap">{l.due}</td>
-            <td className="num">
+            </TableCell>
+            <TableCell className="nowrap">{l.due}</TableCell>
+            <TableCell className="num">
               <Badge tone={l.daysLate > 7 ? 'bad' : 'warn'}>{t`${l.daysLate}일`}</Badge>
-            </td>
-          </tr>
+            </TableCell>
+          </TableRow>
         ))}
-      </tbody>
-    </table>
+      </TableBody>
+    </Table>
   );
 }
 
@@ -1577,7 +1585,7 @@ function DeliveryView({ d, view }: { d: Delivery; view: View }) {
       </div>
       <PeriodBar period={d.period} busy={busy} onApply={(p) => void run(p)} />
       <FilterTags filters={d.filters} onRemove={(k) => void run({ [k]: undefined })} />
-      <div className="kpis wide">
+      <Kpis className="grid-cols-[repeat(auto-fill,minmax(140px,1fr))]">
         <Kpi
           label={t`납기 준수율`}
           value={pct(tot.otd)}
@@ -1597,25 +1605,17 @@ function DeliveryView({ d, view }: { d: Delivery; view: View }) {
           value={num(d.overdue.length)}
           tone={d.overdue.length ? 'warn' : 'ok'}
         />
-      </div>
-      <div className="section">
-        <h3>{t`월별 납기 준수율`}</h3>
+      </Kpis>
+      <Section title={t`월별 납기 준수율`}>
         <OtdChart months={d.months} target={d.target} />
-      </div>
-      <div className="chips">
-        {PERF_DIMS.map(([k, l]) => (
-          <button
-            key={k}
-            type="button"
-            className="chip"
-            aria-pressed={d.by === k}
-            disabled={busy}
-            onClick={() => void run({ by: k })}
-          >
-            {t`${tr(l)}별`}
-          </button>
-        ))}
-      </div>
+      </Section>
+      <Segments
+        label={t`집계 단위`}
+        value={d.by}
+        options={PERF_DIMS.map(([k, l]) => [k, t`${tr(l)}별`])}
+        busy={busy}
+        onChange={(k) => void run({ by: k })}
+      />
       <DeliveryTable
         rows={d.rows}
         by={d.by}
@@ -1624,10 +1624,9 @@ function DeliveryView({ d, view }: { d: Delivery; view: View }) {
           void go('analytics_supplier', { supplier: id, from: d.period.from, to: d.period.to })
         }
       />
-      <div className="section">
-        <h3>{t`현재 납기 경과 미입고 라인`}</h3>
+      <Section title={t`현재 납기 경과 미입고 라인`}>
         <OverdueTable rows={d.overdue} view={view} />
-      </div>
+      </Section>
     </>
   );
 }
@@ -1645,52 +1644,55 @@ function QualityTable({
   busy: boolean;
   onSupplier?: (id: string) => void;
 }) {
-  if (!rows.length) return <div className="empty">{t`기간에 입고·검사·NCR이 없습니다.`}</div>;
+  if (!rows.length) return <Empty>{t`기간에 입고·검사·NCR이 없습니다.`}</Empty>;
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>{tr(PERF_DIMS.find(([k]) => k === by)?.[1])}</th>
-            <th className="num">PPM</th>
-            <th className="num">{t`입고 / 불합격`}</th>
-            <th className="num">{t`로트 합격률`}</th>
-            <th className="num">NCR</th>
-            <th className="num">{t`클레임`}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.key}>
-              <td>
-                {by === 'supplier' && onSupplier ? (
-                  <button type="button" className="link" disabled={busy} onClick={() => onSupplier(r.key)}>
-                    {r.name}
-                  </button>
-                ) : (
-                  r.name
-                )}
-                {r.code && <div className="mono">{r.code}</div>}
-              </td>
-              <td className="num">{num(r.ppm)}</td>
-              <td className="num nowrap">
-                {num(r.received)} / {num(r.rejected)}
-              </td>
-              <td className="num">
-                {pct(r.lar)}
-                {r.lots > 0 && (
-                  <div className="muted">
-                    {r.lotsAccepted}/{r.lots}
-                  </div>
-                )}
-              </td>
-              <td className="num">{r.ncrs || '-'}</td>
-              <td className="num nowrap">{r.claims ? won(r.claims) : '-'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>{tr(PERF_DIMS.find(([k]) => k === by)?.[1])}</TableHead>
+          <TableHead className="num">PPM</TableHead>
+          <TableHead className="num">{t`입고 / 불합격`}</TableHead>
+          <TableHead className="num">{t`로트 합격률`}</TableHead>
+          <TableHead className="num">NCR</TableHead>
+          <TableHead className="num">{t`클레임`}</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((r) => (
+          <TableRow key={r.key}>
+            <TableCell>
+              {by === 'supplier' && onSupplier ? (
+                <Button
+                  variant="link"
+                  className="h-auto p-0 text-left whitespace-normal"
+                  disabled={busy}
+                  onClick={() => onSupplier(r.key)}
+                >
+                  {r.name}
+                </Button>
+              ) : (
+                r.name
+              )}
+              {r.code && <div className="mono">{r.code}</div>}
+            </TableCell>
+            <TableCell className="num">{num(r.ppm)}</TableCell>
+            <TableCell className="num nowrap">
+              {num(r.received)} / {num(r.rejected)}
+            </TableCell>
+            <TableCell className="num">
+              {pct(r.lar)}
+              {r.lots > 0 && (
+                <div className="muted">
+                  {r.lotsAccepted}/{r.lots}
+                </div>
+              )}
+            </TableCell>
+            <TableCell className="num">{r.ncrs || '-'}</TableCell>
+            <TableCell className="num nowrap">{r.claims ? won(r.claims) : '-'}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }
 
@@ -1719,7 +1721,7 @@ function QualityView({ q, view }: { q: Quality; view: View }) {
       </div>
       <PeriodBar period={q.period} busy={busy} onApply={(p) => void run(p)} />
       <FilterTags filters={q.filters} onRemove={(k) => void run({ [k]: undefined })} />
-      <div className="kpis wide">
+      <Kpis className="grid-cols-[repeat(auto-fill,minmax(140px,1fr))]">
         <Kpi
           label={t`입고 불량 PPM`}
           value={num(tot.ppm)}
@@ -1735,47 +1737,39 @@ function QualityView({ q, view }: { q: Quality; view: View }) {
         <Kpi label={t`입고 수량`} value={num(tot.received)} sub={t`불합격 ${num(tot.rejected)}`} />
         <Kpi label={t`부적합(NCR)`} value={t`${num(tot.ncrs)}건`} />
         <Kpi label={t`클레임`} value={won(tot.claims)} />
-      </div>
+      </Kpis>
       <div className="two-col">
-        <div className="section">
-          <h3>{t`월별 입고 불량 PPM`}</h3>
+        <Section title={t`월별 입고 불량 PPM`}>
           <PpmChart months={q.months} target={q.targets.ppm} />
-        </div>
-        <div className="section">
-          <h3>{t`불량 유형 (NCR)`}</h3>
+        </Section>
+        <Section title={t`불량 유형 (NCR)`}>
           {q.defectTypes.length === 0 ? (
-            <div className="empty">{t`기간에 NCR이 없습니다.`}</div>
+            <Empty>{t`기간에 NCR이 없습니다.`}</Empty>
           ) : (
-            <table className="plain">
-              <tbody>
+            <Table className="plain" frameClassName={PLAIN_FRAME}>
+              <TableBody>
                 {q.defectTypes.map((d) => (
-                  <tr key={d.type}>
-                    <td>{d.label}</td>
-                    <td className="nowrap">
+                  <TableRow key={d.type}>
+                    <TableCell>{d.label}</TableCell>
+                    <TableCell className="nowrap">
                       <ShareBar share={(d.count / maxDefect) * 100} />
-                    </td>
-                    <td className="num">{t`${d.count}건`}</td>
-                  </tr>
+                    </TableCell>
+                    <TableCell className="num">{t`${d.count}건`}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           )}
-        </div>
+        </Section>
       </div>
-      <div className="chips">
-        {PERF_DIMS.map(([k, l]) => (
-          <button
-            key={k}
-            type="button"
-            className="chip"
-            aria-pressed={q.by === k}
-            disabled={busy}
-            onClick={() => void run({ by: k })}
-          >
-            {t`${tr(l)}별`}
-          </button>
-        ))}
-      </div>
+      <Segments
+        label={t`집계 단위`}
+        value={q.by}
+        options={PERF_DIMS.map(([k, l]) => [k, t`${tr(l)}별`])}
+        busy={busy}
+        onChange={(k) => void run({ by: k })}
+      />
+
       <QualityTable
         rows={q.rows}
         by={q.by}
@@ -1814,13 +1808,13 @@ function SupplierView({ s, view }: { s: SupplierReport; view: View }) {
         busy={busy}
         onApply={(np) => void go('analytics_supplier', { supplier: s.supplier.id, ...np })}
       />
-      <div className="kpis wide">
+      <Kpis className="grid-cols-[repeat(auto-fill,minmax(140px,1fr))]">
         {s.spend && (
           <Kpi
             label={t`지출`}
             value={won(s.spend.total)}
             sub={yoy(s.spend.change)}
-            busy={busy}
+            disabled={busy}
             onClick={() => void go('analytics_spend', { ...p, supplier: s.supplier.id, by: 'item' })}
           />
         )}
@@ -1857,45 +1851,38 @@ function SupplierView({ s, view }: { s: SupplierReport; view: View }) {
           value={t`${num(q.ncrs)}건`}
           sub={q.claims ? t`클레임 ${won(q.claims)}` : undefined}
         />
-      </div>
+      </Kpis>
       <div className="two-col">
         {s.spend && (
-          <div className="section">
-            <h3>{t`월별 지출`}</h3>
+          <Section title={t`월별 지출`}>
             <SpendChart months={s.spend.months} />
-          </div>
+          </Section>
         )}
-        <div className="section">
-          <h3>{t`월별 납기 준수율`}</h3>
+        <Section title={t`월별 납기 준수율`}>
           <OtdChart months={s.delivery.months} target={s.targets.otd} />
-        </div>
-        <div className="section">
-          <h3>{t`월별 입고 불량 PPM`}</h3>
+        </Section>
+        <Section title={t`월별 입고 불량 PPM`}>
           <PpmChart months={s.quality.months} target={s.targets.ppm} />
-        </div>
+        </Section>
       </div>
       {s.spend && s.spend.items.length > 0 && (
-        <div className="section">
-          <h3>{t`품목별 지출`}</h3>
+        <Section title={t`품목별 지출`}>
           <RankTable
             rows={s.spend.items}
             busy={busy}
             onPick={(r) => void go('analytics_spend', { ...p, item: r.key, by: 'supplier' })}
           />
-        </div>
+        </Section>
       )}
-      <div className="section">
-        <h3>{t`품목별 납기`}</h3>
+      <Section title={t`품목별 납기`}>
         <DeliveryTable rows={s.delivery.rows} by="item" busy={busy} />
-      </div>
-      <div className="section">
-        <h3>{t`품목별 품질`}</h3>
+      </Section>
+      <Section title={t`품목별 품질`}>
         <QualityTable rows={s.quality.rows} by="item" busy={busy} />
-      </div>
-      <div className="section">
-        <h3>{t`현재 납기 경과 미입고 라인`}</h3>
+      </Section>
+      <Section title={t`현재 납기 경과 미입고 라인`}>
         <OverdueTable rows={s.delivery.overdue} view={view} />
-      </div>
+      </Section>
     </>
   );
 }
@@ -1923,14 +1910,14 @@ function FxView({ fx, view }: { fx: Fx; view: View }) {
         <Nav go={go} busy={busy} active="fx_rate_list" />
       </div>
       {missing.length > 0 && (
-        <div className="notice error">
+        <Notice tone="error">
           {t`발주에 쓰였지만 환율이 없는 통화: ${missing.map((c) => c.code).join(', ')} — 이 통화의 금액은 지출·절감 합계에서 빠집니다.`}
-        </div>
+        </Notice>
       )}
-      <div className="section">
-        <h3>{t`환율 등록`}</h3>
+      <Section title={t`환율 등록`}>
         <div className="row">
-          <select
+          <NativeSelect
+            className="w-auto [&>select]:h-8"
             aria-label={t`통화`}
             value={currency}
             disabled={busy}
@@ -1941,32 +1928,31 @@ function FxView({ fx, view }: { fx: Fx; view: View }) {
                 {c.code} {c.name}
               </option>
             ))}
-          </select>
-          <input
-            className="input"
+          </NativeSelect>
+          <Input
+            className="h-8"
             type="date"
             aria-label={t`적용 시작일`}
             value={validFrom}
             onChange={(e) => setValidFrom(e.target.value)}
           />
-          <input
-            className="input"
+          <Input
+            className="h-8"
             inputMode="decimal"
             aria-label={t`1 단위당 원화`}
             placeholder={t`1 단위당 원화`}
             value={rateText}
             onChange={(e) => setRateText(e.target.value)}
           />
-          <input
-            className="input"
+          <Input
+            className="h-8"
             aria-label={t`출처`}
             placeholder={t`출처 (선택)`}
             value={source}
             onChange={(e) => setSource(e.target.value)}
           />
-          <button
-            type="button"
-            className="btn primary"
+          <Button
+            size="sm"
             disabled={busy || !valid}
             onClick={async () => {
               const next = await go('fx_rate_set', {
@@ -1984,62 +1970,60 @@ function FxView({ fx, view }: { fx: Fx; view: View }) {
             }}
           >
             {tx('action')`등록`}
-          </button>
+          </Button>
         </div>
         <p className="muted">{t`같은 통화·적용일이 있으면 덮어씁니다. 다음 적용일 전까지 유효합니다.`}</p>
-      </div>
-      <div className="section">
-        <h3>{t`통화별 최신 환율`}</h3>
-        <table className="plain wrap-rows">
-          <tbody>
+      </Section>
+      <Section title={t`통화별 최신 환율`}>
+        <Table className="plain wrap-rows" frameClassName={PLAIN_FRAME}>
+          <TableBody>
             {fx.currencies.map((c) => (
-              <tr key={c.code}>
-                <td className="mono">{c.code}</td>
-                <td>{c.name}</td>
-                <td className="num">{c.latest ? t`${num(c.latest.rate, 4)}원` : '-'}</td>
-                <td className="muted">{c.latest ? t`${c.latest.validFrom}부터` : ''}</td>
-                <td>
+              <TableRow key={c.code}>
+                <TableCell className="mono">{c.code}</TableCell>
+                <TableCell>{c.name}</TableCell>
+                <TableCell className="num">{c.latest ? t`${num(c.latest.rate, 4)}원` : '-'}</TableCell>
+                <TableCell className="muted">{c.latest ? t`${c.latest.validFrom}부터` : ''}</TableCell>
+                <TableCell>
                   {c.missing ? (
                     <Badge tone="bad">{t`! 환율 없음 · 발주 사용 중`}</Badge>
                   ) : c.usedInOrders ? (
                     <Badge tone="ok">{t`발주 사용 중`}</Badge>
                   ) : null}
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="section">
-        <h3>{t`등록 이력`}</h3>
+          </TableBody>
+        </Table>
+      </Section>
+      <Section title={t`등록 이력`}>
         {fx.rates.length === 0 ? (
-          <div className="empty">{t`등록된 환율이 없습니다.`}</div>
+          <Empty>{t`등록된 환율이 없습니다.`}</Empty>
         ) : (
-          <table className="plain">
-            <thead>
-              <tr>
-                <th>{t`통화`}</th>
-                <th>{t`적용일`}</th>
-                <th className="num">{t`환율`}</th>
-                <th>{t`출처`}</th>
-                <th>{tx('by')`등록`}</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
+          <Table className="plain" frameClassName={PLAIN_FRAME}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t`통화`}</TableHead>
+                <TableHead>{t`적용일`}</TableHead>
+                <TableHead className="num">{t`환율`}</TableHead>
+                <TableHead>{t`출처`}</TableHead>
+                <TableHead>{tx('by')`등록`}</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {fx.rates.map((r) => (
-                <tr key={r.id}>
-                  <td className="mono">{r.currency}</td>
-                  <td>{r.validFrom}</td>
-                  <td className="num">{num(r.rate, 4)}</td>
-                  <td>{r.source ?? '-'}</td>
-                  <td className="muted">{r.createdBy ?? '-'}</td>
-                  <td className="nowrap">
+                <TableRow key={r.id}>
+                  <TableCell className="mono">{r.currency}</TableCell>
+                  <TableCell>{r.validFrom}</TableCell>
+                  <TableCell className="num">{num(r.rate, 4)}</TableCell>
+                  <TableCell>{r.source ?? '-'}</TableCell>
+                  <TableCell className="muted">{r.createdBy ?? '-'}</TableCell>
+                  <TableCell className="nowrap">
                     {confirmId === r.id ? (
                       <span className="row">
-                        <button
-                          type="button"
-                          className="btn danger"
+                        <Button
+                          variant="destructive"
+                          size="sm"
                           disabled={busy}
                           onClick={async () => {
                             const next = await go('fx_rate_delete', { id: r.id });
@@ -2053,33 +2037,23 @@ function FxView({ fx, view }: { fx: Fx; view: View }) {
                           }}
                         >
                           {t`삭제 확인`}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn ghost"
-                          disabled={busy}
-                          onClick={() => setConfirmId(null)}
-                        >
+                        </Button>
+                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirmId(null)}>
                           {tx('verb')`취소`}
-                        </button>
+                        </Button>
                       </span>
                     ) : (
-                      <button
-                        type="button"
-                        className="btn ghost"
-                        disabled={busy}
-                        onClick={() => setConfirmId(r.id)}
-                      >
+                      <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirmId(r.id)}>
                         {t`삭제`}
-                      </button>
+                      </Button>
                     )}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
-      </div>
+      </Section>
     </>
   );
 }

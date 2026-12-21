@@ -1,4 +1,6 @@
 import { t } from '@zaidentia/shared/i18n';
+import { ArrowLeft } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 /**
  * List → detail navigation shared by every view (one view runs per frame, so one slot is enough).
@@ -37,7 +39,7 @@ export function BackToList({
   tool,
   args = {},
   label,
-  className = 'btn ghost',
+  className,
 }: {
   go: (tool: string, args: Record<string, unknown>) => unknown;
   busy?: boolean;
@@ -47,8 +49,9 @@ export function BackToList({
   className?: string;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="outline"
+      size="sm"
       className={className}
       disabled={busy}
       onClick={() => {
@@ -56,8 +59,9 @@ export function BackToList({
         void go(back.tool, back.args);
       }}
     >
+      <ArrowLeft />
       {label ?? t`목록`}
-    </button>
+    </Button>
   );
 }
 

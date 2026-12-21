@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. The component part is superseded by ADR-0030: the views now use the console's shadcn/ui components.
 
 ## Context
 

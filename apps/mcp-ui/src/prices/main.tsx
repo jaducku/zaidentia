@@ -1,12 +1,16 @@
 import { intlLocale, localized, t, tx } from '@zaidentia/shared/i18n';
 import { PRICE_STATE_LABELS, PRICE_STATES } from '@zaidentia/shared/labels';
-import { StrictMode, useState } from 'react';
+import { StrictMode, useId, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
-import { FilterBar, MultiSelect } from '../shared/filters.js';
+import { FilterBar, MultiSelect, SearchBox } from '../shared/filters.js';
 import { BackToList, rememberList } from '../shared/nav.js';
-import { Badge, Field, fmtQty, Loading, Pager } from '../shared/ui.js';
+import { Badge, Empty, Field, fmtQty, Kpi, Kpis, Loading, Notice, Pager, Section } from '../shared/ui.js';
 import '../shared/styles.css';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Field as FormField } from '@/components/ui/label';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
 type PriceState = 'current' | 'future' | 'expired' | 'superseded' | 'cancelled';
@@ -93,14 +97,17 @@ const errText = (err: unknown) =>
 function PricesApp() {
   const view = useSrmView<ViewData>('prices');
   const { data, error } = view;
-  if (!data) return error ? <div className="app notice error">{error}</div> : <Loading />;
+  if (!data)
+    return error ? (
+      <div className="app">
+        <Notice tone="error">{error}</Notice>
+      </div>
+    ) : (
+      <Loading />
+    );
   return (
     <main className="app">
-      {error && (
-        <div className="notice error" role="alert">
-          {error}
-        </div>
-      )}
+      {error && <Notice tone="error">{error}</Notice>}
       {data.kind === 'price_list' && <ListView data={data} view={view} />}
       {data.kind === 'price' && (
         <PriceDetail key={data.price.id} p={data.price} canWrite={data.canWrite} view={view} />
@@ -153,24 +160,13 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'price_list'
         </div>
       </div>
       <FilterBar>
-        <form
-          className="row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void reload({ query: q.trim() || undefined });
-          }}
-        >
-          <input
-            className="input"
-            placeholder={t`품목코드·품목명·협력사명`}
-            aria-label={t`검색어`}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-          <button type="submit" className="btn" disabled={busy}>
-            {t`검색`}
-          </button>
-        </form>
+        <SearchBox
+          value={q}
+          onChange={setQ}
+          onSearch={(v) => void reload({ query: v || undefined })}
+          placeholder={t`품목코드·품목명·협력사명`}
+          busy={busy}
+        />
         <MultiSelect
           label={t`상태`}
           options={PRICE_STATES.map((st) => ({ value: st, label: PRICE_STATE_LABELS[st] }))}
@@ -190,28 +186,26 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'price_list'
         />
       </FilterBar>
       {page.items.length === 0 ? (
-        <div className="empty">{t`조건에 맞는 단가가 없습니다.`}</div>
+        <Empty>{t`조건에 맞는 단가가 없습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`품목`}</th>
-                <th>{t`협력사`}</th>
-                <th className="num">{t`단가`}</th>
-                <th className="num">{t`적용 수량`}</th>
-                <th>{t`기간`}</th>
-                <th>{t`상태`}</th>
-                <th>{t`출처`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.items.map((p) => (
-                <PriceRow key={p.id} p={p} onOpen={() => void go('price_get', { priceId: p.id })} />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`품목`}</TableHead>
+              <TableHead>{t`협력사`}</TableHead>
+              <TableHead className="num">{t`단가`}</TableHead>
+              <TableHead className="num">{t`적용 수량`}</TableHead>
+              <TableHead>{t`기간`}</TableHead>
+              <TableHead>{t`상태`}</TableHead>
+              <TableHead>{t`출처`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {page.items.map((p) => (
+              <PriceRow key={p.id} p={p} onOpen={() => void go('price_get', { priceId: p.id })} />
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Pager
         page={page.page}
@@ -268,6 +262,7 @@ function PriceBody({
   go: (tool: string, args: Record<string, unknown>) => Promise<boolean>;
 }) {
   const [ending, setEnding] = useState(false);
+  const formId = useId();
   const [to, setTo] = useState(() => new Date().toISOString().slice(0, 10));
   const [reason, setReason] = useState('');
   const endable = canWrite && (p.state === 'current' || p.state === 'future');
@@ -290,7 +285,7 @@ function PriceBody({
   }
 
   return (
-    <div className="section" style={{ margin: 0 }}>
+    <Section>
       <div className="grid">
         <Field label={t`리드타임`}>{p.leadTimeDays !== null ? t`${p.leadTimeDays}일` : null}</Field>
         <Field label="MOQ">{p.moq ? fmtQty(p.moq) : null}</Field>
@@ -301,10 +296,10 @@ function PriceBody({
           {p.createdBy ?? '-'} · {new Date(p.createdAt).toLocaleDateString(intlLocale())}
         </Field>
       </div>
-      <div className="row" style={{ marginTop: 8 }}>
-        <button
-          type="button"
-          className="btn"
+      <div className="row">
+        <Button
+          variant="outline"
+          size="sm"
           disabled={busy}
           onClick={() =>
             void go('price_list', {
@@ -315,59 +310,68 @@ function PriceBody({
           }
         >
           {t`이 협력사 단가 이력`}
-        </button>
-        <button
-          type="button"
-          className="btn"
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
           disabled={busy}
           onClick={() => void go('price_list', { itemId: p.item.id })}
         >
           {t`이 품목 협력사별 단가`}
-        </button>
-        <button
-          type="button"
-          className="btn"
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
           disabled={busy}
           onClick={() => void go('should_cost_get', { itemId: p.item.id })}
         >
           {t`적정 원가`}
-        </button>
+        </Button>
         {endable && !ending && (
-          <button type="button" className="btn danger" onClick={() => setEnding(true)}>
+          <Button variant="destructive" size="sm" onClick={() => setEnding(true)}>
             {p.state === 'future' ? t`종료·취소` : tx('action')`종료`}
-          </button>
+          </Button>
         )}
       </div>
       {ending && (
-        <div className="confirm">
+        <div className="bg-card grid gap-2 rounded-lg border p-3 shadow-xs">
           <strong>{t`단가 종료`}</strong>
           <p className="muted">
             {t`마지막 적용일을 정합니다. 시작일(${p.validFrom})보다 이른 날을 고르면 단가가 취소됩니다.`}
           </p>
-          <label className="field">
-            <span className="field-label">{t`마지막 적용일`}</span>
-            <input className="input" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-          </label>
-          <label className="field">
-            <span className="field-label">{t`사유 (감사 로그에 기록)`}</span>
-            <input className="input" value={reason} onChange={(e) => setReason(e.target.value)} />
-          </label>
+          <FormField label={t`마지막 적용일`} htmlFor={`${formId}-to`}>
+            <Input
+              id={`${formId}-to`}
+              className="h-8"
+              type="date"
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+            />
+          </FormField>
+          <FormField label={t`사유 (감사 로그에 기록)`} htmlFor={`${formId}-reason`}>
+            <Input
+              id={`${formId}-reason`}
+              className="h-8"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </FormField>
           <div className="row">
-            <button
-              type="button"
-              className="btn danger"
+            <Button
+              variant="destructive"
+              size="sm"
               disabled={busy || reason.trim().length < 2 || !to}
               onClick={() => void end()}
             >
               {to < p.validFrom ? tx('action')`취소` : tx('action')`종료`}
-            </button>
-            <button type="button" className="btn" onClick={() => setEnding(false)}>
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setEnding(false)}>
               {t`닫기`}
-            </button>
+            </Button>
           </div>
         </div>
       )}
-    </div>
+    </Section>
   );
 }
 
@@ -404,9 +408,9 @@ function ShouldCostView({ s, view }: { s: ShouldCost | null; view: View }) {
         <div className="row">
           <BackToList go={go} busy={busy} tool="price_list" args={{}} />
         </div>
-        <div className="empty">
+        <Empty>
           {t`이 품목에는 적정 원가가 등록되지 않았습니다. 대화에서 “재료비·가공비로 적정 원가 등록해줘”라고 요청하세요.`}
-        </div>
+        </Empty>
       </>
     );
   }
@@ -422,60 +426,59 @@ function ShouldCostView({ s, view }: { s: ShouldCost | null; view: View }) {
           </p>
         </div>
         <div className="row">
-          <button
-            type="button"
-            className="btn"
+          <Button
+            variant="outline"
+            size="sm"
             disabled={busy}
             onClick={() => void go('price_list', { itemId: s.item.id })}
           >
             {t`현재 단가`}
-          </button>
+          </Button>
           <BackToList go={go} busy={busy} tool="price_list" args={{}} />
         </div>
       </div>
-      <div className="chips">
+      <Kpis>
         {cats.map((k) => (
-          <span key={k} className="chip">
-            {COST_LABELS[k]} {money(s.totals[k])} (
-            {Math.round(((s.totals[k] ?? 0) / (s.total || 1)) * 1000) / 10}%)
-          </span>
+          <Kpi
+            key={k}
+            label={COST_LABELS[k]}
+            value={money(s.totals[k])}
+            sub={`${Math.round(((s.totals[k] ?? 0) / (s.total || 1)) * 1000) / 10}%`}
+          />
         ))}
-      </div>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>{t`항목`}</th>
-              <th>{t`내용`}</th>
-              <th className="num">{t`수량`}</th>
-              <th className="num">{t`단가`}</th>
-              <th className="num">{t`금액`}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {s.lines.map((l, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: static rows
-              <tr key={i}>
-                <td>{COST_LABELS[l.category]}</td>
-                <td>
-                  {l.name}
-                  {l.spec && <span className="muted"> · {l.spec}</span>}
-                </td>
-                <td className="num">
-                  {l.qty !== null && l.qty !== undefined ? `${fmtQty(l.qty)} ${l.unit ?? ''}` : ''}
-                </td>
-                <td className="num">{money(l.unitCost)}</td>
-                <td className="num">{money(l.amount)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      </Kpis>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t`항목`}</TableHead>
+            <TableHead>{t`내용`}</TableHead>
+            <TableHead className="num">{t`수량`}</TableHead>
+            <TableHead className="num">{t`단가`}</TableHead>
+            <TableHead className="num">{t`금액`}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {s.lines.map((l, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: static rows
+            <TableRow key={i}>
+              <TableCell>{COST_LABELS[l.category]}</TableCell>
+              <TableCell>
+                {l.name}
+                {l.spec && <span className="muted"> · {l.spec}</span>}
+              </TableCell>
+              <TableCell className="num">
+                {l.qty !== null && l.qty !== undefined ? `${fmtQty(l.qty)} ${l.unit ?? ''}` : ''}
+              </TableCell>
+              <TableCell className="num">{money(l.unitCost)}</TableCell>
+              <TableCell className="num">{money(l.amount)}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
       {s.basis && (
-        <div className="section">
-          <h3>{t`산정 근거`}</h3>
-          <p style={{ whiteSpace: 'pre-wrap' }}>{s.basis}</p>
-        </div>
+        <Section title={t`산정 근거`}>
+          <p className="m-0 whitespace-pre-wrap">{s.basis}</p>
+        </Section>
       )}
     </>
   );

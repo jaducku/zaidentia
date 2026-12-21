@@ -14,8 +14,18 @@ import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
 import { FilterBar, MultiSelect } from '../shared/filters.js';
 import { BackToList, openInOwnView, rememberList } from '../shared/nav.js';
-import { Badge, Field, fmtQty, Loading, Pager, ReasonConfirm } from '../shared/ui.js';
+import { Badge, Empty, Field, fmtQty, Loading, Notice, Pager, ReasonConfirm, Section } from '../shared/ui.js';
 import '../shared/styles.css';
+import { Paperclip, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input, NativeSelect, Textarea } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+
+/** An inline form (decision, record, notice) in a small card. */
+const CONFIRM = 'bg-card grid gap-2 rounded-lg border p-3 shadow-xs';
 
 type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
 interface Ref {
@@ -310,16 +320,12 @@ function QualityApp() {
   const view = useSrmView<ViewData>('quality');
   const { data, error } = view;
   const [notice, setNotice] = useState<string | null>(null);
-  if (!data) return error ? <div className="app notice error">{error}</div> : <Loading />;
+  if (!data) return <div className="app">{error ? <Notice tone="error">{error}</Notice> : <Loading />}</div>;
   return (
     <NoticeContext.Provider value={setNotice}>
       <main className="app">
-        {error && (
-          <div className="notice error" role="alert">
-            {error}
-          </div>
-        )}
-        {notice && !error && <div className="notice success">{notice}</div>}
+        {error && <Notice tone="error">{error}</Notice>}
+        {notice && !error && <Notice tone="success">{notice}</Notice>}
         {data.kind === 'inspection_list' && <LotListView data={data} view={view} />}
         {data.kind === 'inspection' && (
           <LotView key={`${data.lot.id}:${data.lot.status}`} d={data.lot} view={view} />
@@ -355,12 +361,12 @@ function QualityApp() {
           />
         )}
         {data.kind === 'quality_file_link' && (
-          <div className="section">
+          <Section>
             <p>{data.fileName}</p>
-            <button type="button" className="btn primary" onClick={() => void view.openLink(data.url)}>
+            <Button size="sm" onClick={() => void view.openLink(data.url)}>
               {t`파일 열기 (5분간 유효)`}
-            </button>
-          </div>
+            </Button>
+          </Section>
         )}
       </main>
     </NoticeContext.Provider>
@@ -383,21 +389,22 @@ function Nav({
     ['inspection_plan_list', t`검사 기준`, {}],
   ];
   return (
-    <div className="row">
-      {items
-        .filter(([tool]) => tool !== active)
-        .map(([tool, label, args]) => (
-          <button
-            key={tool}
-            type="button"
-            className="btn"
-            disabled={busy}
-            onClick={() => void go(tool, args)}
-          >
+    <Tabs
+      value={active}
+      activationMode="manual"
+      onValueChange={(tool) => {
+        const item = items.find(([k]) => k === tool);
+        if (item) void go(tool, item[2]);
+      }}
+    >
+      <TabsList aria-label={t`품질 화면`}>
+        {items.map(([tool, label]) => (
+          <TabsTrigger key={tool} value={tool} disabled={busy}>
             {label}
-          </button>
+          </TabsTrigger>
         ))}
-    </div>
+      </TabsList>
+    </Tabs>
   );
 }
 
@@ -451,7 +458,7 @@ function LotListView({ data, view }: { data: Extract<ViewData, { kind: 'inspecti
         <Nav go={go} busy={busy} active="inspection_list" />
       </div>
       <form
-        className="toolbar period filterbar"
+        className="filterbar flex flex-wrap items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           list({ ...base, q: q.trim(), from, to });
@@ -464,15 +471,16 @@ function LotListView({ data, view }: { data: Extract<ViewData, { kind: 'inspecti
           disabled={busy}
           onChange={(statuses) => list({ ...base, statuses: statuses.length ? statuses : undefined })}
         />
-        <input
-          className="input search"
+        <Input
+          className="h-8 w-auto search"
           value={q}
           maxLength={100}
           placeholder={t`로트번호·LOT·협력사·품목 검색`}
           aria-label={t`검색`}
           onChange={(e) => setQ(e.target.value)}
         />
-        <input
+        <Input
+          className="h-8 w-auto"
           type="date"
           aria-label={t`입고일 시작`}
           value={from}
@@ -480,20 +488,21 @@ function LotListView({ data, view }: { data: Extract<ViewData, { kind: 'inspecti
           onChange={(e) => setFrom(e.target.value)}
         />
         <span className="muted">~</span>
-        <input
+        <Input
+          className="h-8 w-auto"
           type="date"
           aria-label={t`입고일 끝`}
           value={to}
           min={from || undefined}
           onChange={(e) => setTo(e.target.value)}
         />
-        <button type="submit" className="btn" disabled={busy}>
+        <Button variant="outline" size="sm" type="submit" disabled={busy}>
           {t`검색`}
-        </button>
+        </Button>
         {filtered && (
-          <button
-            type="button"
-            className="btn ghost"
+          <Button
+            variant="ghost"
+            size="sm"
             disabled={busy}
             onClick={() => {
               setQ('');
@@ -503,78 +512,78 @@ function LotListView({ data, view }: { data: Extract<ViewData, { kind: 'inspecti
             }}
           >
             {t`조건 지우기`}
-          </button>
+          </Button>
         )}
       </form>
       {scoped.length > 0 && (
-        <div className="chips">
+        <div className="flex flex-wrap gap-1.5">
           {scoped.map(([key, label]) => (
-            <button
+            <Button
               key={key}
-              type="button"
-              className="chip"
-              aria-pressed
+              variant="secondary"
+              size="xs"
               aria-label={t`${label} 조건 빼기`}
               disabled={busy}
               onClick={() => list({ ...base, [key]: undefined })}
             >
-              {label} ✕
-            </button>
+              {label}
+              <X />
+            </Button>
           ))}
         </div>
       )}
       {page.items.length === 0 ? (
-        <div className="empty">{t`해당하는 검사 로트가 없습니다.`}</div>
+        <Empty>{t`해당하는 검사 로트가 없습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`로트`}</th>
-                <th>{t`협력사 · 품목`}</th>
-                <th>{t`상태`}</th>
-                <th className="num">{t`수량`}</th>
-                <th>{t`샘플링`}</th>
-                <th>{t`입고`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.items.map((l) => (
-                <tr
-                  key={l.id}
-                  className="clickable"
-                  onClick={() => void go('inspection_get', { lotId: l.id })}
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`로트`}</TableHead>
+              <TableHead>{t`협력사 · 품목`}</TableHead>
+              <TableHead>{t`상태`}</TableHead>
+              <TableHead className="num">{t`수량`}</TableHead>
+              <TableHead>{t`샘플링`}</TableHead>
+              <TableHead>{t`입고`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {page.items.map((l) => (
+              <TableRow
+                key={l.id}
+                className="clickable"
+                onClick={() => void go('inspection_get', { lotId: l.id })}
+              >
+                <TableCell className="mono nowrap">{l.code}</TableCell>
+                <TableCell>
+                  {l.supplier.name}
+                  <div className="muted text-xs">
+                    {l.item.code} {l.item.name}
+                    {l.lotNo ? ` · LOT ${l.lotNo}` : ''}
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <Badge tone={LOT_TONE[l.status]}>{l.statusLabel}</Badge>
+                  {l.ncr && <div className="muted mono nowrap">{l.ncr.code}</div>}
+                </TableCell>
+                <TableCell className="num nowrap">
+                  {fmtQty(l.lotQty)} <span className="muted">{l.item.uom}</span>
+                </TableCell>
+                <TableCell className="nowrap">
+                  n={l.sampling.sampleSize} <span className="muted">Ac {l.sampling.accept}</span>
+                  {l.defects !== null && (
+                    <div className={l.defects ? 'warn-text' : 'muted'}>{t`불량 ${l.defects}`}</div>
+                  )}
+                </TableCell>
+                <TableCell
+                  className={l.waitingDays && l.waitingDays >= 2 ? 'warn-text nowrap' : 'muted nowrap'}
                 >
-                  <td className="mono nowrap">{l.code}</td>
-                  <td>
-                    {l.supplier.name}
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      {l.item.code} {l.item.name}
-                      {l.lotNo ? ` · LOT ${l.lotNo}` : ''}
-                    </div>
-                  </td>
-                  <td>
-                    <Badge tone={LOT_TONE[l.status]}>{l.statusLabel}</Badge>
-                    {l.ncr && <div className="muted mono nowrap">{l.ncr.code}</div>}
-                  </td>
-                  <td className="num nowrap">
-                    {fmtQty(l.lotQty)} <span className="muted">{l.item.uom}</span>
-                  </td>
-                  <td className="nowrap">
-                    n={l.sampling.sampleSize} <span className="muted">Ac {l.sampling.accept}</span>
-                    {l.defects !== null && (
-                      <div className={l.defects ? 'warn-text' : 'muted'}>{t`불량 ${l.defects}`}</div>
-                    )}
-                  </td>
-                  <td className={l.waitingDays && l.waitingDays >= 2 ? 'warn-text nowrap' : 'muted nowrap'}>
-                    {l.receivedOn}
-                    {l.waitingDays ? t` (${l.waitingDays}일)` : ''}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  {l.receivedOn}
+                  {l.waitingDays ? t` (${l.waitingDays}일)` : ''}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Pager
         page={page.page}
@@ -608,23 +617,18 @@ function LotView({ d, view }: { d: LotDetail; view: View }) {
         </div>
         <div className="row">
           {d.ncr && (
-            <button
-              type="button"
-              className="btn primary"
-              disabled={busy}
-              onClick={() => void go('ncr_get', { ncrId: d.ncr!.id })}
-            >
+            <Button size="sm" disabled={busy} onClick={() => void go('ncr_get', { ncrId: d.ncr!.id })}>
               {t`부적합 ${d.ncr.code}`}
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
-            className="btn"
+          <Button
+            variant="outline"
+            size="sm"
             disabled={busy}
             onClick={() => void openInOwnView(view, t`발주 ${d.po.code} 보여줘`)}
           >
             {t`발주 보기`}
-          </button>
+          </Button>
           <BackToList go={go} busy={busy} tool="inspection_list" args={{ statuses: ['pending'] }} />
         </div>
       </div>
@@ -673,38 +677,34 @@ function LotView({ d, view }: { d: LotDetail; view: View }) {
 
 function ResultTable({ chars, results }: { chars: Characteristic[]; results: Result[] }) {
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>{t`검사 항목`}</th>
-            <th>{t`규격`}</th>
-            <th className="num">{t`검사`}</th>
-            <th className="num">{t`불량`}</th>
-            <th>{t`측정값`}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {chars.map((c) => {
-            const r = results.find((x) => x.key === c.key);
-            return (
-              <tr key={c.key}>
-                <td>
-                  {c.name} {c.critical && <Badge tone="bad">{t`치명`}</Badge>}
-                  {r?.note && <div className="muted">{r.note}</div>}
-                </td>
-                <td className="nowrap">{spec(c)}</td>
-                <td className="num">{r ? r.inspected : '-'}</td>
-                <td className={`num ${r?.defects ? 'warn-text' : ''}`}>{r ? r.defects : '-'}</td>
-                <td className="muted" style={{ fontSize: 12 }}>
-                  {r?.values.length ? r.values.join(', ') : '-'}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>{t`검사 항목`}</TableHead>
+          <TableHead>{t`규격`}</TableHead>
+          <TableHead className="num">{t`검사`}</TableHead>
+          <TableHead className="num">{t`불량`}</TableHead>
+          <TableHead>{t`측정값`}</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {chars.map((c) => {
+          const r = results.find((x) => x.key === c.key);
+          return (
+            <TableRow key={c.key}>
+              <TableCell>
+                {c.name} {c.critical && <Badge tone="bad">{t`치명`}</Badge>}
+                {r?.note && <div className="muted">{r.note}</div>}
+              </TableCell>
+              <TableCell className="nowrap">{spec(c)}</TableCell>
+              <TableCell className="num">{r ? r.inspected : '-'}</TableCell>
+              <TableCell className={`num ${r?.defects ? 'warn-text' : ''}`}>{r ? r.defects : '-'}</TableCell>
+              <TableCell className="muted text-xs">{r?.values.length ? r.values.join(', ') : '-'}</TableCell>
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Table>
   );
 }
 
@@ -768,7 +768,7 @@ function RecordForm({
   const reject = critical !== null || total >= d.sampling.reject;
   return (
     <form
-      className="confirm"
+      className={CONFIRM}
       onSubmit={(e) => {
         e.preventDefault();
         void onSubmit(
@@ -785,99 +785,94 @@ function RecordForm({
       <span className="muted">
         {t`${samplingLabel(d.sampling)}. 규격을 벗어난 측정값은 불량으로 셉니다. 치명 항목에 불량이 하나라도 있으면 불합격입니다.`}
       </span>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>{t`검사 항목`}</th>
-              <th>{t`규격`}</th>
-              <th className="num">{t`검사 수량`}</th>
-              <th className="num">{t`불량`}</th>
-              <th>{t`측정값 (쉼표로 구분)`}</th>
-              <th>{t`메모`}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {chars.map((c, i) => {
-              const v = drafts[c.key]!;
-              const r = results[i]!;
-              return (
-                <tr key={c.key}>
-                  <td style={{ minWidth: 90 }}>
-                    {c.name} {c.critical && <Badge tone="bad">{t`치명`}</Badge>}
-                  </td>
-                  <td className="nowrap">{spec(c)}</td>
-                  <td className="num">
-                    <input
-                      className="input"
-                      style={{ width: 60 }}
-                      inputMode="numeric"
-                      aria-label={t`${c.name} 검사 수량`}
-                      value={v.inspected}
-                      onChange={(e) => set(c.key, { inspected: e.target.value })}
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t`검사 항목`}</TableHead>
+            <TableHead>{t`규격`}</TableHead>
+            <TableHead className="num">{t`검사 수량`}</TableHead>
+            <TableHead className="num">{t`불량`}</TableHead>
+            <TableHead>{t`측정값 (쉼표로 구분)`}</TableHead>
+            <TableHead>{t`메모`}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {chars.map((c, i) => {
+            const v = drafts[c.key]!;
+            const r = results[i]!;
+            return (
+              <TableRow key={c.key}>
+                <TableCell className="min-w-24">
+                  {c.name} {c.critical && <Badge tone="bad">{t`치명`}</Badge>}
+                </TableCell>
+                <TableCell className="nowrap">{spec(c)}</TableCell>
+                <TableCell className="num">
+                  <Input
+                    className="h-8 w-16"
+                    inputMode="numeric"
+                    aria-label={t`${c.name} 검사 수량`}
+                    value={v.inspected}
+                    onChange={(e) => set(c.key, { inspected: e.target.value })}
+                  />
+                </TableCell>
+                <TableCell className="num">
+                  <Input
+                    className="h-8 w-14"
+                    inputMode="numeric"
+                    aria-label={t`${c.name} 불량`}
+                    value={v.defects}
+                    onChange={(e) => set(c.key, { defects: e.target.value })}
+                  />
+                  {r.out > 0 && <div className="warn-text nowrap">{t`규격 밖 ${r.out}`}</div>}
+                </TableCell>
+                <TableCell>
+                  {c.kind === 'measure' ? (
+                    <Input
+                      className="h-8 w-full min-w-40"
+                      aria-label={t`${c.name} 측정값`}
+                      placeholder="20.01, 19.98"
+                      value={v.values}
+                      onChange={(e) => set(c.key, { values: e.target.value })}
                     />
-                  </td>
-                  <td className="num">
-                    <input
-                      className="input"
-                      style={{ width: 52 }}
-                      inputMode="numeric"
-                      aria-label={t`${c.name} 불량`}
-                      value={v.defects}
-                      onChange={(e) => set(c.key, { defects: e.target.value })}
-                    />
-                    {r.out > 0 && <div className="warn-text nowrap">{t`규격 밖 ${r.out}`}</div>}
-                  </td>
-                  <td>
-                    {c.kind === 'measure' ? (
-                      <input
-                        className="input"
-                        style={{ width: '100%', minWidth: 150 }}
-                        aria-label={t`${c.name} 측정값`}
-                        placeholder="20.01, 19.98"
-                        value={v.values}
-                        onChange={(e) => set(c.key, { values: e.target.value })}
-                      />
-                    ) : (
-                      <span className="muted">-</span>
-                    )}
-                  </td>
-                  <td>
-                    <input
-                      className="input"
-                      style={{ width: 110 }}
-                      aria-label={t`${c.name} 메모`}
-                      value={v.note}
-                      onChange={(e) => set(c.key, { note: e.target.value })}
-                    />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={t`검사 메모 (선택)`} />
+                  ) : (
+                    <span className="muted">-</span>
+                  )}
+                </TableCell>
+                <TableCell>
+                  <Input
+                    className="h-8 w-28"
+                    aria-label={t`${c.name} 메모`}
+                    value={v.note}
+                    onChange={(e) => set(c.key, { note: e.target.value })}
+                  />
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+      <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={t`검사 메모 (선택)`} />
       {problems.map((p) => (
         <span key={p} className="warn-text">
           {p}
         </span>
       ))}
-      <div className={`notice ${reject ? 'error' : 'success'}`}>
+      <Notice tone={reject ? 'error' : 'success'}>
         {t`예상 판정:`} <strong>{reject ? t`불합격` : t`합격`}</strong> {t`— 불량 ${total}개`}
         {critical
           ? t`, 치명 항목 "${critical}" 불량`
           : ` (Ac ${d.sampling.accept} / Re ${d.sampling.reject})`}
         {reject ? t`. 부적합 보고서가 자동으로 열리고 발주 담당자에게 알립니다.` : ''}
-      </div>
+      </Notice>
       <div className="row">
-        <button
+        <Button
+          variant={reject ? 'destructive' : 'default'}
+          size="sm"
           type="submit"
-          className={`btn ${reject ? 'danger' : 'primary'}`}
           disabled={busy || problems.length > 0}
         >
           {reject ? t`불합격 판정` : t`합격 판정`}
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -920,50 +915,50 @@ function NcrListView({ data, view }: { data: Extract<ViewData, { kind: 'ncr_list
         />
       </FilterBar>
       {page.items.length === 0 ? (
-        <div className="empty">{t`해당하는 부적합 보고서가 없습니다.`}</div>
+        <Empty>{t`해당하는 부적합 보고서가 없습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`번호`}</th>
-                <th>{t`내용`}</th>
-                <th>{t`상태`}</th>
-                <th>{t`처분`}</th>
-                <th>{t`협력사`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.items.map((r) => (
-                <tr key={r.id} className="clickable" onClick={() => void go('ncr_get', { ncrId: r.id })}>
-                  <td className="mono nowrap">{r.code}</td>
-                  <td>
-                    {r.title}
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      {r.sourceLabel} · {r.defectTypeLabel} · <span>{r.severityLabel}</span>
-                      {r.defectQty != null ? t` · 불량 ${fmtQty(r.defectQty)}` : ''}
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`번호`}</TableHead>
+              <TableHead>{t`내용`}</TableHead>
+              <TableHead>{t`상태`}</TableHead>
+              <TableHead>{t`처분`}</TableHead>
+              <TableHead>{t`협력사`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {page.items.map((r) => (
+              <TableRow key={r.id} className="clickable" onClick={() => void go('ncr_get', { ncrId: r.id })}>
+                <TableCell className="mono nowrap">{r.code}</TableCell>
+                <TableCell>
+                  {r.title}
+                  <div className="muted text-xs">
+                    {r.sourceLabel} · {r.defectTypeLabel} · <span>{r.severityLabel}</span>
+                    {r.defectQty != null ? t` · 불량 ${fmtQty(r.defectQty)}` : ''}
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <Badge tone={NCR_TONE[r.status]}>{r.statusLabel}</Badge>
+                  {r.ack && (
+                    <div>
+                      <Badge tone={r.ack.disputed ? 'bad' : 'ok'}>
+                        {r.ack.disputed ? t`이의` : tx('status')`확인`}
+                      </Badge>
                     </div>
-                  </td>
-                  <td>
-                    <Badge tone={NCR_TONE[r.status]}>{r.statusLabel}</Badge>
-                    {r.ack && (
-                      <div>
-                        <Badge tone={r.ack.disputed ? 'bad' : 'ok'}>
-                          {r.ack.disputed ? t`이의` : tx('status')`확인`}
-                        </Badge>
-                      </div>
-                    )}
-                  </td>
-                  <td className={r.disposition ? '' : 'muted'}>{r.dispositionLabel ?? t`미정`}</td>
-                  <td>
-                    {r.supplier.name}
-                    {r.car && <div className="muted mono nowrap">8D {r.car.code}</div>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  )}
+                </TableCell>
+                <TableCell className={r.disposition ? '' : 'muted'}>
+                  {r.dispositionLabel ?? t`미정`}
+                </TableCell>
+                <TableCell>
+                  {r.supplier.name}
+                  {r.car && <div className="muted mono nowrap">8D {r.car.code}</div>}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Pager
         page={page.page}
@@ -1014,35 +1009,33 @@ function NcrView({ d, view }: { d: NcrDetail; view: View }) {
         </div>
         <div className="row">
           {d.can.dispose && (
-            <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('dispose')}>
+            <Button size="sm" disabled={busy} onClick={() => setMode('dispose')}>
               {t`처분`}
-            </button>
+            </Button>
           )}
           {d.can.issue && (
-            <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('issue')}>
+            <Button size="sm" disabled={busy} onClick={() => setMode('issue')}>
               {t`협력사 통보`}
-            </button>
+            </Button>
           )}
           {d.can.close && (
-            <button type="button" className="btn" disabled={busy} onClick={() => setMode('close')}>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setMode('close')}>
               {tx('verb')`종결`}
-            </button>
+            </Button>
           )}
           {d.can.cancel && (
-            <button type="button" className="btn danger" disabled={busy} onClick={() => setMode('cancel')}>
+            <Button variant="destructive" size="sm" disabled={busy} onClick={() => setMode('cancel')}>
               {tx('verb')`취소`}
-            </button>
+            </Button>
           )}
           <BackToList go={go} busy={busy} tool="ncr_list" args={{ open: true }} />
         </div>
       </div>
       {d.ack?.disputed && (
-        <div className="notice error">
-          {t`협력사 이의 (${when(d.ack.at)} ${d.ack.by ?? ''}): ${d.ack.comment}`}
-        </div>
+        <Notice tone="error">{t`협력사 이의 (${when(d.ack.at)} ${d.ack.by ?? ''}): ${d.ack.comment}`}</Notice>
       )}
       {d.status === 'open' && d.source === 'incoming' && !d.disposition && (
-        <div className="notice info">{t`처분이 정해질 때까지 발주 ${d.po?.code ?? ''}는 완료되지 않습니다.`}</div>
+        <Notice tone="info">{t`처분이 정해질 때까지 발주 ${d.po?.code ?? ''}는 완료되지 않습니다.`}</Notice>
       )}
 
       {mode === 'dispose' && (
@@ -1093,24 +1086,20 @@ function NcrView({ d, view }: { d: NcrDetail; view: View }) {
         </Field>
         {d.po && (
           <Field label={t`발주`}>
-            <button
-              type="button"
-              className="btn ghost"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => void openInOwnView(view, t`발주 ${d.po!.code} 보여줘`)}
             >
               {d.po.code}
-            </button>
+            </Button>
           </Field>
         )}
         {d.lot && (
           <Field label={t`검사 로트`}>
-            <button
-              type="button"
-              className="btn ghost"
-              onClick={() => void go('inspection_get', { lotId: d.lot!.id })}
-            >
+            <Button variant="ghost" size="sm" onClick={() => void go('inspection_get', { lotId: d.lot!.id })}>
               {d.lot.code}
-            </button>
+            </Button>
           </Field>
         )}
         <Field label={t`통보`}>{d.issuedAt ? when(d.issuedAt) : null}</Field>
@@ -1132,13 +1121,11 @@ function NcrView({ d, view }: { d: NcrDetail; view: View }) {
           </Field>
         )}
       </div>
-      <div className="section">
-        <h3>{t`내용`}</h3>
-        <div style={{ whiteSpace: 'pre-wrap' }}>{d.description}</div>
-      </div>
+      <Section title={t`내용`}>
+        <div className="whitespace-pre-wrap">{d.description}</div>
+      </Section>
       {d.lot && (
-        <div className="section">
-          <h3>{t`검사 결과 · ${samplingLabel(d.lot.sampling)} · 불량 ${d.lot.defects ?? '-'}`}</h3>
+        <Section title={t`검사 결과 · ${samplingLabel(d.lot.sampling)} · 불량 ${d.lot.defects ?? '-'}`}>
           <ResultTable
             chars={
               d.lot.characteristics.length
@@ -1147,66 +1134,65 @@ function NcrView({ d, view }: { d: NcrDetail; view: View }) {
             }
             results={d.lot.results}
           />
-        </div>
+        </Section>
       )}
       {d.disposition && (
-        <div className="section">
-          <h3>{t`처분`}</h3>
+        <Section title={t`처분`}>
           <p>
             <strong>{d.dispositionLabel}</strong>
             {d.rejectedQty ? t` · 불합격 처리 ${fmtQty(d.rejectedQty)}` : ''} · {when(d.dispositionedAt)}{' '}
             {d.dispositionedBy ?? ''}
           </p>
           {d.dispositionNote && <p className="muted">{d.dispositionNote}</p>}
-        </div>
+        </Section>
       )}
       {d.ack && !d.ack.disputed && d.ack.comment && (
-        <div className="section">
-          <h3>{t`협력사 의견`}</h3>
+        <Section title={t`협력사 의견`}>
           <p>{d.ack.comment}</p>
-        </div>
+        </Section>
       )}
-      <div className="section">
-        <h3>{t`첨부 (${d.attachments.length})`}</h3>
+      <Section title={t`첨부 (${d.attachments.length})`}>
         <ul className="list">
           {d.attachments.map((a) => (
             <li key={a.id}>
-              <button
-                type="button"
-                className="btn ghost"
+              <Button
+                variant="ghost"
+                size="sm"
                 disabled={busy}
                 onClick={() => void open('ncr_attachment_open', { ncrId: d.id, fileId: a.fileId })}
               >
-                📎 {a.name}
-              </button>
+                <Paperclip />
+                {a.name}
+              </Button>
               <span className="muted">{when(a.createdAt)}</span>
             </li>
           ))}
         </ul>
         {d.can.attach && (
-          <label className="btn" style={{ marginTop: 8 }}>
-            {t`사진·자료 첨부`}
-            <input
-              type="file"
-              hidden
-              accept=".pdf,.png,.jpg,.jpeg,.xlsx"
-              disabled={busy}
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = '';
-                if (f) void attach(f);
-              }}
-            />
-          </label>
+          <Button variant="outline" size="sm" className="w-fit cursor-pointer" asChild>
+            <label>
+              {t`사진·자료 첨부`}
+              <input
+                type="file"
+                hidden
+                accept=".pdf,.png,.jpg,.jpeg,.xlsx"
+                disabled={busy}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (f) void attach(f);
+                }}
+              />
+            </label>
+          </Button>
         )}
-      </div>
+      </Section>
       {(d.closeComment || d.cancelReason) && (
-        <div className="section">
-          <h3>{d.status === 'closed' ? tx('status')`종결` : tx('status')`취소`}</h3>
+        <Section title={d.status === 'closed' ? tx('status')`종결` : tx('status')`취소`}>
           <p>
             {d.closeComment ?? d.cancelReason} {d.closedAt ? `· ${when(d.closedAt)}` : ''}
           </p>
-        </div>
+        </Section>
       )}
     </>
   );
@@ -1238,7 +1224,7 @@ function DisposeForm({
   const label = options.find(([k]) => k === disposition)![1];
   return (
     <form
-      className="confirm"
+      className={CONFIRM}
       onSubmit={(e) => {
         e.preventDefault();
         void onSubmit(
@@ -1254,34 +1240,29 @@ function DisposeForm({
     >
       <strong>{t`처분`}</strong>
       <span className="muted">{t`처분은 한 번만 정할 수 있습니다.`}</span>
-      <div className="chips">
-        {options.map(([k, l]) => (
-          <button
-            key={k}
-            type="button"
-            className="chip"
-            aria-pressed={disposition === k}
-            onClick={() => setDisposition(k)}
-          >
-            {l}
-          </button>
-        ))}
-      </div>
+      <Tabs value={disposition} onValueChange={(k) => setDisposition(k as Disposition)}>
+        <TabsList aria-label={t`처분`}>
+          {options.map(([k, l]) => (
+            <TabsTrigger key={k} value={k}>
+              {l}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
       <span className="muted">{options.find(([k]) => k === disposition)![2]}</span>
       {disposition === 'sort' && d.lot && (
-        <label className="row">
+        <Label className="font-normal">
           {t`선별 불량 수량`}
-          <input
-            className="input"
-            style={{ width: 100 }}
+          <Input
+            className="h-8 w-24"
             inputMode="numeric"
             value={qty}
             onChange={(e) => setQty(e.target.value)}
           />
           <span className="muted">/ {lotQty !== null ? fmtQty(lotQty) : '-'}</span>
-        </label>
+        </Label>
       )}
-      <textarea
+      <Textarea
         value={note}
         onChange={(e) => setNote(e.target.value)}
         placeholder={t`처분 내용 (예: 전수 선별 후 양품만 사용)`}
@@ -1290,12 +1271,12 @@ function DisposeForm({
         <span className="warn-text">{problems.join(' ')}</span>
       )}
       <div className="row">
-        <button type="submit" className="btn primary" disabled={busy || problems.length > 0}>
+        <Button size="sm" type="submit" disabled={busy || problems.length > 0}>
           {t`${label}(으)로 처분`}
-        </button>
-        <button type="button" className="btn" onClick={onCancel}>
+        </Button>
+        <Button variant="outline" size="sm" onClick={onCancel}>
           {tx('verb')`취소`}
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -1317,7 +1298,7 @@ function IssueForm({
   const [message, setMessage] = useState('');
   return (
     <form
-      className="confirm"
+      className={CONFIRM}
       onSubmit={(e) => {
         e.preventDefault();
         void onSubmit(
@@ -1333,34 +1314,34 @@ function IssueForm({
     >
       <strong>{t`${d.supplier.name}에 부적합을 통보합니다.`}</strong>
       <span className="muted">{t`포털 사용자에게 메일이 가고, 첨부 파일도 협력사가 볼 수 있습니다.`}</span>
-      <label className="row">
-        <input type="checkbox" checked={request8d} onChange={(e) => setRequest8d(e.target.checked)} />
+      <Label className="font-normal">
+        <Checkbox checked={request8d} onCheckedChange={(c) => setRequest8d(c === true)} />
         {t`8D 시정조치 요구 함께 발행`}
-      </label>
+      </Label>
       {request8d && (
-        <label className="row">
+        <Label className="font-normal">
           {t`회신 기한`}
-          <input
-            className="input"
+          <Input
+            className="h-8 w-auto"
             type="date"
             min={today()}
             value={due}
             onChange={(e) => setDue(e.target.value)}
           />
-        </label>
+        </Label>
       )}
-      <textarea
+      <Textarea
         value={message}
         onChange={(e) => setMessage(e.target.value)}
         placeholder={t`협력사에 전할 말 (선택)`}
       />
       <div className="row">
-        <button type="submit" className="btn primary" disabled={busy}>
+        <Button size="sm" type="submit" disabled={busy}>
           {tx('verb')`통보`}
-        </button>
-        <button type="button" className="btn" onClick={onCancel}>
+        </Button>
+        <Button variant="outline" size="sm" onClick={onCancel}>
           {tx('verb')`취소`}
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -1382,25 +1363,25 @@ function CommentConfirm({
   const [comment, setComment] = useState('');
   return (
     <form
-      className="confirm"
+      className={CONFIRM}
       onSubmit={(e) => {
         e.preventDefault();
         void onConfirm(comment.trim());
       }}
     >
       <strong>{title}</strong>
-      <textarea
+      <Textarea
         value={comment}
         onChange={(e) => setComment(e.target.value)}
         placeholder={t`종결 의견 (2자 이상)`}
       />
       <div className="row">
-        <button type="submit" className="btn primary" disabled={busy || comment.trim().length < 2}>
+        <Button size="sm" type="submit" disabled={busy || comment.trim().length < 2}>
           {label}
-        </button>
-        <button type="button" className="btn" onClick={onCancel}>
+        </Button>
+        <Button variant="outline" size="sm" onClick={onCancel}>
           {tx('verb')`취소`}
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -1433,46 +1414,48 @@ function PpapListView({ data, view }: { data: Extract<ViewData, { kind: 'ppap_li
         />
       </FilterBar>
       {page.items.length === 0 ? (
-        <div className="empty">{t`해당하는 PPAP가 없습니다.`}</div>
+        <Empty>{t`해당하는 PPAP가 없습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`번호`}</th>
-                <th>{t`협력사 · 품목`}</th>
-                <th>{t`상태`}</th>
-                <th>{t`요소`}</th>
-                <th>{t`기한`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.items.map((p) => (
-                <tr key={p.id} className="clickable" onClick={() => void go('ppap_get', { ppapId: p.id })}>
-                  <td className="mono nowrap">{p.code}</td>
-                  <td>
-                    {p.supplier.name}
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      {p.item.code} {p.item.name} · {p.levelLabel} · {p.reasonLabel}
-                    </div>
-                  </td>
-                  <td>
-                    <Badge tone={PPAP_TONE[p.status]}>{p.statusLabel}</Badge>
-                    {p.round > 1 && <span className="muted"> {t`${p.round}차`}</span>}
-                  </td>
-                  <td className="nowrap">
-                    {p.progress.accepted}/{p.progress.total}
-                    <span className="muted"> {tx('status')`승인`}</span>
-                  </td>
-                  <td className={p.overdueDays ? 'warn-text nowrap' : 'muted nowrap'}>
-                    {p.status === 'interim' ? `~${p.interimUntil}` : (p.dueDate ?? '-')}
-                    {p.overdueDays ? t` (${p.overdueDays}일 초과)` : ''}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`번호`}</TableHead>
+              <TableHead>{t`협력사 · 품목`}</TableHead>
+              <TableHead>{t`상태`}</TableHead>
+              <TableHead>{t`요소`}</TableHead>
+              <TableHead>{t`기한`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {page.items.map((p) => (
+              <TableRow
+                key={p.id}
+                className="clickable"
+                onClick={() => void go('ppap_get', { ppapId: p.id })}
+              >
+                <TableCell className="mono nowrap">{p.code}</TableCell>
+                <TableCell>
+                  {p.supplier.name}
+                  <div className="muted text-xs">
+                    {p.item.code} {p.item.name} · {p.levelLabel} · {p.reasonLabel}
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <Badge tone={PPAP_TONE[p.status]}>{p.statusLabel}</Badge>
+                  {p.round > 1 && <span className="muted"> {t`${p.round}차`}</span>}
+                </TableCell>
+                <TableCell className="nowrap">
+                  {p.progress.accepted}/{p.progress.total}
+                  <span className="muted"> {tx('status')`승인`}</span>
+                </TableCell>
+                <TableCell className={p.overdueDays ? 'warn-text nowrap' : 'muted nowrap'}>
+                  {p.status === 'interim' ? `~${p.interimUntil}` : (p.dueDate ?? '-')}
+                  {p.overdueDays ? t` (${p.overdueDays}일 초과)` : ''}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Pager
         page={page.page}
@@ -1521,26 +1504,26 @@ function PpapView({ d, view }: { d: PpapDetail; view: View }) {
         </div>
         <div className="row">
           {d.can.request && (
-            <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('request')}>
+            <Button size="sm" disabled={busy} onClick={() => setMode('request')}>
               {t`협력사에 요청`}
-            </button>
+            </Button>
           )}
           {d.can.review && mode !== 'review' && (
-            <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('review')}>
+            <Button size="sm" disabled={busy} onClick={() => setMode('review')}>
               {tx('verb')`판정`}
-            </button>
+            </Button>
           )}
           {d.can.cancel && (
-            <button type="button" className="btn danger" disabled={busy} onClick={() => setMode('cancel')}>
+            <Button variant="destructive" size="sm" disabled={busy} onClick={() => setMode('cancel')}>
               {tx('verb')`취소`}
-            </button>
+            </Button>
           )}
           <BackToList go={go} busy={busy} tool="ppap_list" args={{ open: true }} />
         </div>
       </div>
       {mode === 'request' && (
         <form
-          className="confirm"
+          className={CONFIRM}
           onSubmit={(e) => {
             e.preventDefault();
             void act(
@@ -1552,23 +1535,23 @@ function PpapView({ d, view }: { d: PpapDetail; view: View }) {
         >
           <strong>{t`${d.supplier.name}에 PPAP 제출을 요청합니다.`}</strong>
           <span className="muted">{t`요청 후에는 수준과 제출 요소를 바꿀 수 없습니다.`}</span>
-          <label className="row">
+          <Label className="font-normal">
             {t`제출 기한`}
-            <input
-              className="input"
+            <Input
+              className="h-8 w-auto"
               type="date"
               min={today()}
               value={due}
               onChange={(e) => setDue(e.target.value)}
             />
-          </label>
+          </Label>
           <div className="row">
-            <button type="submit" className="btn primary" disabled={busy}>
+            <Button size="sm" type="submit" disabled={busy}>
               {tx('verb')`요청`}
-            </button>
-            <button type="button" className="btn" onClick={() => setMode('none')}>
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setMode('none')}>
               {tx('verb')`취소`}
-            </button>
+            </Button>
           </div>
         </form>
       )}
@@ -1597,13 +1580,12 @@ function PpapView({ d, view }: { d: PpapDetail; view: View }) {
         <Field label={t`담당`}>{d.owner}</Field>
       </div>
       {d.requestNote && (
-        <div className="section">
-          <h3>{t`요구사항`}</h3>
-          <div style={{ whiteSpace: 'pre-wrap' }}>{d.requestNote}</div>
-        </div>
+        <Section title={t`요구사항`}>
+          <div className="whitespace-pre-wrap">{d.requestNote}</div>
+        </Section>
       )}
       {d.submitNote && d.status === 'submitted' && (
-        <div className="notice info">{t`협력사 메모: ${d.submitNote}`}</div>
+        <Notice tone="info">{t`협력사 메모: ${d.submitNote}`}</Notice>
       )}
       {mode === 'review' && d.can.review ? (
         <ReviewForm
@@ -1623,8 +1605,7 @@ function PpapView({ d, view }: { d: PpapDetail; view: View }) {
         />
       )}
       {d.reviews.length > 0 && (
-        <div className="section">
-          <h3>{t`검토 이력`}</h3>
+        <Section title={t`검토 이력`}>
           <ul className="list">
             {d.reviews.map((r) => (
               <li key={`${r.round}:${r.createdAt}`}>
@@ -1639,7 +1620,7 @@ function PpapView({ d, view }: { d: PpapDetail; view: View }) {
               </li>
             ))}
           </ul>
-        </div>
+        </Section>
       )}
     </>
   );
@@ -1661,17 +1642,18 @@ function FileLinks({
   return (
     <>
       {el.files.map((f) => (
-        <button
+        <Button
+          variant="ghost"
+          size="sm"
           key={f.id}
-          type="button"
-          className="btn ghost"
-          style={{ opacity: round && f.round !== round ? 0.6 : 1 }}
+          className={round && f.round !== round ? 'opacity-60' : undefined}
           disabled={busy}
           onClick={() => onOpen(f.fileId)}
         >
-          📎 {f.name}
+          <Paperclip />
+          {f.name}
           {f.round > 1 ? t` (${f.round}차)` : ''}
-        </button>
+        </Button>
       ))}
       {el.note && <div className="muted">{el.note}</div>}
     </>
@@ -1688,36 +1670,34 @@ function ElementTable({
   onOpen: (fileId: string) => void;
 }) {
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>{t`제출 요소`}</th>
-            <th>{t`상태`}</th>
-            <th>{t`자료`}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {d.elements.map((e) => (
-            <tr key={e.element}>
-              <td>{e.element}</td>
-              <td>
-                {e.name}
-                {e.physical && <span className="muted"> {t`(실물)`}</span>}
-                {e.comment && <div className="warn-text">{e.comment}</div>}
-              </td>
-              <td>
-                <Badge tone={EL_TONE[e.status]}>{e.statusLabel}</Badge>
-              </td>
-              <td>
-                <FileLinks el={e} busy={busy} onOpen={onOpen} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>#</TableHead>
+          <TableHead>{t`제출 요소`}</TableHead>
+          <TableHead>{t`상태`}</TableHead>
+          <TableHead>{t`자료`}</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {d.elements.map((e) => (
+          <TableRow key={e.element}>
+            <TableCell>{e.element}</TableCell>
+            <TableCell>
+              {e.name}
+              {e.physical && <span className="muted"> {t`(실물)`}</span>}
+              {e.comment && <div className="warn-text">{e.comment}</div>}
+            </TableCell>
+            <TableCell>
+              <Badge tone={EL_TONE[e.status]}>{e.statusLabel}</Badge>
+            </TableCell>
+            <TableCell>
+              <FileLinks el={e} busy={busy} onOpen={onOpen} />
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }
 
@@ -1761,7 +1741,7 @@ function ReviewForm({
   }[decision];
   return (
     <form
-      className="confirm"
+      className={CONFIRM}
       onSubmit={(e) => {
         e.preventDefault();
         void onSubmit(
@@ -1782,100 +1762,95 @@ function ReviewForm({
       }}
     >
       <strong>{t`${d.round}차 제출 판정`}</strong>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>{t`제출 요소`}</th>
-              <th>{t`자료`}</th>
-              <th>{t`판정`}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {d.elements.map((e) => {
-              const v = verdicts[e.element];
-              return (
-                <tr key={e.element}>
-                  <td>{e.element}</td>
-                  <td>
-                    {e.name}
-                    {e.physical && <span className="muted"> {t`(실물)`}</span>}
-                  </td>
-                  <td>
-                    <FileLinks el={e} round={d.round} busy={busy} onOpen={onOpen} />
-                  </td>
-                  <td>
-                    {v ? (
-                      <div className="row" style={{ flexWrap: 'wrap' }}>
-                        <select
-                          className="input"
-                          aria-label={t`${e.element} 판정`}
-                          value={v.status}
-                          onChange={(ev) =>
-                            set(e.element, { status: ev.target.value as 'accepted' | 'rejected' })
-                          }
-                        >
-                          <option value="accepted">{t`적합`}</option>
-                          <option value="rejected">{t`보완 필요`}</option>
-                        </select>
-                        {v.status === 'rejected' && (
-                          <input
-                            className="input"
-                            aria-label={t`${e.element} 보완 사유`}
-                            placeholder={t`보완 사유`}
-                            value={v.comment}
-                            onChange={(ev) => set(e.element, { comment: ev.target.value })}
-                          />
-                        )}
-                      </div>
-                    ) : (
-                      <Badge tone={EL_TONE[e.status]}>{e.statusLabel}</Badge>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>#</TableHead>
+            <TableHead>{t`제출 요소`}</TableHead>
+            <TableHead>{t`자료`}</TableHead>
+            <TableHead>{t`판정`}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {d.elements.map((e) => {
+            const v = verdicts[e.element];
+            return (
+              <TableRow key={e.element}>
+                <TableCell>{e.element}</TableCell>
+                <TableCell>
+                  {e.name}
+                  {e.physical && <span className="muted"> {t`(실물)`}</span>}
+                </TableCell>
+                <TableCell>
+                  <FileLinks el={e} round={d.round} busy={busy} onOpen={onOpen} />
+                </TableCell>
+                <TableCell>
+                  {v ? (
+                    <div className="row">
+                      <NativeSelect
+                        className="w-auto [&>select]:h-8"
+                        aria-label={t`${e.element} 판정`}
+                        value={v.status}
+                        onChange={(ev) =>
+                          set(e.element, { status: ev.target.value as 'accepted' | 'rejected' })
+                        }
+                      >
+                        <option value="accepted">{t`적합`}</option>
+                        <option value="rejected">{t`보완 필요`}</option>
+                      </NativeSelect>
+                      {v.status === 'rejected' && (
+                        <Input
+                          className="h-8"
+                          aria-label={t`${e.element} 보완 사유`}
+                          placeholder={t`보완 사유`}
+                          value={v.comment}
+                          onChange={(ev) => set(e.element, { comment: ev.target.value })}
+                        />
+                      )}
+                    </div>
+                  ) : (
+                    <Badge tone={EL_TONE[e.status]}>{e.statusLabel}</Badge>
+                  )}
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
       {rejected.length > 0 && (
-        <div className="row" style={{ flexWrap: 'wrap' }}>
-          <label className="row">
-            <input type="radio" name="ppap-decision" checked={!interim} onChange={() => setInterim(false)} />
-            {t`반려 (보완 후 재제출)`}
-          </label>
-          {!interim && (
-            <label className="row">
-              {t`재제출 기한`}
-              <input
-                className="input"
-                type="date"
-                min={today()}
-                value={due}
-                onChange={(e) => setDue(e.target.value)}
-              />
-            </label>
-          )}
-          <label className="row">
-            <input type="radio" name="ppap-decision" checked={interim} onChange={() => setInterim(true)} />
-            {t`임시 승인 (조건부 납품)`}
-          </label>
-          {interim && (
-            <label className="row">
+        <div className="flex flex-wrap items-center gap-3">
+          <Tabs value={interim ? 'interim' : 'reject'} onValueChange={(v) => setInterim(v === 'interim')}>
+            <TabsList aria-label={t`판정 방식`}>
+              <TabsTrigger value="reject">{t`반려 (보완 후 재제출)`}</TabsTrigger>
+              <TabsTrigger value="interim">{t`임시 승인 (조건부 납품)`}</TabsTrigger>
+            </TabsList>
+          </Tabs>
+          {interim ? (
+            <Label className="font-normal">
               {t`만료일`}
-              <input
-                className="input"
+              <Input
+                className="h-8 w-auto"
                 type="date"
                 min={plusDays(1)}
                 value={interimUntil}
                 onChange={(e) => setInterimUntil(e.target.value)}
               />
-            </label>
+            </Label>
+          ) : (
+            <Label className="font-normal">
+              {t`재제출 기한`}
+              <Input
+                className="h-8 w-auto"
+                type="date"
+                min={today()}
+                value={due}
+                onChange={(e) => setDue(e.target.value)}
+              />
+            </Label>
           )}
         </div>
       )}
-      <textarea
+      <Textarea
         value={comment}
         onChange={(e) => setComment(e.target.value)}
         placeholder={decision === 'approved' ? t`의견 (선택)` : t`판정 의견 (협력사에 전달됩니다)`}
@@ -1889,9 +1864,10 @@ function ReviewForm({
       </span>
       {problems.length > 0 && <span className="warn-text">{problems.join(' ')}</span>}
       <div className="row">
-        <button
+        <Button
+          variant={decision === 'rejected' ? 'destructive' : 'default'}
+          size="sm"
           type="submit"
-          className={`btn ${decision === 'rejected' ? 'danger' : 'primary'}`}
           disabled={busy || problems.length > 0}
         >
           {
@@ -1899,10 +1875,10 @@ function ReviewForm({
               decision
             ]
           }
-        </button>
-        <button type="button" className="btn" onClick={onCancel}>
+        </Button>
+        <Button variant="outline" size="sm" onClick={onCancel}>
           {t`닫기`}
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -1932,57 +1908,55 @@ function PlanListView({
         <Nav go={go} busy={busy} active="inspection_plan_list" />
       </div>
       {page.items.length === 0 ? (
-        <div className="empty">
-          {t`등록된 검사 기준이 없습니다. 기준이 없는 품목은 입고 즉시 합격 처리됩니다.`}
-        </div>
+        <Empty>{t`등록된 검사 기준이 없습니다. 기준이 없는 품목은 입고 즉시 합격 처리됩니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`품목`}</th>
-                <th>{t`적용`}</th>
-                <th>{t`방식`}</th>
-                <th>{t`검사 항목`}</th>
-                <th>{t`개정`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.items.map((p) => (
-                <tr
-                  key={p.id}
-                  className="clickable"
-                  onClick={() =>
-                    void go('inspection_plan_get', {
-                      item: p.item.id,
-                      ...(p.supplier ? { supplier: p.supplier.id } : {}),
-                    })
-                  }
-                >
-                  <td>
-                    <span className="mono">{p.item.code}</span> {p.item.name}
-                  </td>
-                  <td>{p.supplier ? p.supplier.name : <span className="muted">{t`공통`}</span>}</td>
-                  <td className="nowrap">
-                    {p.mode === 'aql'
-                      ? `AQL ${p.aql}`
-                      : p.mode === 'fixed'
-                        ? `n=${p.sampleSize} Ac ${p.acceptNo}`
-                        : p.modeLabel}
-                    {!p.active && <Badge tone="neutral">{t`미사용`}</Badge>}
-                  </td>
-                  <td>
-                    {p.characteristics.length}
-                    {p.characteristics.some((c) => c.critical) && (
-                      <span className="muted"> {t`(치명 포함)`}</span>
-                    )}
-                  </td>
-                  <td className="muted nowrap">r{p.revision}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`품목`}</TableHead>
+              <TableHead>{t`적용`}</TableHead>
+              <TableHead>{t`방식`}</TableHead>
+              <TableHead>{t`검사 항목`}</TableHead>
+              <TableHead>{t`개정`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {page.items.map((p) => (
+              <TableRow
+                key={p.id}
+                className="clickable"
+                onClick={() =>
+                  void go('inspection_plan_get', {
+                    item: p.item.id,
+                    ...(p.supplier ? { supplier: p.supplier.id } : {}),
+                  })
+                }
+              >
+                <TableCell>
+                  <span className="mono">{p.item.code}</span> {p.item.name}
+                </TableCell>
+                <TableCell>
+                  {p.supplier ? p.supplier.name : <span className="muted">{t`공통`}</span>}
+                </TableCell>
+                <TableCell className="nowrap">
+                  {p.mode === 'aql'
+                    ? `AQL ${p.aql}`
+                    : p.mode === 'fixed'
+                      ? `n=${p.sampleSize} Ac ${p.acceptNo}`
+                      : p.modeLabel}
+                  {!p.active && <Badge tone="neutral">{t`미사용`}</Badge>}
+                </TableCell>
+                <TableCell>
+                  {p.characteristics.length}
+                  {p.characteristics.some((c) => c.critical) && (
+                    <span className="muted"> {t`(치명 포함)`}</span>
+                  )}
+                </TableCell>
+                <TableCell className="muted nowrap">r{p.revision}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Pager
         page={page.page}
@@ -2017,7 +1991,7 @@ function PlanView({ data, view }: { data: Extract<ViewData, { kind: 'inspection_
         </div>
       </div>
       {!plan ? (
-        <div className="empty">{t`이 품목에는 검사 기준이 없어 입고 즉시 합격 처리됩니다.`}</div>
+        <Empty>{t`이 품목에는 검사 기준이 없어 입고 즉시 합격 처리됩니다.`}</Empty>
       ) : (
         <>
           <div className="grid">
@@ -2033,52 +2007,49 @@ function PlanView({ data, view }: { data: Extract<ViewData, { kind: 'inspection_
             </Field>
             {plan.note && <Field label={t`메모`}>{plan.note}</Field>}
           </div>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>{t`키`}</th>
-                  <th>{t`검사 항목`}</th>
-                  <th>{t`규격`}</th>
-                  <th>{t`방법`}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {plan.characteristics.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="muted">
-                      {t`검사 항목이 없으면 일반 검사(외관·수량·라벨) 한 항목으로 판정합니다.`}
-                    </td>
-                  </tr>
-                ) : (
-                  plan.characteristics.map((c) => (
-                    <tr key={c.key}>
-                      <td className="mono">{c.key}</td>
-                      <td>
-                        {c.name} {c.critical && <Badge tone="bad">{t`치명`}</Badge>}
-                      </td>
-                      <td className="nowrap">
-                        {spec(c)}
-                        {c.nominal != null && <span className="muted"> {t`(기준 ${c.nominal})`}</span>}
-                      </td>
-                      <td className="muted">{c.method ?? '-'}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t`키`}</TableHead>
+                <TableHead>{t`검사 항목`}</TableHead>
+                <TableHead>{t`규격`}</TableHead>
+                <TableHead>{t`방법`}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {plan.characteristics.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={4} className="muted">
+                    {t`검사 항목이 없으면 일반 검사(외관·수량·라벨) 한 항목으로 판정합니다.`}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                plan.characteristics.map((c) => (
+                  <TableRow key={c.key}>
+                    <TableCell className="mono">{c.key}</TableCell>
+                    <TableCell>
+                      {c.name} {c.critical && <Badge tone="bad">{t`치명`}</Badge>}
+                    </TableCell>
+                    <TableCell className="nowrap">
+                      {spec(c)}
+                      {c.nominal != null && <span className="muted"> {t`(기준 ${c.nominal})`}</span>}
+                    </TableCell>
+                    <TableCell className="muted">{c.method ?? '-'}</TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
         </>
       )}
       {plans.length > 1 && (
-        <div className="section">
-          <h3>{t`이 품목의 기준`}</h3>
+        <Section title={t`이 품목의 기준`}>
           <ul className="list">
             {plans.map((p) => (
               <li key={p.id}>
-                <button
-                  type="button"
-                  className="btn ghost"
+                <Button
+                  variant="ghost"
+                  size="sm"
                   disabled={busy || p.id === plan?.id}
                   onClick={() =>
                     void go('inspection_plan_get', {
@@ -2088,7 +2059,7 @@ function PlanView({ data, view }: { data: Extract<ViewData, { kind: 'inspection_
                   }
                 >
                   {p.supplier ? p.supplier.name : t`공통`}
-                </button>
+                </Button>
                 <span className="muted">
                   {p.modeLabel}
                   {p.aql ? ` AQL ${aqlText(p.aql)}` : ''} · r{p.revision}
@@ -2096,7 +2067,7 @@ function PlanView({ data, view }: { data: Extract<ViewData, { kind: 'inspection_
               </li>
             ))}
           </ul>
-        </div>
+        </Section>
       )}
     </>
   );
