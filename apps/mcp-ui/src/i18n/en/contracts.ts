@@ -101,4 +101,5 @@ export const en: Catalog = {
   '사용 템플릿': 'Used in templates',
   '{0}일 안 만료': 'Expiring in {0} days',
   '사용 중지 포함': 'Include inactive',
+  '계약 화면': 'Contract views',
 };

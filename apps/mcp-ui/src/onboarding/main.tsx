@@ -15,8 +15,22 @@ import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
 import { FilterBar, MultiSelect } from '../shared/filters.js';
 import { BackToList, rememberList } from '../shared/nav.js';
-import { Badge, Field, formatDate, Loading, Pager, ReasonConfirm } from '../shared/ui.js';
+import {
+  Badge,
+  Empty,
+  Field,
+  formatDate,
+  Loading,
+  Notice,
+  Pager,
+  ReasonConfirm,
+  Section,
+  Tag,
+} from '../shared/ui.js';
 import '../shared/styles.css';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
 
@@ -149,7 +163,7 @@ function ExpiryBadge({ d }: { d: Pick<Doc, 'expiresOn' | 'daysToExpiry' | 'expir
   const label =
     d.expiry === 'expired' ? t`만료` : d.daysToExpiry === 0 ? t`오늘 만료` : `D-${d.daysToExpiry}`;
   return (
-    <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+    <span className="flex items-center gap-1.5">
       <span className="mono">{d.expiresOn}</span>
       {d.expiry !== 'ok' && <Badge tone={tone}>{label}</Badge>}
     </span>
@@ -179,11 +193,11 @@ function View() {
   if (connectError)
     return (
       <div className="app">
-        <div className="notice error">{t`호스트 연결 실패: ${connectError.message}`}</div>
+        <Notice tone="error">{t`호스트 연결 실패: ${connectError.message}`}</Notice>
       </div>
     );
   if (!isConnected || !data)
-    return <div className="app">{error ? <div className="notice error">{error}</div> : <Loading />}</div>;
+    return <div className="app">{error ? <Notice tone="error">{error}</Notice> : <Loading />}</div>;
 
   async function run<T extends ViewData>(
     tool: string,
@@ -231,12 +245,8 @@ function View() {
 
   return (
     <main className="app">
-      {error && (
-        <div className="notice error" role="alert">
-          {error}
-        </div>
-      )}
-      {notice && <div className="notice success">{notice}</div>}
+      {error && <Notice tone="error">{error}</Notice>}
+      {notice && <Notice tone="success">{notice}</Notice>}
       {data.kind === 'onboarding_queue' && <Queue data={data} {...shared} />}
       {data.kind === 'onboarding_detail' && <Detail data={data} {...shared} />}
       {data.kind === 'onboarding_invitation' && <InvitationCard data={data} {...shared} />}
@@ -244,14 +254,14 @@ function View() {
       {data.kind === 'document_list' && <Documents data={data} {...shared} />}
       {data.kind === 'document' && <DocumentView data={data} {...shared} />}
       {data.kind === 'document_link' && (
-        <div className="section">
+        <Section>
           <p>
             {data.fileName} <span className="muted">{t`(링크 5분간 유효)`}</span>
           </p>
-          <button type="button" className="btn primary" onClick={() => void openLink(data.url)}>
+          <Button size="sm" onClick={() => void openLink(data.url)}>
             {t`파일 열기`}
-          </button>
-        </div>
+          </Button>
+        </Section>
       )}
     </main>
   );
@@ -303,46 +313,44 @@ function Queue({ data, busy, run }: { data: Extract<ViewData, { kind: 'onboardin
         />
       </FilterBar>
       {data.items.length === 0 ? (
-        <div className="empty" style={{ marginTop: 10 }}>
+        <Empty>
           {t`해당 상태의 신청서가 없습니다. 신규 협력사는 대화로 “○○에 협력사 등록 초대 보내줘”라고 요청하세요.`}
-        </div>
+        </Empty>
       ) : (
-        <div className="table-wrap" style={{ marginTop: 10 }}>
-          <table>
-            <thead>
-              <tr>
-                <th>{t`신청번호`}</th>
-                <th>{t`협력사`}</th>
-                <th>{t`사업자번호`}</th>
-                <th>{t`상태`}</th>
-                <th>{t`제출일`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.items.map((a) => (
-                <tr
-                  key={a.id}
-                  className="clickable"
-                  tabIndex={0}
-                  onClick={() => void run('onboarding_get', { applicationId: a.id })}
-                  onKeyDown={(e) => e.key === 'Enter' && void run('onboarding_get', { applicationId: a.id })}
-                >
-                  <td className="mono">{a.code}</td>
-                  <td>
-                    <strong>{a.supplier.name}</strong>
-                    <div className="muted">{a.supplier.statusLabel}</div>
-                  </td>
-                  <td className="mono">{a.supplier.bizRegNo}</td>
-                  <td>
-                    <Badge tone={APP_TONE[a.status]}>{a.statusLabel}</Badge>
-                    {a.submitCount > 1 && <span className="muted"> {t`${a.submitCount}차`}</span>}
-                  </td>
-                  <td>{formatDate(a.submittedAt)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`신청번호`}</TableHead>
+              <TableHead>{t`협력사`}</TableHead>
+              <TableHead>{t`사업자번호`}</TableHead>
+              <TableHead>{t`상태`}</TableHead>
+              <TableHead>{t`제출일`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.items.map((a) => (
+              <TableRow
+                key={a.id}
+                className="clickable"
+                tabIndex={0}
+                onClick={() => void run('onboarding_get', { applicationId: a.id })}
+                onKeyDown={(e) => e.key === 'Enter' && void run('onboarding_get', { applicationId: a.id })}
+              >
+                <TableCell className="mono">{a.code}</TableCell>
+                <TableCell>
+                  <strong>{a.supplier.name}</strong>
+                  <div className="muted">{a.supplier.statusLabel}</div>
+                </TableCell>
+                <TableCell className="mono">{a.supplier.bizRegNo}</TableCell>
+                <TableCell>
+                  <Badge tone={APP_TONE[a.status]}>{a.statusLabel}</Badge>
+                  {a.submitCount > 1 && <span className="muted"> {t`${a.submitCount}차`}</span>}
+                </TableCell>
+                <TableCell>{formatDate(a.submittedAt)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Pager
         page={data.page}
@@ -435,18 +443,17 @@ function Detail({
           <div className="row">
             <h1 className="title">{a.company.name}</h1>
             <Badge tone={APP_TONE[a.status]}>{a.statusLabel}</Badge>
-            <span className="tag">{t`협력사 ${a.supplier.statusLabel}`}</span>
+            <Tag>{t`협력사 ${a.supplier.statusLabel}`}</Tag>
           </div>
           <p className="subtitle mono">
             {a.code} · {a.company.bizRegNo} · {a.supplier.code}
             {a.submitCount > 1 ? t` · ${a.submitCount}차 제출` : ''}
           </p>
         </div>
-        <BackToList go={run} busy={busy} tool="onboarding_queue" className="btn" />
+        <BackToList go={run} busy={busy} tool="onboarding_queue" />
       </div>
 
-      <div className="section">
-        <h3>{t`심사 체크리스트`}</h3>
+      <Section title={t`심사 체크리스트`}>
         <ul className="checklist">
           {a.checklist.map((c) => (
             <li key={c.key} className={c.ok ? 'ok' : 'todo'}>
@@ -454,33 +461,27 @@ function Detail({
             </li>
           ))}
         </ul>
-      </div>
+      </Section>
 
       {a.status === 'submitted' && data.canReview && !decision && (
-        <div className="row" style={{ marginBottom: 10 }}>
+        <div className="row">
           {data.canApprove && (
-            <button
-              type="button"
-              className="btn primary"
+            <Button
+              size="sm"
               disabled={busy || !docsOk}
               title={docsOk ? undefined : t`체크리스트를 모두 충족해야 승인할 수 있습니다`}
               onClick={() => setDecision('approve')}
             >
               {tx('action')`승인`}
-            </button>
+            </Button>
           )}
-          <button type="button" className="btn" disabled={busy} onClick={() => setDecision('return')}>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => setDecision('return')}>
             {tx('action')`보완 요청`}
-          </button>
+          </Button>
           {data.canApprove && (
-            <button
-              type="button"
-              className="btn danger"
-              disabled={busy}
-              onClick={() => setDecision('reject')}
-            >
+            <Button variant="destructive" size="sm" disabled={busy} onClick={() => setDecision('reject')}>
               {tx('action')`반려`}
-            </button>
+            </Button>
           )}
           {!docsOk && <span className="muted">{t`필수 서류를 확인 완료해야 승인할 수 있습니다.`}</span>}
         </div>
@@ -504,11 +505,10 @@ function Detail({
         />
       )}
       {a.decisionReason && a.status !== 'submitted' && (
-        <div className="notice">{t`최근 심사 의견: ${a.decisionReason}`}</div>
+        <Notice tone="info">{t`최근 심사 의견: ${a.decisionReason}`}</Notice>
       )}
 
-      <div className="section">
-        <h3>{t`회사 정보`}</h3>
+      <Section title={t`회사 정보`}>
         <div className="grid">
           <Field label={t`대표자`}>{a.company.ceoName ?? '-'}</Field>
           <Field label={t`주소`}>{a.company.address ?? '-'}</Field>
@@ -517,29 +517,27 @@ function Detail({
           <Field label={t`웹사이트`}>{a.company.website ?? '-'}</Field>
           <Field label={t`공급 품목군`}>{a.categories.map((c) => c.name).join(', ') || '-'}</Field>
         </div>
-        {a.introduction && <p style={{ whiteSpace: 'pre-wrap', marginTop: 8 }}>{a.introduction}</p>}
-      </div>
+        {a.introduction && <p className="whitespace-pre-wrap">{a.introduction}</p>}
+      </Section>
 
-      <div className="section">
-        <h3>{t`대금 지급 계좌`}</h3>
+      <Section title={t`대금 지급 계좌`}>
         <div className="grid">
           <Field label={t`은행`}>{a.bank.bankName ?? '-'}</Field>
           <Field label={t`예금주`}>{a.bank.accountHolder ?? '-'}</Field>
           <Field label={t`계좌번호`}>
-            <span className="row" style={{ gap: 6 }}>
+            <span className="flex flex-wrap items-center gap-1.5">
               <span className="mono">{account ?? a.bank.accountNoMasked ?? '-'}</span>
               {data.canApprove && a.bank.accountNoMasked && !account && (
-                <button type="button" className="btn" onClick={() => void reveal()}>
+                <Button variant="outline" size="sm" onClick={() => void reveal()}>
                   {t`전체 보기`}
-                </button>
+                </Button>
               )}
             </span>
           </Field>
         </div>
-      </div>
+      </Section>
 
-      <div className="section">
-        <h3>{t`담당자`}</h3>
+      <Section title={t`담당자`}>
         {a.contacts.length === 0 ? (
           <p className="muted">{t`없음`}</p>
         ) : (
@@ -556,7 +554,7 @@ function Detail({
             ))}
           </ul>
         )}
-      </div>
+      </Section>
 
       <h3>{t`제출 서류`}</h3>
       {rejecting && (
@@ -578,8 +576,7 @@ function Detail({
         onReject={setRejecting}
       />
 
-      <div className="section" style={{ marginTop: 12 }}>
-        <h3>{t`이력`}</h3>
+      <Section title={t`이력`}>
         <ul className="list">
           {a.history.map((h) => (
             <li key={`${h.at}${h.status}`}>
@@ -596,7 +593,7 @@ function Detail({
             {a.invitation.invitedBy ? ` · ${a.invitation.invitedBy}` : ''}
           </p>
         )}
-      </div>
+      </Section>
     </>
   );
 }
@@ -621,85 +618,73 @@ function DocTable({
   onVerify: (d: Doc) => void;
   onReject: (d: Doc) => void;
 }) {
-  if (docs.length === 0) return <div className="empty">{t`제출된 서류가 없습니다.`}</div>;
+  if (docs.length === 0) return <Empty>{t`제출된 서류가 없습니다.`}</Empty>;
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            {showSupplier && <th>{t`협력사`}</th>}
-            <th>{t`서류`}</th>
-            <th>{t`상태`}</th>
-            <th>{t`만료일`}</th>
-            <th>{t`파일`}</th>
-            {canReview && <th />}
-          </tr>
-        </thead>
-        <tbody>
-          {docs.map((d) => (
-            <tr
-              key={d.id}
-              className={onRow ? 'clickable' : undefined}
-              tabIndex={onRow ? 0 : undefined}
-              onClick={onRow ? () => onRow(d) : undefined}
-              onKeyDown={onRow ? (e) => e.key === 'Enter' && onRow(d) : undefined}
-            >
-              {showSupplier && (
-                <td>
-                  <strong>{d.supplier.name}</strong>
-                  <div className="muted mono">{d.supplier.code}</div>
-                </td>
-              )}
-              <td>
-                <strong>{d.docTypeLabel}</strong>
-                <div className="muted">
-                  {[d.title, d.certNo, d.issuer].filter(Boolean).join(' · ') || formatDate(d.uploadedAt)}
+    <Table>
+      <TableHeader>
+        <TableRow>
+          {showSupplier && <TableHead>{t`협력사`}</TableHead>}
+          <TableHead>{t`서류`}</TableHead>
+          <TableHead>{t`상태`}</TableHead>
+          <TableHead>{t`만료일`}</TableHead>
+          <TableHead>{t`파일`}</TableHead>
+          {canReview && <TableHead />}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {docs.map((d) => (
+          <TableRow
+            key={d.id}
+            className={onRow ? 'clickable' : undefined}
+            tabIndex={onRow ? 0 : undefined}
+            onClick={onRow ? () => onRow(d) : undefined}
+            onKeyDown={onRow ? (e) => e.key === 'Enter' && onRow(d) : undefined}
+          >
+            {showSupplier && (
+              <TableCell>
+                <strong>{d.supplier.name}</strong>
+                <div className="muted mono">{d.supplier.code}</div>
+              </TableCell>
+            )}
+            <TableCell>
+              <strong>{d.docTypeLabel}</strong>
+              <div className="muted">
+                {[d.title, d.certNo, d.issuer].filter(Boolean).join(' · ') || formatDate(d.uploadedAt)}
+              </div>
+              {d.reviewNote && <div className="muted">{t`의견: ${d.reviewNote}`}</div>}
+            </TableCell>
+            <TableCell>
+              <Badge tone={DOC_TONE[d.status]}>{d.statusLabel}</Badge>
+            </TableCell>
+            <TableCell>
+              <ExpiryBadge d={d} />
+            </TableCell>
+            <TableCell onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+              <Button variant="outline" size="sm" onClick={() => onOpen(d)}>
+                {t`열기`}
+              </Button>
+              <div className="muted">{kb(d.file.size)}</div>
+            </TableCell>
+            {canReview && (
+              <TableCell onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                <div className="flex items-center gap-1">
+                  {d.status !== 'verified' && (
+                    <Button size="sm" disabled={busy} onClick={() => onVerify(d)}>
+                      {tx('action')`확인`}
+                    </Button>
+                  )}
+                  {d.status !== 'rejected' && (
+                    <Button variant="destructive" size="sm" disabled={busy} onClick={() => onReject(d)}>
+                      {tx('action')`반려`}
+                    </Button>
+                  )}
                 </div>
-                {d.reviewNote && <div className="muted">{t`의견: ${d.reviewNote}`}</div>}
-              </td>
-              <td>
-                <Badge tone={DOC_TONE[d.status]}>{d.statusLabel}</Badge>
-              </td>
-              <td>
-                <ExpiryBadge d={d} />
-              </td>
-              <td onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                <button type="button" className="btn" onClick={() => onOpen(d)}>
-                  {t`열기`}
-                </button>
-                <div className="muted">{kb(d.file.size)}</div>
-              </td>
-              {canReview && (
-                <td onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                  <div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
-                    {d.status !== 'verified' && (
-                      <button
-                        type="button"
-                        className="btn primary"
-                        disabled={busy}
-                        onClick={() => onVerify(d)}
-                      >
-                        {tx('action')`확인`}
-                      </button>
-                    )}
-                    {d.status !== 'rejected' && (
-                      <button
-                        type="button"
-                        className="btn danger"
-                        disabled={busy}
-                        onClick={() => onReject(d)}
-                      >
-                        {tx('action')`반려`}
-                      </button>
-                    )}
-                  </div>
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+              </TableCell>
+            )}
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }
 
@@ -735,9 +720,9 @@ function InvitationCard({
             {inv.contactName} &lt;{inv.email}&gt; · {inv.code} · {t`만료 ${formatDate(inv.expiresAt)}`}
           </p>
         </div>
-        <BackToList go={run} busy={busy} tool="onboarding_invitations" className="btn" />
+        <BackToList go={run} busy={busy} tool="onboarding_invitations" />
       </div>
-      <div className="section">
+      <Section>
         <div className="grid">
           <Field label={t`회사`}>{inv.companyName}</Field>
           <Field label={t`사업자번호`}>
@@ -754,14 +739,14 @@ function InvitationCard({
             </Field>
           )}
         </div>
-      </div>
+      </Section>
       {revoking && (
-        <div className="confirm">
+        <div className="bg-card grid gap-2 rounded-lg border p-3 shadow-xs">
           <strong>{t`${inv.companyName} 초대를 취소할까요? 링크가 더 이상 동작하지 않습니다.`}</strong>
           <div className="row">
-            <button
-              type="button"
-              className="btn danger"
+            <Button
+              variant="destructive"
+              size="sm"
               disabled={busy}
               onClick={async () => {
                 const r = await act('onboarding_invitation_revoke', t`초대를 취소했습니다.`);
@@ -770,59 +755,57 @@ function InvitationCard({
               }}
             >
               {t`초대 취소`}
-            </button>
-            <button type="button" className="btn" onClick={() => setRevoking(false)}>
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setRevoking(false)}>
               {t`닫기`}
-            </button>
+            </Button>
           </div>
         </div>
       )}
-      <div className="row" style={{ marginBottom: 10 }}>
+      <div className="row">
         {data.canEdit && (inv.status === 'sent' || inv.status === 'expired') && (
-          <button
-            type="button"
-            className="btn"
+          <Button
+            variant="outline"
+            size="sm"
             disabled={busy}
             onClick={() => void act('onboarding_invitation_resend', t`초대를 다시 보냈습니다.`)}
           >
             {t`재발송`}
-          </button>
+          </Button>
         )}
         {data.canEdit && inv.status === 'sent' && !revoking && (
-          <button type="button" className="btn danger" disabled={busy} onClick={() => setRevoking(true)}>
+          <Button variant="destructive" size="sm" disabled={busy} onClick={() => setRevoking(true)}>
             {tx('action')`취소`}
-          </button>
+          </Button>
         )}
         {inv.status === 'registered' && inv.supplier && (
-          <button
-            type="button"
-            className="btn"
+          <Button
+            variant="outline"
+            size="sm"
             disabled={busy}
             onClick={() => void run('onboarding_get', { supplierId: inv.supplier!.id })}
           >
             {t`신청서`}
-          </button>
+          </Button>
         )}
       </div>
       {data.link && (
-        <div className="section">
-          <h3>{t`등록 링크`}</h3>
+        <Section title={t`등록 링크`}>
           <p className="muted">
             {data.mailEnabled
               ? t`담당자에게 초대 메일을 보냈습니다. 필요하면 아래 링크를 직접 전달할 수도 있습니다.`
               : t`메일 서버가 설정되지 않아 메일은 발송되지 않습니다. 아래 링크를 담당자에게 직접 전달하세요.`}
           </p>
           <div className="row">
-            <input
-              className="input mono"
+            <Input
+              className="h-8 mono flex-1"
               readOnly
               value={data.link}
-              style={{ flex: 1 }}
               onFocus={(e) => e.target.select()}
             />
-            <button
-              type="button"
-              className="btn"
+            <Button
+              variant="outline"
+              size="sm"
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(data.link!);
@@ -833,10 +816,10 @@ function InvitationCard({
               }}
             >
               {copied ? t`복사됨` : t`복사`}
-            </button>
+            </Button>
           </div>
           <p className="muted">{t`이 링크는 한 번만 사용할 수 있으며, 다시 보내면 이전 링크는 무효가 됩니다.`}</p>
-        </div>
+        </Section>
       )}
     </>
   );
@@ -879,12 +862,12 @@ function Invitations({
         />
       </FilterBar>
       {revoking && (
-        <div className="confirm">
+        <div className="bg-card grid gap-2 rounded-lg border p-3 shadow-xs">
           <strong>{t`${revoking.companyName} 초대를 취소할까요? 링크가 더 이상 동작하지 않습니다.`}</strong>
           <div className="row">
-            <button
-              type="button"
-              className="btn danger"
+            <Button
+              variant="destructive"
+              size="sm"
               disabled={busy}
               onClick={async () => {
                 const r = await run('onboarding_invitation_revoke', { invitationId: revoking.id });
@@ -896,92 +879,92 @@ function Invitations({
               }}
             >
               {t`초대 취소`}
-            </button>
-            <button type="button" className="btn" onClick={() => setRevoking(null)}>
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setRevoking(null)}>
               {t`닫기`}
-            </button>
+            </Button>
           </div>
         </div>
       )}
       {data.items.length === 0 ? (
-        <div className="empty">{t`초대 내역이 없습니다.`}</div>
+        <Empty>{t`초대 내역이 없습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`회사`}</th>
-                <th>{t`담당자`}</th>
-                <th>{t`상태`}</th>
-                <th>{tx('column')`만료`}</th>
-                {data.canEdit && <th />}
-              </tr>
-            </thead>
-            <tbody>
-              {data.items.map((i) => (
-                <tr
-                  key={i.id}
-                  className="clickable"
-                  tabIndex={0}
-                  onClick={() => openRow(i)}
-                  onKeyDown={(e) => e.key === 'Enter' && openRow(i)}
-                >
-                  <td>
-                    <strong>{i.companyName}</strong>
-                    <div className="muted mono">
-                      {i.code}
-                      {i.supplier ? ` · ${i.supplier.code}` : ''}
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`회사`}</TableHead>
+              <TableHead>{t`담당자`}</TableHead>
+              <TableHead>{t`상태`}</TableHead>
+              <TableHead>{tx('column')`만료`}</TableHead>
+              {data.canEdit && <TableHead />}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.items.map((i) => (
+              <TableRow
+                key={i.id}
+                className="clickable"
+                tabIndex={0}
+                onClick={() => openRow(i)}
+                onKeyDown={(e) => e.key === 'Enter' && openRow(i)}
+              >
+                <TableCell>
+                  <strong>{i.companyName}</strong>
+                  <div className="muted mono">
+                    {i.code}
+                    {i.supplier ? ` · ${i.supplier.code}` : ''}
+                  </div>
+                </TableCell>
+                <TableCell>
+                  {i.contactName}
+                  <div className="muted">{i.email}</div>
+                </TableCell>
+                <TableCell>
+                  <Badge tone={INV_TONE[i.status]}>{INVITATION_STATUS_LABELS[i.status]}</Badge>
+                </TableCell>
+                <TableCell>
+                  {i.status === 'registered' ? formatDate(i.registeredAt) : formatDate(i.expiresAt)}
+                </TableCell>
+                {data.canEdit && (
+                  <TableCell onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                    <div className="flex items-center gap-1">
+                      {(i.status === 'sent' || i.status === 'expired') && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => void run('onboarding_invitation_resend', { invitationId: i.id })}
+                        >
+                          {t`재발송`}
+                        </Button>
+                      )}
+                      {i.status === 'sent' && (
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => setRevoking(i)}
+                        >
+                          {tx('action')`취소`}
+                        </Button>
+                      )}
+                      {i.status === 'registered' && i.supplier && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => void run('onboarding_get', { supplierId: i.supplier!.id })}
+                        >
+                          {t`신청서`}
+                        </Button>
+                      )}
                     </div>
-                  </td>
-                  <td>
-                    {i.contactName}
-                    <div className="muted">{i.email}</div>
-                  </td>
-                  <td>
-                    <Badge tone={INV_TONE[i.status]}>{INVITATION_STATUS_LABELS[i.status]}</Badge>
-                  </td>
-                  <td>{i.status === 'registered' ? formatDate(i.registeredAt) : formatDate(i.expiresAt)}</td>
-                  {data.canEdit && (
-                    <td onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                      <div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
-                        {(i.status === 'sent' || i.status === 'expired') && (
-                          <button
-                            type="button"
-                            className="btn"
-                            disabled={busy}
-                            onClick={() => void run('onboarding_invitation_resend', { invitationId: i.id })}
-                          >
-                            {t`재발송`}
-                          </button>
-                        )}
-                        {i.status === 'sent' && (
-                          <button
-                            type="button"
-                            className="btn danger"
-                            disabled={busy}
-                            onClick={() => setRevoking(i)}
-                          >
-                            {tx('action')`취소`}
-                          </button>
-                        )}
-                        {i.status === 'registered' && i.supplier && (
-                          <button
-                            type="button"
-                            className="btn"
-                            disabled={busy}
-                            onClick={() => void run('onboarding_get', { supplierId: i.supplier!.id })}
-                          >
-                            {t`신청서`}
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  </TableCell>
+                )}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Pager
         page={data.page}
@@ -1091,28 +1074,26 @@ function Documents({
           disabled={busy}
         />
       </FilterBar>
-      <div style={{ marginTop: 10 }}>
-        {rejecting && (
-          <ReasonConfirm
-            title={t`${rejecting.supplier.name} ${rejecting.docTypeLabel} 반려 — 협력사에 사유가 메일로 안내됩니다`}
-            actionLabel={tx('action')`반려`}
-            danger
-            busy={busy}
-            onConfirm={(note) => review(rejecting, 'reject', note)}
-            onCancel={() => setRejecting(null)}
-          />
-        )}
-        <DocTable
-          docs={data.items}
-          canReview={data.canReview}
+      {rejecting && (
+        <ReasonConfirm
+          title={t`${rejecting.supplier.name} ${rejecting.docTypeLabel} 반려 — 협력사에 사유가 메일로 안내됩니다`}
+          actionLabel={tx('action')`반려`}
+          danger
           busy={busy}
-          showSupplier
-          onRow={(d) => setData({ kind: 'document', document: d, canReview: data.canReview })}
-          onOpen={openDoc}
-          onVerify={(d) => review(d, 'verify')}
-          onReject={setRejecting}
+          onConfirm={(note) => review(rejecting, 'reject', note)}
+          onCancel={() => setRejecting(null)}
         />
-      </div>
+      )}
+      <DocTable
+        docs={data.items}
+        canReview={data.canReview}
+        busy={busy}
+        showSupplier
+        onRow={(d) => setData({ kind: 'document', document: d, canReview: data.canReview })}
+        onOpen={openDoc}
+        onVerify={(d) => review(d, 'verify')}
+        onReject={setRejecting}
+      />
       <Pager
         page={data.page}
         shown={data.items.length}
@@ -1179,9 +1160,9 @@ function DocumentView({
             {d.supplier.name} <span className="mono">{d.supplier.code}</span>
           </p>
         </div>
-        <BackToList go={run} busy={busy} tool="supplier_documents" className="btn" />
+        <BackToList go={run} busy={busy} tool="supplier_documents" />
       </div>
-      <div className="section">
+      <Section>
         <div className="grid">
           <Field label={t`제목`}>{d.title ?? '-'}</Field>
           <Field label={t`인증번호`}>
@@ -1198,7 +1179,7 @@ function DocumentView({
           </Field>
         </div>
         {d.reviewNote && <p className="muted">{t`의견: ${d.reviewNote}`}</p>}
-      </div>
+      </Section>
       {rejecting && (
         <ReasonConfirm
           title={t`${d.supplier.name} ${d.docTypeLabel} 반려 — 협력사에 사유가 메일로 안내됩니다`}
@@ -1210,18 +1191,18 @@ function DocumentView({
         />
       )}
       <div className="row">
-        <button type="button" className="btn" onClick={() => void openDoc(d)}>
+        <Button variant="outline" size="sm" onClick={() => void openDoc(d)}>
           {t`파일 열기`}
-        </button>
+        </Button>
         {data.canReview && d.status !== 'verified' && (
-          <button type="button" className="btn primary" disabled={busy} onClick={() => void review('verify')}>
+          <Button size="sm" disabled={busy} onClick={() => void review('verify')}>
             {tx('action')`확인`}
-          </button>
+          </Button>
         )}
         {data.canReview && d.status !== 'rejected' && !rejecting && (
-          <button type="button" className="btn danger" disabled={busy} onClick={() => setRejecting(true)}>
+          <Button variant="destructive" size="sm" disabled={busy} onClick={() => setRejecting(true)}>
             {tx('action')`반려`}
-          </button>
+          </Button>
         )}
       </div>
     </>

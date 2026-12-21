@@ -1,0 +1,298 @@
+/*
+ * Phone and touch layout (ADR-0029). This layer comes after Tailwind's utilities, so the card layout of
+ * tables and the touch sizes win over the shadcn/ui components' own sizes and paddings (ADR-0030).
+ */
+/* Touch: controls big enough to hit, and 16px text in fields so iOS does not zoom on focus. */
+@media (max-width: 640px), (pointer: coarse) {
+  [data-slot="button"] {
+    min-height: 38px;
+  }
+  [data-slot="button"][data-size="xs"],
+  [data-slot="tabs-trigger"] {
+    min-height: 34px;
+  }
+  [data-slot="input"],
+  [data-slot="native-select"],
+  [data-slot="select-trigger"],
+  [data-slot="textarea"] {
+    min-height: 40px;
+    font-size: 16px;
+  }
+
+  .toolbar select {
+    height: 40px;
+    font-size: 16px;
+  }
+
+  .check {
+    min-height: 40px;
+  }
+  .check input {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+@media (max-width: 640px) {
+  :root {
+    /* Width of the label column in key/value rows (fields and table cards). */
+    --label-w: 92px;
+  }
+  html,
+  body {
+    font-size: 14px;
+  }
+  .app {
+    padding: 14px 12px 16px;
+    gap: 12px;
+  }
+  .title {
+    font-size: 17px;
+  }
+
+  /* Header: the title keeps its line; a group of actions that does not fit drops below it. */
+  .header {
+    flex-wrap: wrap;
+    gap: 10px 12px;
+  }
+  .header > :first-child {
+    flex: 1 1 200px;
+    min-width: 0;
+  }
+  .header > :not(:first-child) {
+    max-width: 100%;
+  }
+  .search {
+    flex-basis: 140px;
+  }
+
+  /* Detail fields: one label/value row each instead of a column grid. */
+  [class="grid"] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  [class="grid"] > .field {
+    display: grid;
+    grid-template-columns: var(--label-w) minmax(0, 1fr);
+    gap: 8px;
+    align-items: baseline;
+  }
+  [class="grid"] > .field > .field-label {
+    margin: 0;
+  }
+
+  /*
+   * Tables. Marked `data-cards` by responsive.ts: each row becomes a card with the row's name on
+   * top and one "heading  value" line per remaining cell. Other tables keep their columns and
+   * scroll sideways inside .table-wrap instead of squeezing text into one-character columns.
+   */
+  .table-wrap > table:not([data-cards]) :is(th, td) {
+    overflow-wrap: break-word;
+  }
+  table:not([data-cards]) td.mono {
+    white-space: nowrap;
+  }
+  /* Comparison matrix and score sheet: the row's name stays put while the columns scroll. */
+  :is(.matrix, .sheet) :is(th, td) {
+    min-width: 168px;
+  }
+  :is(.matrix, .sheet) :is(th, td):first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    min-width: 124px;
+    max-width: 150px;
+    background: var(--bg);
+    box-shadow: 1px 0 0 var(--line);
+  }
+  :is(.matrix, .sheet) th:first-child {
+    z-index: 2;
+    background: var(--bg-2);
+  }
+  table.plain:not([data-cards]) th {
+    white-space: normal;
+  }
+  /* Summary lists marked .wrap-rows: each row wraps as a line of text instead of holding columns. */
+  table.wrap-rows > tbody > tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+  }
+  table.wrap-rows > tbody > tr > td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+  table.wrap-rows > tbody > tr > :where(td.num) {
+    margin-left: auto;
+  }
+  table.wrap-rows > tbody > tr > :where(td:empty) {
+    display: none;
+  }
+  input[type="file"] {
+    max-width: 100%;
+  }
+
+  /* Card rows (see the note above). */
+  table[data-cards],
+  table[data-cards] > tbody {
+    display: block;
+  }
+  table[data-cards] > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  table[data-cards] > tbody > tr {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  table[data-cards] > tbody > tr:last-child {
+    border-bottom: 0;
+  }
+  table.plain[data-cards] > tbody > tr {
+    padding: 10px 0;
+  }
+  table[data-cards] > tbody > tr > td {
+    display: flow-root;
+    min-width: 0;
+    padding: 0 0 0 calc(var(--label-w) + 8px);
+    border: 0;
+    background: none;
+    box-shadow: none;
+    text-align: left;
+    white-space: normal;
+  }
+  /* The label sits in the cell's left padding, so the value keeps normal flow beside it. */
+  table[data-cards] > tbody > tr > td[data-label]::before {
+    content: attr(data-label);
+    float: left;
+    width: var(--label-w);
+    margin-left: calc(-1 * (var(--label-w) + 8px));
+    color: var(--fg-2);
+    font-family: var(--font);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: inherit;
+  }
+  table[data-cards] > tbody > tr > td:not([data-label]) {
+    padding-left: 0;
+  }
+  table[data-cards] > tbody > tr > td[data-title] {
+    order: -1;
+    font-weight: 600;
+  }
+  table[data-cards] > tbody > tr > td:empty {
+    display: none;
+  }
+  /* A long list shows its first rows; the button under it (and scrolling to it) shows the next. */
+  table[data-cards] > tbody > tr[data-rest] {
+    display: none;
+  }
+  .more-rows {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 14px;
+    border: 0;
+    background: var(--bg-2);
+    color: var(--fg-2);
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .more-rows:active {
+    background: var(--bg-3);
+  }
+  /* Paged list: the count, then a full-width "more" that adds the next page below. */
+  .pager.more {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    text-align: center;
+  }
+
+  /* One "more" at a time: the pager waits until the rows already loaded are all on show. */
+  :is(.table-wrap, [data-slot="card-content"]):has(> .more-rows) ~ .pager.more {
+    display: none;
+  }
+
+  /* Row states that the table shows on its cells move to the card. */
+  table[data-cards] > tbody > tr.clickable {
+    padding-right: 30px;
+  }
+  table[data-cards] > tbody > tr.clickable::after {
+    content: "›";
+    position: absolute;
+    top: 9px;
+    right: 13px;
+    color: var(--fg-3);
+    font-size: 18px;
+  }
+  table[data-cards] > tbody > tr.lead {
+    background: color-mix(in srgb, var(--ok-bg) 60%, transparent);
+  }
+  table[data-cards] > tbody > tr.child {
+    background: var(--bg-2);
+  }
+  table[data-cards] > tbody > tr.weak {
+    box-shadow: inset 3px 0 0 var(--bad-fg);
+  }
+  table[data-cards] > tbody > tr > td.diff-add-cell {
+    background: var(--ok-bg);
+  }
+  table[data-cards] > tbody > tr > td.diff-del-cell {
+    background: var(--bad-bg);
+  }
+
+  /* Supplier risk: the reason gets its own line under each dimension. */
+  .scorehead {
+    gap: 14px;
+  }
+  .dims {
+    min-width: 0;
+    flex-basis: 100%;
+  }
+  .dim {
+    grid-template-columns: minmax(0, 1fr) 90px 32px;
+  }
+  .dim-why {
+    grid-column: 1 / -1;
+    white-space: normal;
+  }
+
+  /* To-do list: due date above the item, the open button beside it. */
+  .agenda-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 10px;
+  }
+  .agenda-due {
+    grid-column: 1 / -1;
+  }
+  .agenda-due:empty {
+    display: none;
+  }
+  /* Inbox: topic and time under the title. */
+  .inbox-row {
+    grid-template-columns: 10px minmax(0, 1fr);
+    gap: 2px 10px;
+    padding: 12px;
+  }
+  .inbox-meta {
+    grid-column: 2;
+    white-space: normal;
+  }
+  .inbox-body {
+    padding-left: 12px;
+  }
+}

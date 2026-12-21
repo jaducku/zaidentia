@@ -46,4 +46,6 @@ export const en: Catalog = {
   되돌리기: 'Revert',
   '사용자가 알림 메일 설정을 바꿨습니다: {0}': 'The user changed their notification e-mail settings: {0}',
   '대기 주체': 'Waiting on',
+  '알림 화면': 'Notification views',
+  '{0} 메일 수신': '{0} e-mail',
 };

@@ -4,8 +4,11 @@ import { createContext, StrictMode, useContext, useEffect, useState } from 'reac
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
 import { FilterBar, MultiSelect } from '../shared/filters.js';
-import { Badge, Loading } from '../shared/ui.js';
+import { Badge, Empty, Kpi, Kpis, Loading, Notice, Section } from '../shared/ui.js';
 import '../shared/styles.css';
+import { Button } from '@/components/ui/button';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
 type State = 'overdue' | 'today' | 'soon' | 'later' | 'none';
@@ -161,16 +164,19 @@ function NotificationsApp() {
   const view = useSrmView<ViewData>('notifications');
   const { data, error } = view;
   const [notice, setNotice] = useState<string | null>(null);
-  if (!data) return error ? <div className="app notice error">{error}</div> : <Loading />;
+  if (!data)
+    return error ? (
+      <div className="app">
+        <Notice tone="error">{error}</Notice>
+      </div>
+    ) : (
+      <Loading />
+    );
   return (
     <NoticeContext.Provider value={setNotice}>
       <main className="app">
-        {error && (
-          <div className="notice error" role="alert">
-            {error}
-          </div>
-        )}
-        {notice && !error && <div className="notice info">{notice}</div>}
+        {error && <Notice tone="error">{error}</Notice>}
+        {notice && !error && <Notice tone="info">{notice}</Notice>}
         {data.kind === 'agenda' && (
           <AgendaView a={data.agenda} unread={data.unread} q={data.query} view={view} />
         )}
@@ -183,7 +189,7 @@ function NotificationsApp() {
   );
 }
 
-function Tabs({
+function ViewTabs({
   active,
   go,
   busy,
@@ -200,20 +206,22 @@ function Tabs({
     ['settings', t`메일 설정`, 'notification_settings'],
   ];
   return (
-    <div className="chips">
-      {tabs.map(([kind, label, tool]) => (
-        <button
-          key={kind}
-          type="button"
-          className="chip"
-          aria-pressed={kind === active}
-          disabled={busy}
-          onClick={() => kind !== active && void go(tool, {})}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
+    <Tabs
+      value={active}
+      activationMode="manual"
+      onValueChange={(kind) => {
+        const tool = tabs.find(([k]) => k === kind)?.[2];
+        if (tool && kind !== active) void go(tool, {});
+      }}
+    >
+      <TabsList aria-label={t`알림 화면`}>
+        {tabs.map(([kind, label]) => (
+          <TabsTrigger key={kind} value={kind} disabled={busy}>
+            {label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
   );
 }
 
@@ -239,15 +247,15 @@ function AgendaView({ a, unread, q, view }: { a: Agenda; unread: number; q: Agen
             {t`${a.today} 기준 · 앞으로 ${a.days}일 · 지난 기한과 내 처리 건은 모두 표시`}
           </p>
         </div>
-        <Tabs active="agenda" go={go} busy={busy} unread={unread} />
+        <ViewTabs active="agenda" go={go} busy={busy} unread={unread} />
       </div>
-      <div className="kpis wide">
+      <Kpis>
         <Kpi label={t`내 처리`} value={t`${s.mine}건`} />
         <Kpi label={t`기한 지남`} value={t`${s.overdue}건`} tone={s.overdue ? 'bad' : 'ok'} />
         <Kpi label={t`오늘`} value={t`${s.today}건`} tone={s.today ? 'warn' : 'neutral'} />
         <Kpi label={t`7일 이내`} value={t`${s.soon}건`} />
         <Kpi label={t`읽지 않은 알림`} value={t`${unread}건`} tone={unread ? 'info' : 'neutral'} />
-      </div>
+      </Kpis>
       <div className="toolbar">
         <MultiSelect
           label={t`대기 주체`}
@@ -260,37 +268,39 @@ function AgendaView({ a, unread, q, view }: { a: Agenda; unread: number; q: Agen
           onChange={(v) => void go('agenda_get', { ...q, waitingOn: v.length === 1 ? v[0] : 'all' })}
           disabled={busy}
         />
-        <div className="chips">
-          {[7, 14, 30].map((d) => (
-            <button
-              key={d}
-              type="button"
-              className="chip"
-              aria-pressed={a.days === d}
-              disabled={busy}
-              onClick={() => void go('agenda_get', { ...q, days: d })}
-            >
-              {t`${d}일`}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          value={String(a.days)}
+          activationMode="manual"
+          onValueChange={(d) => void go('agenda_get', { ...q, days: Number(d) })}
+        >
+          <TabsList aria-label={t`기간`}>
+            {[7, 14, 30].map((d) => (
+              <TabsTrigger key={d} value={String(d)} disabled={busy}>
+                {t`${d}일`}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
       </div>
       {a.items.length === 0 ? (
-        <div className="empty">{t`처리할 일이 없습니다.`}</div>
+        <Empty>{t`처리할 일이 없습니다.`}</Empty>
       ) : (
         groups
           .filter(([, list]) => list.length)
           .map(([label, list]) => (
-            <section key={label} className="section">
-              <h3>
-                {label} <span className="muted">{list.length}</span>
-              </h3>
+            <Section
+              key={label}
+              title={
+                <>
+                  {label} <span className="muted">{list.length}</span>
+                </>
+              }
+            >
               <ul className="agenda">
                 {list.map((i) => (
                   <li
                     key={i.key}
-                    className={`agenda-item ${i.state}`}
-                    style={i.ask ? { cursor: 'pointer' } : undefined}
+                    className={`agenda-item ${i.state}${i.ask ? ' cursor-pointer' : ''}`}
                     onClick={i.ask && !busy ? () => void ask(i.ask!) : undefined}
                     onKeyDown={i.ask && !busy ? (e) => e.key === 'Enter' && void ask(i.ask!) : undefined}
                   >
@@ -313,9 +323,9 @@ function AgendaView({ a, unread, q, view }: { a: Agenda; unread: number; q: Agen
                       </span>
                     </span>
                     {i.ask && (
-                      <button
-                        type="button"
-                        className="btn"
+                      <Button
+                        variant="outline"
+                        size="sm"
                         disabled={busy}
                         onClick={(e) => {
                           e.stopPropagation();
@@ -324,24 +334,15 @@ function AgendaView({ a, unread, q, view }: { a: Agenda; unread: number; q: Agen
                         onKeyDown={(e) => e.stopPropagation()}
                       >
                         {t`열기`}
-                      </button>
+                      </Button>
                     )}
                   </li>
                 ))}
               </ul>
-            </section>
+            </Section>
           ))
       )}
     </>
-  );
-}
-
-function Kpi({ label, value, tone = 'neutral' }: { label: string; value: string; tone?: Tone }) {
-  return (
-    <div className={`kpi ${tone}`}>
-      <span className="kpi-label">{label}</span>
-      <span className="kpi-value">{value}</span>
-    </div>
   );
 }
 
@@ -400,7 +401,7 @@ function ListView({ list, q, view }: { list: NotificationPage; q: ListQuery; vie
           <h1 className="title">{t`알림`}</h1>
           <p className="subtitle">{t`메일로 받은 내용도 모두 여기에 남습니다 · 읽은 알림은 180일 후 정리`}</p>
         </div>
-        <Tabs active="notifications" go={go} busy={busy} unread={unread} />
+        <ViewTabs active="notifications" go={go} busy={busy} unread={unread} />
       </div>
       <div className="toolbar">
         <FilterBar>
@@ -420,22 +421,26 @@ function ListView({ list, q, view }: { list: NotificationPage; q: ListQuery; vie
             allLabel={t`없음`}
           />
         </FilterBar>
-        <button
-          type="button"
-          className="btn"
+        <Button
+          variant="outline"
+          size="sm"
           disabled={busy || unread === 0}
           onClick={() => void go('notification_read', { all: true })}
         >
           {t`모두 읽음`}
-        </button>
+        </Button>
       </div>
       {items.length === 0 ? (
-        <div className="empty">{unreadOnly ? t`읽지 않은 알림이 없습니다.` : t`알림이 없습니다.`}</div>
+        <Empty>{unreadOnly ? t`읽지 않은 알림이 없습니다.` : t`알림이 없습니다.`}</Empty>
       ) : (
         <ul className="inbox">
           {items.map((n) => (
             <li key={n.id} className={n.read ? 'read' : 'unread'}>
-              <button type="button" className="inbox-row" onClick={() => void openDetail(n)}>
+              <Button
+                variant="ghost"
+                className="inbox-row grid h-auto w-full justify-normal rounded-none text-left font-normal whitespace-normal"
+                onClick={() => void openDetail(n)}
+              >
                 <span className="inbox-dot" aria-hidden="true" />
                 <span className="sr-only">{n.read ? t`읽음` : t`읽지 않음`}</span>
                 <span className="inbox-title">{n.title}</span>
@@ -443,15 +448,15 @@ function ListView({ list, q, view }: { list: NotificationPage; q: ListQuery; vie
                   {n.topicLabel} · {when(n.createdAt)}
                   {EMAIL_NOTE[n.email] && <> · {EMAIL_NOTE[n.email]}</>}
                 </span>
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
       )}
       {next && (
-        <button type="button" className="btn" disabled={more} onClick={() => void loadMore()}>
+        <Button variant="outline" size="sm" disabled={more} onClick={() => void loadMore()}>
           {more ? t`불러오는 중…` : t`더 보기`}
-        </button>
+        </Button>
       )}
     </>
   );
@@ -480,23 +485,23 @@ function NotificationDetail({
             {EMAIL_NOTE[n.email] && <> · {EMAIL_NOTE[n.email]}</>}
           </p>
         </div>
-        <Tabs active="notifications" go={go} busy={busy} unread={unread} />
+        <ViewTabs active="notifications" go={go} busy={busy} unread={unread} />
       </div>
       <div className="inbox-body">
         <pre>{n.body}</pre>
       </div>
-      <div className="row" style={{ gap: 8 }}>
-        <button type="button" className="btn ghost" onClick={onBack}>
+      <div className="row">
+        <Button variant="ghost" size="sm" onClick={onBack}>
           {t`목록`}
-        </button>
+        </Button>
         {related && (
-          <button
-            type="button"
-            className="btn"
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => void ask(t`이 알림의 ${related} 열어줘: ${n.title}`)}
           >
             {t`${related} 열기`}
-          </button>
+          </Button>
         )}
       </div>
     </>
@@ -520,55 +525,50 @@ function SettingsView({ prefs, view }: { prefs: Preference[]; view: View }) {
             {t`어떤 방식을 고르든 알림함에는 모두 남습니다. 요약 메일은 매일 오전 8시에 한 번 보냅니다.`}
           </p>
         </div>
-        <Tabs active="settings" go={go} busy={busy} />
+        <ViewTabs active="settings" go={go} busy={busy} />
       </div>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">{t`주제`}</th>
-              <th scope="col">{t`메일 수신`}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {prefs.map((p) => (
-              <tr key={p.topic}>
-                <td>
-                  <strong>{p.label}</strong>
-                </td>
-                <td>
-                  <div className="chips">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">{t`주제`}</TableHead>
+            <TableHead scope="col">{t`메일 수신`}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {prefs.map((p) => (
+            <TableRow key={p.topic}>
+              <TableCell>
+                <strong>{p.label}</strong>
+              </TableCell>
+              <TableCell>
+                <Tabs
+                  value={draft[p.topic]}
+                  onValueChange={(mode) => setDraft((d) => ({ ...d, [p.topic]: mode as EmailMode }))}
+                >
+                  <TabsList aria-label={t`${p.label} 메일 수신`}>
                     {emailModes().map(([mode, label]) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        className="chip"
-                        aria-pressed={draft[p.topic] === mode}
-                        disabled={busy}
-                        onClick={() => setDraft((d) => ({ ...d, [p.topic]: mode }))}
-                      >
+                      <TabsTrigger key={mode} value={mode} disabled={busy}>
                         {label}
-                      </button>
+                      </TabsTrigger>
                     ))}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
-        <button
-          type="button"
-          className="btn"
+                  </TabsList>
+                </Tabs>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <div className="row justify-end">
+        <Button
+          variant="outline"
+          size="sm"
           disabled={busy || !changed.length}
           onClick={() => setDraft(Object.fromEntries(prefs.map((p) => [p.topic, p.email])))}
         >
           {t`되돌리기`}
-        </button>
-        <button
-          type="button"
-          className="btn primary"
+        </Button>
+        <Button
+          size="sm"
           disabled={busy || !changed.length}
           onClick={async () => {
             const r = await go('notification_settings_set', {
@@ -585,7 +585,7 @@ function SettingsView({ prefs, view }: { prefs: Preference[]; view: View }) {
           }}
         >
           {t`저장`} {changed.length ? `(${changed.length})` : ''}
-        </button>
+        </Button>
       </div>
     </>
   );

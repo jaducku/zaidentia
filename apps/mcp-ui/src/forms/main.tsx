@@ -2,8 +2,15 @@ import { localized, t, tx } from '@zaidentia/shared/i18n';
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useSrmView } from '../shared/bridge.js';
-import { Loading } from '../shared/ui.js';
+import { Loading, Notice, Section } from '../shared/ui.js';
 import '../shared/styles.css';
+import { Check, X } from 'lucide-react';
+import { Badge as UiBadge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input, NativeSelect, Textarea } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 
 /** JSON Schema subset produced by `z.toJSONSchema(..., { io: 'input' })`. */
 interface Schema {
@@ -232,6 +239,7 @@ function Picker({
   const [options, setOptions] = useState<Values[]>([]);
   const [failed, setFailed] = useState(false);
   const seq = useRef(0);
+  const anchor = useRef<HTMLDivElement>(null);
   const selected = multiple ? ((value as string[] | undefined) ?? []) : value ? [String(value)] : [];
 
   const search = useCallback(
@@ -269,8 +277,8 @@ function Picker({
   if (failed) {
     // The lookup tool is not available to this user: fall back to typing the id/code.
     return multiple ? (
-      <input
-        className="input"
+      <Input
+        className="h-8"
         aria-label={name}
         placeholder={spec.value === 'code' ? t`코드를 쉼표로 구분해 입력` : t`ID를 쉼표로 구분해 입력`}
         value={selected.join(', ')}
@@ -284,8 +292,8 @@ function Picker({
         }
       />
     ) : (
-      <input
-        className="input"
+      <Input
+        className="h-8"
         aria-label={name}
         placeholder={spec.value === 'code' ? t`코드 입력` : t`ID 입력`}
         value={String(value ?? '')}
@@ -303,56 +311,81 @@ function Picker({
     setOpen(false);
   };
 
+  const showInput = multiple || selected.length === 0;
   return (
-    <div className="picker">
+    <div className="flex min-w-0 flex-col gap-1.5">
       {selected.length > 0 && (
-        <div className="chips">
+        <div className="flex flex-wrap gap-1.5">
           {selected.map((v) => (
-            <span key={v} className="pick-chip">
+            <UiBadge key={v} variant="secondary" className="h-7 gap-1 pr-0.5 pl-2 text-sm font-normal">
               {ctx.known.get(v) ?? <span className="mono">{v}</span>}
-              <button
-                type="button"
-                className="pick-x"
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="size-6 rounded-sm"
                 aria-label={t`선택 해제`}
                 onClick={() => onChange(multiple ? selected.filter((x) => x !== v) : undefined)}
               >
-                ×
-              </button>
-            </span>
+                <X />
+              </Button>
+            </UiBadge>
           ))}
         </div>
       )}
-      {(multiple || selected.length === 0) && (
-        <input
-          className="input"
-          aria-label={name}
-          placeholder={t`검색해서 선택`}
-          value={text}
-          onFocus={() => setOpen(true)}
-          onBlur={() => setTimeout(() => setOpen(false), 150)}
-          onChange={(e) => {
-            setText(e.target.value);
-            setOpen(true);
-          }}
-        />
-      )}
-      {open && (
-        <div className="picker-menu" role="listbox">
-          {busy && options.length === 0 && <div className="picker-empty">{t`검색 중…`}</div>}
-          {!busy && options.length === 0 && <div className="picker-empty">{t`결과가 없습니다.`}</div>}
-          {options.map((r) => (
-            <button
-              type="button"
-              role="option"
-              aria-selected={selected.includes(String(r[spec.value]))}
-              key={String(r.id ?? r.code)}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => pick(r)}
-            >
-              {recordLabel(r) || String(r[spec.value])}
-            </button>
-          ))}
-        </div>
+      {showInput && (
+        <Popover open={open} onOpenChange={(o) => !o && setOpen(false)}>
+          <PopoverAnchor asChild>
+            <div ref={anchor}>
+              <Input
+                className="h-8"
+                aria-label={name}
+                aria-expanded={open}
+                aria-autocomplete="list"
+                role="combobox"
+                placeholder={t`검색해서 선택`}
+                value={text}
+                onFocus={() => setOpen(true)}
+                onBlur={() => setTimeout(() => setOpen(false), 150)}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  setOpen(true);
+                }}
+              />
+            </div>
+          </PopoverAnchor>
+          <PopoverContent
+            align="start"
+            role="listbox"
+            className="flex max-h-64 w-(--radix-popover-trigger-width) min-w-56 flex-col overflow-y-auto p-1"
+            // Focus stays in the search box while the list is open.
+            onOpenAutoFocus={(e) => e.preventDefault()}
+            onCloseAutoFocus={(e) => e.preventDefault()}
+            onInteractOutside={(e) => {
+              if (anchor.current?.contains(e.target as Node)) e.preventDefault();
+            }}
+          >
+            {busy && options.length === 0 && (
+              <div className="text-muted-foreground px-2 py-1.5 text-xs">{t`검색 중…`}</div>
+            )}
+            {!busy && options.length === 0 && (
+              <div className="text-muted-foreground px-2 py-1.5 text-xs">{t`결과가 없습니다.`}</div>
+            )}
+            {options.map((r) => (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="aria-selected:bg-accent h-auto w-full justify-start py-1.5 text-left font-normal whitespace-normal"
+                role="option"
+                aria-selected={selected.includes(String(r[spec.value]))}
+                key={String(r.id ?? r.code)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pick(r)}
+              >
+                {recordLabel(r) || String(r[spec.value])}
+              </Button>
+            ))}
+          </PopoverContent>
+        </Popover>
       )}
     </div>
   );
@@ -391,8 +424,8 @@ function Control({
 
   if (s.enum) {
     return (
-      <select
-        className="input"
+      <NativeSelect
+        className="w-auto [&>select]:h-8"
         aria-label={label}
         value={value === undefined ? '' : String(value)}
         onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value)}
@@ -409,7 +442,7 @@ function Control({
             {enumLabel(name, String(v), s.description)}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     );
   }
 
@@ -418,8 +451,8 @@ function Control({
       if (!required && s.default === undefined)
         // No default in the schema: the server decides when left unset, so offer that explicitly.
         return (
-          <select
-            className="input"
+          <NativeSelect
+            className="w-auto [&>select]:h-8"
             aria-label={label}
             value={value === undefined ? '' : String(value)}
             onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value === 'true')}
@@ -427,21 +460,21 @@ function Control({
             <option value="">{t`기본값`}</option>
             <option value="true">{t`예`}</option>
             <option value="false">{t`아니오`}</option>
-          </select>
+          </NativeSelect>
         );
       const checked = (value ?? s.default ?? false) as boolean;
       return (
-        <label className="check">
-          <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        <Label className="h-8 w-fit cursor-pointer font-normal">
+          <Checkbox aria-label={label} checked={checked} onCheckedChange={(c) => onChange(c === true)} />
           <span>{checked ? t`예` : t`아니오`}</span>
-        </label>
+        </Label>
       );
     }
     case 'number':
     case 'integer':
       return (
-        <input
-          className="input"
+        <Input
+          className="h-8"
           type="number"
           aria-label={label}
           step={s.type === 'integer' ? 1 : 'any'}
@@ -457,30 +490,32 @@ function Control({
       const arr = (value as unknown[] | undefined) ?? [];
       if (items.enum) {
         return (
-          <div className="chips">
+          <fieldset className="m-0 flex min-w-0 flex-wrap gap-1.5 border-0 p-0" aria-label={label}>
             {items.enum.map((v) => {
               const on = arr.includes(v);
               return (
-                <button
+                <Button
                   key={String(v)}
-                  type="button"
-                  className="chip"
+                  variant={on ? 'secondary' : 'outline'}
+                  size="xs"
+                  className={on ? 'border-primary/40 border' : undefined}
                   aria-pressed={on}
                   onClick={() => onChange(on ? arr.filter((x) => x !== v) : [...arr, v])}
                 >
+                  {on && <Check />}
                   {enumLabel(name, String(v), items.description ?? s.description)}
-                </button>
+                </Button>
               );
             })}
-          </div>
+          </fieldset>
         );
       }
       if (items.type === 'object' && items.properties)
         return <Rows name={name} schema={items} rows={arr as Values[]} onChange={onChange} ctx={ctx} />;
       if (items.type === 'number' || items.type === 'integer' || items.type === 'string')
         return (
-          <input
-            className="input"
+          <Input
+            className="h-8"
             aria-label={label}
             placeholder={t`쉼표로 구분해 입력`}
             value={arr.join(', ')}
@@ -501,19 +536,19 @@ function Control({
         if (!required && value === undefined)
           return (
             <div>
-              <button type="button" className="btn" onClick={() => onChange({})}>
+              <Button variant="outline" size="sm" onClick={() => onChange({})}>
                 {t`+ ${label} 입력`}
-              </button>
+              </Button>
             </div>
           );
         return (
-          <div className="row-card">
+          <div className="bg-muted/40 rounded-md border p-3">
             {!required && (
-              <div className="row-head">
+              <div className="text-muted-foreground mb-2 flex items-center justify-between text-xs font-semibold">
                 <span />
-                <button type="button" className="btn ghost" onClick={() => onChange(undefined)}>
+                <Button variant="ghost" size="sm" onClick={() => onChange(undefined)}>
                   {t`사용 안 함`}
-                </button>
+                </Button>
               </div>
             )}
             <Fields
@@ -532,8 +567,8 @@ function Control({
       const str = typeof value === 'string' ? value : '';
       if (s.format === 'date')
         return (
-          <input
-            className="input"
+          <Input
+            className="h-8"
             type="date"
             aria-label={label}
             value={str.slice(0, 10)}
@@ -542,8 +577,8 @@ function Control({
         );
       if (s.format === 'date-time')
         return (
-          <input
-            className="input"
+          <Input
+            className="h-8"
             type="datetime-local"
             aria-label={label}
             value={toLocalInput(value)}
@@ -552,8 +587,7 @@ function Control({
         );
       if ((s.maxLength ?? 0) > 300)
         return (
-          <textarea
-            className="input textarea"
+          <Textarea
             aria-label={label}
             rows={(s.maxLength ?? 0) > 2000 ? 6 : 3}
             value={str}
@@ -561,8 +595,8 @@ function Control({
           />
         );
       return (
-        <input
-          className="input"
+        <Input
+          className="h-8"
           type={s.format === 'email' ? 'email' : s.format === 'uri' ? 'url' : 'text'}
           aria-label={label}
           maxLength={s.maxLength}
@@ -591,8 +625,8 @@ function JsonInput({
   const [bad, setBad] = useState(false);
   return (
     <>
-      <textarea
-        className="input textarea mono"
+      <Textarea
+        className="mono"
         aria-label={label}
         rows={3}
         placeholder={t`JSON 예: {"키": "값"}`}
@@ -634,18 +668,14 @@ function Rows({
     <div className="rows">
       {rows.map((row, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: rows have no identity until saved.
-        <div className="row-card" key={i}>
-          <div className="row-head">
+        <div className="bg-muted/40 self-stretch rounded-md border p-3" key={i}>
+          <div className="text-muted-foreground mb-2 flex items-center justify-between text-xs font-semibold">
             <span>
               {ctx.labels[name] ?? name} {i + 1}
             </span>
-            <button
-              type="button"
-              className="btn ghost"
-              onClick={() => onChange(rows.filter((_, j) => j !== i))}
-            >
+            <Button variant="ghost" size="sm" onClick={() => onChange(rows.filter((_, j) => j !== i))}>
               {t`삭제`}
-            </button>
+            </Button>
           </div>
           <Fields
             schema={schema}
@@ -657,9 +687,9 @@ function Rows({
           />
         </div>
       ))}
-      <button type="button" className="btn" onClick={() => onChange([...rows, {}])}>
+      <Button variant="outline" size="sm" onClick={() => onChange([...rows, {}])}>
         {t`+ ${(ctx.labels[name] ?? name).replace(/^(추가할|수정할) /, '') /* i18n-ignore: prefix of Korean server labels */} 추가`}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -874,23 +904,11 @@ function FormView() {
   if (view.error)
     return (
       <div className="app">
-        <div className="notice error" role="alert">
-          {view.error}
-        </div>
+        <Notice tone="error">{view.error}</Notice>
       </div>
     );
   if (!data || !schema)
-    return (
-      <div className="app">
-        {notice ? (
-          <div className="notice error" role="alert">
-            {notice.text}
-          </div>
-        ) : (
-          <Loading />
-        )}
-      </div>
-    );
+    return <div className="app">{notice ? <Notice tone="error">{notice.text}</Notice> : <Loading />}</div>;
 
   // i18n-ignore: regex for a sentence end in Korean descriptions
   const subtitle = meta?.description?.split(/(?<=[.다])\s/)[0];
@@ -909,8 +927,7 @@ function FormView() {
         </div>
       </div>
       {requiredKeys.length > 0 && (
-        <section className="section">
-          <h3>{t`필수 항목`}</h3>
+        <Section title={t`필수 항목`}>
           <Fields
             schema={schema}
             values={values}
@@ -918,11 +935,10 @@ function FormView() {
             ctx={ctx}
             only={requiredKeys}
           />
-        </section>
+        </Section>
       )}
       {optionalKeys.length > 0 && (
-        <section className="section">
-          <h3>{t`선택 항목`}</h3>
+        <Section title={t`선택 항목`}>
           <Fields
             schema={schema}
             values={values}
@@ -930,20 +946,16 @@ function FormView() {
             ctx={ctx}
             only={optionalKeys}
           />
-        </section>
+        </Section>
       )}
-      {notice && (
-        <div className={`notice ${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>
-          {notice.text}
-        </div>
-      )}
+      {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
       <div className="form-actions">
-        <button type="button" className="btn ghost" onClick={reset} disabled={busy}>
+        <Button variant="ghost" size="sm" onClick={reset} disabled={busy}>
           {t`초기화`}
-        </button>
-        <button type="submit" className="btn primary" disabled={busy}>
+        </Button>
+        <Button size="sm" type="submit" disabled={busy}>
           {busy ? t`저장 중…` : t`저장`}
-        </button>
+        </Button>
       </div>
     </form>
   );

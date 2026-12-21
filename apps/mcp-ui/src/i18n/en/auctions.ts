@@ -2,6 +2,7 @@ import type { Catalog } from '@zaidentia/shared/i18n';
 
 /** English for the auctions view. */
 export const en: Catalog = {
+  낙찰자: 'Winner',
   '“RFQ-2026-00005로 역경매 만들어줘”처럼 대화로 작성하고, 공지·낙찰은 이 화면에서 합니다.':
     'Create auctions in the conversation (e.g. “Create a reverse auction from RFQ-2026-00005”); publish and award them here.',
   '역경매가 없습니다.': 'No reverse auctions.',

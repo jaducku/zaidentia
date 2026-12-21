@@ -167,4 +167,5 @@ export const en: Catalog = {
   '계약 {0} 보여줘': 'Show contract {0}',
   '평가 {0} 보여줘': 'Show evaluation {0}',
   '{0} 보기': 'View {0}',
+  '결재 화면': 'Approval views',
 };

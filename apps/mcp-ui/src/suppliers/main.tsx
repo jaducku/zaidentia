@@ -3,10 +3,23 @@ import { SUPPLIER_STATUS_LABELS, type SupplierStatus } from '@zaidentia/shared/l
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
-import { FilterBar, MultiSelect } from '../shared/filters.js';
+import { FilterBar, MultiSelect, SearchBox } from '../shared/filters.js';
 import { BackToList, rememberList } from '../shared/nav.js';
-import { Badge, Field, formatDate, Loading, Pager } from '../shared/ui.js';
+import {
+  Badge,
+  Empty,
+  Field,
+  formatDate,
+  Loading,
+  Notice,
+  Pager,
+  ReasonConfirm,
+  Section,
+  Tag,
+} from '../shared/ui.js';
 import '../shared/styles.css';
+import { Button } from '@/components/ui/button';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 interface SupplierSummary {
   id: string;
@@ -118,23 +131,13 @@ function SupplierList({
         </div>
       </div>
       <FilterBar>
-        <form
-          className="row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onSearch({ query, status, page: 1 });
-          }}
-        >
-          <input
-            className="input search"
-            value={query}
-            placeholder={t`협력사 검색`}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <button type="submit" className="btn" disabled={busy}>
-            {t`검색`}
-          </button>
-        </form>
+        <SearchBox
+          value={query}
+          onChange={setQuery}
+          onSearch={(v) => onSearch({ query: v, status, page: 1 })}
+          placeholder={t`협력사 검색`}
+          busy={busy}
+        />
         <MultiSelect
           label={t`상태`}
           options={FILTERS.map((s) => ({ value: s, label: SUPPLIER_STATUS_LABELS[s] }))}
@@ -144,38 +147,36 @@ function SupplierList({
         />
       </FilterBar>
       {data.items.length === 0 ? (
-        <div className="empty">{t`조건에 맞는 협력사가 없습니다.`}</div>
+        <Empty>{t`조건에 맞는 협력사가 없습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`협력사`}</th>
-                <th>{t`코드`}</th>
-                <th>{t`사업자번호`}</th>
-                <th>{t`대표자`}</th>
-                <th>{t`등급`}</th>
-                <th>{t`상태`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.items.map((s) => (
-                <tr key={s.id} className="clickable" onClick={() => onOpen(s.id)}>
-                  <td>
-                    <strong>{s.name}</strong>
-                  </td>
-                  <td className="mono">{s.code}</td>
-                  <td className="mono">{s.bizRegNo}</td>
-                  <td>{s.ceoName ?? <span className="muted">-</span>}</td>
-                  <td>{s.grade ?? <span className="muted">-</span>}</td>
-                  <td>
-                    <Badge tone={STATUS_TONE[s.status]}>{s.statusLabel}</Badge>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`협력사`}</TableHead>
+              <TableHead>{t`코드`}</TableHead>
+              <TableHead>{t`사업자번호`}</TableHead>
+              <TableHead>{t`대표자`}</TableHead>
+              <TableHead>{t`등급`}</TableHead>
+              <TableHead>{t`상태`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.items.map((s) => (
+              <TableRow key={s.id} className="clickable" onClick={() => onOpen(s.id)}>
+                <TableCell>
+                  <strong>{s.name}</strong>
+                </TableCell>
+                <TableCell className="mono">{s.code}</TableCell>
+                <TableCell className="mono">{s.bizRegNo}</TableCell>
+                <TableCell>{s.ceoName ?? <span className="muted">-</span>}</TableCell>
+                <TableCell>{s.grade ?? <span className="muted">-</span>}</TableCell>
+                <TableCell>
+                  <Badge tone={STATUS_TONE[s.status]}>{s.statusLabel}</Badge>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Pager
         page={data.page}
@@ -202,7 +203,6 @@ function SupplierDetailView({
 }) {
   const s = data.supplier;
   const [pending, setPending] = useState<{ to: SupplierStatus; label: string } | null>(null);
-  const [reason, setReason] = useState('');
   const actions = actionsFor(s.status).filter((a) => (a.approve ? data.canApprove : data.canEdit));
 
   return (
@@ -212,7 +212,7 @@ function SupplierDetailView({
           <div className="row">
             <h1 className="title">{s.name}</h1>
             <Badge tone={STATUS_TONE[s.status]}>{s.statusLabel}</Badge>
-            {s.grade && <span className="tag">{t`등급 ${s.grade}`}</span>}
+            {s.grade && <Tag>{t`등급 ${s.grade}`}</Tag>}
           </div>
           <p className="subtitle">
             <span className="mono">{s.code}</span> · {t`사업자번호`}{' '}
@@ -225,54 +225,32 @@ function SupplierDetailView({
       {actions.length > 0 && !pending && (
         <div className="row">
           {actions.map((a) => (
-            <button
+            <Button
+              variant={a.danger ? 'destructive' : a.to === 'approved' ? 'default' : 'outline'}
+              size="sm"
               key={a.to}
-              type="button"
-              className={`btn ${a.danger ? 'danger' : a.to === 'approved' ? 'primary' : ''}`}
               disabled={busy}
-              onClick={() => {
-                setPending({ to: a.to, label: a.label });
-                setReason('');
-              }}
+              onClick={() => setPending({ to: a.to, label: a.label })}
             >
               {a.label}
-            </button>
+            </Button>
           ))}
         </div>
       )}
       {pending && (
-        <form
-          className="confirm"
-          onSubmit={async (e) => {
-            e.preventDefault();
+        <ReasonConfirm
+          title={`${s.name} · ${pending.label}`}
+          actionLabel={t`${pending.label} 확정`}
+          busy={busy}
+          onConfirm={async (reason) => {
             await onStatus(pending.to, reason);
             setPending(null);
           }}
-        >
-          <strong>
-            {s.name} · {pending.label}
-          </strong>
-          <span className="muted">{t`사유는 감사 로그에 기록됩니다.`}</span>
-          <textarea
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder={t`사유 (2자 이상)`}
-            required
-            minLength={2}
-          />
-          <div className="row">
-            <button type="submit" className="btn primary" disabled={busy || reason.trim().length < 2}>
-              {t`${pending.label} 확정`}
-            </button>
-            <button type="button" className="btn" onClick={() => setPending(null)}>
-              {tx('action')`취소`}
-            </button>
-          </div>
-        </form>
+          onCancel={() => setPending(null)}
+        />
       )}
 
-      <div className="section">
-        <h3>{t`기본 정보`}</h3>
+      <Section title={t`기본 정보`}>
         <div className="grid">
           <Field label={t`대표자`}>{s.ceoName}</Field>
           <Field label={t`국가 / 통화`}>
@@ -284,23 +262,19 @@ function SupplierDetailView({
           <Field label={t`등록일`}>{formatDate(s.createdAt)}</Field>
           <Field label={t`주소`}>{s.address}</Field>
         </div>
-      </div>
-      <div className="section">
-        <h3>{t`공급 가능 품목군`}</h3>
+      </Section>
+      <Section title={t`공급 가능 품목군`}>
         {s.categories.length ? (
-          <div className="chips">
+          <div className="flex flex-wrap gap-1.5">
             {s.categories.map((c) => (
-              <span key={c.id} className="tag">
-                {c.name}
-              </span>
+              <Tag key={c.id}>{c.name}</Tag>
             ))}
           </div>
         ) : (
           <span className="muted">{t`지정된 품목군이 없습니다.`}</span>
         )}
-      </div>
-      <div className="section">
-        <h3>{t`담당자`}</h3>
+      </Section>
+      <Section title={t`담당자`}>
         {s.contacts.length ? (
           <ul className="list">
             {s.contacts.map((c) => (
@@ -315,12 +289,11 @@ function SupplierDetailView({
         ) : (
           <span className="muted">{t`등록된 담당자가 없습니다.`}</span>
         )}
-      </div>
+      </Section>
       {s.memo && (
-        <div className="section">
-          <h3>{t`메모`}</h3>
-          <div style={{ whiteSpace: 'pre-wrap' }}>{s.memo}</div>
-        </div>
+        <Section title={t`메모`}>
+          <div className="whitespace-pre-wrap">{s.memo}</div>
+        </Section>
       )}
     </>
   );
@@ -348,24 +321,16 @@ function SuppliersView() {
   if (connectError)
     return (
       <div className="app">
-        <div className="notice error">{t`호스트 연결 실패: ${connectError.message}`}</div>
+        <Notice tone="error">{t`호스트 연결 실패: ${connectError.message}`}</Notice>
       </div>
     );
   if (!isConnected || !data)
-    return <div className="app">{error ? <div className="notice error">{error}</div> : <Loading />}</div>;
+    return <div className="app">{error ? <Notice tone="error">{error}</Notice> : <Loading />}</div>;
 
   return (
     <main className="app">
-      {error && (
-        <div className="notice error" role="alert">
-          {error}
-        </div>
-      )}
-      {notice && (
-        <div className="notice success" role="status">
-          {notice}
-        </div>
-      )}
+      {error && <Notice tone="error">{error}</Notice>}
+      {notice && <Notice tone="success">{notice}</Notice>}
       {data.kind === 'supplier_list' ? (
         <SupplierList
           data={data}

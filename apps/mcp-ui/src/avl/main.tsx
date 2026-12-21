@@ -5,8 +5,21 @@ import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
 import { FilterBar, MultiSelect } from '../shared/filters.js';
 import { BackToList, rememberList } from '../shared/nav.js';
-import { Badge, Field, fmtQty, formatDate, Loading, ReasonConfirm } from '../shared/ui.js';
+import {
+  Badge,
+  Empty,
+  Field,
+  fmtQty,
+  formatDate,
+  Loading,
+  Notice,
+  ReasonConfirm,
+  Section,
+  Tag,
+} from '../shared/ui.js';
 import '../shared/styles.css';
+import { Button } from '@/components/ui/button';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 interface Entry {
   id: string;
@@ -95,20 +108,18 @@ function StatusActions({
   onPick: (a: { to: AvlStatus; label: string; danger?: boolean }) => void;
 }) {
   return (
-    <div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
+    <div className="flex items-center gap-1">
       {e.status === 'candidate' && e.supplier.status !== 'approved' && (
-        <span className="muted" style={{ whiteSpace: 'nowrap' }}>
-          {t`협력사 승인 후 AVL 승인 가능`}
-        </span>
+        <span className="muted whitespace-nowrap">{t`협력사 승인 후 AVL 승인 가능`}</span>
       )}
       {actions(e.status)
         .filter((a) => !a.approve || canApprove)
         .filter((a) => (a.to !== 'approved' && a.to !== 'conditional') || e.supplier.status === 'approved')
         .map((a) => (
-          <button
+          <Button
+            variant={a.danger ? 'destructive' : a.to === 'approved' ? 'default' : 'outline'}
+            size="sm"
             key={a.to}
-            type="button"
-            className={`btn ${a.danger ? 'danger' : a.to === 'approved' ? 'primary' : ''}`}
             disabled={busy}
             onClick={(ev) => {
               ev.stopPropagation();
@@ -116,7 +127,7 @@ function StatusActions({
             }}
           >
             {a.label}
-          </button>
+          </Button>
         ))}
     </div>
   );
@@ -149,11 +160,11 @@ function AvlView() {
   if (connectError)
     return (
       <div className="app">
-        <div className="notice error">{t`호스트 연결 실패: ${connectError.message}`}</div>
+        <Notice tone="error">{t`호스트 연결 실패: ${connectError.message}`}</Notice>
       </div>
     );
   if (!isConnected || !data)
-    return <div className="app">{error ? <div className="notice error">{error}</div> : <Loading />}</div>;
+    return <div className="app">{error ? <Notice tone="error">{error}</Notice> : <Loading />}</div>;
 
   const go = async (tool: string, args: Record<string, unknown>) => {
     setBusy(true);
@@ -204,24 +215,20 @@ function AvlView() {
     const target = e.item ? `${e.item.code} ${e.item.name}` : t`품목군 ${e.category?.name}`;
     return (
       <main className="app">
-        {error && (
-          <div className="notice error" role="alert">
-            {error}
-          </div>
-        )}
+        {error && <Notice tone="error">{error}</Notice>}
         {!data.opened && (
-          <div className="notice success">
+          <Notice tone="success">
             {t`AVL 저장: ${e.supplier.name} → ${e.item ? `${e.item.code} ${e.item.name}` : e.category?.name} (${e.statusLabel})`}
-          </div>
+          </Notice>
         )}
-        {notice && <div className="notice success">{notice}</div>}
+        {notice && <Notice tone="success">{notice}</Notice>}
         <div className="header">
           <div>
             <div className="row">
               <h1 className="title">{e.supplier.name}</h1>
               <Badge tone={TONE[e.status]}>{e.statusLabel}</Badge>
               {e.usable && <Badge tone="ok">{t`사용 가능`}</Badge>}
-              <span className="tag">AVL</span>
+              <Tag>AVL</Tag>
             </div>
             <p className="subtitle mono">{target}</p>
           </div>
@@ -233,8 +240,7 @@ function AvlView() {
           />
         </div>
         {confirm}
-        <div className="section">
-          <h3>{t`AVL 정보`}</h3>
+        <Section title={t`AVL 정보`}>
           <div className="grid">
             <Field label={t`협력사`}>{t`${e.supplier.code} · 협력사 ${e.supplier.statusLabel}`}</Field>
             <Field label={t`대상`}>{target}</Field>
@@ -250,7 +256,7 @@ function AvlView() {
             <Field label={t`상태 사유`}>{e.statusReason}</Field>
             <Field label={t`메모`}>{e.note}</Field>
           </div>
-        </div>
+        </Section>
         {data.canEdit && (
           <StatusActions
             entry={e}
@@ -275,17 +281,13 @@ function AvlView() {
 
   return (
     <main className="app">
-      {error && (
-        <div className="notice error" role="alert">
-          {error}
-        </div>
-      )}
-      {notice && <div className="notice success">{notice}</div>}
+      {error && <Notice tone="error">{error}</Notice>}
+      {notice && <Notice tone="success">{notice}</Notice>}
       <div className="header">
         <div>
           <div className="row">
             <h1 className="title">{title}</h1>
-            <span className="tag">AVL</span>
+            <Tag>AVL</Tag>
           </div>
           <p className="subtitle mono">{sub}</p>
         </div>
@@ -301,7 +303,7 @@ function AvlView() {
           }
         />
       </FilterBar>
-      <div className="row" style={{ marginBottom: 10 }}>
+      <div className="row">
         <Badge tone={usable.length === 0 ? 'bad' : usable.length === 1 ? 'warn' : 'ok'}>
           {t`사용 가능 ${usable.length}곳`}
         </Badge>
@@ -312,90 +314,82 @@ function AvlView() {
       </div>
       {confirm}
       {data.entries.length === 0 ? (
-        <div className="empty">
-          {t`등록된 AVL이 없습니다. 대화로 “○○ 협력사를 이 품목 AVL에 추가해줘”라고 요청하세요.`}
-        </div>
+        <Empty>{t`등록된 AVL이 없습니다. 대화로 “○○ 협력사를 이 품목 AVL에 추가해줘”라고 요청하세요.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`협력사`}</th>
-                {data.target.kind === 'supplier' && <th>{t`대상`}</th>}
-                <th>{t`AVL 상태`}</th>
-                <th className="num">{t`우선순위`}</th>
-                <th className="num">{t`배분`}</th>
-                <th className="num">{t`리드타임`}</th>
-                <th className="num">MOQ</th>
-                <th>{t`협력사 품번`}</th>
-                <th>{t`유효기간`}</th>
-                {data.canEdit && <th />}
-              </tr>
-            </thead>
-            <tbody>
-              {data.entries.map((e) => (
-                <tr
-                  key={e.id}
-                  className="clickable"
-                  onClick={() => {
-                    setNotice(null);
-                    setPending(null);
-                    setData({
-                      kind: 'avl_entry',
-                      entry: e,
-                      canEdit: list.canEdit,
-                      canApprove: list.canApprove,
-                      opened: true,
-                    });
-                  }}
-                >
-                  <td>
-                    <strong>{e.supplier.name}</strong>
-                    <div className="mono">{t`${e.supplier.code} · 협력사 ${e.supplier.statusLabel}`}</div>
-                  </td>
-                  {data.target.kind === 'supplier' && (
-                    <td>{e.item ? `${e.item.code} ${e.item.name}` : t`품목군 ${e.category?.name}`}</td>
-                  )}
-                  <td>
-                    <div className="row" style={{ gap: 4 }}>
-                      <Badge tone={TONE[e.status]}>{e.statusLabel}</Badge>
-                      {e.usable && <Badge tone="ok">{t`사용 가능`}</Badge>}
-                      {e.scope === 'category' && data.target.kind === 'item' && (
-                        <span className="tag" title={t`품목군 AVL에서 상속`}>
-                          {t`품목군`}
-                        </span>
-                      )}
-                    </div>
-                    {e.statusReason && (
-                      <div className="muted" style={{ fontSize: 12 }}>
-                        {e.statusReason}
-                      </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`협력사`}</TableHead>
+              {data.target.kind === 'supplier' && <TableHead>{t`대상`}</TableHead>}
+              <TableHead>{t`AVL 상태`}</TableHead>
+              <TableHead className="num">{t`우선순위`}</TableHead>
+              <TableHead className="num">{t`배분`}</TableHead>
+              <TableHead className="num">{t`리드타임`}</TableHead>
+              <TableHead className="num">MOQ</TableHead>
+              <TableHead>{t`협력사 품번`}</TableHead>
+              <TableHead>{t`유효기간`}</TableHead>
+              {data.canEdit && <TableHead />}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.entries.map((e) => (
+              <TableRow
+                key={e.id}
+                className="clickable"
+                onClick={() => {
+                  setNotice(null);
+                  setPending(null);
+                  setData({
+                    kind: 'avl_entry',
+                    entry: e,
+                    canEdit: list.canEdit,
+                    canApprove: list.canApprove,
+                    opened: true,
+                  });
+                }}
+              >
+                <TableCell>
+                  <strong>{e.supplier.name}</strong>
+                  <div className="mono">{t`${e.supplier.code} · 협력사 ${e.supplier.statusLabel}`}</div>
+                </TableCell>
+                {data.target.kind === 'supplier' && (
+                  <TableCell>
+                    {e.item ? `${e.item.code} ${e.item.name}` : t`품목군 ${e.category?.name}`}
+                  </TableCell>
+                )}
+                <TableCell>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <Badge tone={TONE[e.status]}>{e.statusLabel}</Badge>
+                    {e.usable && <Badge tone="ok">{t`사용 가능`}</Badge>}
+                    {e.scope === 'category' && data.target.kind === 'item' && (
+                      <Tag title={t`품목군 AVL에서 상속`}>{t`품목군`}</Tag>
                     )}
-                  </td>
-                  <td className="num">{e.priority}</td>
-                  <td className="num">{e.sharePct != null ? `${e.sharePct}%` : '-'}</td>
-                  <td className="num">{e.leadTimeDays != null ? t`${e.leadTimeDays}일` : '-'}</td>
-                  <td className="num">{e.moq != null ? fmtQty(e.moq) : '-'}</td>
-                  <td className="mono">{e.supplierPartNo ?? '-'}</td>
-                  <td className="muted">{validity(e) ?? '-'}</td>
-                  {data.canEdit && (
-                    <td>
-                      <StatusActions
-                        entry={e}
-                        canApprove={data.canApprove}
-                        busy={busy}
-                        onPick={(a) => {
-                          setNotice(null);
-                          setPending({ entry: e, to: a.to, label: a.label, danger: a.danger });
-                        }}
-                      />
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  </div>
+                  {e.statusReason && <div className="muted text-xs">{e.statusReason}</div>}
+                </TableCell>
+                <TableCell className="num">{e.priority}</TableCell>
+                <TableCell className="num">{e.sharePct != null ? `${e.sharePct}%` : '-'}</TableCell>
+                <TableCell className="num">{e.leadTimeDays != null ? t`${e.leadTimeDays}일` : '-'}</TableCell>
+                <TableCell className="num">{e.moq != null ? fmtQty(e.moq) : '-'}</TableCell>
+                <TableCell className="mono">{e.supplierPartNo ?? '-'}</TableCell>
+                <TableCell className="muted">{validity(e) ?? '-'}</TableCell>
+                {data.canEdit && (
+                  <TableCell>
+                    <StatusActions
+                      entry={e}
+                      canApprove={data.canApprove}
+                      busy={busy}
+                      onPick={(a) => {
+                        setNotice(null);
+                        setPending({ entry: e, to: a.to, label: a.label, danger: a.danger });
+                      }}
+                    />
+                  </TableCell>
+                )}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
     </main>
   );

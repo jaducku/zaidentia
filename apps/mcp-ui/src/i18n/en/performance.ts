@@ -152,4 +152,6 @@ export const en: Catalog = {
   책임자: 'Owner',
   '완료 목표일': 'Target date',
   '검토 의견{0}: {1}': 'Review comment{0}: {1}',
+  '처리 결과': 'Decision',
+  '검토 결과': 'Review decision',
 };

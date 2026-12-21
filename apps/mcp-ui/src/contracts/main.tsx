@@ -12,8 +12,12 @@ import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
 import { FilterBar, MultiSelect } from '../shared/filters.js';
 import { BackToList, rememberList } from '../shared/nav.js';
-import { Badge, Field, Loading, Pager, ReasonConfirm } from '../shared/ui.js';
+import { Badge, Empty, Field, Loading, Notice, Pager, ReasonConfirm, Section, Tag } from '../shared/ui.js';
 import '../shared/styles.css';
+import { Button } from '@/components/ui/button';
+import { Input, NativeSelect, Textarea } from '@/components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
 type Status =
@@ -219,14 +223,17 @@ function useRunner(view: View) {
 function ContractApp() {
   const view = useSrmView<ViewData>('contracts');
   const { data, error } = view;
-  if (!data) return error ? <div className="app notice error">{error}</div> : <Loading />;
+  if (!data)
+    return error ? (
+      <div className="app">
+        <Notice tone="error">{error}</Notice>
+      </div>
+    ) : (
+      <Loading />
+    );
   return (
     <main className="app">
-      {error && (
-        <div className="notice error" role="alert">
-          {error}
-        </div>
-      )}
+      {error && <Notice tone="error">{error}</Notice>}
       {data.kind === 'contract_list' && <ListView data={data} view={view} />}
       {data.kind === 'contract' && (
         <DetailView key={`${data.contract.id}:${data.contract.version.no}`} d={data.contract} view={view} />
@@ -269,22 +276,22 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'contract_li
           </p>
         </div>
         <div className="row">
-          <button
-            type="button"
-            className="btn"
+          <Button
+            variant="outline"
+            size="sm"
             disabled={busy}
             onClick={() => void go('contract_template_list', {})}
           >
             {t`템플릿`}
-          </button>
-          <button
-            type="button"
-            className="btn"
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             disabled={busy}
             onClick={() => void go('contract_clause_list', {})}
           >
             {t`조항 라이브러리`}
-          </button>
+          </Button>
         </div>
       </div>
       <FilterBar>
@@ -319,57 +326,53 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'contract_li
         />
       </FilterBar>
       {page.items.length === 0 ? (
-        <div className="empty">{t`조건에 맞는 계약이 없습니다.`}</div>
+        <Empty>{t`조건에 맞는 계약이 없습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`번호`}</th>
-                <th>{t`계약`}</th>
-                <th>{t`협력사`}</th>
-                <th>{t`상태`}</th>
-                <th>{t`기간`}</th>
-                <th className="num">{t`남은 일수`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.items.map((c) => (
-                <tr
-                  key={c.id}
-                  className="clickable"
-                  onClick={() => void go('contract_get', { contractId: c.id })}
-                >
-                  <td className="mono">{c.code}</td>
-                  <td>
-                    <strong>{c.title}</strong>
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      {c.kindLabel}
-                      {c.relation !== 'new' ? ` · ${c.relationLabel}` : ''} · v{c.currentVersion}
-                    </div>
-                  </td>
-                  <td>{c.supplier.name}</td>
-                  <td>
-                    <Badge tone={TONE[c.status]}>{c.statusLabel}</Badge>
-                  </td>
-                  <td className="muted">
-                    {period(c)}
-                    {c.autoRenew ? t` · 자동 갱신` : ''}
-                  </td>
-                  <td className="num">
-                    {c.status === 'active' && c.daysToEnd !== null ? (
-                      <span
-                        className={c.daysToEnd <= 30 ? 'warn-text' : undefined}
-                      >{t`${c.daysToEnd}일`}</span>
-                    ) : (
-                      '-'
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`번호`}</TableHead>
+              <TableHead>{t`계약`}</TableHead>
+              <TableHead>{t`협력사`}</TableHead>
+              <TableHead>{t`상태`}</TableHead>
+              <TableHead>{t`기간`}</TableHead>
+              <TableHead className="num">{t`남은 일수`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {page.items.map((c) => (
+              <TableRow
+                key={c.id}
+                className="clickable"
+                onClick={() => void go('contract_get', { contractId: c.id })}
+              >
+                <TableCell className="mono">{c.code}</TableCell>
+                <TableCell>
+                  <strong>{c.title}</strong>
+                  <div className="muted text-xs">
+                    {c.kindLabel}
+                    {c.relation !== 'new' ? ` · ${c.relationLabel}` : ''} · v{c.currentVersion}
+                  </div>
+                </TableCell>
+                <TableCell>{c.supplier.name}</TableCell>
+                <TableCell>
+                  <Badge tone={TONE[c.status]}>{c.statusLabel}</Badge>
+                </TableCell>
+                <TableCell className="muted">
+                  {period(c)}
+                  {c.autoRenew ? t` · 자동 갱신` : ''}
+                </TableCell>
+                <TableCell className="num">
+                  {c.status === 'active' && c.daysToEnd !== null ? (
+                    <span className={c.daysToEnd <= 30 ? 'warn-text' : undefined}>{t`${c.daysToEnd}일`}</span>
+                  ) : (
+                    '-'
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Pager
         page={page.page}
@@ -429,7 +432,7 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
     d.approvedVersion && d.approvedVersion !== d.currentVersion ? d.approvedVersion : d.currentVersion - 1;
   return (
     <>
-      {notice && <div className="notice success">{notice}</div>}
+      {notice && <Notice tone="success">{notice}</Notice>}
       <div className="header">
         <div>
           <div className="row">
@@ -444,62 +447,63 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
         </div>
         <div className="row">
           {d.can.submit && (
-            <button
-              type="button"
-              className="btn primary"
+            <Button
+              size="sm"
               disabled={busy || d.missing.length > 0}
               title={d.missing.length ? t`값이 없는 자리표시자를 먼저 채우세요` : undefined}
               onClick={() => setMode('submit')}
             >
               {t`결재 올리기`}
-            </button>
+            </Button>
           )}
           {d.can.terminate && (
-            <button type="button" className="btn danger" disabled={busy} onClick={() => setMode('terminate')}>
+            <Button variant="destructive" size="sm" disabled={busy} onClick={() => setMode('terminate')}>
               {tx('action')`해지`}
-            </button>
+            </Button>
           )}
           {d.can.cancel && (
-            <button type="button" className="btn danger" disabled={busy} onClick={() => setMode('cancel')}>
+            <Button variant="destructive" size="sm" disabled={busy} onClick={() => setMode('cancel')}>
               {tx('action')`취소`}
-            </button>
+            </Button>
           )}
-          <BackToList go={go} busy={busy} tool="contract_list" className="btn" />
+          <BackToList go={go} busy={busy} tool="contract_list" />
         </div>
       </div>
 
       {viewingOld && (
-        <div className="notice info row">
-          <span>{t`지난 버전 v${d.version.no}을 보고 있습니다 (현재 v${d.currentVersion}).`}</span>
-          <button
-            type="button"
-            className="link"
-            onClick={() => void go('contract_get', { contractId: d.id })}
-          >
-            {t`현재 버전 보기`}
-          </button>
-        </div>
+        <Notice tone="info">
+          <span className="flex flex-wrap items-center gap-x-2">
+            <span>{t`지난 버전 v${d.version.no}을 보고 있습니다 (현재 v${d.currentVersion}).`}</span>
+            <Button
+              variant="link"
+              className="h-auto p-0"
+              onClick={() => void go('contract_get', { contractId: d.id })}
+            >
+              {t`현재 버전 보기`}
+            </Button>
+          </span>
+        </Notice>
       )}
       {d.missing.length > 0 && !viewingOld && (
-        <div className="notice error">
+        <Notice tone="error">
           {t`값이 없는 자리표시자: ${d.missing.map((m) => `{{${m}}}`).join(', ')} — 대화로 계약 조건이나 변수를 채워 달라고 하세요.`}
-        </div>
+        </Notice>
       )}
       {d.status === 'changes_requested' && requests.length > 0 && (
-        <div className="notice error">
+        <Notice tone="error">
           {t`협력사가 v${d.approvedVersion}에 수정을 요청했습니다 (${requests.length}건). 본문을 고친 뒤 다시 결재를 올리세요.`}
-        </div>
+        </Notice>
       )}
       {d.approval && ['approving', 'signing', 'changes_requested'].includes(d.status) && (
-        <div className="notice info">
+        <Notice tone="info">
           {t`결재 ${d.approval.code}: ${d.approval.statusLabel}`}
           {d.status === 'signing' ? t` · ${when(d.sentAt)} 협력사에 서명 요청` : ''}
-        </div>
+        </Notice>
       )}
       {d.status === 'terminated' && (
-        <div className="notice info">{t`${d.terminationDate} 해지 · ${d.terminationReason}`}</div>
+        <Notice tone="info">{t`${d.terminationDate} 해지 · ${d.terminationReason}`}</Notice>
       )}
-      {d.status === 'cancelled' && <div className="notice info">{t`취소 사유: ${d.cancelReason}`}</div>}
+      {d.status === 'cancelled' && <Notice tone="info">{t`취소 사유: ${d.cancelReason}`}</Notice>}
 
       {mode === 'submit' && (
         <ReasonConfirm
@@ -537,8 +541,8 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
       {mode === 'terminate' && (
         <label className="field">
           <span className="field-label">{t`해지 효력일`}</span>
-          <input
-            className="input"
+          <Input
+            className="h-8"
             type="date"
             value={termDate}
             min={d.startDate}
@@ -586,111 +590,103 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
         </Field>
       </div>
 
-      <div className="chips">
-        {(
-          [
-            ['text', t`본문`],
-            ['history', t`버전·서명 (${d.versions.length})`],
-            ['comments', t`의견 (${d.comments.length})`],
-          ] as const
-        ).map(([k, label]) => (
-          <button key={k} type="button" className="chip" aria-pressed={tab === k} onClick={() => setTab(k)}>
-            {label}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center gap-2">
+        <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
+          <TabsList aria-label={t`계약 화면`}>
+            <TabsTrigger value="text">{t`본문`}</TabsTrigger>
+            <TabsTrigger value="history">{t`버전·서명 (${d.versions.length})`}</TabsTrigger>
+            <TabsTrigger value="comments">{t`의견 (${d.comments.length})`}</TabsTrigger>
+          </TabsList>
+        </Tabs>
         {d.currentVersion > 1 && (
-          <button
-            type="button"
-            className="chip"
+          <Button
+            variant="outline"
+            size="sm"
             disabled={busy}
             onClick={() =>
               void go('contract_diff', { contractId: d.id, from: compareFrom, to: d.currentVersion })
             }
           >
             {t`v${compareFrom} ↔ v${d.currentVersion} 비교`}
-          </button>
+          </Button>
         )}
       </div>
 
       {tab === 'text' && (
-        <div className="section doc">
+        <Section>
           {d.version.note && <p className="muted">{t`이번 버전: ${d.version.note}`}</p>}
           {d.version.clauses.map((c) => (
             <article key={c.key} className="clause">
               <h4>
                 {t`제${c.no}조 (${c.title})`}
-                {c.mandatory && <span className="tag">{t`필수`}</span>}
+                {c.mandatory && <Tag>{t`필수`}</Tag>}
                 {c.clauseId === null ? (
-                  <span className="tag warn">{t`직접 작성`}</span>
+                  <Badge tone="warn">{t`직접 작성`}</Badge>
                 ) : (
-                  c.deviates && <span className="tag warn">{t`표준과 다름`}</span>
+                  c.deviates && <Badge tone="warn">{t`표준과 다름`}</Badge>
                 )}
                 <span className="muted mono clause-key">{c.key}</span>
               </h4>
               <ClauseText text={c.text} />
             </article>
           ))}
-        </div>
+        </Section>
       )}
 
       {tab === 'history' && (
         <>
-          <div className="section">
-            <h3>{t`버전`}</h3>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>{t`버전`}</th>
-                    <th>{t`변경 내용`}</th>
-                    <th>{t`작성`}</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...d.versions].reverse().map((v) => (
-                    <tr key={v.no}>
-                      <td className="mono">
-                        v{v.no}
-                        {v.signed && <span className="tag ok">{t`체결본`}</span>}
-                        {!v.signed && v.sent && <span className="tag">{t`발송`}</span>}
-                      </td>
-                      <td>{v.note ?? <span className="muted">-</span>}</td>
-                      <td className="muted">
-                        {v.createdBy ?? '-'} · {when(v.createdAt)}
-                      </td>
-                      <td>
-                        <div className="row">
-                          {v.no !== d.version.no && (
-                            <button
-                              type="button"
-                              className="link"
-                              onClick={() => void go('contract_get', { contractId: d.id, versionNo: v.no })}
-                            >
-                              {t`보기`}
-                            </button>
-                          )}
-                          {v.no > 1 && (
-                            <button
-                              type="button"
-                              className="link"
-                              onClick={() =>
-                                void go('contract_diff', { contractId: d.id, from: v.no - 1, to: v.no })
-                              }
-                            >
-                              {t`이전과 비교`}
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-          <div className="section">
-            <h3>{t`서명`}</h3>
+          <Section title={t`버전`}>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t`버전`}</TableHead>
+                  <TableHead>{t`변경 내용`}</TableHead>
+                  <TableHead>{t`작성`}</TableHead>
+                  <TableHead />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {[...d.versions].reverse().map((v) => (
+                  <TableRow key={v.no}>
+                    <TableCell className="mono">
+                      v{v.no}
+                      {v.signed && <Badge tone="ok">{t`체결본`}</Badge>}
+                      {!v.signed && v.sent && <Tag>{t`발송`}</Tag>}
+                    </TableCell>
+                    <TableCell>{v.note ?? <span className="muted">-</span>}</TableCell>
+                    <TableCell className="muted">
+                      {v.createdBy ?? '-'} · {when(v.createdAt)}
+                    </TableCell>
+                    <TableCell>
+                      <div className="row">
+                        {v.no !== d.version.no && (
+                          <Button
+                            variant="link"
+                            className="h-auto p-0"
+                            onClick={() => void go('contract_get', { contractId: d.id, versionNo: v.no })}
+                          >
+                            {t`보기`}
+                          </Button>
+                        )}
+                        {v.no > 1 && (
+                          <Button
+                            variant="link"
+                            className="h-auto p-0"
+                            onClick={() =>
+                              void go('contract_diff', { contractId: d.id, from: v.no - 1, to: v.no })
+                            }
+                          >
+                            {t`이전과 비교`}
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Section>
+          <Section title={t`서명`}>
             {d.signatures.length === 0 ? (
               <p className="muted">
                 {t`아직 서명이 없습니다. 결재가 끝나면 발주사 서명이, 협력사가 포털에서 서명하면 협력사 서명이 남습니다.`}
@@ -713,46 +709,44 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
                 ))}
               </ul>
             )}
-          </div>
+          </Section>
           {(d.previous || d.successors.length > 0) && (
-            <div className="section">
-              <h3>{t`연결된 계약`}</h3>
+            <Section title={t`연결된 계약`}>
               <ul className="list">
                 {d.previous && (
                   <li>
                     <span className="muted">{t`이전`}</span>
-                    <button
-                      type="button"
-                      className="link"
+                    <Button
+                      variant="link"
+                      className="h-auto p-0"
                       onClick={() => void go('contract_get', { contractId: d.previous!.id })}
                     >
                       {d.previous.code} {d.previous.title}
-                    </button>
+                    </Button>
                     <span className="muted">{d.previous.statusLabel}</span>
                   </li>
                 )}
                 {d.successors.map((s) => (
                   <li key={s.id}>
                     <span className="muted">{s.relationLabel}</span>
-                    <button
-                      type="button"
-                      className="link"
+                    <Button
+                      variant="link"
+                      className="h-auto p-0"
                       onClick={() => void go('contract_get', { contractId: s.id })}
                     >
                       {s.code}
-                    </button>
+                    </Button>
                     <span className="muted">{s.statusLabel}</span>
                   </li>
                 ))}
               </ul>
-            </div>
+            </Section>
           )}
         </>
       )}
 
       {tab === 'comments' && (
-        <div className="section">
-          <h3>{t`의견`}</h3>
+        <Section title={t`의견`}>
           {d.comments.length === 0 ? (
             <p className="muted">{t`의견이 없습니다.`}</p>
           ) : (
@@ -772,24 +766,27 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
             </ul>
           )}
           {d.can.comment && (
-            <div className="confirm" style={{ marginTop: 10 }}>
+            <div className="bg-card grid gap-2 rounded-lg border p-3 shadow-xs">
               <strong>
                 {t`의견 남기기`}
                 {d.sentAt ? t` (협력사에게 메일과 포털로 전달됩니다)` : ''}
               </strong>
-              <select className="input" value={commentKey} onChange={(e) => setCommentKey(e.target.value)}>
+              <NativeSelect
+                className="w-auto [&>select]:h-8"
+                value={commentKey}
+                onChange={(e) => setCommentKey(e.target.value)}
+              >
                 <option value="">{t`계약 전체`}</option>
                 {d.version.clauses.map((c) => (
                   <option key={c.key} value={c.key}>
                     {t`제${c.no}조`} {c.title}
                   </option>
                 ))}
-              </select>
-              <textarea value={comment} onChange={(e) => setComment(e.target.value)} placeholder={t`의견`} />
+              </NativeSelect>
+              <Textarea value={comment} onChange={(e) => setComment(e.target.value)} placeholder={t`의견`} />
               <div className="row">
-                <button
-                  type="button"
-                  className="btn primary"
+                <Button
+                  size="sm"
                   disabled={busy || !comment.trim()}
                   onClick={async () => {
                     if (
@@ -807,11 +804,11 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
                   }}
                 >
                   {tx('action')`등록`}
-                </button>
+                </Button>
               </div>
             </div>
           )}
-        </div>
+        </Section>
       )}
     </>
   );
@@ -850,53 +847,52 @@ function DiffView({ data, view }: { data: Extract<ViewData, { kind: 'contract_di
             {t`추가 ${diff.summary.added} · 삭제 ${diff.summary.removed} · 변경 ${diff.summary.changed} · 이동 ${diff.summary.moved}`}
           </p>
         </div>
-        <button
-          type="button"
-          className="btn"
+        <Button
+          variant="outline"
+          size="sm"
           disabled={busy}
           onClick={() => void go('contract_get', { contractId: c.id })}
         >
           {t`계약으로`}
-        </button>
+        </Button>
       </div>
       {diff.header.length > 0 && (
-        <div className="section">
-          <h3>{t`계약 조건`}</h3>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>{t`항목`}</th>
-                  <th>v{data.from}</th>
-                  <th>v{data.to}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {diff.header.map((h) => (
-                  <tr key={h.field}>
-                    <td>{h.label}</td>
-                    <td className="diff-del-cell">{show(h.from)}</td>
-                    <td className="diff-add-cell">{show(h.to)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <Section title={t`계약 조건`}>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t`항목`}</TableHead>
+                <TableHead>v{data.from}</TableHead>
+                <TableHead>v{data.to}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {diff.header.map((h) => (
+                <TableRow key={h.field}>
+                  <TableCell>{h.label}</TableCell>
+                  <TableCell className="diff-del-cell">{show(h.from)}</TableCell>
+                  <TableCell className="diff-add-cell">{show(h.to)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Section>
       )}
-      {changed.length === 0 && diff.header.length === 0 && (
-        <div className="empty">{t`바뀐 내용이 없습니다.`}</div>
-      )}
+      {changed.length === 0 && diff.header.length === 0 && <Empty>{t`바뀐 내용이 없습니다.`}</Empty>}
       {changed.map((x) => (
-        <div key={x.key} className="section">
-          <h3 className="row">
-            <Badge tone={changeOf(x.change)!.tone}>{changeOf(x.change)!.label}</Badge>
-            <span>
-              {x.toNo ? t`제${x.toNo}조` : t`(v${data.from} 제${x.fromNo}조)`} {x.title}
-              {x.titleFrom ? ` ← ${x.titleFrom}` : ''}
-              {x.change === 'moved' ? t` (제${x.fromNo}조에서)` : ''}
+        <Section
+          key={x.key}
+          title={
+            <span className="flex flex-wrap items-center gap-2">
+              <Badge tone={changeOf(x.change)!.tone}>{changeOf(x.change)!.label}</Badge>
+              <span>
+                {x.toNo ? t`제${x.toNo}조` : t`(v${data.from} 제${x.fromNo}조)`} {x.title}
+                {x.titleFrom ? ` ← ${x.titleFrom}` : ''}
+                {x.change === 'moved' ? t` (제${x.fromNo}조에서)` : ''}
+              </span>
             </span>
-          </h3>
+          }
+        >
           {x.lines && (
             <div className="diff">
               {x.lines.map((l, i) => (
@@ -908,7 +904,7 @@ function DiffView({ data, view }: { data: Extract<ViewData, { kind: 'contract_di
               ))}
             </div>
           )}
-        </div>
+        </Section>
       ))}
     </>
   );
@@ -944,9 +940,9 @@ function ClausesView({ data, view }: { data: Extract<ViewData, { kind: 'contract
             {t`조항을 고쳐도 이미 만든 계약의 본문은 바뀌지 않습니다. 등록·수정은 대화로 요청하세요.`}
           </p>
         </div>
-        <button type="button" className="btn" disabled={busy} onClick={() => void go('contract_list', {})}>
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => void go('contract_list', {})}>
           {t`계약 목록`}
-        </button>
+        </Button>
       </div>
       <FilterBar>
         <MultiSelect
@@ -968,35 +964,33 @@ function ClausesView({ data, view }: { data: Extract<ViewData, { kind: 'contract
         />
       </FilterBar>
       {page.items.length === 0 ? (
-        <div className="empty">{t`조항이 없습니다.`}</div>
+        <Empty>{t`조항이 없습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`코드`}</th>
-                <th>{t`제목`}</th>
-                <th>{t`분류`}</th>
-                <th>{t`개정`}</th>
-                <th>{t`사용 템플릿`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.items.map((c) => (
-                <tr key={c.id} className="clickable" onClick={() => setSelectedId(c.id)}>
-                  <td className="mono nowrap">{c.code}</td>
-                  <td>
-                    <strong>{c.title}</strong> {c.mandatory && <span className="tag">{t`필수`}</span>}
-                    {!c.active && <span className="tag warn">{t`사용 중지`}</span>}
-                  </td>
-                  <td>{c.categoryLabel}</td>
-                  <td className="nowrap">rev{c.revision}</td>
-                  <td className="muted">{c.usedBy.join(', ') || t`템플릿 없음`}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`코드`}</TableHead>
+              <TableHead>{t`제목`}</TableHead>
+              <TableHead>{t`분류`}</TableHead>
+              <TableHead>{t`개정`}</TableHead>
+              <TableHead>{t`사용 템플릿`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {page.items.map((c) => (
+              <TableRow key={c.id} className="clickable" onClick={() => setSelectedId(c.id)}>
+                <TableCell className="mono nowrap">{c.code}</TableCell>
+                <TableCell>
+                  <strong>{c.title}</strong> {c.mandatory && <Tag>{t`필수`}</Tag>}
+                  {!c.active && <Badge tone="warn">{t`사용 중지`}</Badge>}
+                </TableCell>
+                <TableCell>{c.categoryLabel}</TableCell>
+                <TableCell className="nowrap">rev{c.revision}</TableCell>
+                <TableCell className="muted">{c.usedBy.join(', ') || t`템플릿 없음`}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Pager
         page={page.page}
@@ -1017,24 +1011,24 @@ function ClauseDetail({ c, onBack }: { c: ClauseRow; onBack: () => void }) {
         <div>
           <div className="row">
             <h1 className="title">{c.title}</h1>
-            <span className="tag">{c.categoryLabel}</span>
-            {c.mandatory && <span className="tag">{t`필수`}</span>}
-            {!c.active && <span className="tag warn">{t`사용 중지`}</span>}
+            <Tag>{c.categoryLabel}</Tag>
+            {c.mandatory && <Tag>{t`필수`}</Tag>}
+            {!c.active && <Badge tone="warn">{t`사용 중지`}</Badge>}
           </div>
           <p className="subtitle mono">
             {c.code} · rev{c.revision}
           </p>
         </div>
-        <button type="button" className="btn" onClick={onBack}>
+        <Button variant="outline" size="sm" onClick={onBack}>
           {t`목록`}
-        </button>
+        </Button>
       </div>
       <div className="grid">
         <Field label={t`사용 템플릿`}>{c.usedBy.join(', ') || t`템플릿 없음`}</Field>
       </div>
-      <div className="section doc">
+      <Section>
         <ClauseText text={c.body} />
-      </div>
+      </Section>
     </>
   );
 }
@@ -1049,48 +1043,42 @@ function TemplatesView({ templates, view }: { templates: Template[]; view: View 
           <h1 className="title">{t`계약 템플릿`}</h1>
           <p className="subtitle">{t`템플릿을 골라 “이 템플릿으로 B사와 계약 만들어줘”라고 요청하세요.`}</p>
         </div>
-        <button type="button" className="btn" disabled={busy} onClick={() => void go('contract_list', {})}>
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => void go('contract_list', {})}>
           {t`계약 목록`}
-        </button>
+        </Button>
       </div>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>{t`코드`}</th>
-              <th>{t`이름`}</th>
-              <th>{t`유형`}</th>
-              <th className="num">{t`조항`}</th>
-              <th>{t`기본 기간`}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {templates.map((tpl) => (
-              <tr
-                key={tpl.id}
-                className="clickable"
-                onClick={() => void go('contract_template_get', { templateId: tpl.id })}
-              >
-                <td className="mono">{tpl.code}</td>
-                <td>
-                  <strong>{tpl.name}</strong>
-                  {tpl.description && (
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      {tpl.description}
-                    </div>
-                  )}
-                </td>
-                <td>{tpl.kindLabel}</td>
-                <td className="num">{tpl.clauses.length}</td>
-                <td className="muted">
-                  {tpl.defaultTermMonths ? t`${tpl.defaultTermMonths}개월` : t`기간 없음`}
-                  {tpl.defaultAutoRenew ? t` · 자동 갱신` : ''}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t`코드`}</TableHead>
+            <TableHead>{t`이름`}</TableHead>
+            <TableHead>{t`유형`}</TableHead>
+            <TableHead className="num">{t`조항`}</TableHead>
+            <TableHead>{t`기본 기간`}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {templates.map((tpl) => (
+            <TableRow
+              key={tpl.id}
+              className="clickable"
+              onClick={() => void go('contract_template_get', { templateId: tpl.id })}
+            >
+              <TableCell className="mono">{tpl.code}</TableCell>
+              <TableCell>
+                <strong>{tpl.name}</strong>
+                {tpl.description && <div className="muted text-xs">{tpl.description}</div>}
+              </TableCell>
+              <TableCell>{tpl.kindLabel}</TableCell>
+              <TableCell className="num">{tpl.clauses.length}</TableCell>
+              <TableCell className="muted">
+                {tpl.defaultTermMonths ? t`${tpl.defaultTermMonths}개월` : t`기간 없음`}
+                {tpl.defaultAutoRenew ? t` · 자동 갱신` : ''}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     </>
   );
 }
@@ -1108,9 +1096,9 @@ function TemplateView({ t: tpl, view }: { t: Template; view: View }) {
             {tpl.defaultAutoRenew ? t` · 자동 갱신` : ''}
           </p>
         </div>
-        <BackToList go={go} busy={busy} tool="contract_template_list" className="btn" />
+        <BackToList go={go} busy={busy} tool="contract_template_list" />
       </div>
-      {tpl.description && <div className="notice info">{tpl.description}</div>}
+      {tpl.description && <Notice tone="info">{tpl.description}</Notice>}
       {Object.keys(tpl.variables).length > 0 && (
         <div className="grid">
           {Object.entries(tpl.variables).map(([k, v]) => (
@@ -1120,17 +1108,17 @@ function TemplateView({ t: tpl, view }: { t: Template; view: View }) {
           ))}
         </div>
       )}
-      <div className="section doc">
+      <Section>
         {tpl.clauses.map((c) => (
           <article key={c.code} className="clause">
             <h4>
               {t`제${c.no}조 (${c.title})`} <span className="muted mono clause-key">{c.code}</span>
-              {c.mandatory && <span className="tag">{t`필수`}</span>}
+              {c.mandatory && <Tag>{t`필수`}</Tag>}
             </h4>
             <div className="clause-text">{c.body}</div>
           </article>
         ))}
-      </div>
+      </Section>
     </>
   );
 }

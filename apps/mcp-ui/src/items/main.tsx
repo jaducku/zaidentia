@@ -3,10 +3,12 @@ import { ITEM_TYPE_LABELS, ITEM_TYPES, type ItemType } from '@zaidentia/shared/l
 import { type ReactNode, StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
-import { FilterBar, MultiSelect } from '../shared/filters.js';
+import { FilterBar, MultiSelect, SearchBox } from '../shared/filters.js';
 import { BackToList, rememberList } from '../shared/nav.js';
-import { Badge, Field, Loading, Pager } from '../shared/ui.js';
+import { Badge, Empty, Field, Loading, Notice, Pager, Section } from '../shared/ui.js';
 import '../shared/styles.css';
+import { Button } from '@/components/ui/button';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 interface ItemSummary {
   id: string;
@@ -48,8 +50,7 @@ function ItemDetail({ item, back }: { item: ItemSummary; back: ReactNode }) {
         </div>
         {back}
       </div>
-      <div className="section">
-        <h3>{t`품목 정보`}</h3>
+      <Section title={t`품목 정보`}>
         <div className="grid">
           <Field label={t`규격`}>{item.spec}</Field>
           <Field label={t`단위`}>{item.uom}</Field>
@@ -59,10 +60,9 @@ function ItemDetail({ item, back }: { item: ItemSummary; back: ReactNode }) {
           <Field label={t`제조사 품번`}>{item.makerPartNo}</Field>
           <Field label={t`상태`}>{item.status}</Field>
         </div>
-      </div>
+      </Section>
       {attrs.length > 0 && (
-        <div className="section">
-          <h3>{t`속성`}</h3>
+        <Section title={t`속성`}>
           <div className="grid">
             {attrs.map(([k, v]) => (
               <Field key={k} label={k}>
@@ -70,7 +70,7 @@ function ItemDetail({ item, back }: { item: ItemSummary; back: ReactNode }) {
               </Field>
             ))}
           </div>
-        </div>
+        </Section>
       )}
     </>
   );
@@ -85,11 +85,11 @@ function ItemsView() {
   if (connectError)
     return (
       <div className="app">
-        <div className="notice error">{t`호스트 연결 실패: ${connectError.message}`}</div>
+        <Notice tone="error">{t`호스트 연결 실패: ${connectError.message}`}</Notice>
       </div>
     );
   if (!isConnected || !data)
-    return <div className="app">{error ? <div className="notice error">{error}</div> : <Loading />}</div>;
+    return <div className="app">{error ? <Notice tone="error">{error}</Notice> : <Loading />}</div>;
 
   const go = async (tool: string, args: Record<string, unknown>) => {
     setBusy(true);
@@ -108,11 +108,7 @@ function ItemsView() {
   if (data.kind === 'item_detail')
     return (
       <main className="app">
-        {error && (
-          <div className="notice error" role="alert">
-            {error}
-          </div>
-        )}
+        {error && <Notice tone="error">{error}</Notice>}
         <ItemDetail item={data.item} back={<BackToList go={go} busy={busy} tool="item_search" args={{}} />} />
       </main>
     );
@@ -122,9 +118,9 @@ function ItemsView() {
         <ItemDetail
           item={selected}
           back={
-            <button type="button" className="btn ghost" onClick={() => setSelected(null)}>
+            <Button variant="ghost" size="sm" onClick={() => setSelected(null)}>
               {t`목록`}
-            </button>
+            </Button>
           }
         />
       </main>
@@ -147,11 +143,7 @@ function ItemsView() {
 
   return (
     <main className="app">
-      {error && (
-        <div className="notice error" role="alert">
-          {error}
-        </div>
-      )}
+      {error && <Notice tone="error">{error}</Notice>}
       <div className="header">
         <div>
           <h1 className="title">{t`품목`}</h1>
@@ -159,23 +151,13 @@ function ItemsView() {
         </div>
       </div>
       <FilterBar>
-        <form
-          className="row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void search({ query: q, itemType: types, page: 1 });
-          }}
-        >
-          <input
-            className="input search"
-            value={q}
-            placeholder={t`품목 검색`}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <button type="submit" className="btn" disabled={busy}>
-            {t`검색`}
-          </button>
-        </form>
+        <SearchBox
+          value={q}
+          onChange={setQuery}
+          onSearch={(v) => void search({ query: v, itemType: types, page: 1 })}
+          placeholder={t`품목 검색`}
+          busy={busy}
+        />
         <MultiSelect
           label={t`유형`}
           options={ITEM_TYPES.map((type) => ({ value: type, label: ITEM_TYPE_LABELS[type] }))}
@@ -185,40 +167,38 @@ function ItemsView() {
         />
       </FilterBar>
       {data.items.length === 0 ? (
-        <div className="empty">{t`조건에 맞는 품목이 없습니다.`}</div>
+        <Empty>{t`조건에 맞는 품목이 없습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`코드`}</th>
-                <th>{t`품목명`}</th>
-                <th>{t`규격`}</th>
-                <th>{t`유형`}</th>
-                <th>{t`단위`}</th>
-                <th>{t`품목군`}</th>
-                <th>{t`도면`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.items.map((i) => (
-                <tr key={i.id} className="clickable" onClick={() => setSelected(i)}>
-                  <td className="mono">{i.code}</td>
-                  <td>
-                    <strong>{i.name}</strong>
-                  </td>
-                  <td className="muted">{i.spec ?? '-'}</td>
-                  <td>
-                    <Badge tone="neutral">{i.itemTypeLabel}</Badge>
-                  </td>
-                  <td>{i.uom}</td>
-                  <td>{i.categoryName ?? <span className="muted">-</span>}</td>
-                  <td className="mono">{i.drawingNo ?? '-'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`코드`}</TableHead>
+              <TableHead>{t`품목명`}</TableHead>
+              <TableHead>{t`규격`}</TableHead>
+              <TableHead>{t`유형`}</TableHead>
+              <TableHead>{t`단위`}</TableHead>
+              <TableHead>{t`품목군`}</TableHead>
+              <TableHead>{t`도면`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.items.map((i) => (
+              <TableRow key={i.id} className="clickable" onClick={() => setSelected(i)}>
+                <TableCell className="mono">{i.code}</TableCell>
+                <TableCell>
+                  <strong>{i.name}</strong>
+                </TableCell>
+                <TableCell className="muted">{i.spec ?? '-'}</TableCell>
+                <TableCell>
+                  <Badge tone="neutral">{i.itemTypeLabel}</Badge>
+                </TableCell>
+                <TableCell>{i.uom}</TableCell>
+                <TableCell>{i.categoryName ?? <span className="muted">-</span>}</TableCell>
+                <TableCell className="mono">{i.drawingNo ?? '-'}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Pager
         page={data.page}

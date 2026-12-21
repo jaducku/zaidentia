@@ -5,8 +5,24 @@ import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
 import { FilterBar, MultiSelect } from '../shared/filters.js';
 import { BackToList, rememberList } from '../shared/nav.js';
-import { Badge, Field, fmtQty, Loading, Pager, ReasonConfirm } from '../shared/ui.js';
+import {
+  Badge,
+  Empty,
+  Field,
+  fmtQty,
+  Loading,
+  Notice,
+  Pager,
+  ReasonConfirm,
+  Section,
+  Tag,
+} from '../shared/ui.js';
 import '../shared/styles.css';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input, Textarea } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
 type RfxStatus = 'draft' | 'published' | 'closed' | 'opened' | 'awarding' | 'awarded' | 'cancelled';
@@ -228,14 +244,17 @@ const errText = (err: unknown) =>
 function RfxApp() {
   const view = useSrmView<ViewData>('rfx');
   const { data, error } = view;
-  if (!data) return error ? <div className="app notice error">{error}</div> : <Loading />;
+  if (!data)
+    return error ? (
+      <main className="app">
+        <Notice tone="error">{error}</Notice>
+      </main>
+    ) : (
+      <Loading />
+    );
   return (
     <main className="app">
-      {error && (
-        <div className="notice error" role="alert">
-          {error}
-        </div>
-      )}
+      {error && <Notice tone="error">{error}</Notice>}
       {data.kind === 'rfx_list' && <ListView data={data} view={view} />}
       {data.kind === 'rfx' && <DetailView d={data.rfx} view={view} />}
       {data.kind === 'rfx_compare' && <CompareView c={data.comparison} view={view} />}
@@ -298,44 +317,42 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'rfx_list' }
         />
       </FilterBar>
       {page.items.length === 0 ? (
-        <div className="empty">{t`RFx가 없습니다.`}</div>
+        <Empty>{t`RFx가 없습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`번호`}</th>
-                <th>{t`제목`}</th>
-                <th>{t`상태`}</th>
-                <th>{tx('field')`마감`}</th>
-                <th className="num">{t`응답`}</th>
-                <th>{t`담당`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.items.map((r) => (
-                <tr key={r.id} className="clickable" onClick={() => void go('rfx_get', { rfxId: r.id })}>
-                  <td className="mono">{r.code}</td>
-                  <td>
-                    <strong>{r.title}</strong>
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      {r.typeLabel} · {t`${r.lineCount}개 라인`}
-                      {r.currentRound > 1 ? t` · ${r.currentRound}차` : ''}
-                    </div>
-                  </td>
-                  <td>
-                    <Badge tone={STATUS_TONE[r.status]}>{r.statusLabel}</Badge>
-                  </td>
-                  <td className="muted">{when(r.dueAt)}</td>
-                  <td className="num">
-                    {r.respondedCount}/{r.supplierCount}
-                  </td>
-                  <td className="muted">{r.owner ?? '-'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`번호`}</TableHead>
+              <TableHead>{t`제목`}</TableHead>
+              <TableHead>{t`상태`}</TableHead>
+              <TableHead>{tx('field')`마감`}</TableHead>
+              <TableHead className="num">{t`응답`}</TableHead>
+              <TableHead>{t`담당`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {page.items.map((r) => (
+              <TableRow key={r.id} className="clickable" onClick={() => void go('rfx_get', { rfxId: r.id })}>
+                <TableCell className="mono">{r.code}</TableCell>
+                <TableCell>
+                  <strong>{r.title}</strong>
+                  <div className="muted text-xs">
+                    {r.typeLabel} · {t`${r.lineCount}개 라인`}
+                    {r.currentRound > 1 ? t` · ${r.currentRound}차` : ''}
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <Badge tone={STATUS_TONE[r.status]}>{r.statusLabel}</Badge>
+                </TableCell>
+                <TableCell className="muted">{when(r.dueAt)}</TableCell>
+                <TableCell className="num">
+                  {r.respondedCount}/{r.supplierCount}
+                </TableCell>
+                <TableCell className="muted">{r.owner ?? '-'}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Pager
         page={page.page}
@@ -390,16 +407,14 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
   const canCancel = d.can.write && !['awarded', 'cancelled', 'awarding'].includes(d.status);
   return (
     <>
-      {notice && <div className="notice success">{notice}</div>}
+      {notice && <Notice tone="success">{notice}</Notice>}
       <div className="header">
         <div>
           <div className="row">
             <h1 className="title">{d.title}</h1>
             <Badge tone={STATUS_TONE[d.status]}>{d.statusLabel}</Badge>
-            {d.sealed && <span className="tag">{t`밀봉`}</span>}
-            {d.costBreakdown !== 'none' && (
-              <span className="tag">{t`원가 내역 ${d.costBreakdownLabel}`}</span>
-            )}
+            {d.sealed && <Tag>{t`밀봉`}</Tag>}
+            {d.costBreakdown !== 'none' && <Tag>{t`원가 내역 ${d.costBreakdownLabel}`}</Tag>}
           </div>
           <p className="subtitle mono">
             {d.code} · {d.typeLabel}
@@ -408,54 +423,53 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
         </div>
         <div className="row">
           {d.status === 'draft' && d.can.write && (
-            <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('publish')}>
+            <Button size="sm" disabled={busy} onClick={() => setMode('publish')}>
               {tx('action')`발송`}
-            </button>
+            </Button>
           )}
           {d.canOpen && (
-            <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('open')}>
+            <Button size="sm" disabled={busy} onClick={() => setMode('open')}>
               {t`개찰`}
-            </button>
+            </Button>
           )}
           {(d.status === 'opened' ||
             d.status === 'awarding' ||
             d.status === 'awarded' ||
             (!d.sealed && d.status !== 'draft')) && (
-            <button
-              type="button"
-              className="btn"
+            <Button
+              variant="outline"
+              size="sm"
               disabled={busy}
               onClick={() =>
                 void act('rfx_compare', { rfxId: d.id }, '', t`사용자가 ${d.code} 견적 비교표를 열었습니다.`)
               }
             >
               {t`견적 비교`}
-            </button>
+            </Button>
           )}
           {(d.status === 'published' || d.status === 'closed') && d.can.write && (
-            <button type="button" className="btn" disabled={busy} onClick={() => setMode('extend')}>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setMode('extend')}>
               {t`마감 변경`}
-            </button>
+            </Button>
           )}
           {canCancel && (
-            <button type="button" className="btn danger" disabled={busy} onClick={() => setMode('cancel')}>
+            <Button variant="destructive" size="sm" disabled={busy} onClick={() => setMode('cancel')}>
               {tx('action')`취소`}
-            </button>
+            </Button>
           )}
           <BackToList go={go} busy={busy} tool="rfx_list" />
         </div>
       </div>
 
       {mode === 'publish' && (
-        <div className="confirm">
+        <div className="bg-card grid gap-2 rounded-lg border p-3 shadow-xs">
           <strong>{t`협력사 ${d.suppliers.length}곳에 발송합니다. 마감 ${when(d.dueAt)}`}</strong>
           <span className="muted">
             {t`발송하면 협력사에게 메일이 나가고 포털에서 요청을 볼 수 있습니다. 발송 후에는 라인을 바꿀 수 없습니다.`}
           </span>
           <div className="row">
-            <button
-              type="button"
-              className="btn primary"
+            <Button
+              size="sm"
               disabled={busy}
               onClick={() =>
                 act(
@@ -467,15 +481,15 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
               }
             >
               {t`발송 확정`}
-            </button>
-            <button type="button" className="btn" onClick={() => setMode('none')}>
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setMode('none')}>
               {t`닫기`}
-            </button>
+            </Button>
           </div>
         </div>
       )}
       {mode === 'open' && (
-        <div className="confirm">
+        <div className="bg-card grid gap-2 rounded-lg border p-3 shadow-xs">
           <strong>{t`${d.currentRound}차 견적을 개찰합니다.`}</strong>
           <span className="muted">
             {t`개찰하면 제출된 견적 금액이 담당자에게 공개되며 되돌릴 수 없습니다. 개찰 기록은 감사 로그에 남습니다.`}
@@ -484,9 +498,8 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
               : ''}
           </span>
           <div className="row">
-            <button
-              type="button"
-              className="btn primary"
+            <Button
+              size="sm"
               disabled={busy}
               onClick={() =>
                 act(
@@ -498,16 +511,16 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
               }
             >
               {t`개찰 확정`}
-            </button>
-            <button type="button" className="btn" onClick={() => setMode('none')}>
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setMode('none')}>
               {t`닫기`}
-            </button>
+            </Button>
           </div>
         </div>
       )}
       {mode === 'extend' && (
         <form
-          className="confirm"
+          className="bg-card grid gap-2 rounded-lg border p-3 shadow-xs"
           onSubmit={(e) => {
             e.preventDefault();
             void act(
@@ -519,14 +532,14 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
           }}
         >
           <strong>{t`마감 변경 (협력사에게 메일이 나갑니다)`}</strong>
-          <input
-            className="input"
+          <Input
+            className="h-8"
             type="datetime-local"
             value={due}
             onChange={(e) => setDue(e.target.value)}
             required
           />
-          <textarea
+          <Textarea
             value={extendReason}
             onChange={(e) => setExtendReason(e.target.value)}
             placeholder={t`사유 (2자 이상)`}
@@ -534,12 +547,12 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
             minLength={2}
           />
           <div className="row">
-            <button type="submit" className="btn primary" disabled={busy || extendReason.trim().length < 2}>
+            <Button size="sm" type="submit" disabled={busy || extendReason.trim().length < 2}>
               {tx('action')`변경`}
-            </button>
-            <button type="button" className="btn" onClick={() => setMode('none')}>
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setMode('none')}>
               {t`닫기`}
-            </button>
+            </Button>
           </div>
         </form>
       )}
@@ -573,110 +586,101 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
           </Field>
         )}
       </div>
-      {d.description && <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{d.description}</p>}
+      {d.description && <p className="m-0 whitespace-pre-wrap">{d.description}</p>}
       {d.approval && (
-        <div className="notice info">
+        <Notice tone="info">
           {t`낙찰 결재 ${d.approval.code}: ${d.approval.statusLabel}`}
           {d.approval.status === 'pending' && t` — 결재함(approval_list)에서 진행 상황을 볼 수 있습니다.`}
-        </div>
+        </Notice>
       )}
       {d.sealedNow && d.status !== 'draft' && (
-        <div className="notice info">{t`밀봉 견적: 개찰 전에는 제출 여부만 보이고 금액은 보이지 않습니다.`}</div>
+        <Notice tone="info">{t`밀봉 견적: 개찰 전에는 제출 여부만 보이고 금액은 보이지 않습니다.`}</Notice>
       )}
 
-      <div className="section">
-        <h3>{t`라인`}</h3>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`라인`}</th>
-                <th>{t`품목`}</th>
-                <th className="num">{t`수량`}</th>
-                <th>{t`납기`}</th>
-                <th className="num">{t`목표 단가(내부)`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.lines.map((l) => (
-                <tr key={l.id}>
-                  <td className="mono">{l.lineNo}</td>
-                  <td>
-                    <strong>{l.item.name}</strong>
-                    <div className="mono">
-                      {[l.item.code, l.item.spec, l.note].filter(Boolean).join(' · ')}
-                    </div>
-                  </td>
-                  <td className="num">
-                    {fmtQty(l.qty)} {l.uom}
-                  </td>
-                  <td className="muted">{l.needBy ?? '-'}</td>
-                  <td className="num">{money(l.targetPrice)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Section title={t`라인`}>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`라인`}</TableHead>
+              <TableHead>{t`품목`}</TableHead>
+              <TableHead className="num">{t`수량`}</TableHead>
+              <TableHead>{t`납기`}</TableHead>
+              <TableHead className="num">{t`목표 단가(내부)`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {d.lines.map((l) => (
+              <TableRow key={l.id}>
+                <TableCell className="mono">{l.lineNo}</TableCell>
+                <TableCell>
+                  <strong>{l.item.name}</strong>
+                  <div className="mono">{[l.item.code, l.item.spec, l.note].filter(Boolean).join(' · ')}</div>
+                </TableCell>
+                <TableCell className="num">
+                  {fmtQty(l.qty)} {l.uom}
+                </TableCell>
+                <TableCell className="muted">{l.needBy ?? '-'}</TableCell>
+                <TableCell className="num">{money(l.targetPrice)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Section>
 
-      <div className="section">
-        <h3>{t`협력사`}</h3>
+      <Section title={t`협력사`}>
         {d.suppliers.length === 0 ? (
           <div className="muted">{t`초대한 협력사가 없습니다. 대화로 “AVL 협력사 초대해줘”라고 요청하세요.`}</div>
         ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>{t`협력사`}</th>
-                  <th>{t`응답`}</th>
-                  <th>{t`견적`}</th>
-                  <th className="num">{t`합계`}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.suppliers.map((s) => (
-                  <tr key={s.supplier.id}>
-                    <td>
-                      <strong>{s.supplier.name}</strong>
-                      <div className="mono">
-                        {s.supplier.code}
-                        {s.source === 'avl' ? ' · AVL' : ''}
-                        {!s.inCurrentRound && d.currentRound > 1 ? t` · ${s.activeRound}차까지 참여` : ''}
-                      </div>
-                    </td>
-                    <td>
-                      <Badge tone={SUP_TONE[s.status]}>{s.statusLabel}</Badge>
-                      {s.declineReason && (
-                        <div className="muted" style={{ fontSize: 12 }}>
-                          {s.declineReason}
-                        </div>
-                      )}
-                    </td>
-                    <td className="muted">
-                      {s.quote
-                        ? t`${s.quote.round}차 · ${when(s.quote.submittedAt)}${s.quote.revision > 1 ? t` (수정 ${s.quote.revision - 1}회)` : ''}`
-                        : '-'}
-                    </td>
-                    <td className="num">
-                      {s.quote ? (s.quote.totalAmount === null ? t`밀봉` : money(s.quote.totalAmount)) : '-'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t`협력사`}</TableHead>
+                <TableHead>{t`응답`}</TableHead>
+                <TableHead>{t`견적`}</TableHead>
+                <TableHead className="num">{t`합계`}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {d.suppliers.map((s) => (
+                <TableRow key={s.supplier.id}>
+                  <TableCell>
+                    <strong>{s.supplier.name}</strong>
+                    <div className="mono">
+                      {s.supplier.code}
+                      {s.source === 'avl' ? ' · AVL' : ''}
+                      {!s.inCurrentRound && d.currentRound > 1 ? t` · ${s.activeRound}차까지 참여` : ''}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <Badge tone={SUP_TONE[s.status]}>{s.statusLabel}</Badge>
+                    {s.declineReason && <div className="muted text-xs">{s.declineReason}</div>}
+                  </TableCell>
+                  <TableCell className="muted">
+                    {s.quote
+                      ? t`${s.quote.round}차 · ${when(s.quote.submittedAt)}${s.quote.revision > 1 ? t` (수정 ${s.quote.revision - 1}회)` : ''}`
+                      : '-'}
+                  </TableCell>
+                  <TableCell className="num">
+                    {s.quote ? (s.quote.totalAmount === null ? t`밀봉` : money(s.quote.totalAmount)) : '-'}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         )}
-      </div>
+      </Section>
 
       <QnA d={d} view={view} onChanged={(msg) => setNotice(msg)} />
 
       {d.awards.length > 0 && (
-        <div className="section">
-          <h3>
-            {t`낙찰`}
-            {d.status === 'awarding' ? t` (결재 대기)` : ''}
-          </h3>
+        <Section
+          title={
+            <>
+              {t`낙찰`}
+              {d.status === 'awarding' ? t` (결재 대기)` : ''}
+            </>
+          }
+        >
           <ul className="list">
             {d.awards.map((a) => (
               <li key={`${a.lineNo}-${a.supplier.name}`}>
@@ -689,11 +693,10 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
               </li>
             ))}
           </ul>
-        </div>
+        </Section>
       )}
       {d.rounds.length > 1 && (
-        <div className="section">
-          <h3>{t`차수`}</h3>
+        <Section title={t`차수`}>
           <ul className="list">
             {d.rounds.map((r) => (
               <li key={r.round}>
@@ -706,7 +709,7 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
               </li>
             ))}
           </ul>
-        </div>
+        </Section>
       )}
     </>
   );
@@ -747,81 +750,84 @@ function QnA({ d, view, onChanged }: { d: Detail; view: View; onChanged: (msg: s
   }
   const form = (questionId: string | null) => (
     <form
-      className="confirm"
+      className="bg-card grid gap-2 rounded-lg border p-3 shadow-xs"
       onSubmit={(e) => {
         e.preventDefault();
         void send(questionId);
       }}
     >
-      <textarea
+      <Textarea
         value={body}
         onChange={(e) => setBody(e.target.value)}
         placeholder={questionId ? t`답변` : t`모든 초대 협력사에게 보낼 공지`}
         required
       />
       {questionId && (
-        <label className="row" style={{ gap: 6 }}>
-          <input type="checkbox" checked={isPublic} onChange={(e) => setPublic(e.target.checked)} />
+        <Label className="font-normal">
+          <Checkbox checked={isPublic} onCheckedChange={(c) => setPublic(c === true)} />
           {t`모든 초대 협력사에게 공개 (질문한 회사는 밝혀지지 않음)`}
-        </label>
+        </Label>
       )}
       <div className="row">
-        <button type="submit" className="btn primary" disabled={busy || !body.trim()}>
+        <Button size="sm" type="submit" disabled={busy || !body.trim()}>
           {t`보내기`}
-        </button>
-        <button type="button" className="btn" onClick={() => setReplyTo(null)}>
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => setReplyTo(null)}>
           {t`닫기`}
-        </button>
+        </Button>
       </div>
     </form>
   );
   return (
-    <div className="section">
-      <div className="row">
-        <h3 style={{ margin: 0 }}>
+    <Section
+      title={
+        <>
           {t`질의응답`}
           {d.unansweredQuestions > 0 ? t` · 미답변 ${d.unansweredQuestions}건` : ''}
-        </h3>
-        <span className="spacer" />
-        {d.can.write && replyTo === null && (
-          <button type="button" className="btn" onClick={() => setReplyTo('')}>
+        </>
+      }
+      actions={
+        d.can.write &&
+        replyTo === null && (
+          <Button variant="outline" size="sm" onClick={() => setReplyTo('')}>
             {t`공지 보내기`}
-          </button>
-        )}
-      </div>
+          </Button>
+        )
+      }
+    >
       {replyTo === '' && form(null)}
       {questions.length === 0 ? (
         <div className="muted">{t`질의응답이 없습니다.`}</div>
       ) : (
-        <ul className="list" style={{ marginTop: 8 }}>
+        <ul className="list">
           {questions.map((q) => (
-            <li key={q.id} style={{ display: 'block' }}>
-              <div className="muted" style={{ fontSize: 12 }}>
+            <li key={q.id} className="block">
+              <div className="muted text-xs">
                 {q.authorType === 'buyer' ? t`공지 · ${q.authorName ?? ''}` : q.supplier?.name} ·{' '}
                 {when(q.createdAt)}
                 {!q.answered && <Badge tone="warn">{t`미답변`}</Badge>}
               </div>
-              <div style={{ whiteSpace: 'pre-wrap' }}>{q.body}</div>
+              <div className="whitespace-pre-wrap">{q.body}</div>
               {replies(q.id).map((r) => (
                 <div key={r.id} className="reply">
-                  <div className="muted" style={{ fontSize: 12 }}>
+                  <div className="muted text-xs">
                     {r.isPublic ? t`답변 (공개)` : t`답변 (질문 협력사에게만)`} · {r.authorName} ·{' '}
                     {when(r.createdAt)}
                   </div>
-                  <div style={{ whiteSpace: 'pre-wrap' }}>{r.body}</div>
+                  <div className="whitespace-pre-wrap">{r.body}</div>
                 </div>
               ))}
               {q.authorType === 'supplier' && !q.answered && d.can.write && replyTo !== q.id && (
-                <button type="button" className="btn ghost" onClick={() => setReplyTo(q.id)}>
+                <Button variant="ghost" size="sm" onClick={() => setReplyTo(q.id)}>
                   {t`답변하기`}
-                </button>
+                </Button>
               )}
               {replyTo === q.id && form(q.id)}
             </li>
           ))}
         </ul>
       )}
-    </div>
+    </Section>
   );
 }
 
@@ -926,9 +932,9 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
             {t`순위는 총소유비용(단가×max(수량, MOQ)+일회성 비용) 기준`}
           </p>
         </div>
-        <button
-          type="button"
-          className="btn"
+        <Button
+          variant="outline"
+          size="sm"
           disabled={busy}
           onClick={async () => {
             try {
@@ -939,148 +945,137 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
           }}
         >
           {t`RFx 상세`}
-        </button>
+        </Button>
       </div>
 
-      <div className="table-wrap">
-        <table className="matrix">
-          <thead>
-            <tr>
-              <th>{t`라인 / 품목`}</th>
-              {c.suppliers.map((s) => (
-                <th key={s.supplierId} className="num">
-                  {s.name}
-                  <div className="muted" style={{ fontWeight: 400 }}>
-                    {t`${s.round}차`} · {t`${s.linesBid}/${c.lines.length}라인`}
-                  </div>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {c.lines.map((l) => (
-              <tr key={l.lineId}>
-                <td>
-                  <strong>
-                    {l.lineNo} {l.item.name}
-                  </strong>
-                  <div className="mono">
-                    {l.item.code} · {fmtQty(l.qty)} {l.uom}
-                  </div>
-                  <div className="muted" style={{ fontSize: 12 }}>
-                    {t`목표 ${money(l.targetPrice)}`} · {t`현재 단가 ${money(l.currentPrice?.unitPrice)}`}
-                    {l.shouldCost !== null && t` · 적정 원가 ${money(l.shouldCost)}`}
-                  </div>
-                  {(l.shouldCost !== null || l.cells.some((x) => x.hasCostBreakdown)) && (
-                    <button
-                      type="button"
-                      className="link"
-                      disabled={busy}
-                      onClick={async () => {
-                        try {
-                          view.setData(
-                            await view.call<ViewData>('rfx_cost', { rfxId: c.rfx.id, lineId: l.lineId }),
-                          );
-                          view.setError(null);
-                        } catch (err) {
-                          view.setError(errText(err));
-                        }
-                      }}
-                    >
-                      {t`원가 분석`}
-                    </button>
-                  )}
-                </td>
-                {c.suppliers.map((s) => {
-                  const x = l.cells.find((cell) => cell.supplierId === s.supplierId);
-                  const chosen = pick[l.lineId]?.[s.supplierId];
-                  if (!x || x.unitPrice === null) {
-                    return (
-                      <td key={s.supplierId} className="num muted">
-                        {x?.noBid ? t`미응찰` : '-'}
-                      </td>
-                    );
-                  }
-                  return (
-                    <td
-                      key={s.supplierId}
-                      className={`num${x.rank === 1 ? ' best' : ''}${chosen !== undefined ? ' picked' : ''}`}
-                    >
-                      <div>
-                        <strong>{money(x.unitPrice)}</strong>
-                        {x.rank !== null && <span className="rank">#{x.rank}</span>}
-                      </div>
-                      <div className="muted" style={{ fontSize: 12 }}>
-                        TCO {money(x.tco)}
-                        {x.vsTargetPct !== null &&
-                          t` · 목표 ${x.vsTargetPct > 0 ? '+' : ''}${x.vsTargetPct}%`}
-                        {x.vsShouldCostPct !== null &&
-                          t` · 적정원가 ${x.vsShouldCostPct > 0 ? '+' : ''}${x.vsShouldCostPct}%`}
-                        {x.hasCostBreakdown && t` · 원가내역`}
-                      </div>
-                      <div className="muted" style={{ fontSize: 12 }}>
-                        {[
-                          x.leadTimeDays !== null ? t`${x.leadTimeDays}일` : null,
-                          x.moq ? `MOQ ${fmtQty(x.moq)}` : null,
-                          x.toolingCost ? t`일회성 ${money(x.toolingCost)}` : null,
-                          x.prevRoundPrice !== null ? t`직전 ${money(x.prevRoundPrice)}` : null,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </div>
-                      {x.remark && <div style={{ fontSize: 12 }}>{x.remark}</div>}
-                      {canAct && c.rfx.rfxType !== 'rfi' && (
-                        <div className="row" style={{ justifyContent: 'flex-end', gap: 4, marginTop: 4 }}>
-                          {chosen !== undefined && (
-                            <input
-                              className="input"
-                              style={{ width: 90, textAlign: 'right' }}
-                              aria-label={t`${s.name} 낙찰 수량`}
-                              value={chosen}
-                              onChange={(e) => setQty(l.lineId, s.supplierId, e.target.value)}
-                            />
-                          )}
-                          <button
-                            type="button"
-                            className={`btn${chosen !== undefined ? ' primary' : ''}`}
-                            onClick={() => toggle(l.lineId, s.supplierId, l.qty)}
-                          >
-                            {chosen !== undefined ? t`선택됨` : tx('action')`선택`}
-                          </button>
-                        </div>
-                      )}
-                    </td>
-                  );
-                })}
-              </tr>
+      <Table className="matrix">
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t`라인 / 품목`}</TableHead>
+            {c.suppliers.map((s) => (
+              <TableHead key={s.supplierId} className="num">
+                {s.name}
+                <div className="muted font-normal">
+                  {t`${s.round}차`} · {t`${s.linesBid}/${c.lines.length}라인`}
+                </div>
+              </TableHead>
             ))}
-            <tr>
-              <td>
-                <strong>{t`합계`}</strong>
-              </td>
-              {c.suppliers.map((s) => (
-                <td key={s.supplierId} className="num">
-                  <strong>{money(s.total)}</strong>
-                  <div className="muted" style={{ fontSize: 12 }}>
-                    TCO {money(s.tco)}
-                    {s.avgLeadTimeDays !== null ? t` · 평균 ${s.avgLeadTimeDays}일` : ''}
-                  </div>
-                  {s.paymentTerms && (
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      {s.paymentTerms}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {c.lines.map((l) => (
+            <TableRow key={l.lineId}>
+              <TableCell>
+                <strong>
+                  {l.lineNo} {l.item.name}
+                </strong>
+                <div className="mono">
+                  {l.item.code} · {fmtQty(l.qty)} {l.uom}
+                </div>
+                <div className="muted text-xs">
+                  {t`목표 ${money(l.targetPrice)}`} · {t`현재 단가 ${money(l.currentPrice?.unitPrice)}`}
+                  {l.shouldCost !== null && t` · 적정 원가 ${money(l.shouldCost)}`}
+                </div>
+                {(l.shouldCost !== null || l.cells.some((x) => x.hasCostBreakdown)) && (
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="h-auto p-0"
+                    disabled={busy}
+                    onClick={async () => {
+                      try {
+                        view.setData(
+                          await view.call<ViewData>('rfx_cost', { rfxId: c.rfx.id, lineId: l.lineId }),
+                        );
+                        view.setError(null);
+                      } catch (err) {
+                        view.setError(errText(err));
+                      }
+                    }}
+                  >
+                    {t`원가 분석`}
+                  </Button>
+                )}
+              </TableCell>
+              {c.suppliers.map((s) => {
+                const x = l.cells.find((cell) => cell.supplierId === s.supplierId);
+                const chosen = pick[l.lineId]?.[s.supplierId];
+                if (!x || x.unitPrice === null) {
+                  return (
+                    <TableCell key={s.supplierId} className="num muted">
+                      {x?.noBid ? t`미응찰` : '-'}
+                    </TableCell>
+                  );
+                }
+                return (
+                  <TableCell
+                    key={s.supplierId}
+                    className={`num${x.rank === 1 ? ' best' : ''}${chosen !== undefined ? ' picked' : ''}`}
+                  >
+                    <div>
+                      <strong>{money(x.unitPrice)}</strong>
+                      {x.rank !== null && <span className="rank">#{x.rank}</span>}
                     </div>
-                  )}
-                  {s.validUntil && (
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      {t`유효 ${s.validUntil}`}
+                    <div className="muted text-xs">
+                      TCO {money(x.tco)}
+                      {x.vsTargetPct !== null && t` · 목표 ${x.vsTargetPct > 0 ? '+' : ''}${x.vsTargetPct}%`}
+                      {x.vsShouldCostPct !== null &&
+                        t` · 적정원가 ${x.vsShouldCostPct > 0 ? '+' : ''}${x.vsShouldCostPct}%`}
+                      {x.hasCostBreakdown && t` · 원가내역`}
                     </div>
-                  )}
-                </td>
-              ))}
-            </tr>
-          </tbody>
-        </table>
-      </div>
+                    <div className="muted text-xs">
+                      {[
+                        x.leadTimeDays !== null ? t`${x.leadTimeDays}일` : null,
+                        x.moq ? `MOQ ${fmtQty(x.moq)}` : null,
+                        x.toolingCost ? t`일회성 ${money(x.toolingCost)}` : null,
+                        x.prevRoundPrice !== null ? t`직전 ${money(x.prevRoundPrice)}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </div>
+                    {x.remark && <div className="text-xs">{x.remark}</div>}
+                    {canAct && c.rfx.rfxType !== 'rfi' && (
+                      <div className="mt-1 flex flex-wrap items-center justify-end gap-1">
+                        {chosen !== undefined && (
+                          <Input
+                            className="h-8 w-[90px] text-right"
+                            aria-label={t`${s.name} 낙찰 수량`}
+                            value={chosen}
+                            onChange={(e) => setQty(l.lineId, s.supplierId, e.target.value)}
+                          />
+                        )}
+                        <Button
+                          variant={chosen !== undefined ? 'default' : 'outline'}
+                          size="sm"
+                          onClick={() => toggle(l.lineId, s.supplierId, l.qty)}
+                        >
+                          {chosen !== undefined ? t`선택됨` : tx('action')`선택`}
+                        </Button>
+                      </div>
+                    )}
+                  </TableCell>
+                );
+              })}
+            </TableRow>
+          ))}
+          <TableRow>
+            <TableCell>
+              <strong>{t`합계`}</strong>
+            </TableCell>
+            {c.suppliers.map((s) => (
+              <TableCell key={s.supplierId} className="num">
+                <strong>{money(s.total)}</strong>
+                <div className="muted text-xs">
+                  TCO {money(s.tco)}
+                  {s.avgLeadTimeDays !== null ? t` · 평균 ${s.avgLeadTimeDays}일` : ''}
+                </div>
+                {s.paymentTerms && <div className="muted text-xs">{s.paymentTerms}</div>}
+                {s.validUntil && <div className="muted text-xs">{t`유효 ${s.validUntil}`}</div>}
+              </TableCell>
+            ))}
+          </TableRow>
+        </TableBody>
+      </Table>
 
       <div className="row">
         <span className="muted">
@@ -1092,24 +1087,23 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
       </div>
 
       {canAct && c.rfx.rfxType !== 'rfi' && (
-        <div className="section">
-          <h3>{t`낙찰 상신`}</h3>
-          <div className="row" style={{ marginBottom: 8 }}>
-            <button type="button" className="btn" onClick={applyPerLine}>
+        <Section title={t`낙찰 상신`}>
+          <div className="row">
+            <Button variant="outline" size="sm" onClick={applyPerLine}>
               {t`라인별 최저 적용`}
-            </button>
+            </Button>
             {c.recommendation.singleSupplier && (
-              <button
-                type="button"
-                className="btn"
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => applySingle(c.recommendation.singleSupplier!.supplierId)}
               >
                 {t`${c.recommendation.singleSupplier.name} 일괄 적용`}
-              </button>
+              </Button>
             )}
-            <button type="button" className="btn ghost" onClick={() => setPick({})}>
+            <Button variant="ghost" size="sm" onClick={() => setPick({})}>
               {tx('action')`선택 해제`}
-            </button>
+            </Button>
           </div>
           {awards.length === 0 ? (
             <div className="muted">
@@ -1117,7 +1111,7 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
             </div>
           ) : (
             <form
-              className="confirm"
+              className="bg-card grid gap-2 rounded-lg border p-3 shadow-xs"
               onSubmit={(e) => {
                 e.preventDefault();
                 void propose();
@@ -1140,11 +1134,11 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
               </ul>
               <strong>{t`합계 ${money(total)} ${c.rfx.currency}`}</strong>
               {overLines.length > 0 && (
-                <div className="notice error">
+                <Notice tone="error">
                   {t`낙찰 수량이 요청 수량을 넘는 라인: ${overLines.map((l) => l.lineNo).join(', ')}`}
-                </div>
+                </Notice>
               )}
-              <textarea
+              <Textarea
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder={t`낙찰 사유 (결재 문서에 기록, 2자 이상)`}
@@ -1152,26 +1146,25 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
                 minLength={2}
               />
               <div className="row">
-                <button
+                <Button
+                  size="sm"
                   type="submit"
-                  className="btn primary"
                   disabled={busy || reason.trim().length < 2 || overLines.length > 0}
                 >
                   {t`결재 올리기`}
-                </button>
+                </Button>
               </div>
             </form>
           )}
-        </div>
+        </Section>
       )}
 
       {canAct && (
-        <div className="section">
-          <h3>{t`재견적 (다음 차수)`}</h3>
+        <Section title={t`재견적 (다음 차수)`}>
           {round === null ? (
-            <button
-              type="button"
-              className="btn"
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() =>
                 setRound({
                   ids: new Set(c.suppliers.map((s) => s.supplierId)),
@@ -1181,40 +1174,39 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
               }
             >
               {t`재견적 요청 작성`}
-            </button>
+            </Button>
           ) : (
             <form
-              className="confirm"
+              className="bg-card grid gap-2 rounded-lg border p-3 shadow-xs"
               onSubmit={(e) => {
                 e.preventDefault();
                 void newRound();
               }}
             >
-              <div className="row">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 {c.suppliers.map((s) => (
-                  <label key={s.supplierId} className="row" style={{ gap: 4 }}>
-                    <input
-                      type="checkbox"
+                  <Label key={s.supplierId} className="font-normal">
+                    <Checkbox
                       checked={round.ids.has(s.supplierId)}
-                      onChange={(e) => {
+                      onCheckedChange={(checked) => {
                         const ids = new Set(round.ids);
-                        if (e.target.checked) ids.add(s.supplierId);
+                        if (checked === true) ids.add(s.supplierId);
                         else ids.delete(s.supplierId);
                         setRound({ ...round, ids });
                       }}
                     />
                     {s.name}
-                  </label>
+                  </Label>
                 ))}
               </div>
-              <input
-                className="input"
+              <Input
+                className="h-8"
                 type="datetime-local"
                 value={round.due}
                 onChange={(e) => setRound({ ...round, due: e.target.value })}
                 required
               />
-              <textarea
+              <Textarea
                 value={round.message}
                 onChange={(e) => setRound({ ...round, message: e.target.value })}
                 placeholder={t`협력사에게 보낼 요청 사항 (예: 목표 단가 수준으로 재검토 부탁드립니다)`}
@@ -1222,27 +1214,27 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
                 minLength={2}
               />
               <div className="row">
-                <button
+                <Button
+                  size="sm"
                   type="submit"
-                  className="btn primary"
                   disabled={busy || round.ids.size === 0 || round.message.trim().length < 2}
                 >
                   {t`재견적 요청`}
-                </button>
-                <button type="button" className="btn" onClick={() => setRound(null)}>
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => setRound(null)}>
                   {t`닫기`}
-                </button>
+                </Button>
               </div>
             </form>
           )}
-        </div>
+        </Section>
       )}
       {!canAct && c.rfx.status !== 'awarded' && (
-        <div className="notice info">
+        <Notice tone="info">
           {c.rfx.status === 'awarding'
             ? t`낙찰 결재가 진행중입니다.`
             : t`개찰 완료 상태에서 낙찰·재견적을 할 수 있습니다.`}
-        </div>
+        </Notice>
       )}
     </>
   );
@@ -1279,9 +1271,9 @@ function CostView({ c, view }: { c: CostDetail; view: View }) {
             {t`단위당 ${c.rfx.currency}`}
           </p>
         </div>
-        <button type="button" className="btn" disabled={busy} onClick={() => void back()}>
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => void back()}>
           {t`견적 비교`}
-        </button>
+        </Button>
       </div>
       <p className="muted">
         {t`목표 ${money(c.line.targetPrice)}`} · {t`현재 단가 ${money(c.line.currentPrice?.unitPrice)}`}
@@ -1289,77 +1281,64 @@ function CostView({ c, view }: { c: CostDetail; view: View }) {
         {t`. 괄호 안은 적정 원가 대비 차이이며, 10% 넘게 높은 항목을 표시합니다.`}
       </p>
       {used.length === 0 ? (
-        <div className="empty">{t`원가 내역을 제출한 협력사가 없고 적정 원가도 등록되지 않았습니다.`}</div>
+        <Empty>{t`원가 내역을 제출한 협력사가 없고 적정 원가도 등록되지 않았습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table className="matrix">
-            <thead>
-              <tr>
-                <th>{t`원가 항목`}</th>
-                <th className="num">{t`적정 원가`}</th>
-                {c.suppliers.map((s) => (
-                  <th key={s.supplierId} className="num">
-                    {s.name}
-                    {s.rank !== null && <span className="rank">#{s.rank}</span>}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {used.map(([k, label]) => (
-                <tr key={k}>
-                  <td>{tr(label)}</td>
-                  <td className="num">{sc ? money(sc.totals[k] ?? 0) : '-'}</td>
-                  {c.suppliers.map((s) => {
-                    const d = s.categoryDiffPct[k];
-                    return (
-                      <td
-                        key={s.supplierId}
-                        className={`num${d !== null && d !== undefined && d > 10 ? ' over' : ''}`}
-                      >
-                        {s.breakdown ? money(s.breakdown.totals[k] ?? 0) : '-'}
-                        {d !== null && d !== undefined && (
-                          <div className="muted" style={{ fontSize: 12 }}>
-                            {pct(d)}
-                          </div>
-                        )}
-                      </td>
-                    );
-                  })}
-                </tr>
+        <Table className="matrix">
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`원가 항목`}</TableHead>
+              <TableHead className="num">{t`적정 원가`}</TableHead>
+              {c.suppliers.map((s) => (
+                <TableHead key={s.supplierId} className="num">
+                  {s.name}
+                  {s.rank !== null && <span className="rank">#{s.rank}</span>}
+                </TableHead>
               ))}
-              <tr>
-                <td>
-                  <strong>{t`단가`}</strong>
-                </td>
-                <td className="num">
-                  <strong>{sc ? money(sc.total) : '-'}</strong>
-                </td>
-                {c.suppliers.map((s) => (
-                  <td key={s.supplierId} className="num">
-                    <strong>{money(s.unitPrice)}</strong>
-                    {s.vsShouldCostPct !== null && (
-                      <div className="muted" style={{ fontSize: 12 }}>
-                        {pct(s.vsShouldCostPct)}
-                      </div>
-                    )}
-                    {!s.breakdown && (
-                      <div className="muted" style={{ fontSize: 12 }}>
-                        {t`내역 미제출`}
-                      </div>
-                    )}
-                  </td>
-                ))}
-              </tr>
-            </tbody>
-          </table>
-        </div>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {used.map(([k, label]) => (
+              <TableRow key={k}>
+                <TableCell>{tr(label)}</TableCell>
+                <TableCell className="num">{sc ? money(sc.totals[k] ?? 0) : '-'}</TableCell>
+                {c.suppliers.map((s) => {
+                  const d = s.categoryDiffPct[k];
+                  return (
+                    <TableCell
+                      key={s.supplierId}
+                      className={`num${d !== null && d !== undefined && d > 10 ? ' over' : ''}`}
+                    >
+                      {s.breakdown ? money(s.breakdown.totals[k] ?? 0) : '-'}
+                      {d !== null && d !== undefined && <div className="muted text-xs">{pct(d)}</div>}
+                    </TableCell>
+                  );
+                })}
+              </TableRow>
+            ))}
+            <TableRow>
+              <TableCell>
+                <strong>{t`단가`}</strong>
+              </TableCell>
+              <TableCell className="num">
+                <strong>{sc ? money(sc.total) : '-'}</strong>
+              </TableCell>
+              {c.suppliers.map((s) => (
+                <TableCell key={s.supplierId} className="num">
+                  <strong>{money(s.unitPrice)}</strong>
+                  {s.vsShouldCostPct !== null && (
+                    <div className="muted text-xs">{pct(s.vsShouldCostPct)}</div>
+                  )}
+                  {!s.breakdown && <div className="muted text-xs">{t`내역 미제출`}</div>}
+                </TableCell>
+              ))}
+            </TableRow>
+          </TableBody>
+        </Table>
       )}
       {sc?.basis && (
-        <div className="section">
-          <h3>{t`적정 원가 산정 근거`}</h3>
-          <p style={{ whiteSpace: 'pre-wrap' }}>{sc.basis}</p>
-        </div>
+        <Section title={t`적정 원가 산정 근거`}>
+          <p className="m-0 whitespace-pre-wrap">{sc.basis}</p>
+        </Section>
       )}
       {[
         ...(sc ? [{ key: 'should', name: t`적정 원가`, block: sc as CostBlock }] : []),
@@ -1367,9 +1346,13 @@ function CostView({ c, view }: { c: CostDetail; view: View }) {
           .filter((s) => s.breakdown)
           .map((s) => ({ key: s.supplierId, name: s.name, block: s.breakdown! })),
       ].map((b) => (
-        <details key={b.key} className="section">
-          <summary>{t`${b.name} 상세 내역 (${b.block.lines.length}행)`}</summary>
-          <CostLines lines={b.block.lines} />
+        <details key={b.key} className="bg-card text-card-foreground rounded-xl border px-4 py-3 shadow-xs">
+          <summary className="cursor-pointer text-sm font-semibold">
+            {t`${b.name} 상세 내역 (${b.block.lines.length}행)`}
+          </summary>
+          <div className="mt-3">
+            <CostLines lines={b.block.lines} />
+          </div>
         </details>
       ))}
     </>
@@ -1379,36 +1362,34 @@ function CostView({ c, view }: { c: CostDetail; view: View }) {
 function CostLines({ lines }: { lines: CostLine[] }) {
   const label = new Map(COST_CATEGORIES);
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>{t`항목`}</th>
-            <th>{t`내용`}</th>
-            <th className="num">{t`수량`}</th>
-            <th className="num">{t`단가`}</th>
-            <th className="num">{t`금액`}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((l, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: static rows
-            <tr key={i}>
-              <td>{tr(label.get(l.category))}</td>
-              <td>
-                {l.name}
-                {l.spec && <span className="muted"> · {l.spec}</span>}
-              </td>
-              <td className="num">
-                {l.qty !== null && l.qty !== undefined ? `${fmtQty(l.qty)} ${l.unit ?? ''}` : ''}
-              </td>
-              <td className="num">{money(l.unitCost)}</td>
-              <td className="num">{money(l.amount)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>{t`항목`}</TableHead>
+          <TableHead>{t`내용`}</TableHead>
+          <TableHead className="num">{t`수량`}</TableHead>
+          <TableHead className="num">{t`단가`}</TableHead>
+          <TableHead className="num">{t`금액`}</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {lines.map((l, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: static rows
+          <TableRow key={i}>
+            <TableCell>{tr(label.get(l.category))}</TableCell>
+            <TableCell>
+              {l.name}
+              {l.spec && <span className="muted"> · {l.spec}</span>}
+            </TableCell>
+            <TableCell className="num">
+              {l.qty !== null && l.qty !== undefined ? `${fmtQty(l.qty)} ${l.unit ?? ''}` : ''}
+            </TableCell>
+            <TableCell className="num">{money(l.unitCost)}</TableCell>
+            <TableCell className="num">{money(l.amount)}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }
 

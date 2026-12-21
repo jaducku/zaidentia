@@ -14,8 +14,25 @@ import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
 import { FilterBar, MultiSelect } from '../shared/filters.js';
 import { BackToList, rememberList } from '../shared/nav.js';
-import { Badge, Field, Loading, Pager, ReasonConfirm } from '../shared/ui.js';
+import {
+  Badge,
+  Empty,
+  Field,
+  Kpi,
+  Kpis,
+  Loading,
+  Notice,
+  Pager,
+  ReasonConfirm,
+  Section,
+  Tag,
+} from '../shared/ui.js';
 import '../shared/styles.css';
+import { Paperclip } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input, NativeSelect, Textarea } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
 interface Ref {
@@ -383,16 +400,19 @@ function RiskApp() {
   const view = useSrmView<ViewData>('risk');
   const { data, error } = view;
   const [notice, setNotice] = useState<string | null>(null);
-  if (!data) return error ? <div className="app notice error">{error}</div> : <Loading />;
+  if (!data)
+    return error ? (
+      <div className="app">
+        <Notice tone="error">{error}</Notice>
+      </div>
+    ) : (
+      <Loading />
+    );
   return (
     <NoticeContext.Provider value={setNotice}>
       <main className="app">
-        {error && (
-          <div className="notice error" role="alert">
-            {error}
-          </div>
-        )}
-        {notice && !error && <div className="notice success">{notice}</div>}
+        {error && <Notice tone="error">{error}</Notice>}
+        {notice && !error && <Notice tone="success">{notice}</Notice>}
         {data.kind === 'risk_dashboard' && <DashboardView d={data.dashboard} view={view} />}
         {data.kind === 'risk_list' && <RiskListView data={data} view={view} />}
         {data.kind === 'risk_supplier' && (
@@ -418,12 +438,12 @@ function RiskApp() {
         )}
         {data.kind === 'esg_minerals' && <MineralsView r={data.report} view={view} />}
         {data.kind === 'risk_file_link' && (
-          <div className="section">
+          <Section>
             <p>{data.fileName}</p>
-            <button type="button" className="btn primary" onClick={() => void view.openLink(data.url)}>
+            <Button size="sm" onClick={() => void view.openLink(data.url)}>
               {t`파일 열기 (5분간 유효)`}
-            </button>
-          </div>
+            </Button>
+          </Section>
         )}
       </main>
     </NoticeContext.Provider>
@@ -452,15 +472,9 @@ function Nav({
       {items
         .filter(([tool]) => tool !== active)
         .map(([tool, label, args]) => (
-          <button
-            key={tool}
-            type="button"
-            className="btn"
-            disabled={busy}
-            onClick={() => void go(tool, args)}
-          >
+          <Button variant="outline" size="sm" key={tool} disabled={busy} onClick={() => void go(tool, args)}>
             {label}
-          </button>
+          </Button>
         ))}
     </div>
   );
@@ -501,21 +515,21 @@ function CommentConfirm({
   const [comment, setComment] = useState('');
   return (
     <form
-      className="confirm"
+      className="bg-card grid gap-2 rounded-lg border p-3 shadow-xs"
       onSubmit={(e) => {
         e.preventDefault();
         void onConfirm(comment.trim());
       }}
     >
       <strong>{title}</strong>
-      <textarea value={comment} onChange={(e) => setComment(e.target.value)} placeholder={placeholder} />
+      <Textarea value={comment} onChange={(e) => setComment(e.target.value)} placeholder={placeholder} />
       <div className="row">
-        <button type="submit" className="btn primary" disabled={busy || comment.trim().length < 2}>
+        <Button size="sm" type="submit" disabled={busy || comment.trim().length < 2}>
           {label}
-        </button>
-        <button type="button" className="btn" onClick={onCancel}>
+        </Button>
+        <Button variant="outline" size="sm" onClick={onCancel}>
           {tx('verb')`취소`}
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -543,89 +557,78 @@ function DashboardView({ d, view }: { d: Dashboard; view: View }) {
         </div>
         <Nav go={go} busy={busy} active="risk_dashboard" />
       </div>
-      <div className="kpis">
+      <Kpis>
         {LEVELS.map((l) => (
-          <button
+          <Kpi
             key={l}
-            type="button"
-            className={`kpi ${LEVEL_TONE[l]}`}
+            label={LEVEL_LABEL[l]}
+            value={d.byLevel[l]}
+            tone={LEVEL_TONE[l]}
             disabled={busy}
             onClick={() => void go('risk_list', { levels: [l] })}
-          >
-            <span className="kpi-label">{LEVEL_LABEL[l]}</span>
-            <span className="kpi-value">{d.byLevel[l]}</span>
-          </button>
+          />
         ))}
-        <button
-          type="button"
-          className="kpi neutral"
+        <Kpi
+          label={t`진행중 이벤트`}
+          value={Object.values(d.openEvents).reduce((a, b) => a + (b ?? 0), 0)}
+          sub={events.join(' · ') || t`없음`}
           disabled={busy}
           onClick={() => void go('risk_event_list', { open: true })}
-        >
-          <span className="kpi-label">{t`진행중 이벤트`}</span>
-          <span className="kpi-value">{Object.values(d.openEvents).reduce((a, b) => a + (b ?? 0), 0)}</span>
-          <span className="kpi-sub">{events.join(' · ') || t`없음`}</span>
-        </button>
-        <button
-          type="button"
-          className="kpi neutral"
+        />
+        <Kpi
+          label={t`단일 공급원 품목`}
+          value={d.singleSource.items}
+          sub={t`고위험 공급원 ${d.singleSource.risky}개`}
           disabled={busy}
           onClick={() => void go('risk_single_source', {})}
-        >
-          <span className="kpi-label">{t`단일 공급원 품목`}</span>
-          <span className="kpi-value">{d.singleSource.items}</span>
-          <span className="kpi-sub">{t`고위험 공급원 ${d.singleSource.risky}개`}</span>
-        </button>
-      </div>
+        />
+      </Kpis>
 
-      <div className="section">
-        <h3>{t`리스크 상위 협력사`}</h3>
+      <Section title={t`리스크 상위 협력사`}>
         {d.top.length === 0 ? (
           <div className="muted">{t`계산된 협력사가 없습니다.`}</div>
         ) : (
           <RiskTable rows={d.top} busy={busy} go={go} />
         )}
-      </div>
+      </Section>
 
       {d.rising.length > 0 && (
-        <div className="section">
-          <h3>{t`최근 30일 등급 상승`}</h3>
+        <Section title={t`최근 30일 등급 상승`}>
           <ul className="list">
             {d.rising.map((r) => (
               <li key={r.supplier.id}>
-                <button
-                  type="button"
-                  className="link"
+                <Button
+                  variant="link"
+                  className="h-auto p-0"
                   disabled={busy}
                   onClick={() => void go('risk_get', { supplier: r.supplier.id })}
                 >
                   {r.supplier.name}
-                </button>
+                </Button>
                 {r.previousLevel && <Badge tone="neutral">{LEVEL_LABEL[r.previousLevel]}</Badge>}→
                 <LevelBadge level={r.level} score={r.score} />
                 <span className="muted">{r.topDrivers[0]}</span>
               </li>
             ))}
           </ul>
-        </div>
+        </Section>
       )}
 
       {d.recentEvents.length > 0 && (
-        <div className="section">
-          <h3>{t`진행중 리스크 이벤트`}</h3>
+        <Section title={t`진행중 리스크 이벤트`}>
           <ul className="list">
             {d.recentEvents.map((e) => (
               <li key={e.id}>
                 <Badge tone={SEV_TONE[e.severity]}>{e.severityLabel}</Badge>
                 <span className="mono">{e.code}</span>
-                <button
-                  type="button"
-                  className="link"
+                <Button
+                  variant="link"
+                  className="h-auto p-0"
                   disabled={busy}
                   onClick={() => void go('risk_get', { supplier: e.supplier.id })}
                 >
                   {e.supplier.name}
-                </button>
+                </Button>
                 <span>{e.title}</span>
                 <span className="muted">
                   {e.categoryLabel} · {e.occurredOn}
@@ -633,25 +636,24 @@ function DashboardView({ d, view }: { d: Dashboard; view: View }) {
               </li>
             ))}
           </ul>
-        </div>
+        </Section>
       )}
 
-      <div className="section">
-        <h3>{t`ESG 자가진단`}</h3>
+      <Section title={t`ESG 자가진단`}>
         {d.esg.openCampaigns.length === 0 ? (
           <div className="muted">{t`진행중인 캠페인이 없습니다. “협력사 ESG 자가진단 보내자”로 시작하세요.`}</div>
         ) : (
           <ul className="list">
             {d.esg.openCampaigns.map((c) => (
               <li key={c.id}>
-                <button
-                  type="button"
-                  className="link"
+                <Button
+                  variant="link"
+                  className="h-auto p-0"
                   disabled={busy}
                   onClick={() => void go('esg_campaign_get', { campaignId: c.id })}
                 >
                   {c.code} {c.name}
-                </button>
+                </Button>
                 <span className="meter">
                   <span style={{ width: `${c.total ? (c.submitted / c.total) * 100 : 0}%` }} />
                 </span>
@@ -663,11 +665,11 @@ function DashboardView({ d, view }: { d: Dashboard; view: View }) {
           </ul>
         )}
         {d.esg.averageScore !== null && (
-          <p className="muted" style={{ margin: '8px 0 0' }}>
+          <p className="muted m-0">
             {t`확정 협력사 ${d.esg.acceptedSuppliers}곳 평균 ${d.esg.averageScore}점`}
           </p>
         )}
-      </div>
+      </Section>
     </>
   );
 }
@@ -682,57 +684,55 @@ function RiskTable({
   go: (tool: string, a: Query) => unknown;
 }) {
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>{t`협력사`}</th>
-            <th>{t`리스크`}</th>
-            {DIMS.map((d) => (
-              <th key={d} className="num">
-                {rows[0]?.dimensions[d].label ?? d}
-              </th>
-            ))}
-            <th>{t`주요 요인`}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr
-              key={r.supplier.id}
-              className={`clickable${busy ? ' busy' : ''}`}
-              onClick={() => void go('risk_get', { supplier: r.supplier.id })}
-            >
-              <td>
-                {r.supplier.name}
-                <div className="muted mono" style={{ fontSize: 12 }}>
-                  {r.supplier.code}
-                  {r.supplier.grade ? t` · 등급 ${r.supplier.grade}` : ''}
-                  {r.supplier.status === 'suspended' ? t` · 거래정지` : ''}
-                </div>
-              </td>
-              <td className="nowrap">
-                <LevelBadge level={r.level} />
-                <div>
-                  <Meter score={r.score} /> <span className="mono">{num(r.score, 1)}</span>
-                </div>
-              </td>
-              {DIMS.map((d) => (
-                <td key={d} className={`num ${r.dimensions[d].score === null ? 'muted' : ''}`}>
-                  {r.dimensions[d].score === null ? '-' : num(r.dimensions[d].score, 0)}
-                </td>
-              ))}
-              <td className="muted" style={{ fontSize: 12 }}>
-                {r.topDrivers.slice(0, 2).map((driver) => (
-                  <div key={driver}>{driver}</div>
-                ))}
-                {r.openEvents > 0 && <Badge tone="bad">{t`이벤트 ${r.openEvents}`}</Badge>}
-              </td>
-            </tr>
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>{t`협력사`}</TableHead>
+          <TableHead>{t`리스크`}</TableHead>
+          {DIMS.map((d) => (
+            <TableHead key={d} className="num">
+              {rows[0]?.dimensions[d].label ?? d}
+            </TableHead>
           ))}
-        </tbody>
-      </table>
-    </div>
+          <TableHead>{t`주요 요인`}</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((r) => (
+          <TableRow
+            key={r.supplier.id}
+            className={`clickable${busy ? ' busy' : ''}`}
+            onClick={() => void go('risk_get', { supplier: r.supplier.id })}
+          >
+            <TableCell>
+              {r.supplier.name}
+              <div className="muted mono text-xs">
+                {r.supplier.code}
+                {r.supplier.grade ? t` · 등급 ${r.supplier.grade}` : ''}
+                {r.supplier.status === 'suspended' ? t` · 거래정지` : ''}
+              </div>
+            </TableCell>
+            <TableCell className="nowrap">
+              <LevelBadge level={r.level} />
+              <div>
+                <Meter score={r.score} /> <span className="mono">{num(r.score, 1)}</span>
+              </div>
+            </TableCell>
+            {DIMS.map((d) => (
+              <TableCell key={d} className={`num ${r.dimensions[d].score === null ? 'muted' : ''}`}>
+                {r.dimensions[d].score === null ? '-' : num(r.dimensions[d].score, 0)}
+              </TableCell>
+            ))}
+            <TableCell className="muted text-xs">
+              {r.topDrivers.slice(0, 2).map((driver) => (
+                <div key={driver}>{driver}</div>
+              ))}
+              {r.openEvents > 0 && <Badge tone="bad">{t`이벤트 ${r.openEvents}`}</Badge>}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }
 
@@ -759,8 +759,8 @@ function RiskListView({ data, view }: { data: Extract<ViewData, { kind: 'risk_li
           onChange={(v) => void go('risk_list', { ...query, levels: v.length ? v : undefined, page: 1 })}
           disabled={busy}
         />
-        <select
-          className="input"
+        <NativeSelect
+          className="w-auto [&>select]:h-8"
           value={(query.dimension as string) ?? ''}
           disabled={busy}
           aria-label={t`정렬 기준`}
@@ -774,10 +774,10 @@ function RiskListView({ data, view }: { data: Extract<ViewData, { kind: 'risk_li
               {t`${page.items[0]?.dimensions[d].label ?? d} 순`}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </FilterBar>
       {page.items.length === 0 ? (
-        <div className="empty">{t`해당하는 협력사가 없습니다.`}</div>
+        <Empty>{t`해당하는 협력사가 없습니다.`}</Empty>
       ) : (
         <RiskTable rows={page.items} busy={busy} go={go} />
       )}
@@ -830,9 +830,9 @@ function SupplierView({ d, view }: { d: RiskDetail; view: View }) {
         </div>
         <div className="row">
           {d.can.write && (
-            <button type="button" className="btn" disabled={busy} onClick={() => void recompute()}>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => void recompute()}>
               {t`다시 계산`}
-            </button>
+            </Button>
           )}
           <BackToList go={go} busy={busy} tool="risk_list" />
         </div>
@@ -860,8 +860,7 @@ function SupplierView({ d, view }: { d: RiskDetail; view: View }) {
         </div>
       </div>
 
-      <div className="section">
-        <h3>{t`리스크 이벤트`}</h3>
+      <Section title={t`리스크 이벤트`}>
         {open.length === 0 && <div className="muted">{t`진행중인 이벤트가 없습니다.`}</div>}
         {open.map((e) => (
           <div key={e.id} className="event">
@@ -874,9 +873,9 @@ function SupplierView({ d, view }: { d: RiskDetail; view: View }) {
               </span>
               <span className="spacer" />
               {d.can.write && closing !== e.id && (
-                <button type="button" className="btn" disabled={busy} onClick={() => setClosing(e.id)}>
+                <Button variant="outline" size="sm" disabled={busy} onClick={() => setClosing(e.id)}>
                   {tx('verb')`종결`}
-                </button>
+                </Button>
               )}
             </div>
             <p className="event-body">{e.description}</p>
@@ -918,46 +917,43 @@ function SupplierView({ d, view }: { d: RiskDetail; view: View }) {
             </ul>
           </details>
         )}
-      </div>
+      </Section>
 
-      <div className="section">
-        <h3>{t`재무 (백만원)`}</h3>
+      <Section title={t`재무 (백만원)`}>
         {d.financials.length === 0 ? (
           <div className="muted">{t`재무 정보가 없습니다. “○○ 2025년 재무제표 등록해줘”로 입력하세요.`}</div>
         ) : (
           <FinancialTable rows={d.financials} />
         )}
-      </div>
+      </Section>
 
       {d.singleSourceItems.length > 0 && (
-        <div className="section">
-          <h3>{t`단일 공급원 품목 ${d.singleSourceItems.length}개`}</h3>
+        <Section title={t`단일 공급원 품목 ${d.singleSourceItems.length}개`}>
           <div className="tags">
             {d.singleSourceItems.map((s) => (
-              <span key={s.item.id} className="tag">
+              <Tag key={s.item.id}>
                 {s.item.code} {s.item.name}
-              </span>
+              </Tag>
             ))}
           </div>
-        </div>
+        </Section>
       )}
 
-      <div className="section">
-        <h3>{t`ESG 자가진단`}</h3>
+      <Section title={t`ESG 자가진단`}>
         {d.esg.length === 0 ? (
           <div className="muted">{t`요청한 자가진단이 없습니다.`}</div>
         ) : (
           <ul className="list">
             {d.esg.map((e) => (
               <li key={e.id}>
-                <button
-                  type="button"
-                  className="link"
+                <Button
+                  variant="link"
+                  className="h-auto p-0"
                   disabled={busy}
                   onClick={() => void go('esg_response_get', { responseId: e.id })}
                 >
                   {e.campaignCode}
-                </button>
+                </Button>
                 <Badge tone={RESP_TONE[e.status]}>{e.statusLabel}</Badge>
                 {e.score !== null && <span>{t`${num(e.score, 1)}점 · ${e.rating}등급`}</span>}
                 <span className="muted">{e.campaignName}</span>
@@ -966,7 +962,7 @@ function SupplierView({ d, view }: { d: RiskDetail; view: View }) {
           </ul>
         )}
         {d.minerals && (
-          <p className="muted" style={{ margin: '8px 0 0' }}>
+          <p className="muted m-0">
             {t`분쟁광물: ${d.minerals.metals.length ? t`광물 ${d.minerals.metals.length}종` : t`사용 안 함`} · 제련소 ${d.minerals.smelters}곳`}
             {d.minerals.byStatus.non_conformant
               ? t` · 미참여·부적합 ${d.minerals.byStatus.non_conformant}`
@@ -974,56 +970,54 @@ function SupplierView({ d, view }: { d: RiskDetail; view: View }) {
             {d.minerals.byStatus.unknown ? t` · 확인 불가 ${d.minerals.byStatus.unknown}` : ''}
           </p>
         )}
-      </div>
+      </Section>
     </>
   );
 }
 
 function FinancialTable({ rows }: { rows: Financial[] }) {
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>{t`연도`}</th>
-            <th className="num">{t`매출`}</th>
-            <th className="num">{t`영업이익`}</th>
-            <th className="num">{t`부채비율`}</th>
-            <th className="num">{t`유동비율`}</th>
-            <th className="num">{t`영업이익률`}</th>
-            <th>{t`신용등급`}</th>
-            <th>{t`출처`}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((f) => (
-            <tr key={f.id}>
-              <td>{f.fiscalYear}</td>
-              <td className="num">{num(f.revenue)}</td>
-              <td className={`num${(f.operatingProfit ?? 0) < 0 ? ' warn-text' : ''}`}>
-                {num(f.operatingProfit)}
-              </td>
-              <td className={`num${(f.ratios.debtRatio ?? 0) > 200 ? ' warn-text' : ''}`}>
-                {f.ratios.debtRatio === null ? '-' : `${num(f.ratios.debtRatio, 1)}%`}
-              </td>
-              <td
-                className={`num${f.ratios.currentRatio !== null && f.ratios.currentRatio < 100 ? ' warn-text' : ''}`}
-              >
-                {f.ratios.currentRatio === null ? '-' : `${num(f.ratios.currentRatio, 1)}%`}
-              </td>
-              <td className="num">
-                {f.ratios.operatingMargin === null ? '-' : `${num(f.ratios.operatingMargin, 1)}%`}
-              </td>
-              <td>
-                {f.creditRating ?? '-'}
-                {f.ratedBy ? <span className="muted"> ({f.ratedBy})</span> : null}
-              </td>
-              <td className="muted">{f.source ?? '-'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>{t`연도`}</TableHead>
+          <TableHead className="num">{t`매출`}</TableHead>
+          <TableHead className="num">{t`영업이익`}</TableHead>
+          <TableHead className="num">{t`부채비율`}</TableHead>
+          <TableHead className="num">{t`유동비율`}</TableHead>
+          <TableHead className="num">{t`영업이익률`}</TableHead>
+          <TableHead>{t`신용등급`}</TableHead>
+          <TableHead>{t`출처`}</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((f) => (
+          <TableRow key={f.id}>
+            <TableCell>{f.fiscalYear}</TableCell>
+            <TableCell className="num">{num(f.revenue)}</TableCell>
+            <TableCell className={`num${(f.operatingProfit ?? 0) < 0 ? ' warn-text' : ''}`}>
+              {num(f.operatingProfit)}
+            </TableCell>
+            <TableCell className={`num${(f.ratios.debtRatio ?? 0) > 200 ? ' warn-text' : ''}`}>
+              {f.ratios.debtRatio === null ? '-' : `${num(f.ratios.debtRatio, 1)}%`}
+            </TableCell>
+            <TableCell
+              className={`num${f.ratios.currentRatio !== null && f.ratios.currentRatio < 100 ? ' warn-text' : ''}`}
+            >
+              {f.ratios.currentRatio === null ? '-' : `${num(f.ratios.currentRatio, 1)}%`}
+            </TableCell>
+            <TableCell className="num">
+              {f.ratios.operatingMargin === null ? '-' : `${num(f.ratios.operatingMargin, 1)}%`}
+            </TableCell>
+            <TableCell>
+              {f.creditRating ?? '-'}
+              {f.ratedBy ? <span className="muted"> ({f.ratedBy})</span> : null}
+            </TableCell>
+            <TableCell className="muted">{f.source ?? '-'}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }
 
@@ -1046,29 +1040,28 @@ function FinancialsView({
               : t`리스크 미계산`}
           </p>
         </div>
-        <button
-          type="button"
-          className="btn"
+        <Button
+          variant="outline"
+          size="sm"
           disabled={busy}
           onClick={() => void go('risk_get', { supplier: data.supplier.id })}
         >
           {t`리스크 보기`}
-        </button>
+        </Button>
       </div>
       {data.financials.length ? (
         <FinancialTable rows={data.financials} />
       ) : (
-        <div className="empty">{t`재무 정보가 없습니다.`}</div>
+        <Empty>{t`재무 정보가 없습니다.`}</Empty>
       )}
       {data.risk && data.risk.dimensions.financial.drivers.length > 0 && (
-        <div className="section">
-          <h3>{t`재무 리스크 근거`}</h3>
+        <Section title={t`재무 리스크 근거`}>
           <ul className="list">
             {data.risk.dimensions.financial.drivers.map((driver) => (
               <li key={driver}>{driver}</li>
             ))}
           </ul>
-        </div>
+        </Section>
       )}
     </>
   );
@@ -1078,17 +1071,12 @@ function RecomputedView({ recomputed, changed, view }: { recomputed: number; cha
   const { busy, go } = useRunner(view);
   return (
     <>
-      <div className="notice success">
+      <Notice tone="success">
         {t`협력사 ${recomputed}곳을 다시 계산했습니다 (등급 변동 ${changed}곳).`}
-      </div>
-      <button
-        type="button"
-        className="btn primary"
-        disabled={busy}
-        onClick={() => void go('risk_dashboard', {})}
-      >
+      </Notice>
+      <Button size="sm" disabled={busy} onClick={() => void go('risk_dashboard', {})}>
         {t`현황 보기`}
-      </button>
+      </Button>
     </>
   );
 }
@@ -1135,50 +1123,48 @@ function EventListView({ data, view }: { data: Extract<ViewData, { kind: 'risk_e
         />
       </FilterBar>
       {page.items.length === 0 ? (
-        <div className="empty">{t`해당하는 이벤트가 없습니다.`}</div>
+        <Empty>{t`해당하는 이벤트가 없습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`번호`}</th>
-                <th>{t`내용`}</th>
-                <th>{t`심각도`}</th>
-                <th>{t`상태`}</th>
-                <th>{t`협력사`}</th>
-                <th>{t`발생일`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.items.map((e) => (
-                <tr
-                  key={e.id}
-                  className="clickable"
-                  tabIndex={0}
-                  onClick={() => openEvent(e)}
-                  onKeyDown={(ev) => ev.key === 'Enter' && openEvent(e)}
-                >
-                  <td className="mono nowrap">{e.code}</td>
-                  <td>
-                    {e.title}
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      {e.categoryLabel}
-                      {e.mitigation ? t` · 대응: ${e.mitigation}` : ''}
-                    </div>
-                  </td>
-                  <td>
-                    <Badge tone={SEV_TONE[e.severity]}>{e.severityLabel}</Badge>
-                  </td>
-                  <td>
-                    <Badge tone={EVENT_TONE[e.status]}>{e.statusLabel}</Badge>
-                  </td>
-                  <td>{e.supplier.name}</td>
-                  <td className="nowrap">{e.occurredOn}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`번호`}</TableHead>
+              <TableHead>{t`내용`}</TableHead>
+              <TableHead>{t`심각도`}</TableHead>
+              <TableHead>{t`상태`}</TableHead>
+              <TableHead>{t`협력사`}</TableHead>
+              <TableHead>{t`발생일`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {page.items.map((e) => (
+              <TableRow
+                key={e.id}
+                className="clickable"
+                tabIndex={0}
+                onClick={() => openEvent(e)}
+                onKeyDown={(ev) => ev.key === 'Enter' && openEvent(e)}
+              >
+                <TableCell className="mono nowrap">{e.code}</TableCell>
+                <TableCell>
+                  {e.title}
+                  <div className="muted text-xs">
+                    {e.categoryLabel}
+                    {e.mitigation ? t` · 대응: ${e.mitigation}` : ''}
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <Badge tone={SEV_TONE[e.severity]}>{e.severityLabel}</Badge>
+                </TableCell>
+                <TableCell>
+                  <Badge tone={EVENT_TONE[e.status]}>{e.statusLabel}</Badge>
+                </TableCell>
+                <TableCell>{e.supplier.name}</TableCell>
+                <TableCell className="nowrap">{e.occurredOn}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Pager
         page={page.page}
@@ -1208,18 +1194,17 @@ function EventResultView({ event, risk, view }: { event: RiskEvent; risk: RiskSu
           </p>
         </div>
         <div className="row">
-          <button
-            type="button"
-            className="btn primary"
+          <Button
+            size="sm"
             disabled={busy}
             onClick={() => void go('risk_get', { supplier: event.supplier.id })}
           >
             {t`협력사 리스크 보기`}
-          </button>
+          </Button>
           <BackToList go={go} busy={busy} tool="risk_event_list" />
         </div>
       </div>
-      <div className="section">
+      <Section>
         <p className="event-body">{event.description}</p>
         <div className="grid">
           <Field label={t`영향`}>{event.impact}</Field>
@@ -1227,7 +1212,7 @@ function EventResultView({ event, risk, view }: { event: RiskEvent; risk: RiskSu
           <Field label={t`출처`}>{event.source}</Field>
           <Field label={t`등록`}>{event.reportedBy}</Field>
         </div>
-      </div>
+      </Section>
       {risk && (
         <div className="scorehead">
           <div>
@@ -1280,43 +1265,41 @@ function SingleSourceView({
         />
       </FilterBar>
       {page.items.length === 0 ? (
-        <div className="empty">{t`단일 공급원 품목이 없습니다.`}</div>
+        <Empty>{t`단일 공급원 품목이 없습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`품목`}</th>
-                <th>{t`공급원`}</th>
-                <th>AVL</th>
-                <th>{t`공급원 리스크`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.items.map((s) => (
-                <tr
-                  key={s.item.id}
-                  className="clickable"
-                  onClick={() => void go('risk_get', { supplier: s.supplier.id })}
-                >
-                  <td>
-                    <span className="mono">{s.item.code}</span> {s.item.name}
-                  </td>
-                  <td>{s.supplier.name}</td>
-                  <td>{s.avlStatusLabel}</td>
-                  <td className="nowrap">
-                    {s.risk ? (
-                      <LevelBadge level={s.risk.level} score={s.risk.score} />
-                    ) : (
-                      <span className="muted">{t`미계산`}</span>
-                    )}
-                    {s.openEvents > 0 && <Badge tone="bad">{t`이벤트 ${s.openEvents}`}</Badge>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`품목`}</TableHead>
+              <TableHead>{t`공급원`}</TableHead>
+              <TableHead>AVL</TableHead>
+              <TableHead>{t`공급원 리스크`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {page.items.map((s) => (
+              <TableRow
+                key={s.item.id}
+                className="clickable"
+                onClick={() => void go('risk_get', { supplier: s.supplier.id })}
+              >
+                <TableCell>
+                  <span className="mono">{s.item.code}</span> {s.item.name}
+                </TableCell>
+                <TableCell>{s.supplier.name}</TableCell>
+                <TableCell>{s.avlStatusLabel}</TableCell>
+                <TableCell className="nowrap">
+                  {s.risk ? (
+                    <LevelBadge level={s.risk.level} score={s.risk.score} />
+                  ) : (
+                    <span className="muted">{t`미계산`}</span>
+                  )}
+                  {s.openEvents > 0 && <Badge tone="bad">{t`이벤트 ${s.openEvents}`}</Badge>}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Pager
         page={page.page}
@@ -1344,41 +1327,39 @@ function QuestionnaireListView({ list, view }: { list: Questionnaire[]; view: Vi
         </div>
         <Nav go={go} busy={busy} active="esg_questionnaire_list" />
       </div>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>{t`코드`}</th>
-              <th>{t`이름`}</th>
-              <th className="num">{t`문항`}</th>
-              <th className="num">{t`배점`}</th>
-              <th>{t`분쟁광물`}</th>
-              <th className="num">{t`발송`}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((q) => (
-              <tr
-                key={q.id}
-                className="clickable"
-                onClick={() => void go('esg_questionnaire_get', { code: q.code })}
-              >
-                <td className="mono nowrap">
-                  {q.code} v{q.version}
-                </td>
-                <td>
-                  {q.name}
-                  {!q.active && <Badge tone="neutral">{t`사용 안 함`}</Badge>}
-                </td>
-                <td className="num">{q.questionCount}</td>
-                <td className="num">{q.totalPoints}</td>
-                <td>{q.includeMinerals ? t`포함` : '-'}</td>
-                <td className="num">{q.campaigns ?? 0}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t`코드`}</TableHead>
+            <TableHead>{t`이름`}</TableHead>
+            <TableHead className="num">{t`문항`}</TableHead>
+            <TableHead className="num">{t`배점`}</TableHead>
+            <TableHead>{t`분쟁광물`}</TableHead>
+            <TableHead className="num">{t`발송`}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {list.map((q) => (
+            <TableRow
+              key={q.id}
+              className="clickable"
+              onClick={() => void go('esg_questionnaire_get', { code: q.code })}
+            >
+              <TableCell className="mono nowrap">
+                {q.code} v{q.version}
+              </TableCell>
+              <TableCell>
+                {q.name}
+                {!q.active && <Badge tone="neutral">{t`사용 안 함`}</Badge>}
+              </TableCell>
+              <TableCell className="num">{q.questionCount}</TableCell>
+              <TableCell className="num">{q.totalPoints}</TableCell>
+              <TableCell>{q.includeMinerals ? t`포함` : '-'}</TableCell>
+              <TableCell className="num">{q.campaigns ?? 0}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     </>
   );
 }
@@ -1415,48 +1396,45 @@ function QuestionnaireView({ q, view }: { q: Questionnaire; view: View }) {
             {q.includeMinerals ? t` · 분쟁광물 신고 포함` : ''}
           </p>
         </div>
-        <button
-          type="button"
-          className="btn ghost"
+        <Button
+          variant="ghost"
+          size="sm"
           disabled={busy}
           onClick={() => void go('esg_questionnaire_list', {})}
         >
           {t`목록`}
-        </button>
+        </Button>
       </div>
       {q.description && <p className="muted">{q.description}</p>}
       {(['environment', 'social', 'governance'] as const).map((s) => {
         const list = (q.questions ?? []).filter((x) => x.section === s);
         if (!list.length) return null;
         return (
-          <div key={s} className="section">
-            <h3>{t`${SECTION_LABEL[s]} · ${list.reduce((a, x) => a + x.points, 0)}점`}</h3>
-            <table className="plain">
-              <tbody>
+          <Section key={s} title={t`${SECTION_LABEL[s]} · ${list.reduce((a, x) => a + x.points, 0)}점`}>
+            <Table className="plain" frameClassName="border-0 shadow-none rounded-none">
+              <TableBody>
                 {list.map((x) => (
-                  <tr key={x.key}>
-                    <td className="mono nowrap">{x.key}</td>
-                    <td>
+                  <TableRow key={x.key}>
+                    <TableCell className="mono nowrap">{x.key}</TableCell>
+                    <TableCell>
                       {x.text}
                       {x.type === 'choice' && (
-                        <div className="muted" style={{ fontSize: 12 }}>
+                        <div className="muted text-xs">
                           {x.options?.map((o) => `${o.label} ${o.points}`).join(' / ')}
                         </div>
                       )}
                       {x.type === 'yes_no' && !x.yesIsGood && (
-                        <div className="muted" style={{ fontSize: 12 }}>
-                          {t`“아니오”가 득점`}
-                        </div>
+                        <div className="muted text-xs">{t`“아니오”가 득점`}</div>
                       )}
-                    </td>
-                    <td className="nowrap">{TYPE_LABEL[x.type]}</td>
-                    <td className="num nowrap">{x.points ? t`${x.points}점` : '-'}</td>
-                    <td className="nowrap muted">{t`증빙 ${EVIDENCE_LABEL[x.evidence]}`}</td>
-                  </tr>
+                    </TableCell>
+                    <TableCell className="nowrap">{TYPE_LABEL[x.type]}</TableCell>
+                    <TableCell className="num nowrap">{x.points ? t`${x.points}점` : '-'}</TableCell>
+                    <TableCell className="nowrap muted">{t`증빙 ${EVIDENCE_LABEL[x.evidence]}`}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </TableBody>
+            </Table>
+          </Section>
         );
       })}
     </>
@@ -1483,14 +1461,14 @@ function CampaignListView({
           <p className="subtitle">{t`“승인 협력사 전체에 ESG 자가진단 보내자”로 캠페인을 만듭니다.`}</p>
         </div>
         <div className="row">
-          <button
-            type="button"
-            className="btn"
+          <Button
+            variant="outline"
+            size="sm"
             disabled={busy}
             onClick={() => void go('esg_questionnaire_list', {})}
           >
             {t`설문지`}
-          </button>
+          </Button>
           <Nav go={go} busy={busy} active="esg_campaign_list" />
         </div>
       </div>
@@ -1506,47 +1484,45 @@ function CampaignListView({
         />
       </FilterBar>
       {page.items.length === 0 ? (
-        <div className="empty">{t`캠페인이 없습니다.`}</div>
+        <Empty>{t`캠페인이 없습니다.`}</Empty>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t`번호`}</th>
-                <th>{t`이름`}</th>
-                <th>{t`상태`}</th>
-                <th>{t`응답`}</th>
-                <th className="num">{t`평균`}</th>
-                <th>{t`기한`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.items.map((c) => (
-                <tr
-                  key={c.id}
-                  className="clickable"
-                  onClick={() => void go('esg_campaign_get', { campaignId: c.id })}
-                >
-                  <td className="mono nowrap">{c.code}</td>
-                  <td>
-                    {c.name}
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      {c.questionnaire.code} v{c.questionnaire.version}
-                    </div>
-                  </td>
-                  <td>
-                    <Badge tone={CAMPAIGN_TONE[c.status]}>{c.statusLabel}</Badge>
-                  </td>
-                  <td className="nowrap">
-                    <Progress c={c} />
-                  </td>
-                  <td className="num">{c.averageScore ?? '-'}</td>
-                  <td className="nowrap">{c.dueDate ?? '-'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t`번호`}</TableHead>
+              <TableHead>{t`이름`}</TableHead>
+              <TableHead>{t`상태`}</TableHead>
+              <TableHead>{t`응답`}</TableHead>
+              <TableHead className="num">{t`평균`}</TableHead>
+              <TableHead>{t`기한`}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {page.items.map((c) => (
+              <TableRow
+                key={c.id}
+                className="clickable"
+                onClick={() => void go('esg_campaign_get', { campaignId: c.id })}
+              >
+                <TableCell className="mono nowrap">{c.code}</TableCell>
+                <TableCell>
+                  {c.name}
+                  <div className="muted text-xs">
+                    {c.questionnaire.code} v{c.questionnaire.version}
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <Badge tone={CAMPAIGN_TONE[c.status]}>{c.statusLabel}</Badge>
+                </TableCell>
+                <TableCell className="nowrap">
+                  <Progress c={c} />
+                </TableCell>
+                <TableCell className="num">{c.averageScore ?? '-'}</TableCell>
+                <TableCell className="nowrap">{c.dueDate ?? '-'}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Pager
         page={page.page}
@@ -1606,27 +1582,27 @@ function CampaignView({ c, view }: { c: CampaignDetail; view: View }) {
         </div>
         <div className="row">
           {c.can.launch && (
-            <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('launch')}>
+            <Button size="sm" disabled={busy} onClick={() => setMode('launch')}>
               {tx('verb')`발송`}
-            </button>
+            </Button>
           )}
           {c.can.close && (
-            <button type="button" className="btn" disabled={busy} onClick={() => setMode('close')}>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setMode('close')}>
               {tx('verb')`마감`}
-            </button>
+            </Button>
           )}
           {c.can.cancel && (
-            <button type="button" className="btn danger" disabled={busy} onClick={() => setMode('cancel')}>
+            <Button variant="destructive" size="sm" disabled={busy} onClick={() => setMode('cancel')}>
               {tx('verb')`취소`}
-            </button>
+            </Button>
           )}
           <BackToList go={go} busy={busy} tool="esg_campaign_list" />
         </div>
       </div>
-      {c.cancelReason && <div className="notice error">{t`취소 사유: ${c.cancelReason}`}</div>}
+      {c.cancelReason && <Notice tone="error">{t`취소 사유: ${c.cancelReason}`}</Notice>}
       {mode === 'launch' && (
         <form
-          className="confirm"
+          className="bg-card grid gap-2 rounded-lg border p-3 shadow-xs"
           onSubmit={(e) => {
             e.preventDefault();
             void act(
@@ -1642,30 +1618,30 @@ function CampaignView({ c, view }: { c: CampaignDetail; view: View }) {
               {t`포털 계정이 없는 ${noPortal.length}곳(${noPortal.map((r) => r.supplier.name).join(', ')})은 응답할 수 없습니다.`}
             </span>
           )}
-          <label className="row">
+          <Label className="font-normal">
             {t`응답 기한`}
-            <input
+            <Input
+              className="h-8 w-auto"
               type="date"
-              className="input"
               value={due}
               min={today()}
               onChange={(e) => setDue(e.target.value)}
               required
             />
-          </label>
+          </Label>
           <div className="row">
-            <button type="submit" className="btn primary" disabled={busy || !due}>
+            <Button size="sm" type="submit" disabled={busy || !due}>
               {tx('verb')`발송`}
-            </button>
-            <button type="button" className="btn" onClick={() => setMode('none')}>
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setMode('none')}>
               {tx('verb')`취소`}
-            </button>
+            </Button>
           </div>
         </form>
       )}
       {mode === 'close' && (
         <form
-          className="confirm"
+          className="bg-card grid gap-2 rounded-lg border p-3 shadow-xs"
           onSubmit={(e) => {
             e.preventDefault();
             void act('esg_campaign_close', { campaignId: c.id }, t`마감했습니다.`);
@@ -1676,12 +1652,12 @@ function CampaignView({ c, view }: { c: CampaignDetail; view: View }) {
             {t`아직 제출하지 않은 ${c.progress.open + c.progress.returned}곳은 기한 마감으로 처리되어 컴플라이언스 리스크에 반영됩니다. 제출된 응답은 마감 후에도 확정할 수 있습니다.`}
           </span>
           <div className="row">
-            <button type="submit" className="btn primary" disabled={busy}>
+            <Button size="sm" type="submit" disabled={busy}>
               {tx('verb')`마감`}
-            </button>
-            <button type="button" className="btn" onClick={() => setMode('none')}>
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setMode('none')}>
               {tx('verb')`취소`}
-            </button>
+            </Button>
           </div>
         </form>
       )}
@@ -1704,48 +1680,48 @@ function CampaignView({ c, view }: { c: CampaignDetail; view: View }) {
         <Field label={t`발송`}>{c.launchedAt ? when(c.launchedAt) : null}</Field>
       </div>
       {c.message && <p className="muted">{c.message}</p>}
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>{t`협력사`}</th>
-              <th>{t`상태`}</th>
-              <th className="num">{t`점수`}</th>
-              <th>{t`분쟁광물`}</th>
-              <th>{t`제출`}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {c.responses.map((r) => (
-              <tr
-                key={r.id}
-                className="clickable"
-                onClick={() => void go('esg_response_get', { responseId: r.id })}
-              >
-                <td>
-                  {r.supplier.name}
-                  {r.noPortalAccount && (
-                    <div>
-                      <Badge tone="warn">{t`포털 계정 없음`}</Badge>
-                    </div>
-                  )}
-                </td>
-                <td>
-                  <Badge tone={RESP_TONE[r.status]}>{r.statusLabel}</Badge>
-                  {r.round > 1 && <span className="muted"> {t`${r.round}차`}</span>}
-                </td>
-                <td className="num">{r.score !== null ? `${num(r.score, 1)} ${r.rating}` : '-'}</td>
-                <td>
-                  {r.minerals
-                    ? t`광물 ${r.minerals.metals} · 제련소 ${r.minerals.smelters}${r.minerals.issues ? t` · 확인 필요 ${r.minerals.issues}` : ''}`
-                    : '-'}
-                </td>
-                <td className="nowrap">{r.submittedAt ? when(r.submittedAt) : '-'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t`협력사`}</TableHead>
+            <TableHead>{t`상태`}</TableHead>
+            <TableHead className="num">{t`점수`}</TableHead>
+            <TableHead>{t`분쟁광물`}</TableHead>
+            <TableHead>{t`제출`}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {c.responses.map((r) => (
+            <TableRow
+              key={r.id}
+              className="clickable"
+              onClick={() => void go('esg_response_get', { responseId: r.id })}
+            >
+              <TableCell>
+                {r.supplier.name}
+                {r.noPortalAccount && (
+                  <div>
+                    <Badge tone="warn">{t`포털 계정 없음`}</Badge>
+                  </div>
+                )}
+              </TableCell>
+              <TableCell>
+                <Badge tone={RESP_TONE[r.status]}>{r.statusLabel}</Badge>
+                {r.round > 1 && <span className="muted"> {t`${r.round}차`}</span>}
+              </TableCell>
+              <TableCell className="num">
+                {r.score !== null ? `${num(r.score, 1)} ${r.rating}` : '-'}
+              </TableCell>
+              <TableCell>
+                {r.minerals
+                  ? t`광물 ${r.minerals.metals} · 제련소 ${r.minerals.smelters}${r.minerals.issues ? t` · 확인 필요 ${r.minerals.issues}` : ''}`
+                  : '-'}
+              </TableCell>
+              <TableCell className="nowrap">{r.submittedAt ? when(r.submittedAt) : '-'}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     </>
   );
 }
@@ -1789,28 +1765,28 @@ function ResponseView({ r, view }: { r: ResponseDetail; view: View }) {
         <div className="row">
           {r.can.review && (
             <>
-              <button type="button" className="btn primary" disabled={busy} onClick={() => setMode('accept')}>
+              <Button size="sm" disabled={busy} onClick={() => setMode('accept')}>
                 {tx('verb')`확정`}
-              </button>
-              <button type="button" className="btn" disabled={busy} onClick={() => setMode('return')}>
+              </Button>
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => setMode('return')}>
                 {t`보완 요청`}
-              </button>
+              </Button>
             </>
           )}
-          <button
-            type="button"
-            className="btn ghost"
+          <Button
+            variant="ghost"
+            size="sm"
             disabled={busy}
             onClick={() => void go('esg_campaign_get', { campaignId: r.campaign.id })}
           >
             {t`캠페인`}
-          </button>
+          </Button>
           <BackToList go={go} busy={busy} tool="esg_campaign_list" />
         </div>
       </div>
       {mode !== 'none' && (
         <form
-          className="confirm"
+          className="bg-card grid gap-2 rounded-lg border p-3 shadow-xs"
           onSubmit={(e) => {
             e.preventDefault();
             void review(mode === 'accept' ? 'accepted' : 'returned');
@@ -1821,31 +1797,31 @@ function ResponseView({ r, view }: { r: ResponseDetail; view: View }) {
               ? t`응답을 확정합니다. ${r.score}점(${r.rating})이 협력사 리스크와 평가 지표에 반영됩니다.`
               : t`협력사에 보완을 요청합니다. 의견이 메일과 포털에 표시됩니다.`}
           </strong>
-          <textarea
+          <Textarea
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             placeholder={mode === 'accept' ? t`의견 (선택)` : t`보완할 내용 (2자 이상)`}
           />
           <div className="row">
-            <button
+            <Button
+              size="sm"
               type="submit"
-              className="btn primary"
               disabled={busy || (mode === 'return' && comment.trim().length < 2)}
             >
               {mode === 'accept' ? tx('verb')`확정` : t`보완 요청`}
-            </button>
-            <button type="button" className="btn" onClick={() => setMode('none')}>
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setMode('none')}>
               {tx('verb')`취소`}
-            </button>
+            </Button>
           </div>
         </form>
       )}
       {r.reviewComment && (
-        <div className={`notice ${r.status === 'returned' ? 'error' : 'info'}`}>
+        <Notice tone={r.status === 'returned' ? 'error' : 'info'}>
           {r.reviewedBy
             ? t`검토 의견 (${r.reviewedBy}): ${r.reviewComment}`
             : t`검토 의견: ${r.reviewComment}`}
-        </div>
+        </Notice>
       )}
       <div className="scorehead">
         <div>
@@ -1872,95 +1848,92 @@ function ResponseView({ r, view }: { r: ResponseDetail; view: View }) {
         )}
       </div>
       {r.missing.length > 0 && r.status !== 'accepted' && (
-        <div className="notice info">{t`제출 전 남은 항목: ${r.missing.join(', ')}`}</div>
+        <Notice tone="info">{t`제출 전 남은 항목: ${r.missing.join(', ')}`}</Notice>
       )}
       {r.sections.map((s) => {
         const qs = r.questions.filter((q) => q.section === s.key);
         if (!qs.length) return null;
         return (
-          <div key={s.key} className="section">
-            <h3>{s.label}</h3>
-            <table className="plain">
-              <tbody>
+          <Section key={s.key} title={s.label}>
+            <Table className="plain" frameClassName="border-0 shadow-none rounded-none">
+              <TableBody>
                 {qs.map((q) => (
-                  <tr key={q.key}>
-                    <td className="mono nowrap">{q.key}</td>
-                    <td>
+                  <TableRow key={q.key}>
+                    <TableCell className="mono nowrap">{q.key}</TableCell>
+                    <TableCell>
                       {q.text}
-                      {q.comment && (
-                        <div className="muted" style={{ fontSize: 12 }}>
-                          {t`의견: ${q.comment}`}
-                        </div>
-                      )}
+                      {q.comment && <div className="muted text-xs">{t`의견: ${q.comment}`}</div>}
                       {q.files.length > 0 && (
                         <div className="tags">
                           {q.files.map((f) => (
-                            <button
+                            <Button
                               key={f.id}
-                              type="button"
-                              className="tag link"
+                              variant="outline"
+                              size="xs"
                               disabled={busy}
                               onClick={() => void open('esg_file_open', { responseId: r.id, fileId: f.id })}
                             >
-                              📎 {f.name}
-                            </button>
+                              <Paperclip />
+                              {f.name}
+                            </Button>
                           ))}
                         </div>
                       )}
-                    </td>
-                    <td className={`nowrap ${q.answer === null ? 'muted' : ''}`}>{answerText(q)}</td>
-                    <td
+                    </TableCell>
+                    <TableCell className={`nowrap ${q.answer === null ? 'muted' : ''}`}>
+                      {answerText(q)}
+                    </TableCell>
+                    <TableCell
                       className={`num nowrap ${q.earned !== null && q.earned < q.points ? 'warn-text' : ''}`}
                     >
                       {q.points ? `${q.earned ?? 0}/${q.points}` : ''}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </TableBody>
+            </Table>
+          </Section>
         );
       })}
       {r.questionnaire.includeMinerals && (
-        <div className="section">
-          <h3>{t`분쟁광물 신고`}</h3>
+        <Section title={t`분쟁광물 신고`}>
           {!r.minerals ? (
             <div className="muted">{t`아직 신고하지 않았습니다.`}</div>
           ) : (
             <>
-              <p style={{ margin: '0 0 8px' }}>
+              <p className="m-0">
                 {t`사용 광물: ${r.minerals.metalLabels.join(', ') || t`없음`} · 조달 정책 ${r.minerals.policy === true ? t`있음` : r.minerals.policy === false ? t`없음` : '-'}`}
               </p>
               {r.minerals.smelters.length > 0 && (
-                <table className="plain">
-                  <thead>
-                    <tr>
-                      <th>{t`광물`}</th>
-                      <th>{t`제련소`}</th>
-                      <th>ID</th>
-                      <th>{t`국가`}</th>
-                      <th>RMAP</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+                <Table className="plain" frameClassName="border-0 shadow-none rounded-none">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t`광물`}</TableHead>
+                      <TableHead>{t`제련소`}</TableHead>
+                      <TableHead>ID</TableHead>
+                      <TableHead>{t`국가`}</TableHead>
+                      <TableHead>RMAP</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {r.minerals.smelters.map((s) => (
-                      <tr key={`${s.metal}-${s.name}`}>
-                        <td>{s.metalLabel}</td>
-                        <td>{s.name}</td>
-                        <td className="mono">{s.smelterId ?? '-'}</td>
-                        <td>{s.country ?? '-'}</td>
-                        <td>
+                      <TableRow key={`${s.metal}-${s.name}`}>
+                        <TableCell>{s.metalLabel}</TableCell>
+                        <TableCell>{s.name}</TableCell>
+                        <TableCell className="mono">{s.smelterId ?? '-'}</TableCell>
+                        <TableCell>{s.country ?? '-'}</TableCell>
+                        <TableCell>
                           <Badge tone={SMELTER_TONE[s.status] ?? 'neutral'}>{s.statusLabel}</Badge>
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               )}
               {r.minerals.note && <p className="muted">{r.minerals.note}</p>}
             </>
           )}
-        </div>
+        </Section>
       )}
     </>
   );
@@ -2013,92 +1986,90 @@ function MineralsView({ r, view }: { r: MineralsReport; view: View }) {
           allLabel={t`없음`}
         />
       </FilterBar>
-      <div className="kpis">
+      <Kpis>
         {(['conformant', 'active', 'unknown', 'non_conformant'] as const).map((s) => (
-          <div key={s} className={`kpi ${SMELTER_TONE[s]}`}>
-            <span className="kpi-label">
+          <Kpi
+            key={s}
+            tone={SMELTER_TONE[s]}
+            label={
               {
-                {
-                  conformant: t`RMAP 적합`,
-                  active: t`심사중`,
-                  unknown: t`확인 불가`,
-                  non_conformant: t`미참여·부적합`,
-                }[s]
-              }
-            </span>
-            <span className="kpi-value">{totals.byStatus[s] ?? 0}</span>
-          </div>
+                conformant: t`RMAP 적합`,
+                active: t`심사중`,
+                unknown: t`확인 불가`,
+                non_conformant: t`미참여·부적합`,
+              }[s]
+            }
+            value={totals.byStatus[s] ?? 0}
+          />
         ))}
-      </div>
-      <div className="section">
-        <h3>{t`협력사`}</h3>
+      </Kpis>
+      <Section title={t`협력사`}>
         {r.suppliers.length === 0 ? (
           <div className="muted">{t`해당하는 협력사가 없습니다.`}</div>
         ) : (
-          <table className="plain">
-            <thead>
-              <tr>
-                <th>{t`협력사`}</th>
-                <th>{t`사용 광물`}</th>
-                <th className="num">{t`제련소`}</th>
-                <th>{t`확인 필요`}</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table className="plain" frameClassName="border-0 shadow-none rounded-none">
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t`협력사`}</TableHead>
+                <TableHead>{t`사용 광물`}</TableHead>
+                <TableHead className="num">{t`제련소`}</TableHead>
+                <TableHead>{t`확인 필요`}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {r.suppliers.map((s) => (
-                <tr
+                <TableRow
                   key={s.supplier.id}
                   className="clickable"
                   onClick={() => void go('esg_response_get', { responseId: s.responseId })}
                 >
-                  <td>
+                  <TableCell>
                     {s.supplier.name}
-                    <div className="muted" style={{ fontSize: 12 }}>
+                    <div className="muted text-xs">
                       {s.campaign} · {s.statusLabel}
                     </div>
-                  </td>
-                  <td>{s.metalLabels.join(', ') || '-'}</td>
-                  <td className="num">{s.smelters}</td>
-                  <td className={s.issues.length ? 'warn-text' : 'muted'}>
+                  </TableCell>
+                  <TableCell>{s.metalLabels.join(', ') || '-'}</TableCell>
+                  <TableCell className="num">{s.smelters}</TableCell>
+                  <TableCell className={s.issues.length ? 'warn-text' : 'muted'}>
                     {s.issues.join(', ') || t`없음`}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
-      </div>
+      </Section>
       {r.smelters.length > 0 && (
-        <div className="section">
-          <h3>{t`제련소`}</h3>
-          <table className="plain">
-            <thead>
-              <tr>
-                <th>{t`광물`}</th>
-                <th>{t`제련소`}</th>
-                <th>ID</th>
-                <th>RMAP</th>
-                <th>{t`신고 협력사`}</th>
-              </tr>
-            </thead>
-            <tbody>
+        <Section title={t`제련소`}>
+          <Table className="plain" frameClassName="border-0 shadow-none rounded-none">
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t`광물`}</TableHead>
+                <TableHead>{t`제련소`}</TableHead>
+                <TableHead>ID</TableHead>
+                <TableHead>RMAP</TableHead>
+                <TableHead>{t`신고 협력사`}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {r.smelters.map((s) => (
-                <tr key={`${s.metalLabel}-${s.smelterId ?? s.name}`}>
-                  <td className="nowrap">{s.metalLabel}</td>
-                  <td>
+                <TableRow key={`${s.metalLabel}-${s.smelterId ?? s.name}`}>
+                  <TableCell className="nowrap">{s.metalLabel}</TableCell>
+                  <TableCell>
                     {s.name}
                     {s.country ? <span className="muted"> · {s.country}</span> : null}
-                  </td>
-                  <td className="mono">{s.smelterId ?? '-'}</td>
-                  <td>
+                  </TableCell>
+                  <TableCell className="mono">{s.smelterId ?? '-'}</TableCell>
+                  <TableCell>
                     <Badge tone={SMELTER_TONE[s.status] ?? 'neutral'}>{s.statusLabel}</Badge>
-                  </td>
-                  <td className="muted">{s.suppliers.join(', ')}</td>
-                </tr>
+                  </TableCell>
+                  <TableCell className="muted">{s.suppliers.join(', ')}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
+        </Section>
       )}
     </>
   );
