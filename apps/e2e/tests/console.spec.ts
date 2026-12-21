@@ -84,6 +84,17 @@ test('switching a tool off in the drawer blocks it over MCP until it is switched
       () => false,
     );
   expect(await works()).toBe(true);
+  // The server writes the demo dataset in one transaction after start-up, holding the audit chain
+  // lock until it commits; a policy change (which is audited) waits for that, so start after it.
+  await expect
+    .poll(
+      async () => {
+        const list = (await mcp.call('po_list')).structuredContent as { page: { total: number } };
+        return list.page.total > 100;
+      },
+      { message: 'the demo dataset is written', timeout: 90_000 },
+    )
+    .toBe(true);
 
   await page.goto(`/console/mcp/tools?tool=${tool}`);
   const toggle = page.getByRole('dialog').getByRole('switch', { name: `${tool} 사용` });

@@ -25,6 +25,7 @@ export const en: Catalog = {
     'Items with an inspection plan get an inspection lot automatically on goods receipt.',
   '해당하는 검사 로트가 없습니다.': 'No matching inspection lots.',
   '발주 {0}': 'PO {0}',
+  '발주 {0} 보여줘': 'Show purchase order {0}',
   '조건에 맞는 로트 {0}건': '{0} matching lots',
   '전체 협력사 로트 {0}건': '{0} lots, all suppliers',
   '행을 누르면 로트별 세부 현황을 봅니다.': 'Click a row to see that lot in detail.',

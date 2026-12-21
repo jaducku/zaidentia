@@ -258,7 +258,10 @@ export type EsgResponseReviewInput = z.infer<typeof esgResponseReviewInput>;
 export const esgFileOpenInput = z.object({ responseId: z.uuid(), fileId: z.uuid() });
 
 export const esgMineralsReportInput = z.object({
-  metal: z.enum(MINERALS).optional(),
+  metal: z
+    .union([z.enum(MINERALS), z.array(z.enum(MINERALS))])
+    .optional()
+    .describe('광물 (하나 또는 여러 개)'),
   issuesOnly: z.boolean().optional().describe('미참여·부적합·확인 불가 제련소가 있거나 신고가 빠진 협력사만'),
 });
 

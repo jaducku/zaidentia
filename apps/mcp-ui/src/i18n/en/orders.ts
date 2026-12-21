@@ -111,8 +111,6 @@ export const en: Catalog = {
   '요청 {0}': 'Requested {0}',
   확인됨: 'Confirmed',
   미확인: 'Unconfirmed',
-  '입고 대기': 'Awaiting receipt',
-  '입고 완료': 'Received',
   '출하 통지 (ASN)': 'Advance shipping notices (ASN)',
   '협력사가 포털에서 등록한 출하 내역입니다. 입고는 발주 화면에서 처리합니다.':
     'Shipments registered by suppliers on the portal. Goods receipt is done on the purchase order screen.',
@@ -124,4 +122,5 @@ export const en: Catalog = {
   운송사: 'Carrier',
   '송장 번호': 'Tracking no.',
   메모: 'Note',
+  '내 담당': 'Mine',
 };

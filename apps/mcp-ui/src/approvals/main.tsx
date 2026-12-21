@@ -1,7 +1,10 @@
 import { intlLocale, msg, t, tr, tx } from '@zaidentia/shared/i18n';
+import { APPROVAL_STATUS_LABELS, APPROVAL_STATUSES } from '@zaidentia/shared/labels';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
+import { FilterBar, MultiSelect } from '../shared/filters.js';
+import { BackToList, openInOwnView, rememberList } from '../shared/nav.js';
 import { Badge, Field, fmtQty, Loading, Pager } from '../shared/ui.js';
 import '../shared/styles.css';
 
@@ -110,10 +113,10 @@ const STEP_TONE: Record<StepStatus, Tone> = {
   rejected: 'bad',
   cancelled: 'neutral',
 };
-const BOXES: Array<[Box, string]> = [
+/** The two boxes of approval_list; picking both (or neither) is box "all". */
+const BOXES: Array<[Exclude<Box, 'all'>, string]> = [
   ['inbox', msg('결재할 문서')],
   ['requested', msg('내가 올린 문서')],
-  ['all', msg('전체')],
 ];
 
 const money = (n: number | null | undefined) =>
@@ -161,6 +164,7 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'approval_li
     }
   }
   const { page, query } = data;
+  rememberList('approval_list', { ...query, page: page.page });
   return (
     <>
       <div className="header">
@@ -177,20 +181,28 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'approval_li
           {t`결재 위임`}
         </button>
       </div>
-      <div className="chips">
-        {BOXES.map(([box, label]) => (
-          <button
-            key={box}
-            type="button"
-            className="chip"
-            aria-pressed={query.box === box}
-            disabled={busy}
-            onClick={() => void go('approval_list', { box })}
-          >
-            {tr(label)}
-          </button>
-        ))}
-      </div>
+      <FilterBar>
+        <MultiSelect
+          label={t`결재함`}
+          options={BOXES.map(([value, label]) => ({ value, label: tr(label) }))}
+          selected={query.box === 'all' ? [] : [query.box]}
+          disabled={busy}
+          onChange={(values) => {
+            const { box: _b, page: _p, ...rest } = query;
+            void go('approval_list', { ...rest, box: values.length === 1 ? values[0] : 'all', page: 1 });
+          }}
+        />
+        <MultiSelect
+          label={t`상태`}
+          options={APPROVAL_STATUSES.map((v) => ({ value: v, label: APPROVAL_STATUS_LABELS[v] }))}
+          selected={(query.status as string[] | undefined) ?? []}
+          disabled={busy}
+          onChange={(values) => {
+            const { status: _s, page: _p, ...rest } = query;
+            void go('approval_list', { ...rest, ...(values.length ? { status: values } : {}), page: 1 });
+          }}
+        />
+      </FilterBar>
       {page.items.length === 0 ? (
         <div className="empty">
           {query.box === 'inbox' ? t`결재할 문서가 없습니다.` : t`결재 문서가 없습니다.`}
@@ -662,6 +674,36 @@ function AuctionSnapshot({ a }: { a: Approval }) {
   );
 }
 
+/** The chat request that opens an approval's subject record in its own view, if its code is known. */
+function subjectRequest(a: Approval): { code: string; request: string } | null {
+  const s = a.snapshot as Record<string, unknown>;
+  const pick = (key: string) => (typeof s[key] === 'string' ? (s[key] as string) : null);
+  const code =
+    a.subjectType === 'rfx_award'
+      ? pick('rfxCode')
+      : a.subjectType === 'auction_award'
+        ? pick('auctionCode')
+        : a.subjectType === 'contract'
+          ? pick('contractCode')
+          : a.subjectType === 'purchase_order'
+            ? pick('poCode')
+            : a.subjectType === 'evaluation'
+              ? pick('cycleCode')
+              : null;
+  if (!code) return null;
+  const request =
+    a.subjectType === 'rfx_award'
+      ? t`RFx ${code} 보여줘`
+      : a.subjectType === 'auction_award'
+        ? t`역경매 ${code} 보여줘`
+        : a.subjectType === 'contract'
+          ? t`계약 ${code} 보여줘`
+          : a.subjectType === 'purchase_order'
+            ? t`발주 ${code} 보여줘`
+            : t`평가 ${code} 보여줘`;
+  return { code, request };
+}
+
 function DocView({ a, view }: { a: Approval; view: View }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -694,6 +736,7 @@ function DocView({ a, view }: { a: Approval; view: View }) {
         : t`사용자가 결재 ${a.code}(${a.title})를 반려했습니다.`) +
         (comment.trim() ? t` 의견: ${comment.trim()}` : ''),
     );
+  const subject = subjectRequest(a);
 
   return (
     <>
@@ -729,14 +772,22 @@ function DocView({ a, view }: { a: Approval; view: View }) {
               {tx('verb')`회수`}
             </button>
           )}
-          <button
-            type="button"
-            className="btn ghost"
-            disabled={busy}
-            onClick={() => void act('approval_list', { box: 'inbox' }, '', '')}
-          >
-            {t`결재함`}
-          </button>
+          {subject && (
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={() => void openInOwnView(view, subject.request)}
+            >
+              {t`${subject.code} 보기`}
+            </button>
+          )}
+          <BackToList
+            go={(tool, args) => act(tool, args, '', '')}
+            busy={busy}
+            tool="approval_list"
+            args={{ box: 'inbox' }}
+          />
         </div>
       </div>
 

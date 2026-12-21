@@ -6,6 +6,7 @@ import {
   bomCreateInput,
   bomEditLinesInput,
   bomExplodeInput,
+  bomListInput,
   bomRefInput,
   bomReviseInput,
 } from '@zaidentia/shared';
@@ -53,6 +54,31 @@ function bomText(prefix: string, bom: BomDetail) {
 }
 
 export const bomTools = [
+  defineTool({
+    name: 'bom_list',
+    title: 'BOM 목록',
+    description:
+      'BOM(모품목별 리비전) 목록입니다. 기본은 확정본과 작성중인 리비전이며 statuses=["obsolete"]로 폐기된 리비전도 봅니다. q로 모품목 코드·이름을 찾고 bomType으로 제조/설계 BOM을 구분합니다. 한 BOM의 구성은 bom_get(bomId).',
+    permission: 'bom:read',
+    input: bomListInput,
+    annotations: READ,
+    ui: { view: 'bom' },
+    handler: async (input, { services }) => {
+      const page = await services.bom.list(input);
+      return {
+        text: page.items.length
+          ? t`BOM ${page.total}개:\n${page.items
+              .map(
+                (b) =>
+                  t`  ${b.item.code} ${b.item.name} · ${b.bomTypeLabel} 리비전 ${b.revision} (${b.statusLabel}) · 라인 ${b.lineCount} · bomId=${b.id}`,
+              )
+              .join('\n')}`
+          : t`조건에 맞는 BOM이 없습니다.`,
+        data: { kind: 'bom_list', page, query: input },
+      };
+    },
+  }),
+
   defineTool({
     name: 'bom_get',
     title: 'BOM 조회',

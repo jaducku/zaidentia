@@ -45,4 +45,5 @@ export const en: Catalog = {
   '메일 수신': 'E-mail',
   되돌리기: 'Revert',
   '사용자가 알림 메일 설정을 바꿨습니다: {0}': 'The user changed their notification e-mail settings: {0}',
+  '대기 주체': 'Waiting on',
 };

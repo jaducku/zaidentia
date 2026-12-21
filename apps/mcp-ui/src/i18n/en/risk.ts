@@ -167,4 +167,6 @@ export const en: Catalog = {
   '확인 필요만': 'Needs review only',
   '사용 광물': 'Minerals used',
   '신고 협력사': 'Declaring suppliers',
+  '리스크 등급': 'Risk level',
+  대응중·모니터링만: 'Open or monitoring only',
 };

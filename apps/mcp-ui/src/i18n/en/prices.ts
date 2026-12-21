@@ -2,8 +2,6 @@ import type { Catalog } from '@zaidentia/shared/i18n';
 
 /** English for the prices view. */
 export const en: Catalog = {
-  유효·예정: 'Current and upcoming',
-  '전체 이력': 'Full history',
   '단가 마스터': 'Price master',
   '{0} 기준 · RFx 낙찰 단가는 결재가 끝나면 자동 반영됩니다. “브래킷 단가 이력 보여줘”처럼 물어보세요.':
     'As of {0} · RFx award prices are added automatically once approved. Ask, e.g. “Show the price history of the bracket”.',
@@ -33,4 +31,5 @@ export const en: Catalog = {
   '단위당 {0} {1}': '{0} {1} per unit',
   '현재 단가': 'Current price',
   '산정 근거': 'Basis',
+  조건: 'Conditions',
 };

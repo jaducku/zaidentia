@@ -1,7 +1,10 @@
 import { intlLocale, msg, t, tr, tx } from '@zaidentia/shared/i18n';
+import { ASN_STATUS_LABELS, PO_STATUS_LABELS, PO_STATUSES } from '@zaidentia/shared/labels';
 import { createContext, StrictMode, useContext, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
+import { FilterBar, MultiSelect } from '../shared/filters.js';
+import { BackToList, rememberList } from '../shared/nav.js';
 import { Badge, Field, fmtQty, Loading, Pager, ReasonConfirm } from '../shared/ui.js';
 import '../shared/styles.css';
 
@@ -305,26 +308,25 @@ function Nav({
 
 // ================================================================ list
 
-const PO_FILTERS: Array<{ label: string; args: Record<string, unknown> }> = [
-  { label: msg('전체'), args: {} },
-  { label: msg('작성중'), args: { statuses: ['draft'] } },
-  { label: msg('결재중'), args: { statuses: ['approving'] } },
-  { label: msg('협력사 확인 대기'), args: { awaitingAck: true } },
-  { label: msg('진행중'), args: { statuses: ['issued', 'confirmed'] } },
-  { label: msg('납기 지연'), args: { overdue: true } },
-  { label: msg('완료'), args: { statuses: ['closed'] } },
-];
+/** Condition flags of po_list, picked together in one combo box (picked = sent as true). */
+const PO_FLAGS = ['awaitingAck', 'overdue', 'mine'] as const;
+const PO_FLAG_LABELS: Record<(typeof PO_FLAGS)[number], string> = {
+  awaitingAck: msg('협력사 확인 대기'),
+  overdue: msg('납기 지연'),
+  mine: msg('내 담당'),
+};
 
 function PoListView({ data, view }: { data: Extract<ViewData, { kind: 'po_list' }>; view: View }) {
   const { busy, go } = useRunner(view);
   const { page, query } = data;
-  const key = (q: Record<string, unknown>) =>
-    JSON.stringify({
-      ...(q.statuses ? { statuses: q.statuses } : {}),
-      ...(q.awaitingAck ? { awaitingAck: true } : {}),
-      ...(q.overdue ? { overdue: true } : {}),
-    });
-  const active = PO_FILTERS.findIndex((f) => key(f.args) === key(query));
+  const statuses = (query.statuses as string[] | undefined) ?? [];
+  const flags = PO_FLAGS.filter((f) => query[f] === true);
+  const search = (next: Record<string, unknown>) => {
+    const args: Record<string, unknown> = { ...query, ...next, page: 1 };
+    for (const k of ['statuses', ...PO_FLAGS]) if (args[k] === undefined) delete args[k];
+    void go('po_list', args);
+  };
+  rememberList('po_list', { ...query, page: page.page });
   return (
     <>
       <div className="header">
@@ -336,20 +338,24 @@ function PoListView({ data, view }: { data: Extract<ViewData, { kind: 'po_list' 
         </div>
         <Nav go={go} busy={busy} active="po_list" />
       </div>
-      <div className="chips">
-        {PO_FILTERS.map((f, i) => (
-          <button
-            key={f.label}
-            type="button"
-            className="chip"
-            aria-pressed={i === active}
-            disabled={busy}
-            onClick={() => void go('po_list', f.args)}
-          >
-            {tr(f.label)}
-          </button>
-        ))}
-      </div>
+      <FilterBar>
+        <MultiSelect
+          label={t`상태`}
+          options={PO_STATUSES.map((v) => ({ value: v, label: PO_STATUS_LABELS[v] }))}
+          selected={statuses}
+          disabled={busy}
+          onChange={(values) => search({ statuses: values.length ? values : undefined })}
+        />
+        <MultiSelect
+          label={t`조건`}
+          options={PO_FLAGS.map((v) => ({ value: v, label: tr(PO_FLAG_LABELS[v]) }))}
+          selected={flags}
+          disabled={busy}
+          onChange={(values) =>
+            search(Object.fromEntries(PO_FLAGS.map((f) => [f, values.includes(f) ? true : undefined])))
+          }
+        />
+      </FilterBar>
       {page.items.length === 0 ? (
         <div className="empty">{t`조건에 맞는 발주가 없습니다.`}</div>
       ) : (
@@ -494,9 +500,7 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
               {tx('verb')`취소`}
             </button>
           )}
-          <button type="button" className="btn ghost" disabled={busy} onClick={() => void go('po_list', {})}>
-            {t`목록`}
-          </button>
+          <BackToList go={go} busy={busy} tool="po_list" />
         </div>
       </div>
 
@@ -672,7 +676,7 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
               </thead>
               <tbody>
                 {d.asns.map((a) => (
-                  <tr key={a.id}>
+                  <tr key={a.id} className="clickable" onClick={() => void go('asn_get', { asnId: a.id })}>
                     <td className="mono nowrap">{a.code}</td>
                     <td>
                       <Badge tone={ASN_TONE[a.status]}>{a.statusLabel}</Badge>
@@ -696,7 +700,10 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
                             type="button"
                             className="btn"
                             disabled={busy}
-                            onClick={() => startReceive(a)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              startReceive(a);
+                            }}
                           >
                             {tx('action')`입고`}
                           </button>
@@ -706,7 +713,10 @@ function PoView({ d, view }: { d: PoDetail; view: View }) {
                             type="button"
                             className="btn ghost"
                             disabled={busy}
-                            onClick={() => void go('asn_packing_open', { asnId: a.id })}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void go('asn_packing_open', { asnId: a.id });
+                            }}
                           >
                             {t`📎 포장 명세서`}
                           </button>
@@ -1162,23 +1172,23 @@ function ReceiveForm({
 
 // ================================================================ delivery schedule
 
-const DELIVERY_FILTERS: Array<{ label: string; args: () => Record<string, unknown> }> = [
-  { label: msg('전체'), args: () => ({}) },
-  { label: msg('지연'), args: () => ({ overdueOnly: true }) },
-  {
-    label: msg('7일 이내'),
-    args: () => {
-      const d = new Date(`${today()}T00:00:00Z`);
-      d.setUTCDate(d.getUTCDate() + 7);
-      return { to: d.toISOString().slice(0, 10) };
-    },
-  },
-];
+/** Conditions of po_delivery, picked together in one combo box. */
+const DELIVERY_FLAGS = ['overdue', 'week'] as const;
+const DELIVERY_FLAG_LABELS: Record<(typeof DELIVERY_FLAGS)[number], string> = {
+  overdue: msg('지연'),
+  week: msg('7일 이내'),
+};
+const inAWeek = () => {
+  const d = new Date(`${today()}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 7);
+  return d.toISOString().slice(0, 10);
+};
 
 function DeliveryView({ data, view }: { data: Extract<ViewData, { kind: 'po_delivery' }>; view: View }) {
   const { busy, go } = useRunner(view);
   const { page, query } = data;
-  const active = query.overdueOnly ? 1 : query.to ? 2 : 0;
+  const flags = DELIVERY_FLAGS.filter((f) => (f === 'overdue' ? query.overdueOnly === true : !!query.to));
+  rememberList('po_delivery', { ...query, page: page.page });
   return (
     <>
       <div className="header">
@@ -1190,20 +1200,23 @@ function DeliveryView({ data, view }: { data: Extract<ViewData, { kind: 'po_deli
         </div>
         <Nav go={go} busy={busy} active="po_delivery" />
       </div>
-      <div className="chips">
-        {DELIVERY_FILTERS.map((f, i) => (
-          <button
-            key={f.label}
-            type="button"
-            className="chip"
-            aria-pressed={i === active}
-            disabled={busy}
-            onClick={() => void go('po_delivery', f.args())}
-          >
-            {tr(f.label)}
-          </button>
-        ))}
-      </div>
+      <FilterBar>
+        <MultiSelect
+          label={t`조건`}
+          options={DELIVERY_FLAGS.map((v) => ({ value: v, label: tr(DELIVERY_FLAG_LABELS[v]) }))}
+          selected={flags}
+          disabled={busy}
+          onChange={(values) => {
+            const { overdueOnly: _o, to: _t, ...rest } = query;
+            void go('po_delivery', {
+              ...rest,
+              ...(values.includes('overdue') ? { overdueOnly: true } : {}),
+              ...(values.includes('week') ? { to: inAWeek() } : {}),
+              page: 1,
+            });
+          }}
+        />
+      </FilterBar>
       {page.items.length === 0 ? (
         <div className="empty">{t`해당하는 미입고 라인이 없습니다.`}</div>
       ) : (
@@ -1274,18 +1287,13 @@ function DeliveryView({ data, view }: { data: Extract<ViewData, { kind: 'po_deli
 
 // ================================================================ ASN
 
-const ASN_FILTERS: Array<{ label: string; args: Record<string, unknown> }> = [
-  { label: msg('입고 대기'), args: { statuses: ['shipped'] } },
-  { label: msg('입고 완료'), args: { statuses: ['received'] } },
-  { label: msg('전체'), args: {} },
-];
+const ASN_STATUSES = ['shipped', 'received', 'cancelled'] as const;
 
 function AsnListView({ data, view }: { data: Extract<ViewData, { kind: 'asn_list' }>; view: View }) {
   const { busy, go } = useRunner(view);
   const { page, query } = data;
-  const active = ASN_FILTERS.findIndex(
-    (f) => JSON.stringify(f.args.statuses ?? null) === JSON.stringify(query.statuses ?? null),
-  );
+  const statuses = (query.statuses as string[] | undefined) ?? [];
+  rememberList('asn_list', { ...query, page: page.page });
   return (
     <>
       <div className="header">
@@ -1297,20 +1305,18 @@ function AsnListView({ data, view }: { data: Extract<ViewData, { kind: 'asn_list
         </div>
         <Nav go={go} busy={busy} active="asn_list" />
       </div>
-      <div className="chips">
-        {ASN_FILTERS.map((f, i) => (
-          <button
-            key={f.label}
-            type="button"
-            className="chip"
-            aria-pressed={i === active}
-            disabled={busy}
-            onClick={() => void go('asn_list', f.args)}
-          >
-            {tr(f.label)}
-          </button>
-        ))}
-      </div>
+      <FilterBar>
+        <MultiSelect
+          label={t`상태`}
+          options={ASN_STATUSES.map((v) => ({ value: v, label: ASN_STATUS_LABELS[v] }))}
+          selected={statuses}
+          disabled={busy}
+          onChange={(values) => {
+            const { statuses: _s, ...rest } = query;
+            void go('asn_list', { ...rest, ...(values.length ? { statuses: values } : {}), page: 1 });
+          }}
+        />
+      </FilterBar>
       {page.items.length === 0 ? (
         <div className="empty">{t`출하 통지가 없습니다.`}</div>
       ) : (
@@ -1329,7 +1335,7 @@ function AsnListView({ data, view }: { data: Extract<ViewData, { kind: 'asn_list
             </thead>
             <tbody>
               {page.items.map((a) => (
-                <tr key={a.id} className="clickable" onClick={() => void go('po_get', { poId: a.poId })}>
+                <tr key={a.id} className="clickable" onClick={() => void go('asn_get', { asnId: a.id })}>
                   <td className="mono nowrap">{a.code}</td>
                   <td className="mono nowrap">{a.poCode}</td>
                   <td>{a.supplier.name}</td>
@@ -1378,6 +1384,7 @@ function AsnView({ a, view }: { a: Asn; view: View }) {
           >
             {t`발주 보기`}
           </button>
+          <BackToList go={go} busy={busy} tool="asn_list" args={{ statuses: ['shipped'] }} />
           {a.packingFile && (
             <button
               type="button"

@@ -1,5 +1,6 @@
 import {
   itemCreateInput,
+  itemGetInput,
   itemSearchInput,
   itemUpdateInput,
   SUPPLIER_STATUS_LABELS,
@@ -182,6 +183,23 @@ export const itemTools = [
       return {
         text: t`품목 ${page.total}건 중 ${page.items.length}건을 표시합니다.\n${lines.join('\n')}`,
         data: { kind: 'item_list', query: args, ...page },
+      };
+    },
+  }),
+
+  defineTool({
+    name: 'item_get',
+    title: '품목 보기',
+    description: '품목 한 건의 세부 정보(유형, 단위, 규격, 품목군, 도면번호, 제조사 정보)를 보여줍니다.',
+    permission: 'masterdata:read',
+    input: itemGetInput,
+    annotations: READ,
+    ui: { view: 'items' },
+    handler: async ({ item: ref }, { services }) => {
+      const item = await services.items.getByRef(ref);
+      return {
+        text: t`${item.code} ${item.name}${item.spec ? ` [${item.spec}]` : ''} (${item.itemTypeLabel}, ${item.uom}) id=${item.id}`,
+        data: { kind: 'item_detail', item },
       };
     },
   }),

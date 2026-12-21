@@ -46,7 +46,10 @@ export const importCommitInput = z.object({
 export type ImportCommitInput = z.infer<typeof importCommitInput>;
 
 export const importListInput = z.object({
-  kind: importKindSchema.optional(),
+  kind: z
+    .union([importKindSchema, z.array(importKindSchema)])
+    .optional()
+    .describe('대상 (하나 또는 여러 개)'),
   status: z.array(z.enum(IMPORT_STATUSES)).optional(),
   page: z.number().int().min(1).default(1),
   pageSize: z.number().int().min(1).max(100).default(20),

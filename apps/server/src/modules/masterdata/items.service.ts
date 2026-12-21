@@ -91,6 +91,18 @@ export class ItemService {
     };
   }
 
+  /** An item by id or by code. */
+  async getByRef(ref: string): Promise<ItemSummary & { attributes: unknown }> {
+    if (/^[0-9a-f-]{36}$/i.test(ref)) return this.get(ref);
+    const [row] = await this.db
+      .select({ id: items.id })
+      .from(items)
+      .where(eq(items.code, ref.toUpperCase()))
+      .limit(1);
+    if (!row) throw notFound(t`품목`, ref);
+    return this.get(row.id);
+  }
+
   async get(id: string, db: DbOrTx = this.db): Promise<ItemSummary & { attributes: unknown }> {
     const [row] = await this.baseSelect(db).where(eq(items.id, id)).limit(1);
     if (!row) throw notFound(t`품목`, id);

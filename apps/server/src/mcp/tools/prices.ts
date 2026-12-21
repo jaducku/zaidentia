@@ -2,6 +2,7 @@ import {
   COST_CATEGORIES,
   COST_CATEGORY_LABELS,
   priceEndInput,
+  priceGetInput,
   priceListInput,
   priceSetInput,
   rfxCostInput,
@@ -57,6 +58,24 @@ export const priceTools = [
             : t`단가 ${page.total}건 (${page.asOf} 기준):\n${page.items.map(priceLine).join('\n')}`
           : t`조건에 맞는 단가가 없습니다 (${page.asOf} 기준).`,
         data: { kind: 'price_list', page, query: input, canWrite: actor.permissions.has('price:write') },
+      };
+    },
+  }),
+
+  defineTool({
+    name: 'price_get',
+    title: '단가 보기',
+    description:
+      '단가 한 건의 세부 정보(품목, 협력사, 금액, 수량 구간, 유효기간, 출처, 등록자)를 보여줍니다.',
+    permission: 'price:read',
+    input: priceGetInput,
+    annotations: READ,
+    ui: { view: 'prices' },
+    handler: async ({ priceId }, { services, actor }) => {
+      const p = await services.prices.get(priceId, actor);
+      return {
+        text: priceLine(p),
+        data: { kind: 'price', price: p, canWrite: actor.permissions.has('price:write') },
       };
     },
   }),

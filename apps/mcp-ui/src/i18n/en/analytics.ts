@@ -160,4 +160,8 @@ export const en: Catalog = {
   '사용자가 환율 {0} {1}을 삭제했습니다.': 'The user deleted the exchange rate {0} {1}.',
   '삭제 확인': 'Confirm delete',
   '{0}건': '{0}',
+  'RFx {0} 보여줘': 'Show RFx {0}',
+  '역경매 {0} 보여줘': 'Show reverse auction {0}',
+  '발주 {0} 보여줘': 'Show purchase order {0}',
+  '계약 여부': 'Contract',
 };

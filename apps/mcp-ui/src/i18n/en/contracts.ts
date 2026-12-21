@@ -97,6 +97,8 @@ export const en: Catalog = {
   조항: 'Clauses',
   '기본 기간': 'Default term',
   '{0}개월': '{0} months',
-  '템플릿 목록': 'Templates',
   '{{var.{0}}} 기본값': 'Default for {{var.{0}}}',
+  '사용 템플릿': 'Used in templates',
+  '{0}일 안 만료': 'Expiring in {0} days',
+  '사용 중지 포함': 'Include inactive',
 };

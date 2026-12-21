@@ -143,4 +143,5 @@ export const en: Catalog = {
   '{0} 상세 내역 ({1}행)': '{0} details ({1} rows)',
   항목: 'Element',
   내용: 'Details',
+  '내 담당': 'Mine',
 };

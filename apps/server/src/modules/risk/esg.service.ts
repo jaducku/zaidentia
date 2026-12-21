@@ -576,8 +576,10 @@ export class EsgService {
   }
 
   /** Conflict-minerals roll-up from the latest accepted (else submitted) declaration of each supplier. */
-  async mineralsReport(input: { metal?: Mineral; issuesOnly?: boolean }, actor: Actor) {
+  async mineralsReport(input: { metal?: Mineral | Mineral[]; issuesOnly?: boolean }, actor: Actor) {
     requirePermission(actor, 'risk:read');
+    const wanted: Mineral[] = [input.metal ?? []].flat();
+    const pick = (x: Mineral) => !wanted.length || wanted.includes(x);
     const rows = await this.db
       .select({
         responseId: esgResponses.id,
@@ -629,7 +631,7 @@ export class EsgService {
     >();
     const supplierRows = [...bySupplier.values()].map((r) => {
       const m = r.status === 'accepted' || r.status === 'submitted' ? r.minerals : null;
-      const list = (m?.smelters ?? []).filter((s) => !input.metal || s.metal === input.metal);
+      const list = (m?.smelters ?? []).filter((s) => pick(s.metal));
       for (const s of list) {
         const key = `${s.metal}|${(s.smelterId || s.name).toUpperCase()}`;
         const cur = smelters.get(key) ?? {
@@ -646,7 +648,7 @@ export class EsgService {
         if (order.indexOf(s.status) < order.indexOf(cur.status)) cur.status = s.status;
         smelters.set(key, cur);
       }
-      const metals = (m?.metals ?? []).filter((x) => !input.metal || x === input.metal);
+      const metals = (m?.metals ?? []).filter(pick);
       const issues: string[] = [];
       if (!m) issues.push(t`신고 없음`);
       else {
@@ -672,7 +674,7 @@ export class EsgService {
         issues,
       };
     });
-    const filtered = input.metal
+    const filtered = wanted.length
       ? supplierRows.filter((s) => s.metals.length || s.issues.includes('신고 없음'))
       : supplierRows;
     const out = (input.issuesOnly ? filtered.filter((s) => s.issues.length) : filtered).sort(
@@ -690,7 +692,7 @@ export class EsgService {
     const statusCount: Record<string, number> = {};
     for (const s of smelters.values()) statusCount[s.status] = (statusCount[s.status] ?? 0) + 1;
     return {
-      metal: input.metal ?? null,
+      metal: wanted.length ? wanted : null,
       suppliers: out,
       smelters: smelterList,
       totals: {

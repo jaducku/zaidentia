@@ -1,14 +1,20 @@
 import { intlLocale, t, tx } from '@zaidentia/shared/i18n';
 import {
   APPLICATION_STATUS_LABELS,
+  APPLICATION_STATUSES,
   type ApplicationStatus,
+  DOC_STATUS_LABELS,
+  DOC_STATUSES,
   type DocStatus,
   INVITATION_STATUS_LABELS,
+  INVITATION_STATUSES,
   type InvitationStatus,
 } from '@zaidentia/shared/labels';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
+import { FilterBar, MultiSelect } from '../shared/filters.js';
+import { BackToList, rememberList } from '../shared/nav.js';
 import { Badge, Field, formatDate, Loading, Pager, ReasonConfirm } from '../shared/ui.js';
 import '../shared/styles.css';
 
@@ -100,14 +106,21 @@ type PageOf<T> = {
 type ViewData =
   | ({ kind: 'onboarding_queue'; query: Record<string, unknown> } & PageOf<AppSummary>)
   | { kind: 'onboarding_detail'; application: AppDetail; canReview: boolean; canApprove: boolean }
-  | { kind: 'onboarding_invitation'; invitation: Invitation; link: string | null; mailEnabled: boolean }
+  | {
+      kind: 'onboarding_invitation';
+      invitation: Invitation;
+      link: string | null;
+      mailEnabled: boolean;
+      /** Set when opened from the invitation list (the list knows whether the user may edit). */
+      canEdit?: boolean;
+    }
   | ({
       kind: 'onboarding_invitations';
       query: Record<string, unknown>;
       canEdit: boolean;
     } & PageOf<Invitation>)
   | ({ kind: 'document_list'; query: Record<string, unknown>; canReview: boolean } & PageOf<Doc>)
-  | { kind: 'document'; document: Doc }
+  | { kind: 'document'; document: Doc /** Set when opened from the document list. */; canReview?: boolean }
   | { kind: 'document_link'; documentId: string; url: string; fileName: string };
 
 const APP_TONE: Record<ApplicationStatus, Tone> = {
@@ -203,7 +216,18 @@ function View() {
     }
   }
 
-  const shared = { busy, run, openDoc, call, callWithMeta, informModel, setError, setNotice, setBusy };
+  const shared = {
+    busy,
+    run,
+    openDoc,
+    call,
+    callWithMeta,
+    informModel,
+    setError,
+    setNotice,
+    setBusy,
+    setData,
+  };
 
   return (
     <main className="app">
@@ -218,14 +242,7 @@ function View() {
       {data.kind === 'onboarding_invitation' && <InvitationCard data={data} {...shared} />}
       {data.kind === 'onboarding_invitations' && <Invitations data={data} {...shared} />}
       {data.kind === 'document_list' && <Documents data={data} {...shared} />}
-      {data.kind === 'document' && (
-        <div className="section">
-          <p>
-            {data.document.supplier.name} · {data.document.docTypeLabel}:{' '}
-            <Badge tone={DOC_TONE[data.document.status]}>{data.document.statusLabel}</Badge>
-          </p>
-        </div>
-      )}
+      {data.kind === 'document' && <DocumentView data={data} {...shared} />}
       {data.kind === 'document_link' && (
         <div className="section">
           <p>
@@ -254,12 +271,13 @@ type Shared = {
   setError: (e: string | null) => void;
   setNotice: (n: string | null) => void;
   setBusy: (b: boolean) => void;
+  setData: (d: ViewData) => void;
 };
 
-const QUEUE_FILTERS: ApplicationStatus[] = ['submitted', 'returned', 'draft', 'approved', 'rejected'];
-
 function Queue({ data, busy, run }: { data: Extract<ViewData, { kind: 'onboarding_queue' }> } & Shared) {
-  const current = ((data.query.status as ApplicationStatus[] | undefined) ?? ['submitted']).join(',');
+  // The server shows only submitted applications when no status is given.
+  const selected = (data.query.status as ApplicationStatus[] | undefined) ?? ['submitted'];
+  rememberList('onboarding_queue', data.query);
   return (
     <>
       <div className="header">
@@ -268,20 +286,22 @@ function Queue({ data, busy, run }: { data: Extract<ViewData, { kind: 'onboardin
           <p className="subtitle">{t`협력사가 포털에서 제출한 등록 신청서 · ${data.total}건`}</p>
         </div>
       </div>
-      <fieldset className="chips" aria-label={t`상태`}>
-        {QUEUE_FILTERS.map((f) => (
-          <button
-            key={f}
-            type="button"
-            className="chip"
-            aria-pressed={f === current}
-            disabled={busy}
-            onClick={() => void run('onboarding_queue', { ...data.query, status: [f], page: 1 })}
-          >
-            {APPLICATION_STATUS_LABELS[f]}
-          </button>
-        ))}
-      </fieldset>
+      <FilterBar>
+        <MultiSelect
+          label={t`상태`}
+          options={APPLICATION_STATUSES.map((v) => ({ value: v, label: APPLICATION_STATUS_LABELS[v] }))}
+          selected={selected}
+          onChange={(v) =>
+            void run('onboarding_queue', {
+              ...data.query,
+              // Nothing picked = every status (an empty filter would fall back to the default).
+              status: v.length ? v : [...APPLICATION_STATUSES],
+              page: 1,
+            })
+          }
+          disabled={busy}
+        />
+      </FilterBar>
       {data.items.length === 0 ? (
         <div className="empty" style={{ marginTop: 10 }}>
           {t`해당 상태의 신청서가 없습니다. 신규 협력사는 대화로 “○○에 협력사 등록 초대 보내줘”라고 요청하세요.`}
@@ -422,14 +442,7 @@ function Detail({
             {a.submitCount > 1 ? t` · ${a.submitCount}차 제출` : ''}
           </p>
         </div>
-        <button
-          type="button"
-          className="btn"
-          disabled={busy}
-          onClick={() => void run('onboarding_queue', {})}
-        >
-          {t`심사 목록`}
-        </button>
+        <BackToList go={run} busy={busy} tool="onboarding_queue" className="btn" />
       </div>
 
       <div className="section">
@@ -593,6 +606,7 @@ function DocTable({
   canReview,
   busy,
   showSupplier,
+  onRow,
   onOpen,
   onVerify,
   onReject,
@@ -601,6 +615,8 @@ function DocTable({
   canReview: boolean;
   busy: boolean;
   showSupplier?: boolean;
+  /** Row click: opens the document's detail screen. */
+  onRow?: (d: Doc) => void;
   onOpen: (d: Doc) => void;
   onVerify: (d: Doc) => void;
   onReject: (d: Doc) => void;
@@ -621,7 +637,13 @@ function DocTable({
         </thead>
         <tbody>
           {docs.map((d) => (
-            <tr key={d.id}>
+            <tr
+              key={d.id}
+              className={onRow ? 'clickable' : undefined}
+              tabIndex={onRow ? 0 : undefined}
+              onClick={onRow ? () => onRow(d) : undefined}
+              onKeyDown={onRow ? (e) => e.key === 'Enter' && onRow(d) : undefined}
+            >
               {showSupplier && (
                 <td>
                   <strong>{d.supplier.name}</strong>
@@ -641,14 +663,14 @@ function DocTable({
               <td>
                 <ExpiryBadge d={d} />
               </td>
-              <td>
+              <td onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                 <button type="button" className="btn" onClick={() => onOpen(d)}>
                   {t`열기`}
                 </button>
                 <div className="muted">{kb(d.file.size)}</div>
               </td>
               {canReview && (
-                <td>
+                <td onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                   <div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
                     {d.status !== 'verified' && (
                       <button
@@ -685,9 +707,22 @@ function InvitationCard({
   data,
   run,
   busy,
+  informModel,
+  setData,
 }: { data: Extract<ViewData, { kind: 'onboarding_invitation' }> } & Shared) {
   const inv = data.invitation;
   const [copied, setCopied] = useState(false);
+  const [revoking, setRevoking] = useState(false);
+  // Keep the list's edit permission on the result card so its actions stay available.
+  async function act(tool: string, notice: string) {
+    const r = await run<Extract<ViewData, { kind: 'onboarding_invitation' }>>(
+      tool,
+      { invitationId: inv.id },
+      () => notice,
+    );
+    if (r && data.canEdit !== undefined) setData({ ...r, canEdit: data.canEdit });
+    return r;
+  }
   return (
     <>
       <div className="header">
@@ -700,6 +735,74 @@ function InvitationCard({
             {inv.contactName} &lt;{inv.email}&gt; · {inv.code} · {t`만료 ${formatDate(inv.expiresAt)}`}
           </p>
         </div>
+        <BackToList go={run} busy={busy} tool="onboarding_invitations" className="btn" />
+      </div>
+      <div className="section">
+        <div className="grid">
+          <Field label={t`회사`}>{inv.companyName}</Field>
+          <Field label={t`사업자번호`}>
+            <span className="mono">{inv.bizRegNo ?? '-'}</span>
+          </Field>
+          <Field label={t`담당자`}>{inv.contactName}</Field>
+          <Field label={t`이메일`}>{inv.email}</Field>
+          <Field label={t`초대일`}>{formatDate(inv.createdAt)}</Field>
+          <Field label={tx('column')`만료`}>{formatDate(inv.expiresAt)}</Field>
+          {inv.registeredAt && <Field label={t`등록일`}>{formatDate(inv.registeredAt)}</Field>}
+          {inv.supplier && (
+            <Field label={t`협력사`}>
+              {inv.supplier.name} <span className="muted mono">{inv.supplier.code}</span>
+            </Field>
+          )}
+        </div>
+      </div>
+      {revoking && (
+        <div className="confirm">
+          <strong>{t`${inv.companyName} 초대를 취소할까요? 링크가 더 이상 동작하지 않습니다.`}</strong>
+          <div className="row">
+            <button
+              type="button"
+              className="btn danger"
+              disabled={busy}
+              onClick={async () => {
+                const r = await act('onboarding_invitation_revoke', t`초대를 취소했습니다.`);
+                setRevoking(false);
+                if (r) await informModel(t`사용자가 ${inv.companyName} 협력사 초대를 취소했습니다.`);
+              }}
+            >
+              {t`초대 취소`}
+            </button>
+            <button type="button" className="btn" onClick={() => setRevoking(false)}>
+              {t`닫기`}
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="row" style={{ marginBottom: 10 }}>
+        {data.canEdit && (inv.status === 'sent' || inv.status === 'expired') && (
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => void act('onboarding_invitation_resend', t`초대를 다시 보냈습니다.`)}
+          >
+            {t`재발송`}
+          </button>
+        )}
+        {data.canEdit && inv.status === 'sent' && !revoking && (
+          <button type="button" className="btn danger" disabled={busy} onClick={() => setRevoking(true)}>
+            {tx('action')`취소`}
+          </button>
+        )}
+        {inv.status === 'registered' && inv.supplier && (
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => void run('onboarding_get', { supplierId: inv.supplier!.id })}
+          >
+            {t`신청서`}
+          </button>
+        )}
       </div>
       {data.link && (
         <div className="section">
@@ -735,14 +838,6 @@ function InvitationCard({
           <p className="muted">{t`이 링크는 한 번만 사용할 수 있으며, 다시 보내면 이전 링크는 무효가 됩니다.`}</p>
         </div>
       )}
-      <button
-        type="button"
-        className="btn"
-        disabled={busy}
-        onClick={() => void run('onboarding_invitations', {})}
-      >
-        {t`초대 현황 보기`}
-      </button>
     </>
   );
 }
@@ -752,8 +847,18 @@ function Invitations({
   run,
   busy,
   informModel,
+  setData,
 }: { data: Extract<ViewData, { kind: 'onboarding_invitations' }> } & Shared) {
   const [revoking, setRevoking] = useState<Invitation | null>(null);
+  rememberList('onboarding_invitations', data.query);
+  const openRow = (i: Invitation) =>
+    setData({
+      kind: 'onboarding_invitation',
+      invitation: i,
+      link: null,
+      mailEnabled: false,
+      canEdit: data.canEdit,
+    });
   return (
     <>
       <div className="header">
@@ -762,6 +867,17 @@ function Invitations({
           <p className="subtitle">{t`${data.total}건`}</p>
         </div>
       </div>
+      <FilterBar>
+        <MultiSelect
+          label={t`상태`}
+          options={INVITATION_STATUSES.map((v) => ({ value: v, label: INVITATION_STATUS_LABELS[v] }))}
+          selected={(data.query.status as string[] | undefined) ?? []}
+          onChange={(v) =>
+            void run('onboarding_invitations', { ...data.query, status: v.length ? v : undefined, page: 1 })
+          }
+          disabled={busy}
+        />
+      </FilterBar>
       {revoking && (
         <div className="confirm">
           <strong>{t`${revoking.companyName} 초대를 취소할까요? 링크가 더 이상 동작하지 않습니다.`}</strong>
@@ -803,7 +919,13 @@ function Invitations({
             </thead>
             <tbody>
               {data.items.map((i) => (
-                <tr key={i.id}>
+                <tr
+                  key={i.id}
+                  className="clickable"
+                  tabIndex={0}
+                  onClick={() => openRow(i)}
+                  onKeyDown={(e) => e.key === 'Enter' && openRow(i)}
+                >
                   <td>
                     <strong>{i.companyName}</strong>
                     <div className="muted mono">
@@ -820,7 +942,7 @@ function Invitations({
                   </td>
                   <td>{i.status === 'registered' ? formatDate(i.registeredAt) : formatDate(i.expiresAt)}</td>
                   {data.canEdit && (
-                    <td>
+                    <td onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                       <div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
                         {(i.status === 'sent' || i.status === 'expired') && (
                           <button
@@ -873,6 +995,8 @@ function Invitations({
   );
 }
 
+const EXPIRY_WINDOWS = [30, 60, 90];
+
 function Documents({
   data,
   run,
@@ -883,9 +1007,11 @@ function Documents({
   setError,
   setNotice,
   setBusy,
+  setData,
 }: { data: Extract<ViewData, { kind: 'document_list' }> } & Shared) {
   const [rejecting, setRejecting] = useState<Doc | null>(null);
   const q = data.query;
+  rememberList('supplier_documents', q);
   const title =
     q.expiringWithinDays !== undefined
       ? t`${q.expiringWithinDays}일 이내 만료 서류`
@@ -921,32 +1047,50 @@ function Documents({
       <div className="header">
         <div>
           <h1 className="title">{title}</h1>
-          <p className="subtitle">{t`${data.total}건 · 이전 버전 서류는 제외`}</p>
+          <p className="subtitle">
+            {(q.status as string[] | undefined)?.includes('superseded')
+              ? t`${data.total}건`
+              : t`${data.total}건 · 이전 버전 서류는 제외`}
+          </p>
         </div>
       </div>
-      <fieldset className="chips" aria-label={t`보기`}>
-        <button
-          type="button"
-          className="chip"
-          aria-pressed={(q.status as string[] | undefined)?.join() === 'submitted'}
+      <FilterBar>
+        <MultiSelect
+          label={t`상태`}
+          options={DOC_STATUSES.map((v) => ({ value: v, label: DOC_STATUS_LABELS[v] }))}
+          selected={(q.status as string[] | undefined) ?? DOC_STATUSES.filter((v) => v !== 'superseded')}
+          onChange={(v) =>
+            void run('supplier_documents', {
+              ...q,
+              // Nothing picked = every status (an empty filter would hide earlier versions).
+              status: v.length ? v : [...DOC_STATUSES],
+              page: 1,
+            })
+          }
           disabled={busy}
-          onClick={() => void run('supplier_documents', { status: ['submitted'], page: 1 })}
-        >
-          {t`확인 대기`}
-        </button>
-        {[30, 60].map((n) => (
-          <button
-            key={n}
-            type="button"
-            className="chip"
-            aria-pressed={q.expiringWithinDays === n}
-            disabled={busy}
-            onClick={() => void run('supplier_documents', { expiringWithinDays: n, page: 1 })}
-          >
-            {t`${n}일 내 만료`}
-          </button>
-        ))}
-      </fieldset>
+        />
+        <MultiSelect
+          label={t`만료 예정`}
+          options={[
+            ...new Set([
+              ...EXPIRY_WINDOWS,
+              ...(typeof q.expiringWithinDays === 'number' ? [q.expiringWithinDays] : []),
+            ]),
+          ]
+            .sort((x, y) => x - y)
+            .map((n) => ({ value: String(n), label: t`${n}일 이내` }))}
+          selected={q.expiringWithinDays !== undefined ? [String(q.expiringWithinDays)] : []}
+          onChange={(v) =>
+            void run('supplier_documents', {
+              ...q,
+              // Several windows picked = the widest one.
+              expiringWithinDays: v.length ? Math.max(...v.map(Number)) : undefined,
+              page: 1,
+            })
+          }
+          disabled={busy}
+        />
+      </FilterBar>
       <div style={{ marginTop: 10 }}>
         {rejecting && (
           <ReasonConfirm
@@ -963,6 +1107,7 @@ function Documents({
           canReview={data.canReview}
           busy={busy}
           showSupplier
+          onRow={(d) => setData({ kind: 'document', document: d, canReview: data.canReview })}
           onOpen={openDoc}
           onVerify={(d) => review(d, 'verify')}
           onReject={setRejecting}
@@ -976,6 +1121,109 @@ function Documents({
         busy={busy}
         onPage={(page) => void run('supplier_documents', { ...q, page })}
       />
+    </>
+  );
+}
+
+function DocumentView({
+  data,
+  run,
+  busy,
+  openDoc,
+  call,
+  informModel,
+  setError,
+  setNotice,
+  setBusy,
+  setData,
+}: { data: Extract<ViewData, { kind: 'document' }> } & Shared) {
+  const d = data.document;
+  const [rejecting, setRejecting] = useState(false);
+
+  async function review(decision: 'verify' | 'reject', note?: string) {
+    setBusy(true);
+    try {
+      const r = await call<Extract<ViewData, { kind: 'document' }>>('supplier_document_review', {
+        documentId: d.id,
+        decision,
+        ...(note ? { note } : {}),
+      });
+      setRejecting(false);
+      setData({ ...r, canReview: data.canReview });
+      setNotice(
+        decision === 'verify'
+          ? t`${d.supplier.name} ${d.docTypeLabel}: 확인 완료`
+          : t`${d.supplier.name} ${d.docTypeLabel}: 반려`,
+      );
+      await informModel(
+        decision === 'verify'
+          ? t`사용자가 ${d.supplier.name}의 ${d.docTypeLabel}을(를) 확인 완료 처리했습니다.`
+          : t`사용자가 ${d.supplier.name}의 ${d.docTypeLabel}을(를) 반려(사유: ${note}) 처리했습니다.`,
+      );
+    } catch (err) {
+      setError(err instanceof ToolCallError ? err.message : t`요청을 처리하지 못했습니다.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="header">
+        <div>
+          <div className="row">
+            <h1 className="title">{d.docTypeLabel}</h1>
+            <Badge tone={DOC_TONE[d.status]}>{d.statusLabel}</Badge>
+          </div>
+          <p className="subtitle">
+            {d.supplier.name} <span className="mono">{d.supplier.code}</span>
+          </p>
+        </div>
+        <BackToList go={run} busy={busy} tool="supplier_documents" className="btn" />
+      </div>
+      <div className="section">
+        <div className="grid">
+          <Field label={t`제목`}>{d.title ?? '-'}</Field>
+          <Field label={t`인증번호`}>
+            <span className="mono">{d.certNo ?? '-'}</span>
+          </Field>
+          <Field label={t`발급기관`}>{d.issuer ?? '-'}</Field>
+          <Field label={t`발급일`}>{d.issuedOn ?? '-'}</Field>
+          <Field label={t`만료일`}>
+            <ExpiryBadge d={d} />
+          </Field>
+          <Field label={t`업로드`}>{formatDate(d.uploadedAt)}</Field>
+          <Field label={t`파일`}>
+            {d.file.name} <span className="muted">{kb(d.file.size)}</span>
+          </Field>
+        </div>
+        {d.reviewNote && <p className="muted">{t`의견: ${d.reviewNote}`}</p>}
+      </div>
+      {rejecting && (
+        <ReasonConfirm
+          title={t`${d.supplier.name} ${d.docTypeLabel} 반려 — 협력사에 사유가 메일로 안내됩니다`}
+          actionLabel={tx('action')`반려`}
+          danger
+          busy={busy}
+          onConfirm={(note) => review('reject', note)}
+          onCancel={() => setRejecting(false)}
+        />
+      )}
+      <div className="row">
+        <button type="button" className="btn" onClick={() => void openDoc(d)}>
+          {t`파일 열기`}
+        </button>
+        {data.canReview && d.status !== 'verified' && (
+          <button type="button" className="btn primary" disabled={busy} onClick={() => void review('verify')}>
+            {tx('action')`확인`}
+          </button>
+        )}
+        {data.canReview && d.status !== 'rejected' && !rejecting && (
+          <button type="button" className="btn danger" disabled={busy} onClick={() => setRejecting(true)}>
+            {tx('action')`반려`}
+          </button>
+        )}
+      </div>
     </>
   );
 }

@@ -1,7 +1,10 @@
 import { intlLocale, t, tx } from '@zaidentia/shared/i18n';
+import { AUCTION_STATUS_LABELS, AUCTION_STATUSES } from '@zaidentia/shared/labels';
 import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
+import { FilterBar, MultiSelect } from '../shared/filters.js';
+import { BackToList, openInOwnView, rememberList } from '../shared/nav.js';
 import { Badge, Field, fmtQty, Loading, Pager, ReasonConfirm } from '../shared/ui.js';
 import '../shared/styles.css';
 
@@ -122,6 +125,8 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'auction_lis
     }
   }
   const { page } = data;
+  rememberList('auction_list', { ...data.query, page: page.page });
+  const statuses = (data.query.statuses as string[] | undefined) ?? [];
   return (
     <>
       <div className="header">
@@ -132,6 +137,18 @@ function ListView({ data, view }: { data: Extract<ViewData, { kind: 'auction_lis
           </p>
         </div>
       </div>
+      <FilterBar>
+        <MultiSelect
+          label={t`상태`}
+          options={AUCTION_STATUSES.map((v) => ({ value: v, label: AUCTION_STATUS_LABELS[v] }))}
+          selected={statuses}
+          disabled={busy}
+          onChange={(values) => {
+            const { statuses: _s, ...rest } = data.query;
+            void go('auction_list', { ...rest, ...(values.length ? { statuses: values } : {}), page: 1 });
+          }}
+        />
+      </FilterBar>
       {page.items.length === 0 ? (
         <div className="empty">{t`역경매가 없습니다.`}</div>
       ) : (
@@ -248,6 +265,18 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
     if (ended) void refreshRef.current();
   }, [ended]);
 
+  async function go(tool: string, args: Record<string, unknown>) {
+    setBusy(true);
+    try {
+      view.setData(await view.call<ViewData>(tool, args));
+      view.setError(null);
+    } catch (err) {
+      view.setError(errText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function act(tool: string, args: Record<string, unknown>, done: string, tell: string) {
     setBusy(true);
     try {
@@ -295,6 +324,17 @@ function DetailView({ d, view }: { d: Detail; view: View }) {
               {tx('action')`취소`}
             </button>
           )}
+          {d.rfx && (
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={() => void openInOwnView(view, t`RFx ${d.rfx!.code} 보여줘`)}
+            >
+              {t`RFx 보기`}
+            </button>
+          )}
+          <BackToList go={go} busy={busy} tool="auction_list" />
         </div>
       </div>
 

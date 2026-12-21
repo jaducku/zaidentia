@@ -10,7 +10,6 @@ export const en: Catalog = {
   '이름·코드·사업자번호로 검색하고 행을 눌러 상세를 확인하세요.':
     'Search by name, code or business registration number, and click a row for details.',
   '협력사 검색': 'Search suppliers',
-  '상태 필터': 'Status filter',
   '조건에 맞는 협력사가 없습니다.': 'No suppliers match the filters.',
   '등급 {0}': 'Grade {0}',
   '기본 정보': 'General',

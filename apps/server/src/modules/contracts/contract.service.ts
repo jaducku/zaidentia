@@ -225,7 +225,8 @@ export class ContractService {
     requirePermission(actor, 'contract:read');
     const filters: SQL[] = [];
     if (!input.includeInactive) filters.push(eq(contractClauses.active, true));
-    if (input.category) filters.push(eq(contractClauses.category, input.category));
+    const categories = [input.category ?? []].flat();
+    if (categories.length) filters.push(inArray(contractClauses.category, categories));
     const q = input.query?.trim();
     if (q) {
       const like = `%${escapeLike(q)}%`;

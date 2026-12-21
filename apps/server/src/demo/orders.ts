@@ -278,7 +278,9 @@ export async function seedOrderHistory(ctx: DemoContext) {
       for (const [g, group] of groups.entries()) {
         if (!group.length) continue;
         const issue = workday(addDays(month, g === 0 ? rng.int(1, 6) : rng.int(13, 19)));
-        if (issue > ctx.today) continue;
+        // History is acknowledged (three days or older): the open, unacknowledged orders are the
+        // hand-made ones in live.ts, and an order issued today could carry a time still ahead.
+        if (diffDays(issue, ctx.today) < 3) continue;
         planned.push({
           sup,
           issue,
@@ -314,7 +316,7 @@ export async function seedOrderHistory(ctx: DemoContext) {
     const poId = uuidv7();
     const code = await nextNumber(db, 'po', { prefix: 'PO', period: yearOf(p.issue), pad: 5 });
     const age = diffDays(p.issue, ctx.today);
-    const acknowledged = age >= 3 || (age >= 1 && rng.chance(0.5));
+    const acknowledged = age >= 3;
     const poLate = !rng.chance(otd);
     const poDelay = poLate ? rng.int(3, 14) : -rng.int(0, 3);
     // Long-lead suppliers sometimes confirm a later date than requested.

@@ -1,7 +1,19 @@
-import { intlLocale, localized, msg, t, tr, tx } from '@zaidentia/shared/i18n';
+import { intlLocale, localized, t, tx } from '@zaidentia/shared/i18n';
+import {
+  ESG_CAMPAIGN_STATUS_LABELS,
+  ESG_CAMPAIGN_STATUSES,
+  MINERAL_LABELS,
+  MINERALS,
+  RISK_EVENT_CATEGORIES,
+  RISK_EVENT_CATEGORY_LABELS,
+  RISK_EVENT_STATUS_LABELS,
+  RISK_EVENT_STATUSES,
+} from '@zaidentia/shared/labels';
 import { createContext, StrictMode, useContext, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
+import { FilterBar, MultiSelect } from '../shared/filters.js';
+import { BackToList, rememberList } from '../shared/nav.js';
 import { Badge, Field, Loading, Pager, ReasonConfirm } from '../shared/ui.js';
 import '../shared/styles.css';
 
@@ -206,7 +218,7 @@ interface Questionnaire {
   questions?: Question[];
 }
 interface MineralsReport {
-  metal: string | null;
+  metal: string[] | null;
   suppliers: Array<{
     supplier: Ref;
     campaign: string;
@@ -454,40 +466,6 @@ function Nav({
   );
 }
 
-function Chips({
-  filters,
-  query,
-  keys,
-  busy,
-  onPick,
-}: {
-  filters: Array<{ label: string; args: Query }>;
-  query: Query;
-  keys: string[];
-  busy: boolean;
-  onPick: (args: Query) => void;
-}) {
-  const key = (q: Query) =>
-    JSON.stringify(Object.fromEntries(keys.filter((k) => q[k] !== undefined).map((k) => [k, q[k]])));
-  const active = filters.findIndex((f) => key(f.args) === key(query));
-  return (
-    <div className="chips">
-      {filters.map((f, i) => (
-        <button
-          key={f.label}
-          type="button"
-          className="chip"
-          aria-pressed={i === active}
-          disabled={busy}
-          onClick={() => onPick(f.args)}
-        >
-          {f.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 function Meter({ score }: { score: number | null }) {
   return (
     <span className="meter risk">
@@ -547,6 +525,8 @@ function CommentConfirm({
 
 function DashboardView({ d, view }: { d: Dashboard; view: View }) {
   const { busy, go } = useRunner(view);
+  // Its rows open supplier risks, events and campaigns: their "목록" returns here.
+  rememberList('risk_dashboard', {});
   const events = (['critical', 'high', 'medium', 'low'] as Severity[])
     .filter((s) => d.openEvents[s])
     .map(
@@ -758,16 +738,10 @@ function RiskTable({
 
 // ================================================================ supplier list / detail
 
-const riskFilters = () => [
-  { label: t`전체`, args: {} },
-  { label: t`심각·높음`, args: { levels: ['critical', 'high'] } },
-  { label: t`보통`, args: { levels: ['medium'] } },
-  { label: t`낮음`, args: { levels: ['low'] } },
-];
-
 function RiskListView({ data, view }: { data: Extract<ViewData, { kind: 'risk_list' }>; view: View }) {
   const { busy, go } = useRunner(view);
   const { page, query } = data;
+  rememberList('risk_list', query);
   return (
     <>
       <div className="header">
@@ -777,13 +751,13 @@ function RiskListView({ data, view }: { data: Extract<ViewData, { kind: 'risk_li
         </div>
         <Nav go={go} busy={busy} active="risk_list" />
       </div>
-      <div className="row">
-        <Chips
-          filters={riskFilters()}
-          query={query}
-          keys={['levels']}
-          busy={busy}
-          onPick={(a) => void go('risk_list', a)}
+      <FilterBar>
+        <MultiSelect
+          label={t`리스크 등급`}
+          options={LEVELS.map((l) => ({ value: l, label: LEVEL_LABEL[l] }))}
+          selected={(query.levels as string[] | undefined) ?? []}
+          onChange={(v) => void go('risk_list', { ...query, levels: v.length ? v : undefined, page: 1 })}
+          disabled={busy}
         />
         <select
           className="input"
@@ -801,7 +775,7 @@ function RiskListView({ data, view }: { data: Extract<ViewData, { kind: 'risk_li
             </option>
           ))}
         </select>
-      </div>
+      </FilterBar>
       {page.items.length === 0 ? (
         <div className="empty">{t`해당하는 협력사가 없습니다.`}</div>
       ) : (
@@ -860,14 +834,7 @@ function SupplierView({ d, view }: { d: RiskDetail; view: View }) {
               {t`다시 계산`}
             </button>
           )}
-          <button
-            type="button"
-            className="btn ghost"
-            disabled={busy}
-            onClick={() => void go('risk_list', {})}
-          >
-            {t`목록`}
-          </button>
+          <BackToList go={go} busy={busy} tool="risk_list" />
         </div>
       </div>
 
@@ -1128,15 +1095,12 @@ function RecomputedView({ recomputed, changed, view }: { recomputed: number; cha
 
 // ================================================================ events / single source
 
-const eventFilters = () => [
-  { label: t`진행중`, args: { open: true } },
-  { label: tx('status')`종결`, args: { statuses: ['closed'] } },
-  { label: t`전체`, args: {} },
-];
-
 function EventListView({ data, view }: { data: Extract<ViewData, { kind: 'risk_event_list' }>; view: View }) {
   const { busy, go } = useRunner(view);
   const { page, query } = data;
+  rememberList('risk_event_list', query);
+  const filter = (args: Query) => void go('risk_event_list', { ...query, ...args, page: 1 });
+  const openEvent = (e: RiskEvent) => view.setData({ kind: 'risk_event', event: e, risk: null });
   return (
     <>
       <div className="header">
@@ -1146,13 +1110,30 @@ function EventListView({ data, view }: { data: Extract<ViewData, { kind: 'risk_e
         </div>
         <Nav go={go} busy={busy} active="risk_event_list" />
       </div>
-      <Chips
-        filters={eventFilters()}
-        query={query}
-        keys={['open', 'statuses']}
-        busy={busy}
-        onPick={(a) => void go('risk_event_list', a)}
-      />
+      <FilterBar>
+        <MultiSelect
+          label={t`상태`}
+          options={RISK_EVENT_STATUSES.map((v) => ({ value: v, label: RISK_EVENT_STATUS_LABELS[v] }))}
+          selected={(query.statuses as string[] | undefined) ?? []}
+          onChange={(v) => filter({ statuses: v.length ? v : undefined })}
+          disabled={busy}
+        />
+        <MultiSelect
+          label={t`유형`}
+          options={RISK_EVENT_CATEGORIES.map((v) => ({ value: v, label: RISK_EVENT_CATEGORY_LABELS[v] }))}
+          selected={(query.categories as string[] | undefined) ?? []}
+          onChange={(v) => filter({ categories: v.length ? v : undefined })}
+          disabled={busy}
+        />
+        <MultiSelect
+          label={t`조건`}
+          options={[{ value: 'open', label: t`대응중·모니터링만` }]}
+          selected={query.open ? ['open'] : []}
+          onChange={(v) => filter({ open: v.includes('open') || undefined })}
+          disabled={busy}
+          allLabel={t`없음`}
+        />
+      </FilterBar>
       {page.items.length === 0 ? (
         <div className="empty">{t`해당하는 이벤트가 없습니다.`}</div>
       ) : (
@@ -1173,7 +1154,9 @@ function EventListView({ data, view }: { data: Extract<ViewData, { kind: 'risk_e
                 <tr
                   key={e.id}
                   className="clickable"
-                  onClick={() => void go('risk_get', { supplier: e.supplier.id })}
+                  tabIndex={0}
+                  onClick={() => openEvent(e)}
+                  onKeyDown={(ev) => ev.key === 'Enter' && openEvent(e)}
                 >
                   <td className="mono nowrap">{e.code}</td>
                   <td>
@@ -1224,14 +1207,17 @@ function EventResultView({ event, risk, view }: { event: RiskEvent; risk: RiskSu
             {event.title} · {event.supplier.name} · {event.categoryLabel} · {event.occurredOn}
           </p>
         </div>
-        <button
-          type="button"
-          className="btn primary"
-          disabled={busy}
-          onClick={() => void go('risk_get', { supplier: event.supplier.id })}
-        >
-          {t`협력사 리스크 보기`}
-        </button>
+        <div className="row">
+          <button
+            type="button"
+            className="btn primary"
+            disabled={busy}
+            onClick={() => void go('risk_get', { supplier: event.supplier.id })}
+          >
+            {t`협력사 리스크 보기`}
+          </button>
+          <BackToList go={go} busy={busy} tool="risk_event_list" />
+        </div>
       </div>
       <div className="section">
         <p className="event-body">{event.description}</p>
@@ -1267,6 +1253,7 @@ function SingleSourceView({
 }) {
   const { busy, go } = useRunner(view);
   const { page, query } = data;
+  rememberList('risk_single_source', query);
   return (
     <>
       <div className="header">
@@ -1276,16 +1263,22 @@ function SingleSourceView({
         </div>
         <Nav go={go} busy={busy} active="risk_single_source" />
       </div>
-      <Chips
-        filters={[
-          { label: t`전체`, args: {} },
-          { label: t`고위험 공급원만`, args: { riskyOnly: true } },
-        ]}
-        query={query}
-        keys={['riskyOnly']}
-        busy={busy}
-        onPick={(a) => void go('risk_single_source', a)}
-      />
+      <FilterBar>
+        <MultiSelect
+          label={t`조건`}
+          options={[{ value: 'riskyOnly', label: t`고위험 공급원만` }]}
+          selected={query.riskyOnly ? ['riskyOnly'] : []}
+          onChange={(v) =>
+            void go('risk_single_source', {
+              ...query,
+              riskyOnly: v.includes('riskyOnly') || undefined,
+              page: 1,
+            })
+          }
+          disabled={busy}
+          allLabel={t`없음`}
+        />
+      </FilterBar>
       {page.items.length === 0 ? (
         <div className="empty">{t`단일 공급원 품목이 없습니다.`}</div>
       ) : (
@@ -1472,13 +1465,6 @@ function QuestionnaireView({ q, view }: { q: Questionnaire; view: View }) {
 
 // ================================================================ ESG campaigns
 
-const campaignFilters = () => [
-  { label: t`전체`, args: {} },
-  { label: t`진행중`, args: { statuses: ['open'] } },
-  { label: t`작성중`, args: { statuses: ['draft'] } },
-  { label: tx('status')`마감`, args: { statuses: ['closed'] } },
-];
-
 function CampaignListView({
   data,
   view,
@@ -1488,6 +1474,7 @@ function CampaignListView({
 }) {
   const { busy, go } = useRunner(view);
   const { page, query } = data;
+  rememberList('esg_campaign_list', query);
   return (
     <>
       <div className="header">
@@ -1507,13 +1494,17 @@ function CampaignListView({
           <Nav go={go} busy={busy} active="esg_campaign_list" />
         </div>
       </div>
-      <Chips
-        filters={campaignFilters()}
-        query={query}
-        keys={['statuses']}
-        busy={busy}
-        onPick={(a) => void go('esg_campaign_list', a)}
-      />
+      <FilterBar>
+        <MultiSelect
+          label={t`상태`}
+          options={ESG_CAMPAIGN_STATUSES.map((v) => ({ value: v, label: ESG_CAMPAIGN_STATUS_LABELS[v] }))}
+          selected={(query.statuses as string[] | undefined) ?? []}
+          onChange={(v) =>
+            void go('esg_campaign_list', { ...query, statuses: v.length ? v : undefined, page: 1 })
+          }
+          disabled={busy}
+        />
+      </FilterBar>
       {page.items.length === 0 ? (
         <div className="empty">{t`캠페인이 없습니다.`}</div>
       ) : (
@@ -1629,14 +1620,7 @@ function CampaignView({ c, view }: { c: CampaignDetail; view: View }) {
               {tx('verb')`취소`}
             </button>
           )}
-          <button
-            type="button"
-            className="btn ghost"
-            disabled={busy}
-            onClick={() => void go('esg_campaign_list', {})}
-          >
-            {t`목록`}
-          </button>
+          <BackToList go={go} busy={busy} tool="esg_campaign_list" />
         </div>
       </div>
       {c.cancelReason && <div className="notice error">{t`취소 사유: ${c.cancelReason}`}</div>}
@@ -1821,6 +1805,7 @@ function ResponseView({ r, view }: { r: ResponseDetail; view: View }) {
           >
             {t`캠페인`}
           </button>
+          <BackToList go={go} busy={busy} tool="esg_campaign_list" />
         </div>
       </div>
       {mode !== 'none' && (
@@ -1983,22 +1968,20 @@ function ResponseView({ r, view }: { r: ResponseDetail; view: View }) {
 
 // ================================================================ minerals
 
-const METALS: Array<[string, string]> = [
-  ['', msg('전체')],
-  ['tin', msg('주석')],
-  ['tantalum', msg('탄탈럼')],
-  ['tungsten', msg('텅스텐')],
-  ['gold', msg('금')],
-  ['cobalt', msg('코발트')],
-  ['mica', msg('운모')],
-];
-
 function MineralsView({ r, view }: { r: MineralsReport; view: View }) {
   const { busy, go } = useRunner(view);
   const [issuesOnly, setIssuesOnly] = useState(false);
   const totals = r.totals;
-  const load = (metal: string, only: boolean) =>
-    void go('esg_minerals_report', { ...(metal ? { metal } : {}), ...(only ? { issuesOnly: true } : {}) });
+  const metals = r.metal ?? [];
+  rememberList('esg_minerals_report', {
+    ...(metals.length ? { metal: metals } : {}),
+    ...(issuesOnly ? { issuesOnly: true } : {}),
+  });
+  const load = (metal: string[], only: boolean) =>
+    void go('esg_minerals_report', {
+      ...(metal.length ? { metal } : {}),
+      ...(only ? { issuesOnly: true } : {}),
+    });
   return (
     <>
       <div className="header">
@@ -2010,34 +1993,26 @@ function MineralsView({ r, view }: { r: MineralsReport; view: View }) {
         </div>
         <Nav go={go} busy={busy} active="esg_minerals_report" />
       </div>
-      <div className="row">
-        <div className="chips">
-          {METALS.map(([v, label]) => (
-            <button
-              key={v || 'all'}
-              type="button"
-              className="chip"
-              aria-pressed={(r.metal ?? '') === v}
-              disabled={busy}
-              onClick={() => load(v, issuesOnly)}
-            >
-              {tr(label)}
-            </button>
-          ))}
-        </div>
-        <label className="row muted">
-          <input
-            type="checkbox"
-            checked={issuesOnly}
-            disabled={busy}
-            onChange={(e) => {
-              setIssuesOnly(e.target.checked);
-              load(r.metal ?? '', e.target.checked);
-            }}
-          />
-          {t`확인 필요만`}
-        </label>
-      </div>
+      <FilterBar>
+        <MultiSelect
+          label={t`광물`}
+          options={MINERALS.map((m) => ({ value: m, label: MINERAL_LABELS[m] }))}
+          selected={metals}
+          onChange={(v) => load(v, issuesOnly)}
+          disabled={busy}
+        />
+        <MultiSelect
+          label={t`조건`}
+          options={[{ value: 'issuesOnly', label: t`확인 필요만` }]}
+          selected={issuesOnly ? ['issuesOnly'] : []}
+          onChange={(v) => {
+            setIssuesOnly(v.includes('issuesOnly'));
+            load(metals, v.includes('issuesOnly'));
+          }}
+          disabled={busy}
+          allLabel={t`없음`}
+        />
+      </FilterBar>
       <div className="kpis">
         {(['conformant', 'active', 'unknown', 'non_conformant'] as const).map((s) => (
           <div key={s} className={`kpi ${SMELTER_TONE[s]}`}>

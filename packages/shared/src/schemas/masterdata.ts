@@ -100,3 +100,7 @@ export const itemSearchInput = z.object({
   pageSize: z.number().int().min(1).max(200).default(20),
 });
 export type ItemSearchInput = z.infer<typeof itemSearchInput>;
+
+export const itemGetInput = z.object({
+  item: z.string().trim().min(1).max(60).describe('품목 id(uuid) 또는 코드'),
+});

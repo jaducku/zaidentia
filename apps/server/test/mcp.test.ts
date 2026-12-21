@@ -144,6 +144,22 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
     ).toBe('draft');
     const text = (created.content as Array<{ text: string }>)[0]!.text;
     expect(text).toContain(child);
+
+    // The BOM list finds the draft by its parent; one item opens by its code.
+    const list = await engineer.callTool({ name: 'bom_list', arguments: { q: parent } });
+    const page = (
+      list.structuredContent as { kind: string; page: { items: Array<{ id: string; lineCount: number }> } }
+    ).page;
+    expect((list.structuredContent as { kind: string }).kind).toBe('bom_list');
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0]!.lineCount).toBe(1);
+    const none = await engineer.callTool({
+      name: 'bom_list',
+      arguments: { q: parent, statuses: ['released'] },
+    });
+    expect((none.structuredContent as { page: { total: number } }).page.total).toBe(0);
+    const item = await engineer.callTool({ name: 'item_get', arguments: { item: child.toLowerCase() } });
+    expect(item.structuredContent).toMatchObject({ kind: 'item_detail', item: { code: child } });
   });
 
   it('exposes onboarding review to buyers and keeps decisions in the view', async () => {
@@ -278,6 +294,19 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
     expect(executive).not.toContain('price_set');
     const prices = await buyer.callTool({ name: 'price_list', arguments: { expiringWithinDays: 30 } });
     expect(prices.isError).toBeFalsy();
+    const allPrices = (await buyer.callTool({ name: 'price_list', arguments: {} })).structuredContent as {
+      page: { items: Array<{ id: string }> };
+    };
+    if (allPrices.page.items[0]) {
+      const one = await buyer.callTool({
+        name: 'price_get',
+        arguments: { priceId: allPrices.page.items[0].id },
+      });
+      expect(one.structuredContent).toMatchObject({
+        kind: 'price',
+        price: { id: allPrices.page.items[0].id },
+      });
+    }
 
     // Reverse auctions: drafting by conversation; announcing, cancelling and awarding in the view.
     for (const name of ['auction_list', 'auction_get', 'auction_create', 'auction_update']) {
