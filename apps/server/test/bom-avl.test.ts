@@ -99,6 +99,12 @@ describeDb('BOM and AVL', () => {
       qty: 10,
       maxDepth: 10,
     } as never);
+
+    // The levels below come with the BOM, so the view opens a line without another request.
+    const subs = await svc.bom.subBoms(await svc.bom.detail(fg.header.id));
+    expect(Object.keys(subs)).toEqual([it_.SA!.id]);
+    expect(subs[it_.SA!.id]).toMatchObject({ revision: 'A', baseQty: 2 });
+    expect(subs[it_.SA!.id]!.lines.map((l) => l.component.code)).toContain(it_.BRK!.code);
     const row = (code: string) => ex.rows.find((r) => r.component.code === code)!;
     expect(row(it_.SA!.code)).toMatchObject({ depth: 1, expanded: true, leaf: false, extendedQty: 20 });
     // 10 FG × 2 SA × (2 BRK / base 2)

@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { PortalAuthService } from './auth/portal-auth.js';
 import { bootstrap, seedDemo } from './bootstrap.js';
 import { loadConfig } from './config.js';
+import { seedEngineeringBoms } from './demo/ebom.js';
 import { seedItHardwareDemo } from './demo/index.js';
 import { keycloakSetupFromConfig, setupKeycloak } from './idp/keycloak-setup.js';
 import { createLogger } from './logger.js';
@@ -25,6 +26,7 @@ async function run() {
         if (args.includes('--demo')) {
           await seedDemo(ctx.db, logger);
           await seedItHardwareDemo(ctx.db, logger, serviceOptionsFrom(ctx));
+          await seedEngineeringBoms(ctx.db, logger);
         }
       } finally {
         await ctx.close();

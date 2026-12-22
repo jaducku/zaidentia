@@ -215,6 +215,7 @@ Tools are registered per user: a tool appears only if the user's roles grant its
 
 - A BOM is per item × type (manufacturing/engineering) × revision. Only a draft can be edited; releasing a draft makes the previous released revision obsolete (effective-to = release date). At most one released and one draft revision exist at a time.
 - Explosion follows `make` lines into the component's released BOM. Extended quantity = parent qty × line qty ÷ base qty × (1 + scrap%). `buy` and `consigned` lines are leaves.
+- A BOM result carries every released level below it in the view-only `_meta` payload, so the view opens sub-assemblies in place (accordion) without a request; the model still gets one level. If the host drops `_meta`, the view loads a level when it is opened.
 - Cycles are rejected on create/edit by walking released BOMs.
 - AVL entries attach to an item or to a category; an item inherits entries from its category chain (nearest wins) and item-level entries override them. A source is _usable_ when the entry is approved/conditional, the supplier is approved, and today is inside the validity dates. Approved + conditional shares may not exceed 100%.
 - Coverage risk per material: none (no usable source), single, multi.

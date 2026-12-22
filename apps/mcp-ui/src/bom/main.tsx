@@ -8,7 +8,7 @@ import {
   type BomType,
   type ProcurementType,
 } from '@zaidentia/shared/labels';
-import { StrictMode, useMemo, useState } from 'react';
+import { type ReactNode, StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
 import { FilterBar, MultiSelect, SearchBox } from '../shared/filters.js';
@@ -27,7 +27,7 @@ import {
   Tag,
 } from '../shared/ui.js';
 import '../shared/styles.css';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronRight, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -84,6 +84,14 @@ interface BomDetail {
   lines: Line[];
   revisions: Revision[];
 }
+/** The released BOM of a component, shown under its line. */
+interface SubBom {
+  bomId: string;
+  revision: string;
+  baseQty: number;
+  lines: Line[];
+}
+type SubBoms = Record<string, SubBom>;
 interface ExRow {
   path: string;
   depth: number;
@@ -162,7 +170,14 @@ type ViewData =
       page: { items: BomSummary[]; page: number; pageSize: number; total: number };
       query: BomListQuery;
     }
-  | { kind: 'bom_detail'; bom: BomDetail; canEdit: boolean; canSeeSuppliers: boolean }
+  | {
+      kind: 'bom_detail';
+      bom: BomDetail;
+      canEdit: boolean;
+      canSeeSuppliers: boolean;
+      /** Every level below, by component item (from the result's view-only payload). */
+      subBoms?: SubBoms;
+    }
   | {
       kind: 'bom_explosion';
       explosion: { root: Header; qty: number; rows: ExRow[]; materials: Material[]; truncated: boolean };
@@ -184,10 +199,12 @@ const RISK: Record<Coverage['risk'], { tone: 'bad' | 'warn' | 'ok'; label: strin
   multi: { tone: 'ok', label: msg('복수 공급처') },
 };
 
+const NONE_OPEN: ReadonlySet<string> = new Set();
+
 type Tab = 'structure' | 'explode' | 'coverage' | 'where' | 'compare';
 
 function BomView() {
-  const { isConnected, connectError, data, setData, error, setError, call, informModel } =
+  const { isConnected, connectError, data, setData, viewOnly, error, setError, callWithMeta, informModel } =
     useSrmView<ViewData>('bom');
   const [busy, setBusy] = useState(false);
   // The BOM the tabs refer to; kept when switching to analysis results.
@@ -195,6 +212,11 @@ function BomView() {
     null,
   );
   const [qty, setQty] = useState(1);
+  // Lines opened in the structure; kept while the user looks at another tab of the same BOM.
+  const [tree, setTree] = useState<{ bomId: string; open: ReadonlySet<string> }>({
+    bomId: '',
+    open: new Set(),
+  });
 
   const current = useMemo(() => {
     if (data?.kind === 'bom_detail')
@@ -224,7 +246,9 @@ function BomView() {
     setBusy(true);
     try {
       if (current) setCtx(current);
-      const next = await call<ViewData>(tool, args);
+      const res = await callWithMeta<ViewData, { subBoms?: SubBoms }>(tool, args);
+      const next: ViewData =
+        res.data.kind === 'bom_detail' ? { ...res.data, subBoms: res.viewOnly.subBoms ?? {} } : res.data;
       setData(next);
       setError(null);
       return next;
@@ -321,7 +345,21 @@ function BomView() {
 
       {data.kind === 'bom_detail' && (
         <Structure
+          key={data.bom.header.id}
           data={data}
+          subBoms={data.subBoms ?? (viewOnly?.subBoms as SubBoms | undefined) ?? {}}
+          open={tree.bomId === data.bom.header.id ? tree.open : NONE_OPEN}
+          setOpen={(open) => setTree({ bomId: data.bom.header.id, open })}
+          loadSub={async (itemId) => {
+            const { bom } = (
+              await callWithMeta<Extract<ViewData, { kind: 'bom_detail' }>>('bom_get', {
+                itemId,
+                bomType: data.bom.header.bomType,
+              })
+            ).data;
+            const { id: bomId, revision, baseQty } = bom.header;
+            return { bomId, revision, baseQty, lines: bom.lines };
+          }}
           busy={busy}
           onOpen={(args) => void run('bom_get', args)}
           onRelease={async (reason) => {
@@ -372,12 +410,7 @@ function BomView() {
           </Button>
         </form>
       )}
-      {data.kind === 'bom_explosion' && (
-        <Explosion
-          ex={data.explosion}
-          onOpen={(itemId) => void run('bom_get', { itemId, bomType: data.explosion.root.bomType })}
-        />
-      )}
+      {data.kind === 'bom_explosion' && <Explosion ex={data.explosion} />}
       {data.kind === 'bom_coverage' && <CoverageTable rows={data.rows} />}
       {data.kind === 'bom_where_used' && (
         <WhereUsed data={data} onOpen={(bomId) => void run('bom_get', { bomId })} />
@@ -486,14 +519,65 @@ function BomList({
   );
 }
 
+/** The name cell of a tree row: indented by level, with the control that opens the row in place. */
+function TreeCell({
+  depth,
+  expandable,
+  open,
+  name,
+  children,
+}: {
+  depth: number;
+  expandable: boolean;
+  open: boolean;
+  name: string;
+  children: ReactNode;
+}) {
+  return (
+    <TableCell style={{ paddingLeft: 10 + (depth - 1) * 18 }}>
+      <div className="flex items-start gap-1">
+        {expandable ? (
+          // The row handles the click; the button is what the keyboard and screen readers use.
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="-my-0.5 size-6 shrink-0"
+            aria-label={open ? t`${name} 접기` : t`${name} 펼치기`}
+            aria-expanded={open}
+          >
+            <ChevronRight className={open ? 'rotate-90 transition-transform' : 'transition-transform'} />
+          </Button>
+        ) : (
+          <span className="w-6 shrink-0" />
+        )}
+        <div className="min-w-0">{children}</div>
+      </div>
+    </TableCell>
+  );
+}
+
+type TreeRow =
+  | { path: string; depth: number; line: Line; open: boolean; sub: SubBom | undefined }
+  /** A level that is not here yet: being loaded, or failed with a message. */
+  | { path: string; depth: number; line: null; error: string | undefined };
+
 function Structure({
   data,
+  subBoms,
+  open,
+  setOpen,
+  loadSub,
   busy,
   onOpen,
   onRelease,
   onDiscard,
 }: {
   data: Extract<ViewData, { kind: 'bom_detail' }>;
+  subBoms: SubBoms;
+  /** Paths (line numbers from the top, joined by dots) of the opened lines. */
+  open: ReadonlySet<string>;
+  setOpen: (open: ReadonlySet<string>) => void;
+  loadSub: (itemId: string) => Promise<SubBom>;
   busy: boolean;
   onOpen: (args: Record<string, unknown>) => void;
   onRelease: (reason: string) => Promise<void>;
@@ -501,6 +585,77 @@ function Structure({
 }) {
   const { header: h, lines, revisions } = data.bom;
   const [confirm, setConfirm] = useState<'release' | 'discard' | null>(null);
+  // Levels the result did not carry (a host that drops view-only data, or a very large BOM).
+  const [loaded, setLoaded] = useState<SubBoms>({});
+  const [failed, setFailed] = useState<Record<string, string>>({});
+  const subOf = (l: Line): SubBom | undefined => subBoms[l.component.id] ?? loaded[l.component.id];
+
+  const loading = useRef(new Set<string>());
+
+  async function load(itemId: string) {
+    loading.current.add(itemId);
+    try {
+      const sub = await loadSub(itemId);
+      setLoaded((prev) => ({ ...prev, [itemId]: sub }));
+    } catch (err) {
+      const message = err instanceof ToolCallError ? err.message : t`요청을 처리하지 못했습니다.`;
+      setFailed((prev) => ({ ...prev, [itemId]: message }));
+    } finally {
+      loading.current.delete(itemId);
+    }
+  }
+
+  function toggle(path: string, line: Line) {
+    const next = new Set(open);
+    if (!next.delete(path)) {
+      next.add(path);
+      // Opening it again retries a level that failed.
+      setFailed(({ [line.component.id]: _, ...rest }) => rest);
+    }
+    setOpen(next);
+  }
+
+  /** Opens every level that is here; a level still missing is loaded and opens one step at a time. */
+  function openAll() {
+    const next = new Set<string>();
+    const walk = (list: Line[], prefix: string) => {
+      for (const l of list) {
+        if (!l.hasBom) continue;
+        const path = `${prefix}${l.lineNo}`;
+        next.add(path);
+        const sub = subOf(l);
+        if (sub) walk(sub.lines, `${path}.`);
+      }
+    };
+    walk(lines, '');
+    setFailed({});
+    setOpen(next);
+  }
+
+  const rows: TreeRow[] = [];
+  const missing = new Set<string>();
+  const collect = (list: Line[], prefix: string, depth: number) => {
+    for (const line of list) {
+      const path = `${prefix}${line.lineNo}`;
+      const isOpen = line.hasBom && open.has(path);
+      const sub = line.hasBom ? subOf(line) : undefined;
+      rows.push({ path, depth, line, open: isOpen, sub });
+      if (!isOpen) continue;
+      if (sub) collect(sub.lines, `${path}.`, depth + 1);
+      else {
+        const error = failed[line.component.id];
+        if (!error) missing.add(line.component.id);
+        rows.push({ path: `${path}.`, depth: depth + 1, line: null, error });
+      }
+    }
+  };
+  collect(lines, '', 1);
+
+  // Whatever is open but not here is loaded, also when the tab comes back with lines still open.
+  useEffect(() => {
+    for (const itemId of missing) if (!loading.current.has(itemId)) void load(itemId);
+  });
+
   return (
     <>
       {revisions.length > 1 && (
@@ -577,11 +732,21 @@ function Structure({
           <Field label={t`설명`}>{h.description}</Field>
         </div>
       </Section>
+      {lines.some((l) => l.hasBom) && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={openAll}>
+            <ChevronsUpDown /> {t`모두 펼치기`}
+          </Button>
+          <Button variant="outline" size="sm" disabled={!open.size} onClick={() => setOpen(NONE_OPEN)}>
+            <ChevronsDownUp /> {t`모두 접기`}
+          </Button>
+        </div>
+      )}
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead className="num">{t`라인`}</TableHead>
             <TableHead>{t`구성품`}</TableHead>
+            <TableHead className="num">{t`라인`}</TableHead>
             <TableHead>{t`규격`}</TableHead>
             <TableHead className="num">{t`소요량`}</TableHead>
             <TableHead className="num">{t`손실률`}</TableHead>
@@ -590,42 +755,61 @@ function Structure({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {lines.map((l) => (
-            <TableRow
-              key={l.id}
-              className={l.hasBom ? 'clickable' : undefined}
-              onClick={l.hasBom ? () => onOpen({ itemId: l.component.id, bomType: h.bomType }) : undefined}
-              title={l.hasBom ? t`하위 BOM 열기` : undefined}
-            >
-              <TableCell className="num mono">{l.lineNo}</TableCell>
-              <TableCell>
-                <strong>{l.component.name}</strong> {l.hasBom && <Tag>{t`하위 BOM ▸`}</Tag>}
-                <div className="mono">{l.component.code}</div>
-              </TableCell>
-              <TableCell className="muted">{l.component.spec ?? '-'}</TableCell>
-              <TableCell className="num">
-                {fmtQty(l.qty)} {l.uom}
-              </TableCell>
-              <TableCell className="num">{l.scrapPct ? `${l.scrapPct}%` : '-'}</TableCell>
-              <TableCell>
-                <Badge tone={l.procurement === 'make' ? 'info' : 'neutral'}>{l.procurementLabel}</Badge>
-              </TableCell>
-              <TableCell className="muted">{l.position ?? '-'}</TableCell>
-            </TableRow>
-          ))}
+          {rows.map((r) => {
+            if (!r.line)
+              return (
+                <TableRow key={r.path} className="child">
+                  <TableCell colSpan={7} style={{ paddingLeft: 38 + (r.depth - 1) * 18 }}>
+                    {r.error ? (
+                      <span role="alert" className="text-destructive">
+                        {r.error}
+                      </span>
+                    ) : (
+                      <span role="status" className="muted">{t`하위 BOM을 불러오는 중…`}</span>
+                    )}
+                  </TableCell>
+                </TableRow>
+              );
+            const { line: l, path, sub } = r;
+            return (
+              <TableRow
+                key={path}
+                className={[r.depth > 1 && 'child', l.hasBom && 'cursor-pointer'].filter(Boolean).join(' ')}
+                onClick={l.hasBom ? () => toggle(path, l) : undefined}
+              >
+                <TreeCell depth={r.depth} expandable={l.hasBom} open={r.open} name={l.component.name}>
+                  <strong>{l.component.name}</strong>{' '}
+                  {l.hasBom && (
+                    <Tag>
+                      {sub ? t`하위 ${sub.lines.length}개 · 리비전 ${sub.revision}` : t`하위 BOM`}
+                      {sub && sub.baseQty !== 1 ? ` · ${t`기준수량`} ${fmtQty(sub.baseQty)}` : ''}
+                    </Tag>
+                  )}
+                  <div className="mono">{l.component.code}</div>
+                </TreeCell>
+                <TableCell className="num mono">{path}</TableCell>
+                <TableCell className="muted">{l.component.spec ?? '-'}</TableCell>
+                <TableCell className="num">
+                  {fmtQty(l.qty)} {l.uom}
+                </TableCell>
+                <TableCell className="num">{l.scrapPct ? `${l.scrapPct}%` : '-'}</TableCell>
+                <TableCell>
+                  <Badge tone={l.procurement === 'make' ? 'info' : 'neutral'}>{l.procurementLabel}</Badge>
+                </TableCell>
+                <TableCell className="muted">
+                  {l.position ?? (l.remark ? null : '-')}
+                  {l.remark && <div className="text-xs">{l.remark}</div>}
+                </TableCell>
+              </TableRow>
+            );
+          })}
         </TableBody>
       </Table>
     </>
   );
 }
 
-function Explosion({
-  ex,
-  onOpen,
-}: {
-  ex: Extract<ViewData, { kind: 'bom_explosion' }>['explosion'];
-  onOpen: (itemId: string) => void;
-}) {
+function Explosion({ ex }: { ex: Extract<ViewData, { kind: 'bom_explosion' }>['explosion'] }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const visible = ex.rows.filter((r) => ![...collapsed].some((p) => r.path.startsWith(`${p}.`)));
   return (
@@ -643,43 +827,21 @@ function Explosion({
         <TableBody>
           {visible.map((r) => {
             const isCollapsed = collapsed.has(r.path);
+            const toggle = () => {
+              const next = new Set(collapsed);
+              if (!next.delete(r.path)) next.add(r.path);
+              setCollapsed(next);
+            };
             return (
-              <TableRow key={r.path}>
-                <TableCell style={{ paddingLeft: 10 + (r.depth - 1) * 18 }}>
-                  {r.expanded ? (
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className="mr-1 size-6"
-                      aria-label={isCollapsed ? t`펼치기` : t`접기`}
-                      aria-expanded={!isCollapsed}
-                      onClick={() => {
-                        const next = new Set(collapsed);
-                        if (isCollapsed) next.delete(r.path);
-                        else next.add(r.path);
-                        setCollapsed(next);
-                      }}
-                    >
-                      {isCollapsed ? <ChevronRight /> : <ChevronDown />}
-                    </Button>
-                  ) : (
-                    <span className="mr-1 inline-block w-6" />
-                  )}
-                  <span className="mono">L{r.depth}</span>{' '}
-                  {r.expanded ? (
-                    <Button
-                      variant="link"
-                      className="h-auto p-0 font-semibold"
-                      title={t`하위 BOM 열기`}
-                      onClick={() => onOpen(r.component.id)}
-                    >
-                      {r.component.name}
-                    </Button>
-                  ) : (
-                    <strong>{r.component.name}</strong>
-                  )}{' '}
+              <TableRow
+                key={r.path}
+                className={r.expanded ? 'cursor-pointer' : undefined}
+                onClick={r.expanded ? toggle : undefined}
+              >
+                <TreeCell depth={r.depth} expandable={r.expanded} open={!isCollapsed} name={r.component.name}>
+                  <span className="mono">L{r.depth}</span> <strong>{r.component.name}</strong>{' '}
                   <span className="mono">{r.component.code}</span>
-                </TableCell>
+                </TreeCell>
                 <TableCell className="num">
                   {fmtQty(r.qtyPer)}
                   {r.scrapPct ? <span className="muted"> (+{r.scrapPct}%)</span> : null}
