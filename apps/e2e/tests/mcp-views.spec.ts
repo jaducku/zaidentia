@@ -289,6 +289,76 @@ test('the BOM list opens a BOM and returns to the list', async ({ mcp, host }) =
   expect(host.errors).toEqual([]);
 });
 
+/** The released 14-inch notebook: assemblies under assemblies in its engineering BOM. */
+async function engineeringBom(mcp: Mcp): Promise<ToolResult> {
+  let id: string | undefined;
+  await expect
+    .poll(
+      async () => {
+        const { page } = await mcp.data<{
+          page: { items: Array<{ id: string; item: { itemType: string } }> };
+        }>('bom_list', { q: 'ZB-7450', bomType: 'engineering', pageSize: 100 });
+        id = page.items.find((b) => b.item.itemType === 'finished')?.id;
+        return !!id;
+      },
+      { timeout: 90_000 },
+    )
+    .toBe(true);
+  return mcp.call('bom_get', { bomId: id });
+}
+
+test('a sub-assembly opens in place, level by level, without another request', async ({
+  mcp,
+  host,
+  page,
+}) => {
+  const result = await engineeringBom(mcp);
+  const frame = await host.open('bom', result, 'light');
+  await page.evaluate(() => {
+    const original = window.callTool;
+    (window as unknown as { calls: string[] }).calls = [];
+    window.callTool = (name, args) => {
+      (window as unknown as { calls: string[] }).calls.push(name);
+      return original(name, args);
+    };
+  });
+  const title = await frame.locator('h1.title').textContent();
+  const rows = frame.locator('tbody tr');
+  const before = await rows.count();
+
+  const base = rows.filter({ hasText: '노트북 베이스 ASSY 14형' });
+  await base.click();
+  await expect(base.getByRole('button')).toHaveAttribute('aria-expanded', 'true');
+  await expect(rows).toHaveCount(before + 3);
+  await rows.filter({ hasText: '방열 ASSY 14형' }).getByRole('button').press('Enter');
+  await expect(rows).toHaveCount(before + 3 + 4);
+  await expect(frame.locator('h1.title')).toHaveText(title!);
+
+  // Closing the parent hides everything below it.
+  await base.click();
+  await expect(rows).toHaveCount(before);
+  await frame.getByRole('button', { name: '모두 펼치기' }).click();
+  expect(await rows.count()).toBeGreaterThan(before + 40);
+  await frame.getByRole('button', { name: '모두 접기' }).click();
+  await expect(rows).toHaveCount(before);
+  expect(await page.evaluate(() => (window as unknown as { calls: string[] }).calls)).toEqual([]);
+  expect(host.errors).toEqual([]);
+});
+
+test('a sub-assembly is loaded in place when the host drops the view-only data', async ({ mcp, host }) => {
+  const { _meta: _, ...result } = await engineeringBom(mcp);
+  const frame = await host.open('bom', result as ToolResult, 'light', PHONE);
+  const row = frame.locator('tbody tr').filter({ hasText: '노트북 베이스 ASSY 14형' });
+  await row.click();
+  await expect(frame.locator('tbody tr').filter({ hasText: '방열 ASSY 14형' })).toHaveCount(1);
+  await expect(row.getByRole('button')).toHaveAttribute('aria-expanded', 'true');
+  const width = await frame
+    .locator('html')
+    .evaluate((el) => ({ view: el.clientWidth, content: el.scrollWidth }));
+  expect(width.content).toBeLessThanOrEqual(width.view);
+  expect(host.errors).toEqual([]);
+});
+
 test('a price row opens the price detail instead of expanding in place', async ({ mcp, host }) => {
   const result = await withRows(mcp, 'price_list');
   const frame = await host.open('prices', result, 'light');

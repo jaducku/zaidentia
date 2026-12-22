@@ -2,8 +2,10 @@ import type { Catalog } from '@zaidentia/shared/i18n';
 
 /** English for the bom view. */
 export const en: Catalog = {
-  펼치기: 'Expand',
-  접기: 'Collapse',
+  '{0} 펼치기': 'Expand {0}',
+  '{0} 접기': 'Collapse {0}',
+  '모두 펼치기': 'Expand all',
+  '모두 접기': 'Collapse all',
   '공급처 없음': 'No source',
   '단일 공급처': 'Single source',
   '복수 공급처': 'Multiple sources',
@@ -36,8 +38,9 @@ export const en: Catalog = {
   손실률: 'Scrap rate',
   조달: 'Procurement',
   위치: 'Reference designator',
-  '하위 BOM 열기': 'Open sub-BOM',
-  '하위 BOM ▸': 'Sub-BOM ▸',
+  '하위 BOM': 'Sub-BOM',
+  '하위 {0}개 · 리비전 {1}': '{0} parts · rev. {1}',
+  '하위 BOM을 불러오는 중…': 'Loading the sub-BOM…',
   '행이 많아 일부만 표시합니다.': 'There are too many rows; only some are shown.',
   '레벨 · 구성품': 'Level · component',
   단위당: 'Per unit',

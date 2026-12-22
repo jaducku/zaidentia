@@ -12,10 +12,9 @@ import {
 } from '@zaidentia/shared';
 import { t, tr } from '@zaidentia/shared/i18n';
 import { z } from 'zod';
-import type { Principal } from '../../auth/principal.js';
 import { requirePermission } from '../../modules/actor.js';
 import type { BomDetail } from '../../modules/masterdata/bom.service.js';
-import { defineTool } from '../types.js';
+import { defineTool, type ToolContext } from '../types.js';
 
 const READ = { readOnlyHint: true, openWorldHint: false } as const;
 const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
@@ -26,12 +25,17 @@ const itemRef = {
   itemCode: z.string().trim().max(60).optional().describe('품목코드 (ID 대신 사용 가능)'),
 };
 
-function bomData(bom: BomDetail, principal: Principal) {
+/** The BOM for the model and the view; the levels below it go to the view only. */
+async function bomOutput(text: string, bom: BomDetail, { services, principal }: ToolContext) {
   return {
-    kind: 'bom_detail',
-    bom,
-    canEdit: principal.permissions.has('bom:write'),
-    canSeeSuppliers: principal.permissions.has('supplier:read'),
+    text,
+    data: {
+      kind: 'bom_detail',
+      bom,
+      canEdit: principal.permissions.has('bom:write'),
+      canSeeSuppliers: principal.permissions.has('supplier:read'),
+    },
+    viewOnly: { subBoms: await services.bom.subBoms(bom) },
   };
 }
 
@@ -88,9 +92,9 @@ export const bomTools = [
     input: bomRefInput,
     annotations: READ,
     ui: { view: 'bom' },
-    handler: async (args, { services, principal }) => {
-      const bom = await services.bom.get(args);
-      return { text: bomText('', bom), data: bomData(bom, principal) };
+    handler: async (args, ctx) => {
+      const bom = await ctx.services.bom.get(args);
+      return bomOutput(bomText('', bom), bom, ctx);
     },
   }),
 
@@ -221,9 +225,9 @@ export const bomTools = [
     input: bomCreateInput,
     annotations: WRITE,
     ui: { view: 'bom' },
-    handler: async (args, { services, actor, principal }) => {
-      const bom = await services.bom.create(args, actor);
-      return { text: bomText(t`BOM을 작성했습니다 (작성중): `, bom), data: bomData(bom, principal) };
+    handler: async (args, ctx) => {
+      const bom = await ctx.services.bom.create(args, ctx.actor);
+      return bomOutput(bomText(t`BOM을 작성했습니다 (작성중): `, bom), bom, ctx);
     },
   }),
 
@@ -236,9 +240,9 @@ export const bomTools = [
     input: bomEditLinesInput,
     annotations: WRITE,
     ui: { view: 'bom' },
-    handler: async (args, { services, actor, principal }) => {
-      const bom = await services.bom.editLines(args, actor);
-      return { text: bomText(t`BOM 라인을 수정했습니다: `, bom), data: bomData(bom, principal) };
+    handler: async (args, ctx) => {
+      const bom = await ctx.services.bom.editLines(args, ctx.actor);
+      return bomOutput(bomText(t`BOM 라인을 수정했습니다: `, bom), bom, ctx);
     },
   }),
 
@@ -251,9 +255,9 @@ export const bomTools = [
     input: bomReviseInput,
     annotations: WRITE,
     ui: { view: 'bom' },
-    handler: async (args, { services, actor, principal }) => {
-      const bom = await services.bom.revise(args, actor);
-      return { text: bomText(t`새 리비전을 만들었습니다: `, bom), data: bomData(bom, principal) };
+    handler: async (args, ctx) => {
+      const bom = await ctx.services.bom.revise(args, ctx.actor);
+      return bomOutput(bomText(t`새 리비전을 만들었습니다: `, bom), bom, ctx);
     },
   }),
 
@@ -266,9 +270,9 @@ export const bomTools = [
     input: z.object({ bomId: z.uuid(), reason: z.string().trim().min(2).max(500) }),
     annotations: DECISION,
     ui: { view: 'bom', visibility: ['app'] },
-    handler: async ({ bomId, reason }, { services, actor, principal }) => {
-      const bom = await services.bom.release(bomId, reason, actor);
-      return { text: bomText(t`BOM을 확정했습니다: `, bom), data: bomData(bom, principal) };
+    handler: async ({ bomId, reason }, ctx) => {
+      const bom = await ctx.services.bom.release(bomId, reason, ctx.actor);
+      return bomOutput(bomText(t`BOM을 확정했습니다: `, bom), bom, ctx);
     },
   }),
 

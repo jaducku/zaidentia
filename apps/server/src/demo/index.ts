@@ -6,6 +6,7 @@ import { createServices, type ServiceOptions } from '../services.js';
 import { LEGACY_SUPPLIERS } from './catalog.js';
 import { finishDemo, seedContracts, seedRisk } from './flows.js';
 import { seedLiveWork, seedOnboarding, seedPpap } from './live.js';
+import { MARKER } from './marker.js';
 import {
   seedAvl,
   seedBoms,
@@ -22,8 +23,6 @@ import { seedOrderHistory } from './orders.js';
 import { seedCars, seedEsg, seedEvaluations } from './programs.js';
 import { seedSourcingHistory } from './sourcing.js';
 import { createRng, type DemoContext } from './util.js';
-
-const MARKER = 'demo.it_hardware';
 
 /**
  * Demo dataset of an IT-hardware OEM (notebooks and servers) on top of the base demo: a supply

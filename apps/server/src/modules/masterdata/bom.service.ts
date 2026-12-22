@@ -98,6 +98,14 @@ export interface BomDetail {
   }>;
 }
 
+/** The released BOM of a component, for showing it under its line. */
+export interface SubBom {
+  bomId: string;
+  revision: string;
+  baseQty: number;
+  lines: BomLineView[];
+}
+
 export interface ExplodedRow {
   path: string;
   depth: number;
@@ -284,16 +292,7 @@ export class BomService {
     const [h] = await db.select().from(bomHeaders).where(eq(bomHeaders.id, bomId)).limit(1);
     if (!h) throw notFound('BOM', bomId);
     const header = await this.headerView(h, db);
-    const lineRows = await db
-      .select({
-        line: bomLines,
-        component: itemCols,
-        hasBom: sql<boolean>`exists (select 1 from ${bomHeaders} c where c.item_id = ${bomLines.componentItemId} and c.bom_type = ${h.bomType} and c.status = 'released')`,
-      })
-      .from(bomLines)
-      .innerJoin(items, eq(items.id, bomLines.componentItemId))
-      .where(eq(bomLines.bomId, bomId))
-      .orderBy(asc(bomLines.lineNo));
+    const lines = (await this.linesOf([h.id], h.bomType, db)).get(h.id) ?? [];
     const revisions = await db
       .select()
       .from(bomHeaders)
@@ -301,7 +300,40 @@ export class BomService {
       .orderBy(desc(bomHeaders.createdAt));
     return {
       header,
-      lines: lineRows.map(({ line, component, hasBom }) => ({
+      lines,
+      revisions: revisions.map((r) => ({
+        id: r.id,
+        revision: r.revision,
+        status: r.status,
+        statusLabel: BOM_STATUS_LABELS[r.status],
+        ecoNo: r.ecoNo,
+        releasedAt: iso(r.releasedAt),
+        createdAt: r.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  /** Lines of several BOMs of one type, in line order. */
+  private async linesOf(
+    bomIds: string[],
+    bomType: BomType,
+    db: DbOrTx = this.db,
+  ): Promise<Map<string, BomLineView[]>> {
+    const rows = await db
+      .select({
+        line: bomLines,
+        component: itemCols,
+        hasBom: sql<boolean>`exists (select 1 from ${bomHeaders} c where c.item_id = ${bomLines.componentItemId} and c.bom_type = ${bomType} and c.status = 'released')`,
+      })
+      .from(bomLines)
+      .innerJoin(items, eq(items.id, bomLines.componentItemId))
+      .where(inArray(bomLines.bomId, bomIds))
+      .orderBy(asc(bomLines.lineNo));
+    const out = new Map<string, BomLineView[]>();
+    for (const { line, component, hasBom } of rows) {
+      const list = out.get(line.bomId) ?? [];
+      out.set(line.bomId, list);
+      list.push({
         id: line.id,
         lineNo: line.lineNo,
         component: toItemRef(component),
@@ -313,17 +345,50 @@ export class BomService {
         position: line.position,
         remark: line.remark,
         hasBom,
-      })),
-      revisions: revisions.map((r) => ({
-        id: r.id,
-        revision: r.revision,
-        status: r.status,
-        statusLabel: BOM_STATUS_LABELS[r.status],
-        ecoNo: r.ecoNo,
-        releasedAt: iso(r.releasedAt),
-        createdAt: r.createdAt.toISOString(),
-      })),
-    };
+      });
+    }
+    return out;
+  }
+
+  /**
+   * The released BOMs below a BOM at every level, keyed by component item, so the view opens a
+   * line in place without another request. One entry per item however often it is used. Stops
+   * after the level that passes `maxLines`; the view asks for anything missing when it is opened.
+   */
+  async subBoms(bom: BomDetail, maxLines = 3000): Promise<Record<string, SubBom>> {
+    const { bomType } = bom.header;
+    const out: Record<string, SubBom> = {};
+    let total = 0;
+    let level = bom.lines;
+    while (total < maxLines) {
+      const itemIds = [
+        ...new Set(level.filter((l) => l.hasBom && !out[l.component.id]).map((l) => l.component.id)),
+      ];
+      if (!itemIds.length) break;
+      const headers = await this.db
+        .select()
+        .from(bomHeaders)
+        .where(
+          and(
+            inArray(bomHeaders.itemId, itemIds),
+            eq(bomHeaders.bomType, bomType),
+            eq(bomHeaders.status, 'released'),
+          ),
+        );
+      if (!headers.length) break;
+      const lines = await this.linesOf(
+        headers.map((h) => h.id),
+        bomType,
+      );
+      level = [];
+      for (const h of headers) {
+        const own = lines.get(h.id) ?? [];
+        out[h.itemId] = { bomId: h.id, revision: h.revision, baseQty: h.baseQty, lines: own };
+        level.push(...own);
+        total += own.length;
+      }
+    }
+    return out;
   }
 
   // ---------- authoring ----------

@@ -2,14 +2,65 @@ import type { Db } from '@zaidentia/db';
 import { sql } from 'drizzle-orm';
 import { afterAll, expect, it } from 'vitest';
 import { bootstrap, seedDemo } from '../src/bootstrap.js';
+import { seedEngineeringBoms } from '../src/demo/ebom.js';
 import { seedItHardwareDemo } from '../src/demo/index.js';
 import { resetDemoOnce } from '../src/demo/reset.js';
 import { createLogger } from '../src/logger.js';
+import { BomService } from '../src/modules/masterdata/bom.service.js';
 import { runWithLocale } from '../src/platform/i18n.js';
 import { defaultServiceOptions } from '../src/services.js';
 import { describeDb, testDb } from './helpers.js';
 
 class Rollback extends Error {}
+
+/** Every product explodes over several levels, and its parts agree with the manufacturing BOM. */
+async function checkEngineeringBoms(db: Db) {
+  const boms = new BomService(db);
+  const products = (await boms.list({ page: 1, pageSize: 100, bomType: 'engineering' })).items.filter(
+    (b) => b.item.itemType === 'finished',
+  );
+  expect(products.filter((b) => b.status === 'released')).toHaveLength(5);
+  expect(products.filter((b) => b.status === 'draft')).toHaveLength(1);
+  for (const { id, item, status } of products) {
+    if (status !== 'released') continue;
+    const design = await boms.explode({ bomId: id, bomType: 'engineering', qty: 1, maxDepth: 10 });
+    expect(Math.max(...design.rows.map((r) => r.depth)), item.name).toBeGreaterThanOrEqual(3);
+    // No assembly is left without its own BOM.
+    expect(
+      design.rows.filter((r) => r.procurement === 'make' && !r.expanded),
+      item.name,
+    ).toEqual([]);
+    // Every level is there for the view to open in place.
+    const subBoms = await boms.subBoms(await boms.detail(id));
+    for (const r of design.rows.filter((x) => x.expanded))
+      expect(subBoms[r.component.id]?.lines.length, r.component.name).toBeGreaterThan(0);
+
+    const [production] = (await boms.list({ page: 1, pageSize: 100, bomType: 'manufacturing' })).items.filter(
+      (b) => b.item.id === item.id && b.status === 'released',
+    );
+    if (!production) continue; // in development
+    const total = async (bomId: string, bomType: 'engineering' | 'manufacturing') => {
+      const rows = (await boms.explode({ bomId, bomType, qty: 1, maxDepth: 10 })).rows;
+      const out = new Map<string, number>();
+      const qtyAt = new Map<string, number>([['', 1]]);
+      for (const r of rows) {
+        // Without scrap: the design quantity.
+        const parent = r.path.split('.').slice(0, -1).join('.');
+        const qty = qtyAt.get(parent)! * r.qtyPer;
+        qtyAt.set(r.path, qty);
+        if (r.leaf) out.set(r.component.name, (out.get(r.component.name) ?? 0) + qty);
+      }
+      return out;
+    };
+    const made = await total(production.id, 'manufacturing');
+    const designed = await total(id, 'engineering');
+    // The rest of the manufacturing BOM is packaging, services and consigned sheet metal.
+    const shared = [...made].filter(([name]) => designed.has(name));
+    expect(shared.length, item.name).toBeGreaterThan(10);
+    const differs = shared.filter(([name, qty]) => designed.get(name) !== qty).map(([name]) => name);
+    expect(differs, item.name).toEqual([]);
+  }
+}
 
 describeDb('IT hardware demo dataset', () => {
   afterAll(async () => (await testDb()).close());
@@ -32,6 +83,11 @@ describeDb('IT hardware demo dataset', () => {
       await seedDemo(scoped, logger);
       expect(await seedItHardwareDemo(scoped, logger, defaultServiceOptions())).toBe(true);
       expect(await seedItHardwareDemo(scoped, logger, defaultServiceOptions())).toBe(false);
+
+      // The engineering BOMs are a step of their own, also for installs seeded earlier.
+      expect(await seedEngineeringBoms(scoped, logger)).toBe(true);
+      expect(await seedEngineeringBoms(scoped, logger)).toBe(false);
+      await checkEngineeringBoms(scoped);
 
       expect(await one(sql`select count(*) n from suppliers where status = 'approved'`)).toBeGreaterThan(25);
       expect(await one(sql`select count(*) n from purchase_orders where status = 'closed'`)).toBeGreaterThan(
@@ -98,6 +154,7 @@ describeDb('IT hardware demo dataset', () => {
         await seedDemo(scoped, logger);
         const options = { ...defaultServiceOptions(), companyName: 'Demo Buyer Inc.' };
         expect(await seedItHardwareDemo(scoped, logger, options)).toBe(true);
+        expect(await seedEngineeringBoms(scoped, logger)).toBe(true);
 
         // Every stored text column, except messages addressed to people who read Korean (their
         // own account language) and role names (translated where shown).

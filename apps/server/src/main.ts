@@ -1,5 +1,6 @@
 import { bootstrap, seedDemo } from './bootstrap.js';
 import { loadConfig } from './config.js';
+import { seedEngineeringBoms } from './demo/ebom.js';
 import { seedItHardwareDemo } from './demo/index.js';
 import { resetDemoOnce } from './demo/reset.js';
 import { buildApp } from './http/app.js';
@@ -53,9 +54,12 @@ async function main() {
   // The demo dataset takes a while to write; it goes in after the service is up. A failure rolls
   // back whole and is retried on the next start.
   if (config.SEED_DEMO_ON_START && config.SRM_ROLE !== 'worker') {
-    void seedItHardwareDemo(ctx.db, logger, serviceOptionsFrom(ctx)).catch((err) =>
-      logger.error({ err }, 'demo dataset was not seeded; it will be retried on the next start'),
-    );
+    void seedItHardwareDemo(ctx.db, logger, serviceOptionsFrom(ctx))
+      // Its own step: also adds the engineering BOMs to an install seeded before they existed.
+      .then(() => seedEngineeringBoms(ctx.db, logger))
+      .catch((err) =>
+        logger.error({ err }, 'demo dataset was not seeded; it will be retried on the next start'),
+      );
   }
 
   // The IdP may start after (or much slower than) this service. Configure it in the background so

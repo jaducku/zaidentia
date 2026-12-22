@@ -39,10 +39,12 @@ pnpm --filter @zaidentia/server dev
 ```
 
 **Demo dataset.** `--demo` (or `SEED_DEMO_ON_START=true` on a server) loads a fictional IT-hardware OEM: about
-30 suppliers (ODM/EMS, chips, memory, panels, power, mechanics, packaging), notebook and server BOMs, and two
+30 suppliers (ODM/EMS, chips, memory, panels, power, mechanics, packaging), notebook and server BOMs
+(manufacturing and multi-level engineering BOMs with change history, plus a notebook in development), and two
 years of history up to the day it runs — orders, receipts, inspections and NCRs, RFx and auctions, contracts,
 evaluations, corrective actions, PPAP, ESG and risk — plus work in flight (pending approvals, open requests).
-It is written once, in one transaction (`apps/server/src/demo/`); on a server it goes in after start-up. All
+It is written once, in one transaction (`apps/server/src/demo/`); on a server it goes in after start-up. The engineering BOMs are a separate step
+(`demo/ebom.ts`), so an existing demo install gets them at its next start. All
 company names are made up. It is written in `DEFAULT_LOCALE` (Korean or English); to seed a demo install again, for example in
 another language, set a new `DEMO_RESET` value. Demo staff have no IdP account, and supplier contacts get a password with
 `cli portal:reset-password <email>`.
