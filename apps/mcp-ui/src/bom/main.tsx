@@ -8,7 +8,7 @@ import {
   type BomType,
   type ProcurementType,
 } from '@zaidentia/shared/labels';
-import { type ReactNode, StrictMode, useMemo, useState } from 'react';
+import { type ReactNode, StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
 import { FilterBar, MultiSelect, SearchBox } from '../shared/filters.js';
@@ -590,14 +590,18 @@ function Structure({
   const [failed, setFailed] = useState<Record<string, string>>({});
   const subOf = (l: Line): SubBom | undefined => subBoms[l.component.id] ?? loaded[l.component.id];
 
+  const loading = useRef(new Set<string>());
+
   async function load(itemId: string) {
-    setFailed(({ [itemId]: _, ...rest }) => rest);
+    loading.current.add(itemId);
     try {
       const sub = await loadSub(itemId);
       setLoaded((prev) => ({ ...prev, [itemId]: sub }));
     } catch (err) {
       const message = err instanceof ToolCallError ? err.message : t`요청을 처리하지 못했습니다.`;
       setFailed((prev) => ({ ...prev, [itemId]: message }));
+    } finally {
+      loading.current.delete(itemId);
     }
   }
 
@@ -605,7 +609,8 @@ function Structure({
     const next = new Set(open);
     if (!next.delete(path)) {
       next.add(path);
-      if (!subOf(line)) void load(line.component.id);
+      // Opening it again retries a level that failed.
+      setFailed(({ [line.component.id]: _, ...rest }) => rest);
     }
     setOpen(next);
   }
@@ -613,7 +618,6 @@ function Structure({
   /** Opens every level that is here; a level still missing is loaded and opens one step at a time. */
   function openAll() {
     const next = new Set<string>();
-    const missing = new Set<string>();
     const walk = (list: Line[], prefix: string) => {
       for (const l of list) {
         if (!l.hasBom) continue;
@@ -621,15 +625,15 @@ function Structure({
         next.add(path);
         const sub = subOf(l);
         if (sub) walk(sub.lines, `${path}.`);
-        else missing.add(l.component.id);
       }
     };
     walk(lines, '');
+    setFailed({});
     setOpen(next);
-    for (const itemId of missing) void load(itemId);
   }
 
   const rows: TreeRow[] = [];
+  const missing = new Set<string>();
   const collect = (list: Line[], prefix: string, depth: number) => {
     for (const line of list) {
       const path = `${prefix}${line.lineNo}`;
@@ -638,10 +642,19 @@ function Structure({
       rows.push({ path, depth, line, open: isOpen, sub });
       if (!isOpen) continue;
       if (sub) collect(sub.lines, `${path}.`, depth + 1);
-      else rows.push({ path: `${path}.`, depth: depth + 1, line: null, error: failed[line.component.id] });
+      else {
+        const error = failed[line.component.id];
+        if (!error) missing.add(line.component.id);
+        rows.push({ path: `${path}.`, depth: depth + 1, line: null, error });
+      }
     }
   };
   collect(lines, '', 1);
+
+  // Whatever is open but not here is loaded, also when the tab comes back with lines still open.
+  useEffect(() => {
+    for (const itemId of missing) if (!loading.current.has(itemId)) void load(itemId);
+  });
 
   return (
     <>

@@ -345,7 +345,11 @@ test('a sub-assembly opens in place, level by level, without another request', a
   expect(host.errors).toEqual([]);
 });
 
-test('a sub-assembly is loaded in place when the host drops the view-only data', async ({ mcp, host }) => {
+test('a sub-assembly is loaded in place when the host drops the view-only data', async ({
+  mcp,
+  host,
+  page,
+}) => {
   const { _meta: _, ...result } = await engineeringBom(mcp);
   const frame = await host.open('bom', result as ToolResult, 'light', PHONE);
   const row = frame.locator('tbody tr').filter({ hasText: '노트북 베이스 ASSY 14형' });
@@ -356,6 +360,18 @@ test('a sub-assembly is loaded in place when the host drops the view-only data',
     .locator('html')
     .evaluate((el) => ({ view: el.clientWidth, content: el.scrollWidth }));
   expect(width.content).toBeLessThanOrEqual(width.view);
+  // Coming back from another tab, the open line loads its level again if the host dropped it.
+  await page.evaluate(() => {
+    const original = window.callTool;
+    window.callTool = async (name, args) => {
+      const { _meta: _, ...rest } = await original(name, args);
+      return rest as Awaited<ReturnType<typeof original>>;
+    };
+  });
+  await frame.getByRole('tab', { name: '사용처' }).click();
+  await expect(row).toHaveCount(0);
+  await frame.getByRole('tab', { name: '구성' }).click();
+  await expect(frame.locator('tbody tr').filter({ hasText: '방열 ASSY 14형' })).toHaveCount(1);
   expect(host.errors).toEqual([]);
 });
 
