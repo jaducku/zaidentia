@@ -48,8 +48,6 @@ export const en: Catalog = {
   '단일 공급원 품목: {0}': 'Single-source items: {0}',
   ' {0}점 {1}': ' {0} points {1}',
   '리스크 다시 계산': 'Recalculate risk',
-  '협력사 리스크 점수를 지금 다시 계산합니다 (평소 6시간마다 자동). supplier를 생략하면 전체를 계산합니다.':
-    'Recalculates supplier risk scores now (normally automatic every 6 hours). Omit supplier to recalculate all.',
   '다시 계산했습니다:\n{0}': 'Recalculated:\n{0}',
   '협력사 {0}곳을 다시 계산했습니다 (등급 변동 {1}곳).': 'Recalculated {0} suppliers ({1} level changes).',
   '단일 공급원 품목': 'Single-source items',
@@ -98,9 +96,6 @@ export const en: Catalog = {
     '  {0} v{1} {2} — {3} questions, {4} points{5}{6} · sent {7} times',
   ' · 분쟁광물 포함': ' · includes conflict minerals',
   '등록된 ESG 설문지가 없습니다.': 'No ESG questionnaires.',
-  'ESG 설문지 보기': 'ESG questionnaire detail',
-  'ESG 설문지의 문항, 배점, 증빙 요구를 보여줍니다. version을 생략하면 최신 버전.':
-    "Shows an ESG questionnaire's questions, points and evidence requirements. Omit version for the latest.",
   '{0} v{1} {2} ({3}문항, {4}점{5})\n{6}': '{0} v{1} {2} ({3} questions, {4} points{5})\n{6}',
   ', 분쟁광물 신고 포함': ', includes conflict minerals declaration',
   ' {0}점': ' {0} points',
@@ -162,8 +157,6 @@ export const en: Catalog = {
     'Accepts a submitted ESG response or requests a revision. Accepted responses count toward the risk score. Run from the view.',
   ' ({0}점 {1})': ' ({0} points {1})',
   'ESG 증빙 열기': 'Open ESG evidence',
-  '협력사가 올린 ESG 증빙 파일의 다운로드 링크(5분 유효)를 만듭니다.':
-    'Creates a download link (valid for 5 minutes) for an ESG evidence file uploaded by a supplier.',
   '분쟁광물 보고서': 'Conflict minerals report',
   '협력사가 신고한 분쟁광물(주석·탄탈럼·텅스텐·금, 코발트·운모) 사용 여부와 제련소 RMAP 상태를 모아 보여줍니다. issuesOnly=true면 미참여·부적합·확인 불가 제련소나 신고 누락이 있는 것만. 고객 CMRT/EMRT 회신 준비에 씁니다.':
     "Aggregates suppliers' declared use of conflict minerals (tin, tantalum, tungsten, gold; cobalt, mica) and the RMAP status of their smelters. issuesOnly=true returns only non-participating, non-conformant or unverifiable smelters and missing declarations. Use it to prepare customer CMRT/EMRT replies.",
@@ -220,9 +213,6 @@ export const en: Catalog = {
   '품목의 수입검사 기준을 만들거나 개정합니다. mode: aql(ISO 2859-1 일반 검사 수준 II, 보통 1회 샘플링 — aql 지정), fixed(sampleSize, acceptNo), full(전수), skip(무검사). supplier를 주면 그 협력사 전용 기준. characteristics: 검사 항목(name, kind measure|attribute, lsl/usl/unit, critical). 치명 항목에 불량이 하나라도 있으면 불합격입니다.':
     "Creates or revises an item's incoming inspection plan. mode: aql (ISO 2859-1 general inspection level II, normal single sampling — give aql), fixed (sampleSize, acceptNo), full (100% inspection), skip (no inspection). Give supplier for a supplier-specific plan. characteristics: inspection characteristics (name, kind measure|attribute, lsl/usl/unit, critical). A single defect on a critical characteristic rejects the lot.",
   '저장했습니다: {0}': 'Saved: {0}',
-  '샘플링 계산': 'Calculate sampling',
-  '로트 크기와 AQL로 ISO 2859-1(일반 검사 수준 II, 보통 1회) 샘플 크기와 합격·불합격 판정 개수를 계산합니다.':
-    'Calculates the ISO 2859-1 (general inspection level II, normal single sampling) sample size and accept/reject numbers from the lot size and AQL.',
   '로트 {0}, {1}': 'Lot {0}, {1}',
   '수입검사 로트': 'Incoming inspection lots',
   '입고 시 자동으로 만들어진 수입검사 로트 전체 목록입니다. 모든 조건은 선택이며, 조건 없이 부르면 전체 협력사의 로트를 보여줍니다 — 협력사를 묻지 말고 먼저 전체를 보여주세요. statuses=["pending"]면 검사 대기만 (오래된 순). q로 로트번호·LOT·협력사·품목 검색, supplier·item·from·to로 좁힙니다. 로트 한 건의 세부 현황은 inspection_get. 검사 기준이 있는 품목만 로트가 생깁니다.':
@@ -270,8 +260,6 @@ export const en: Catalog = {
     'Attaches defect photos or measurement data (PDF, PNG, JPG, XLSX). Run from the view.',
   '{0}을(를) 첨부했습니다: ': 'Attached {0}: ',
   '부적합 첨부 열기': 'Open nonconformance attachment',
-  '부적합 보고서 첨부 파일의 다운로드 링크(5분 유효)를 만듭니다.':
-    'Creates a download link (valid for 5 minutes) for a nonconformance report attachment.',
   'PPAP 목록': 'PPAP list',
   '초도품 승인(PPAP) 요청을 보여줍니다. open=true면 진행 중만 (제출됨 → 요청됨 → 작성중 → 임시 승인 순).':
     'Lists PPAP (production part approval) requests. open=true returns only those in progress (submitted → requested → draft → interim approval).',
@@ -300,8 +288,6 @@ export const en: Catalog = {
   'PPAP 취소': 'Cancel PPAP',
   'PPAP 요청을 취소합니다. 화면에서 실행합니다.': 'Cancels the PPAP request. Run from the view.',
   'PPAP 자료 열기': 'Open PPAP document',
-  '협력사가 제출한 PPAP 자료의 다운로드 링크(5분 유효)를 만듭니다.':
-    'Creates a download link (valid for 5 minutes) for a PPAP document submitted by the supplier.',
   '{0}{1} [{2}] {3} — {4}{5}, 마감 {6} · rfxId={7}': '{0}{1} [{2}] {3} — {4}{5}, due {6} · rfxId={7}',
   ' (목표 {0})': ' (target {0})',
   '협력사 {0}곳: {1}': 'Suppliers ({0}): {1}',
@@ -327,7 +313,6 @@ export const en: Catalog = {
   ' · 단일 협력사 최저: {0} {1}': ' · lowest single supplier: {0} {1}',
   '낙찰은 사용자가 비교 화면에서 선택해 결재를 올려야 합니다.':
     'The user must choose the award in the comparison view and submit it for approval.',
-  '품목을 하나 이상 지정하세요': 'Specify at least one item',
   'RFx 목록': 'RFx list',
   '견적 요청(RFI/RFQ/RFP) 목록을 조회합니다. 번호·제목·품목으로 검색하고 상태로 거를 수 있습니다.':
     'Lists requests (RFI/RFQ/RFP). Search by number, title or item and filter by status.',
@@ -337,18 +322,7 @@ export const en: Catalog = {
   'RFx 상세': 'RFx detail',
   'RFx의 라인, 초대 협력사와 응답 현황, 질의응답, 차수, 낙찰·결재 상태를 보여줍니다. 밀봉 견적은 개찰 전에는 금액이 보이지 않습니다.':
     "Shows an RFx's lines, invited suppliers and their responses, Q&A, rounds, and award and approval status. Sealed bid amounts are hidden until bid opening.",
-  'RFx 협력사 추천': 'Suggest RFx suppliers',
-  '품목의 AVL(승인 협력사 목록)을 바탕으로 초대할 협력사를 추천합니다. usable=사용 가능한 AVL 등록, eligible=이 유형의 RFx에 초대할 수 있는 거래 상태(RFQ/RFP는 승인된 협력사만).':
-    "Suggests suppliers to invite based on the items' AVL (approved vendor list). usable = AVL entry is usable, eligible = trading status allows invitation to this RFx type (RFQ/RFP: approved suppliers only).",
-  '추천 협력사 {0}곳:\n{1}': 'Suggested suppliers: {0}\n{1}',
-  '  {0} {1} — 품목 {2}/{3}{4}{5} · supplierId={6}': '  {0} {1} — items {2}/{3}{4}{5} · supplierId={6}',
-  ' (AVL 사용불가)': ' (AVL not usable)',
-  ' (초대 불가 상태)': ' (status does not allow invitation)',
-  '이 품목들의 AVL에 등록된 협력사가 없습니다. 협력사를 직접 지정하세요.':
-    'No suppliers are on the AVL for these items. Specify suppliers directly.',
   'RFx 작성': 'Create RFx',
-  'RFI/RFQ/RFP를 작성중 상태로 만듭니다(아직 협력사에게 보내지 않음). 라인은 품목·수량으로 주거나 fromBom으로 BOM의 구매 자재 소요량에서 만들 수 있습니다. inviteAvl=true면 AVL 협력사를 자동 초대합니다. 마감 일시는 사용자의 시간대를 포함한 ISO 8601로 주세요. costBreakdown(none/optional/required)으로 협력사에게 원가 내역(재료비·가공비·경비·물류·이윤) 제출을 요청할 수 있습니다. 발송은 사용자가 화면에서 확인 후 합니다.':
-    "Creates an RFI/RFQ/RFP as a draft (not yet sent to suppliers). Give lines as items and quantities, or build them from a BOM's purchased material requirements with fromBom. inviteAvl=true invites AVL suppliers automatically. Give the due date and time as ISO 8601 including the user's time zone. costBreakdown (none/optional/required) asks suppliers to submit a cost breakdown (material, processing, overhead, logistics, profit). The user sends it after checking it in the view.",
   'RFx 수정 (작성중)': 'Update RFx (draft)',
   '작성중인 RFx의 제목·내용·마감·조건·라인(전체 교체)·초대 협력사를 고칩니다.':
     "Changes a draft RFx's title, description, due date, terms, lines (replaced as a whole) and invited suppliers.",
@@ -368,8 +342,6 @@ export const en: Catalog = {
     'Opens the sealed bids of a round that has closed (or to which all suppliers have responded). A user with bid-opening permission runs it from the view.',
   '개찰했습니다: ': 'Opened the bids: ',
   'RFx 견적 비교': 'Compare RFx quotes',
-  '개찰된 견적을 라인×협력사로 비교합니다: 단가, 금액, 리드타임, MOQ, 일회성 비용, 총소유비용(TCO) 순위, 목표가 대비, 직전 차수 대비, 현재 유효 단가, 적정 원가 대비, 라인별 최저 조합과 단일 협력사 최저안. 원가 내역이 있는 라인은 rfx_cost로 항목별 분석을 볼 수 있습니다.':
-    'Compares opened quotes by line × supplier: unit price, amount, lead time, MOQ, one-time costs, total cost of ownership (TCO) ranking, vs target price, vs previous round, current valid price, vs should-cost, the lowest per-line combination and the lowest single-supplier option. For lines with a cost breakdown, rfx_cost shows the analysis by cost category.',
   'RFx 재견적 (다음 차수)': 'Re-quote RFx (next round)',
   '개찰 후 일부 협력사에게 다음 차수 견적을 요청합니다(가격 협상). 화면에서 실행합니다.':
     'After bid opening, asks some suppliers for a next-round quote (price negotiation). Run from the view.',
@@ -468,11 +440,7 @@ export const en: Catalog = {
   '출하 통지 {0}건:\n{1}': 'Advance shipping notices: {0}\n{1}',
   '출하 통지가 없습니다.': 'No advance shipping notices.',
   '출하 통지 보기': 'Advance shipping notice detail',
-  '출하 통지의 라인·LOT·운송 정보와 포장 명세서를 보여줍니다.':
-    "Shows an advance shipping notice's lines, lots, shipping details and packing list.",
   '포장 명세서 열기': 'Open packing list',
-  '출하 통지에 첨부된 포장 명세서의 다운로드 링크(5분 유효)를 만듭니다.':
-    'Creates a download link (valid for 5 minutes) for the packing list attached to an advance shipping notice.',
   '{0} {1} ({2}) · 신청 {3} · 협력사 {4} · applicationId={5}':
     '{0} {1} ({2}) · application {3} · supplier {4} · applicationId={5}',
   '대표자 {0} · 품목군 {1} · 계좌 {2} {3}': 'CEO {0} · categories {1} · account {2} {3}',
@@ -495,8 +463,6 @@ export const en: Catalog = {
   '- {0} {1} <{2}> · {3} · 만료 {4} id={5}': '- {0} {1} <{2}> · {3} · expires {4} id={5}',
   '초대 내역이 없습니다.': 'No invitations.',
   '협력사 초대 재발송': 'Resend supplier invitation',
-  '아직 가입하지 않은 초대의 링크를 새로 발급해 다시 보냅니다 (이전 링크는 무효).':
-    'Issues and resends a new link for an invitation not yet registered (the previous link stops working).',
   '초대 링크를 새로 발급했습니다 (만료 {0}).\n등록 링크: {1}':
     'Issued a new invitation link (expires {0}).\nRegistration link: {1}',
   '협력사 초대 취소': 'Revoke supplier invitation',
@@ -533,7 +499,6 @@ export const en: Catalog = {
   '제출된 서류를 확인 완료 또는 반려 처리합니다 (화면 전용).':
     'Marks a submitted document as verified or rejected (view only).',
   '협력사 서류 파일 열기': 'Open supplier document file',
-  '서류 파일을 여는 5분짜리 링크를 발급합니다.': 'Issues a link that opens the document file for 5 minutes.',
   '{0} {1} 파일({2}) 링크 (5분간 유효): {3}': '{0} {1} file ({2}) link (valid for 5 minutes): {3}',
   '신규 {0} · 수정 {1} · 건너뜀 {2} · 오류 {3}': 'New {0} · update {1} · skipped {2} · errors {3}',
   '  {0}행 [{1}] {2}': '  Row {0} [{1}] {2}',
@@ -559,9 +524,6 @@ export const en: Catalog = {
   '일괄 등록 파일 검증': 'Validate bulk import file',
   '화면에서 고른 xlsx/csv 파일을 검증합니다 (화면 전용).':
     'Validates an xlsx/csv file chosen in the view (view only).',
-  '일괄 등록 배치 조회': 'Bulk import batch detail',
-  '일괄 등록 배치의 검증 결과(행별 신규/수정/건너뜀/오류)와 반영 결과를 보여줍니다.':
-    "Shows a bulk import batch's validation results (new/update/skipped/error per row) and apply result.",
   '일괄 등록 이력': 'Bulk import history',
   '최근 일괄 등록 배치 목록입니다. 대상과 상태로 거를 수 있습니다.':
     'Lists recent bulk import batches. Filter by target and status.',
@@ -605,9 +567,6 @@ export const en: Catalog = {
     "Shows an item's latest should-cost and its breakdown by category.",
   '이 품목에는 등록된 적정 원가가 없습니다. should_cost_set으로 등록할 수 있습니다.':
     'No should-cost is registered for this item. Register one with should_cost_set.',
-  'RFx 원가 분석': 'RFx cost analysis',
-  '개찰된 RFx 라인의 협력사별 원가 내역(재료비·가공비 등)을 적정 원가와 항목별로 비교합니다. 협상 포인트(적정 원가보다 크게 높은 항목)를 찾는 데 씁니다. lineId는 rfx_compare 결과에 있습니다.':
-    "Compares each supplier's cost breakdown (material, processing, etc.) on an opened RFx line with the should-cost by category. Use it to find negotiation points (categories well above should-cost). lineId is in the rfx_compare result.",
   '  {0} {1}: 원가 내역 미제출': '  {0} {1}: no cost breakdown submitted',
   ' (적정 원가 대비 {0}{1}%)': ' (vs should-cost {0}{1}%)',
   '적정 원가 {0} ({1})': 'Should-cost {0} ({1})',
@@ -626,15 +585,10 @@ export const en: Catalog = {
   '읽지 않은 알림 {0}건': 'Unread notifications: {0}',
   '알림이 없습니다.': 'No notifications.',
   '알림 읽음 처리': 'Mark notifications read',
-  '알림을 읽음으로 표시합니다. all=true면 내 알림을 모두 읽음 처리합니다.':
-    'Marks notifications as read. all=true marks all my notifications read.',
   '{0}건 읽음 처리 · 남은 알림 {1}건': 'Marked {0} read · {1} notifications remaining',
   '알림 메일 설정': 'Notification e-mail settings',
   '주제(결재, RFx·역경매, 계약, 발주·납품, 품질 등)별 알림 메일 수신 방식을 보여줍니다.':
     'Shows the notification e-mail delivery mode for each topic (approvals, RFx and reverse auctions, contracts, orders and deliveries, quality, etc.).',
-  '알림 메일 설정 변경': 'Change notification e-mail settings',
-  '주제별 알림 메일 수신 방식을 바꿉니다: immediate 즉시, digest 하루 한 번 요약(오전 8시), off 받지 않음. 어떤 경우에도 알림함에는 남습니다.':
-    'Changes the notification e-mail delivery mode per topic: immediate, digest (one summary a day at 8 a.m.), off. Notifications always stay in the inbox.',
   '알림 메일 설정을 저장했습니다.\n{0}': 'Saved the notification e-mail settings.\n{0}',
   '로그인한 사용자만 할 일을 볼 수 있습니다.': 'Only signed-in users can see to-dos.',
   '결재 문서 {0} 보여줘': 'Show approval document {0}',
@@ -821,6 +775,4 @@ export const en: Catalog = {
   '품목 한 건의 세부 정보(유형, 단위, 규격, 품목군, 도면번호, 제조사 정보)를 보여줍니다.':
     'Shows one item in detail (type, unit, spec, category, drawing number, manufacturer).',
   '단가 보기': 'Price detail',
-  '단가 한 건의 세부 정보(품목, 협력사, 금액, 수량 구간, 유효기간, 출처, 등록자)를 보여줍니다.':
-    'Shows one price record in detail (item, supplier, amount, quantity break, validity, source, created by).',
 };

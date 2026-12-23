@@ -79,11 +79,9 @@ export const evaluationGradeInput = z.object({
 
 export const evaluationTemplateListInput = z.object({
   includeInactive: z.boolean().default(false),
+  templateId: z.uuid().optional().describe('주면 이 평가표 한 건의 항목·배점·등급 기준'),
+  code: z.string().trim().max(40).optional().describe('templateId 대신 평가표 코드'),
 });
-
-export const evaluationTemplateRefInput = z
-  .object({ templateId: z.uuid().optional(), code: z.string().trim().max(40).optional() })
-  .refine((v) => v.templateId || v.code, 'templateId나 code를 주세요');
 
 export const evaluationTemplateSaveInput = z.object({
   templateId: z.uuid().optional().describe('주면 수정, 없으면 새 평가표'),

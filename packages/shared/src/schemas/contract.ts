@@ -50,12 +50,10 @@ export type ClauseSaveInput = z.infer<typeof clauseSaveInput>;
 export const templateListInput = z.object({
   query: z.string().trim().max(200).optional(),
   includeInactive: z.boolean().default(false),
+  templateId: z.uuid().optional().describe('주면 이 템플릿 한 건의 조항 본문과 기본 변수'),
+  code: z.string().trim().max(40).optional().describe('templateId 대신 템플릿 코드'),
 });
 export type TemplateListInput = z.infer<typeof templateListInput>;
-
-export const templateRefInput = z
-  .object({ templateId: z.uuid().optional(), code: z.string().trim().max(40).optional() })
-  .refine((v) => v.templateId || v.code, 'templateId나 code를 주세요');
 
 export const templateSaveInput = z.object({
   templateId: z.uuid().optional().describe('주면 수정, 없으면 새 템플릿'),
@@ -196,6 +194,9 @@ export const contractTerminateInput = z.object({
 });
 export const contractDeriveInput = z.object({
   contractId: z.uuid(),
+  relation: z
+    .enum(['renewal', 'amendment'])
+    .describe('renewal: 다음 기간의 갱신 계약, amendment: 기존 계약을 대체할 변경 계약'),
   startDate: isoDate.optional().describe('생략하면 갱신은 기존 종료일 다음 날, 변경계약은 오늘'),
   endDate: isoDate.nullable().optional().describe('생략하면 갱신은 같은 기간, 변경계약은 기존 종료일'),
   title: terms.title.optional(),

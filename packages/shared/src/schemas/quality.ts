@@ -61,6 +61,14 @@ export type InspectionPlanListInput = z.infer<typeof inspectionPlanListInput>;
 export const inspectionPlanGetInput = z.object({
   item: itemRef,
   supplier: supplierRef.optional().describe('지정하면 이 협력사에 적용되는 기준 (전용 기준 우선)'),
+  lotSize: z
+    .number()
+    .int()
+    .min(1)
+    .max(1e9)
+    .optional()
+    .describe('로트 크기(입고 수량). 주면 샘플 수와 합격·불합격 판정 개수를 계산'),
+  aql: aql.optional().describe('lotSize와 함께: 등록된 기준 대신 이 AQL로 계산해 봅니다'),
 });
 
 export const inspectionPlanSaveInput = z
@@ -100,11 +108,6 @@ export const inspectionPlanSaveInput = z
     }
   });
 export type InspectionPlanSaveInput = z.infer<typeof inspectionPlanSaveInput>;
-
-export const inspectionSamplingInput = z.object({
-  lotSize: z.number().int().min(1).max(1e9).describe('로트 크기 (입고 수량)'),
-  aql,
-});
 
 export const inspectionListInput = z.object({
   statuses: z.array(z.enum(INSPECTION_LOT_STATUSES)).optional(),

@@ -11,12 +11,11 @@ import {
   contractTerminateInput,
   contractUpdateInput,
   templateListInput,
-  templateRefInput,
   templateSaveInput,
 } from '@zaidentia/shared';
 import { intlLocale, t, tx } from '@zaidentia/shared/i18n';
 import { z } from 'zod';
-import type { ContractDetail } from '../../modules/contracts/contract.service.js';
+import type { ContractDetail, TemplateView } from '../../modules/contracts/contract.service.js';
 import { defineTool } from '../types.js';
 
 const READ = { readOnlyHint: true, openWorldHint: false } as const;
@@ -77,6 +76,21 @@ function detailText(prefix: string, d: ContractDetail) {
   return [head, ...terms, version, '', ...clauses, '', ...notes].join('\n');
 }
 
+function templateText(tpl: TemplateView) {
+  return [
+    `${tpl.code} ${tpl.name} [${tpl.kindLabel}] · templateId=${tpl.id}`,
+    tpl.description ?? '',
+    t`기본 변수: ${
+      Object.entries(tpl.variables)
+        .map(([k, v]) => `${k}=${v}`)
+        .join(', ') || t`없음`
+    }`,
+    ...tpl.clauses.map(
+      (c) => t`제${c.no}조 ${c.title} [${c.code}${c.mandatory ? t`, 필수` : ''}]\n${c.body}`,
+    ),
+  ].join('\n');
+}
+
 const out = (prefix: string, d: ContractDetail) => ({
   text: detailText(prefix, d),
   data: { kind: 'contract', contract: d },
@@ -134,12 +148,17 @@ export const contractTools = [
   defineTool({
     name: 'contract_template_list',
     title: '계약 템플릿 목록',
-    description: '계약서 템플릿(기본거래계약서, 품질보증협약서, 비밀유지계약서 등)을 보여줍니다.',
+    description:
+      '계약서 템플릿(기본거래계약서, 품질보증협약서, 비밀유지계약서 등)을 보여줍니다. templateId나 code를 주면 그 템플릿의 조항 구성과 본문, 기본 변수를 보여줍니다.',
     permission: 'contract:read',
     input: templateListInput,
     annotations: READ,
     ui: { view: 'contracts' },
     handler: async (input, { services, actor }) => {
+      if (input.templateId || input.code) {
+        const tpl = await services.contracts.getTemplate(input, actor);
+        return { text: templateText(tpl), data: { kind: 'contract_template', template: tpl } };
+      }
       const templates = await services.contracts.listTemplates(input, actor);
       return {
         text: templates.length
@@ -151,34 +170,6 @@ export const contractTools = [
               .join('\n')}`
           : t`템플릿이 없습니다.`,
         data: { kind: 'contract_templates', templates },
-      };
-    },
-  }),
-
-  defineTool({
-    name: 'contract_template_get',
-    title: '계약 템플릿 보기',
-    description: '템플릿의 조항 구성과 본문, 기본 변수를 보여줍니다.',
-    permission: 'contract:read',
-    input: templateRefInput,
-    annotations: READ,
-    ui: { view: 'contracts' },
-    handler: async (input, { services, actor }) => {
-      const tpl = await services.contracts.getTemplate(input, actor);
-      return {
-        text: [
-          `${tpl.code} ${tpl.name} [${tpl.kindLabel}] · templateId=${tpl.id}`,
-          tpl.description ?? '',
-          t`기본 변수: ${
-            Object.entries(tpl.variables)
-              .map(([k, v]) => `${k}=${v}`)
-              .join(', ') || t`없음`
-          }`,
-          ...tpl.clauses.map(
-            (c) => t`제${c.no}조 ${c.title} [${c.code}${c.mandatory ? t`, 필수` : ''}]\n${c.body}`,
-          ),
-        ].join('\n'),
-        data: { kind: 'contract_template', template: tpl },
       };
     },
   }),
@@ -361,28 +352,18 @@ export const contractTools = [
   }),
 
   defineTool({
-    name: 'contract_renew',
-    title: '갱신 계약 작성',
+    name: 'contract_derive',
+    title: '갱신·변경 계약 작성',
     description:
-      '체결(또는 만료)된 계약을 바탕으로 다음 기간의 갱신 계약 초안을 만듭니다. 기본 시작일은 기존 종료일 다음 날, 기간은 같습니다.',
+      '기존 계약을 바탕으로 새 계약 초안을 만듭니다. relation=renewal(갱신)은 체결·만료된 계약의 다음 기간 계약으로, 기본 시작일은 기존 종료일 다음 날이고 기간은 같습니다. relation=amendment(변경)는 체결된 계약의 조건이나 조항을 바꾸는 계약으로, 체결되면 기존 계약은 "변경계약으로 대체" 상태가 됩니다.',
     permission: 'contract:write',
     input: contractDeriveInput,
     annotations: DRAFT,
     ui: { view: 'contracts' },
-    handler: async (input, { services, actor }) =>
-      out(t`갱신 계약을 작성했습니다: `, await services.contracts.derive(input, 'renewal', actor)),
-  }),
-
-  defineTool({
-    name: 'contract_amend',
-    title: '변경 계약 작성',
-    description:
-      '체결된 계약의 조건이나 조항을 바꾸는 변경 계약 초안을 만듭니다. 변경 계약이 체결되면 기존 계약은 "변경계약으로 대체" 상태가 됩니다.',
-    permission: 'contract:write',
-    input: contractDeriveInput,
-    annotations: DRAFT,
-    ui: { view: 'contracts' },
-    handler: async (input, { services, actor }) =>
-      out(t`변경 계약을 작성했습니다: `, await services.contracts.derive(input, 'amendment', actor)),
+    handler: async ({ relation, ...input }, { services, actor }) =>
+      out(
+        relation === 'renewal' ? t`갱신 계약을 작성했습니다: ` : t`변경 계약을 작성했습니다: `,
+        await services.contracts.derive(input, relation, actor),
+      ),
   }),
 ];

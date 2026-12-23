@@ -46,7 +46,14 @@ export const analyticsDeliveryInput = z.object({
 });
 export type AnalyticsDeliveryInput = z.infer<typeof analyticsDeliveryInput>;
 
-export const analyticsQualityInput = analyticsDeliveryInput;
+/** Delivery and quality take the same breakdown, so one tool serves both. */
+export const analyticsPerformanceInput = analyticsDeliveryInput.extend({
+  metric: z
+    .enum(['delivery', 'quality'])
+    .default('delivery')
+    .describe('delivery 납기 준수율(OTD), quality 불량률(PPM)·로트 합격률·부적합'),
+});
+
 export type AnalyticsQualityInput = AnalyticsDeliveryInput;
 
 export const analyticsSupplierInput = z.object({

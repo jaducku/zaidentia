@@ -51,6 +51,7 @@ export const importListInput = z.object({
     .optional()
     .describe('대상 (하나 또는 여러 개)'),
   status: z.array(z.enum(IMPORT_STATUSES)).optional(),
+  batchId: z.uuid().optional().describe('주면 이 배치 한 건의 행별 검증 결과와 반영 결과'),
   page: z.number().int().min(1).default(1),
   pageSize: z.number().int().min(1).max(100).default(20),
 });

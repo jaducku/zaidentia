@@ -168,8 +168,14 @@ export class SupplierService {
     };
   }
 
-  /** Similar suppliers by name or identical business registration number (duplicate check). */
+  /**
+   * Similar suppliers by name or identical business registration number (duplicate check). Names
+   * are compared without their legal form ("(주)", "주식회사", …) and spaces, which say nothing
+   * about whether two companies are the same.
+   */
   async findDuplicates(name: string, bizRegNo?: string, limit = 5) {
+    const similarity = sql<number>`similarity(${bareName(sql`${suppliers.name}`)}, ${bareName(sql`${name}::text`)})`;
+    const similar = sql`${similarity} >= 0.5`;
     const normalized = bizRegNo ? normalizeBizRegNo(bizRegNo) : undefined;
     const rows = await this.db
       .select({
@@ -178,17 +184,38 @@ export class SupplierService {
         name: suppliers.name,
         bizRegNo: suppliers.bizRegNo,
         status: suppliers.status,
-        similarity: sql<number>`similarity(${suppliers.name}, ${name})`,
+        similarity,
       })
       .from(suppliers)
-      .where(
-        normalized
-          ? or(eq(suppliers.bizRegNo, normalized), sql`similarity(${suppliers.name}, ${name}) > 0.4`)
-          : sql`similarity(${suppliers.name}, ${name}) > 0.4`,
-      )
-      .orderBy(desc(sql`similarity(${suppliers.name}, ${name})`))
+      .where(normalized ? or(eq(suppliers.bizRegNo, normalized), similar) : similar)
+      .orderBy(...(normalized ? [desc(eq(suppliers.bizRegNo, normalized))] : []), desc(similarity))
       .limit(limit);
     return rows.map((r) => ({ ...r, exactBizRegNo: normalized !== undefined && r.bizRegNo === normalized }));
+  }
+
+  /**
+   * The check every conversational registration runs before it writes: the same business
+   * registration number is always refused, a similar name only until a person confirmed that it
+   * is another company (`allowSimilar`).
+   */
+  async assertNotDuplicate(input: { name: string; bizRegNo?: string; allowSimilar: boolean }) {
+    const found = await this.findDuplicates(input.name, input.bizRegNo);
+    const exact = found.find((c) => c.exactBizRegNo);
+    if (exact) {
+      throw conflict(
+        t`이미 등록된 사업자등록번호입니다: ${exact.name} (${exact.code}, ${SUPPLIER_STATUS_LABELS[exact.status]})`,
+        { supplierId: exact.id },
+      );
+    }
+    if (found.length && !input.allowSimilar) {
+      const list = found
+        .map((c) => `${c.name} (${c.code}, ${c.bizRegNo}, ${SUPPLIER_STATUS_LABELS[c.status]})`)
+        .join(', ');
+      throw conflict(
+        t`이름이 비슷한 협력사가 있어 진행하지 않았습니다: ${list}. 같은 회사인지 확인하고, 다른 회사이면 '비슷해도 진행'(allowSimilar)을 켜고 다시 실행하세요.`,
+        { candidates: found.map((c) => c.id) },
+      );
+    }
   }
 
   async create(input: SupplierCreateInput, actor: Actor): Promise<SupplierDetail> {
@@ -344,6 +371,11 @@ export class SupplierService {
     for (const r of rows) out[r.status] = r.n;
     return out;
   }
+}
+
+/** A company name without legal form, spaces and case, for similarity. */
+function bareName(name: SQL): SQL {
+  return sql`lower(regexp_replace(${name}, '\\(주\\)|㈜|주식회사|\\(유\\)|유한회사|\\s', '', 'g'))`; // i18n-ignore
 }
 
 export function escapeLike(value: string): string {

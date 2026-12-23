@@ -317,11 +317,11 @@ export const orderTools = [
   defineTool({
     name: 'asn_get',
     title: '출하 통지 보기',
-    description: '출하 통지의 라인·LOT·운송 정보와 포장 명세서를 보여줍니다.',
+    description: '출하 통지의 라인·LOT·운송 정보와 포장 명세서를 보여줍니다 (화면 전용).',
     permission: 'po:read',
     input: asnRefInput,
     annotations: READ,
-    ui: { view: VIEW },
+    ui: { view: VIEW, visibility: ['app'] },
     handler: async ({ asnId }, { services, actor }) => {
       const asn = await services.orders.getAsn(asnId, actor);
       return { text: asnText(asn), data: { kind: 'asn', asn } };
@@ -331,11 +331,11 @@ export const orderTools = [
   defineTool({
     name: 'asn_packing_open',
     title: '포장 명세서 열기',
-    description: '출하 통지에 첨부된 포장 명세서의 다운로드 링크(5분 유효)를 만듭니다.',
+    description: '출하 통지에 첨부된 포장 명세서의 다운로드 링크(5분 유효)를 만듭니다 (화면 전용).',
     permission: 'po:read',
     input: asnRefInput,
     annotations: READ,
-    ui: { view: VIEW },
+    ui: { view: VIEW, visibility: ['app'] },
     handler: async ({ asnId }, { services, actor }) => {
       const file = await services.orders.packingFile(asnId, actor);
       const url = signFileLink(services.options.fileLinkKey, services.options.publicUrl, file.id);

@@ -14,6 +14,7 @@ import { t, tr } from '@zaidentia/shared/i18n';
 import { z } from 'zod';
 import { requirePermission } from '../../modules/actor.js';
 import type { BomDetail } from '../../modules/masterdata/bom.service.js';
+import type { Services } from '../../services.js';
 import { defineTool, type ToolContext } from '../types.js';
 
 const READ = { readOnlyHint: true, openWorldHint: false } as const;
@@ -55,6 +56,25 @@ function bomText(prefix: string, bom: BomDetail) {
   ]
     .filter(Boolean)
     .join('\n');
+}
+
+/** Purchased materials of an explosion with their usable AVL sources. */
+async function coverageOutput(ex: Awaited<ReturnType<Services['bom']['explode']>>, services: Services) {
+  const cov = await services.avl.coverage(ex.materials.map((m) => m.component.id));
+  const rows = ex.materials.map((m) => ({ ...m, coverage: cov.get(m.component.id)! }));
+  const none = rows.filter((r) => r.coverage.risk === 'none');
+  const single = rows.filter((r) => r.coverage.risk === 'single');
+  const fmt = (r: (typeof rows)[number]) => `${r.component.code} ${r.component.name}`;
+  return {
+    text: [
+      t`${ex.root.item.code} 리비전 ${ex.root.revision} 구매 자재 ${rows.length}종: 공급처 없음 ${none.length}, 단일 공급처 ${single.length}, 복수 공급처 ${rows.length - none.length - single.length}`,
+      none.length ? t`공급처 없음: ${none.map(fmt).join(', ')}` : '',
+      single.length ? t`단일 공급처: ${single.map(fmt).join(', ')}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    data: { kind: 'bom_coverage', root: ex.root, qty: ex.qty, rows },
+  };
 }
 
 export const bomTools = [
@@ -102,13 +122,15 @@ export const bomTools = [
     name: 'bom_explode',
     title: 'BOM 정전개',
     description:
-      '확정된 BOM을 다단계로 전개해 생산 수량 기준 소요량(손실률 반영)을 계산합니다. 자작(make) 라인만 하위로 전개하며, 구매 자재별 총소요량을 함께 반환합니다.',
+      '확정된 BOM을 다단계로 전개해 생산 수량 기준 소요량(손실률 반영)을 계산합니다. 자작(make) 라인만 하위로 전개하며, 구매 자재별 총소요량을 함께 반환합니다. sourcing=true면 구매 자재마다 사용 가능한 승인 협력사(AVL) 수를 확인해 공급처가 없는 자재와 단일 공급처 자재(소싱 리스크)를 보여줍니다.',
     permission: 'bom:read',
     input: bomExplodeInput,
     annotations: READ,
     ui: { view: 'bom' },
-    handler: async (args, { services, principal }) => {
+    handler: async (args, { services, principal, actor }) => {
+      if (args.sourcing) requirePermission(actor, 'supplier:read');
       const ex = await services.bom.explode(args);
+      if (args.sourcing) return coverageOutput(ex, services);
       const materials = ex.materials
         .slice(0, 30)
         .map((m) => `  ${m.component.code} ${m.component.name}: ${m.totalQty} ${m.uom} [${m.procurement}]`);
@@ -182,36 +204,6 @@ export const bomTools = [
           ...lines,
         ].join('\n'),
         data: { kind: 'bom_compare', diff },
-      };
-    },
-  }),
-
-  defineTool({
-    name: 'bom_sourcing_coverage',
-    title: 'BOM 소싱 커버리지',
-    description:
-      'BOM을 정전개해 구매 자재마다 사용 가능한 승인 협력사(AVL) 수를 확인합니다. 공급처가 없는 자재와 단일 공급처 자재를 찾아 소싱 리스크를 보여줍니다.',
-    permission: 'bom:read',
-    input: bomExplodeInput,
-    annotations: READ,
-    ui: { view: 'bom' },
-    handler: async (args, { services, actor }) => {
-      requirePermission(actor, 'supplier:read');
-      const ex = await services.bom.explode(args);
-      const cov = await services.avl.coverage(ex.materials.map((m) => m.component.id));
-      const rows = ex.materials.map((m) => ({ ...m, coverage: cov.get(m.component.id)! }));
-      const none = rows.filter((r) => r.coverage.risk === 'none');
-      const single = rows.filter((r) => r.coverage.risk === 'single');
-      const fmt = (r: (typeof rows)[number]) => `${r.component.code} ${r.component.name}`;
-      return {
-        text: [
-          t`${ex.root.item.code} 리비전 ${ex.root.revision} 구매 자재 ${rows.length}종: 공급처 없음 ${none.length}, 단일 공급처 ${single.length}, 복수 공급처 ${rows.length - none.length - single.length}`,
-          none.length ? t`공급처 없음: ${none.map(fmt).join(', ')}` : '',
-          single.length ? t`단일 공급처: ${single.map(fmt).join(', ')}` : '',
-        ]
-          .filter(Boolean)
-          .join('\n'),
-        data: { kind: 'bom_coverage', root: ex.root, qty: ex.qty, rows },
       };
     },
   }),

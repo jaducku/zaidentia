@@ -52,7 +52,7 @@ Manufacturing buyers also negotiate on cost structure (material, process, overhe
 
   This replaces the "last award price" shown in P2-1. Each quote cell adds its difference to the should-cost and a marker when it has a breakdown.
 
-- `rfx_cost` (view `rfx`, kind `rfx_cost`) compares each supplier's category totals with the should-cost and flags categories more than 10 % above it. These are the negotiation points.
+- `rfx_cost` (now `rfx_compare` with a `lineId`, ADR-0031; view `rfx`, kind `rfx_cost`) compares each supplier's category totals with the should-cost and flags categories more than 10 % above it. These are the negotiation points.
 - Award approval snapshots now carry the current price and the should-cost.
 
 ## Consequences

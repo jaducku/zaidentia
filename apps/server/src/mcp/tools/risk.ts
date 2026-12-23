@@ -8,7 +8,6 @@ import {
   esgCampaignUpdateInput,
   esgFileOpenInput,
   esgMineralsReportInput,
-  esgQuestionnaireGetInput,
   esgQuestionnaireListInput,
   esgQuestionnaireSaveInput,
   esgResponseRefInput,
@@ -216,11 +215,11 @@ export const riskTools = [
     name: 'risk_recompute',
     title: '리스크 다시 계산',
     description:
-      '협력사 리스크 점수를 지금 다시 계산합니다 (평소 6시간마다 자동). supplier를 생략하면 전체를 계산합니다.',
+      '협력사 리스크 점수를 지금 다시 계산합니다 (평소 6시간마다 자동). supplier를 생략하면 전체를 계산합니다 (화면 전용).',
     permission: 'risk:write',
     input: riskRecomputeInput,
     annotations: DRAFT,
-    ui: { view: VIEW },
+    ui: { view: VIEW, visibility: ['app'] },
     handler: async (input, { services, actor }) => {
       const r = await services.risk.recompute(input, actor);
       if ('detail' in r && r.detail)
@@ -391,12 +390,27 @@ export const esgTools = [
   defineTool({
     name: 'esg_questionnaire_list',
     title: 'ESG 설문지 목록',
-    description: 'ESG 자가진단 설문지(최신 버전)를 보여줍니다. 기본으로 표준 설문 STD-ESG가 있습니다.',
+    description:
+      'ESG 자가진단 설문지(최신 버전)를 보여줍니다. 기본으로 표준 설문 STD-ESG가 있습니다. code를 주면 그 설문지의 문항, 배점, 증빙 요구를 보여줍니다(version 생략 시 최신).',
     permission: 'risk:read',
     input: esgQuestionnaireListInput,
     annotations: READ,
     ui: { view: VIEW },
-    handler: async (_input, { services, actor }) => {
+    handler: async ({ code, version }, { services, actor }) => {
+      if (code) {
+        const q = await services.esg.getQuestionnaire({ code, version }, actor);
+        return {
+          text: t`${q.code} v${q.version} ${q.name} (${q.questionCount}문항, ${q.totalPoints}점${q.includeMinerals ? t`, 분쟁광물 신고 포함` : ''})\n${q.questions
+            .map(
+              (x) =>
+                `  ${x.key} [${x.section}] ${x.text} — ${x.type}${x.points ? t` ${x.points}점` : ''}${
+                  x.evidence !== 'none' ? t` · 증빙 ${x.evidence}` : ''
+                }`,
+            )
+            .join('\n')}`,
+          data: { kind: 'esg_questionnaire', questionnaire: q },
+        };
+      }
       const list = await services.esg.listQuestionnaires(actor);
       return {
         text: list.length
@@ -410,30 +424,6 @@ export const esgTools = [
               .join('\n')}`
           : t`등록된 ESG 설문지가 없습니다.`,
         data: { kind: 'esg_questionnaire_list', questionnaires: list },
-      };
-    },
-  }),
-
-  defineTool({
-    name: 'esg_questionnaire_get',
-    title: 'ESG 설문지 보기',
-    description: 'ESG 설문지의 문항, 배점, 증빙 요구를 보여줍니다. version을 생략하면 최신 버전.',
-    permission: 'risk:read',
-    input: esgQuestionnaireGetInput,
-    annotations: READ,
-    ui: { view: VIEW },
-    handler: async (input, { services, actor }) => {
-      const q = await services.esg.getQuestionnaire(input, actor);
-      return {
-        text: t`${q.code} v${q.version} ${q.name} (${q.questionCount}문항, ${q.totalPoints}점${q.includeMinerals ? t`, 분쟁광물 신고 포함` : ''})\n${q.questions
-          .map(
-            (x) =>
-              `  ${x.key} [${x.section}] ${x.text} — ${x.type}${x.points ? t` ${x.points}점` : ''}${
-                x.evidence !== 'none' ? t` · 증빙 ${x.evidence}` : ''
-              }`,
-          )
-          .join('\n')}`,
-        data: { kind: 'esg_questionnaire', questionnaire: q },
       };
     },
   }),
@@ -648,11 +638,11 @@ export const esgTools = [
   defineTool({
     name: 'esg_file_open',
     title: 'ESG 증빙 열기',
-    description: '협력사가 올린 ESG 증빙 파일의 다운로드 링크(5분 유효)를 만듭니다.',
+    description: '협력사가 올린 ESG 증빙 파일의 다운로드 링크(5분 유효)를 만듭니다 (화면 전용).',
     permission: 'risk:read',
     input: esgFileOpenInput,
     annotations: READ,
-    ui: { view: VIEW },
+    ui: { view: VIEW, visibility: ['app'] },
     handler: async ({ responseId, fileId }, { services, actor }) => {
       const file = await services.esg.responseFile(responseId, fileId, actor);
       const url = signFileLink(services.options.fileLinkKey, services.options.publicUrl, file.id);

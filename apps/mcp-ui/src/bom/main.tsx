@@ -312,7 +312,7 @@ function BomView() {
               if (v === 'structure') void run('bom_get', { bomId: h.id });
               else if (v === 'explode') void run('bom_explode', { bomId: h.id, qty, maxDepth: 10 });
               else if (v === 'coverage')
-                void run('bom_sourcing_coverage', { bomId: h.id, qty, maxDepth: 10 });
+                void run('bom_explode', { bomId: h.id, qty, maxDepth: 10, sourcing: true });
               else if (v === 'where') void run('bom_where_used', { itemId: h.item.id });
               else if (v === 'compare' && previous)
                 void run('bom_compare', { fromBomId: previous.id, toBomId: h.id });
@@ -386,10 +386,11 @@ function BomView() {
           onSubmit={(e) => {
             e.preventDefault();
             const root = data.kind === 'bom_explosion' ? data.explosion.root : data.root;
-            void run(data.kind === 'bom_explosion' ? 'bom_explode' : 'bom_sourcing_coverage', {
+            void run('bom_explode', {
               bomId: root.id,
               qty,
               maxDepth: 10,
+              sourcing: data.kind === 'bom_coverage',
             });
           }}
         >

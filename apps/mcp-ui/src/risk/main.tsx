@@ -1466,7 +1466,7 @@ function QuestionnaireListView({ list, view }: { list: Questionnaire[]; view: Vi
             <TableRow
               key={q.id}
               className="clickable"
-              onClick={() => void go('esg_questionnaire_get', { code: q.code })}
+              onClick={() => void go('esg_questionnaire_list', { code: q.code })}
             >
               <TableCell className="mono nowrap">
                 {q.code} v{q.version}

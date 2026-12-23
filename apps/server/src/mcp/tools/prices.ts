@@ -5,7 +5,6 @@ import {
   priceGetInput,
   priceListInput,
   priceSetInput,
-  rfxCostInput,
   shouldCostGetInput,
   shouldCostSetInput,
 } from '@zaidentia/shared';
@@ -66,11 +65,11 @@ export const priceTools = [
     name: 'price_get',
     title: '단가 보기',
     description:
-      '단가 한 건의 세부 정보(품목, 협력사, 금액, 수량 구간, 유효기간, 출처, 등록자)를 보여줍니다.',
+      '단가 한 건의 세부 정보(품목, 협력사, 금액, 수량 구간, 유효기간, 출처, 등록자)를 보여줍니다 (화면 전용).',
     permission: 'price:read',
     input: priceGetInput,
     annotations: READ,
-    ui: { view: 'prices' },
+    ui: { view: 'prices', visibility: ['app'] },
     handler: async ({ priceId }, { services, actor }) => {
       const p = await services.prices.get(priceId, actor);
       return {
@@ -141,41 +140,6 @@ export const priceTools = [
           ? costText(s)
           : t`이 품목에는 등록된 적정 원가가 없습니다. should_cost_set으로 등록할 수 있습니다.`,
         data: { kind: 'should_cost', shouldCost: s, itemId },
-      };
-    },
-  }),
-
-  defineTool({
-    name: 'rfx_cost',
-    title: 'RFx 원가 분석',
-    description:
-      '개찰된 RFx 라인의 협력사별 원가 내역(재료비·가공비 등)을 적정 원가와 항목별로 비교합니다. 협상 포인트(적정 원가보다 크게 높은 항목)를 찾는 데 씁니다. lineId는 rfx_compare 결과에 있습니다.',
-    permission: 'rfx:read',
-    input: rfxCostInput,
-    annotations: READ,
-    ui: { view: 'rfx' },
-    handler: async ({ rfxId, lineId }, { services, actor }) => {
-      const c = await services.rfx.costDetail(rfxId, lineId, actor);
-      const label = (k: string) => COST_CATEGORY_LABELS[k as keyof typeof COST_CATEGORY_LABELS] ?? k;
-      const rows = c.suppliers.map((s) => {
-        if (!s.breakdown) return t`  ${s.name} ${won(s.unitPrice)}: 원가 내역 미제출`;
-        const cats = ordered(s.breakdown.totals).map(([k, v]) => {
-          const d = (s.categoryDiffPct as Record<string, number | null>)[k];
-          return `${label(k)} ${won(v)}${d !== null && d !== undefined ? `(${d > 0 ? '+' : ''}${d}%)` : ''}`;
-        });
-        return `  ${s.name} ${won(s.unitPrice)}${s.vsShouldCostPct !== null ? t` (적정 원가 대비 ${s.vsShouldCostPct > 0 ? '+' : ''}${s.vsShouldCostPct}%)` : ''}: ${cats.join(', ')}`;
-      });
-      const sc = c.shouldCost
-        ? t`적정 원가 ${won(c.shouldCost.total)} (${ordered(c.shouldCost.totals)
-            .map(([k, v]) => `${label(k)} ${won(v)}`)
-            .join(', ')})`
-        : t`적정 원가 미등록`;
-      return {
-        text: [
-          t`${c.rfx.code} ${c.line.lineNo} ${c.line.item.code} ${c.line.item.name} 원가 분석 (${c.rfx.currency}). ${sc}`,
-          ...rows,
-        ].join('\n'),
-        data: { kind: 'rfx_cost', cost: c },
       };
     },
   }),

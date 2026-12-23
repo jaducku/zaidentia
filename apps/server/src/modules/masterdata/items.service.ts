@@ -8,7 +8,7 @@ import {
   type Page,
 } from '@zaidentia/shared';
 import { t } from '@zaidentia/shared/i18n';
-import { and, asc, count, desc, eq, ilike, inArray, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { appendAudit } from '../../platform/audit.js';
 import { conflict, DomainError, isUniqueViolation, notFound } from '../../platform/errors.js';
 import { nextNumber } from '../../platform/numbering.js';
@@ -108,6 +108,39 @@ export class ItemService {
     if (!row) throw notFound(t`품목`, id);
     const [attrs] = await db.select({ attributes: items.attributes }).from(items).where(eq(items.id, id));
     return { ...row, itemTypeLabel: ITEM_TYPE_LABELS[row.itemType], attributes: attrs?.attributes ?? {} };
+  }
+
+  /**
+   * Existing items that look like the one to register. `same`: same name and spec, drawing number,
+   * or manufacturer part number. Otherwise only the name is similar, which is normal for sizes of
+   * one part.
+   */
+  async findDuplicates(
+    input: Pick<ItemCreateInput, 'name' | 'spec' | 'drawingNo' | 'makerName' | 'makerPartNo'>,
+    limit = 5,
+  ) {
+    const bare = (v: SQL) => sql`lower(regexp_replace(coalesce(${v}, ''), '\\s', '', 'g'))`;
+    const equal = (column: SQL, value: string) => sql`${bare(column)} = ${bare(sql`${value}::text`)}`;
+    const conds: SQL[] = [
+      and(equal(sql`${items.name}`, input.name), equal(sql`${items.spec}`, input.spec ?? ''))!,
+    ];
+    if (input.drawingNo) conds.push(equal(sql`${items.drawingNo}`, input.drawingNo));
+    if (input.makerPartNo) {
+      const part = equal(sql`${items.makerPartNo}`, input.makerPartNo);
+      conds.push(
+        input.makerName
+          ? and(part, or(isNull(items.makerName), equal(sql`${items.makerName}`, input.makerName)))!
+          : part,
+      );
+    }
+    const same = sql<boolean>`(${or(...conds)!})`;
+    const similarity = sql<number>`similarity(${items.name}, ${input.name})`;
+    return this.db
+      .select({ id: items.id, code: items.code, name: items.name, spec: items.spec, same })
+      .from(items)
+      .where(or(same, sql`${similarity} >= 0.5`))
+      .orderBy(desc(same), desc(similarity), asc(items.code))
+      .limit(limit);
   }
 
   async create(input: ItemCreateInput, actor: Actor) {

@@ -450,7 +450,6 @@ export const en: Catalog = {
   '새 조항에는 필수 (예: PAY-01)': 'Required for a new clause (e.g. PAY-01)',
   '이 조항을 쓰는 템플릿에서 만든 계약에서 뺄 수 없음':
     'Cannot be removed from contracts created from templates that use this clause',
-  'templateId나 code를 주세요': 'Give templateId or code',
   '주면 수정, 없으면 새 템플릿': 'If given, updates that template; otherwise creates a new one',
   '새 템플릿에는 필수': 'Required for a new template',
   '조항 코드 순서대로 (주면 전체 교체)': 'Clause codes in order (if given, replaces all)',
@@ -620,7 +619,6 @@ export const en: Catalog = {
   '종료일은 시작일 이후여야 합니다': 'The end date must be after the start date',
   '마지막 적용일': 'Last effective date',
   '산정 근거 (원자재 시세, 표준 공수 등)': 'Basis of estimate (raw material prices, standard hours, etc.)',
-  'RFx 라인 ID': 'RFx line ID',
   발주번호·협력사·품목: 'PO number, supplier or item',
   '협력사 확인 대기 중이거나 협력사 제안이 열려 있는 발주':
     'Orders awaiting supplier confirmation or with an open supplier proposal',
@@ -661,7 +659,6 @@ export const en: Catalog = {
   '{0}: 하한이 상한보다 큽니다.': '{0}: the lower limit is greater than the upper limit.',
   '{0}: 측정 항목에는 상한이나 하한이 필요합니다.':
     '{0}: measured characteristics need an upper or lower limit.',
-  '로트 크기 (입고 수량)': 'Lot size (received quantity)',
   '입고일 시작': 'Receipt date from',
   '모품목 코드·이름 검색': 'Search parent item code/name',
   '생략하면 전체': 'All when omitted',
@@ -791,4 +788,34 @@ export const en: Catalog = {
   '시작일 (YYYY-MM-DD, 한국 시간)': 'Start date (YYYY-MM-DD, Korea time)',
   '종료일 (YYYY-MM-DD, 포함)': 'End date (YYYY-MM-DD, inclusive)',
   '사유 (예: 휴가, 출장)': 'Reason (e.g. vacation, business trip)',
+  'delivery 납기 준수율(OTD), quality 불량률(PPM)·로트 합격률·부적합':
+    'delivery: on-time delivery (OTD), quality: defect rate (PPM), lot acceptance rate and nonconformances',
+  'true면 구매 자재별 사용 가능한 승인 협력사(AVL) 수와 소싱 리스크를 함께 확인':
+    'true also checks the number of usable approved suppliers (AVL) per purchased material and the sourcing risk',
+  '주면 이 템플릿 한 건의 조항 본문과 기본 변수': 'Clause texts and default variables of this one template',
+  'templateId 대신 템플릿 코드': 'Template code instead of templateId',
+  'renewal: 다음 기간의 갱신 계약, amendment: 기존 계약을 대체할 변경 계약':
+    'renewal: contract for the next period, amendment: contract that replaces the existing one',
+  '주면 이 평가표 한 건의 항목·배점·등급 기준':
+    'Criteria, weights and grade rules of this one evaluation template',
+  'templateId 대신 평가표 코드': 'Evaluation template code instead of templateId',
+  '주면 이 배치 한 건의 행별 검증 결과와 반영 결과':
+    'Validation result per row and commit result of this one batch',
+  '비슷한 이름의 협력사가 있어도 등록 (다른 회사임을 사용자가 확인한 뒤에만 true)':
+    'Register even if a supplier with a similar name exists (true only after the user confirmed it is a different company)',
+  '같은 품목으로 보이는 품목이 있어도 등록 (다른 품목임을 사용자가 확인한 뒤에만 true)':
+    'Register even if what looks like the same item exists (true only after the user confirmed it is a different item)',
+  '바꿀 주제별 이메일 수신 방식: immediate 즉시, digest 하루 한 번 요약, off 받지 않음':
+    'E-mail delivery to change per topic: immediate, digest (one daily summary), off (none)',
+  '비슷한 이름의 협력사가 있어도 초대 (다른 회사임을 사용자가 확인한 뒤에만 true)':
+    'Invite even if a supplier with a similar name exists (true only after the user confirmed it is a different company)',
+  '로트 크기(입고 수량). 주면 샘플 수와 합격·불합격 판정 개수를 계산':
+    'Lot size (received quantity). Calculates the sample size and the accept/reject numbers',
+  'lotSize와 함께: 등록된 기준 대신 이 AQL로 계산해 봅니다':
+    'With lotSize: calculate with this AQL instead of the registered plan',
+  '주면 이 설문지 한 건의 문항·배점·증빙': 'Questions, points and evidence of this one questionnaire',
+  'code의 버전 (생략하면 최신)': 'Version of code (latest if omitted)',
+  'version은 code와 함께 주세요': 'Give version together with code',
+  '주면 이 라인의 협력사별 원가 내역을 적정 원가와 항목별로 비교 (비교 결과의 lineId)':
+    "Compares the suppliers' cost breakdowns of this line with the should-cost by category (lineId from the comparison)",
 };

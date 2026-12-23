@@ -1,8 +1,10 @@
 import {
-  RFX_TYPES,
+  COST_CATEGORIES,
+  COST_CATEGORY_LABELS,
   rfxAnswerInput,
   rfxAwardProposalInput,
   rfxCancelInput,
+  rfxCompareInput,
   rfxCreateInput,
   rfxExtendInput,
   rfxListInput,
@@ -11,8 +13,9 @@ import {
   rfxUpdateInput,
 } from '@zaidentia/shared';
 import { intlLocale, t } from '@zaidentia/shared/i18n';
-import { z } from 'zod';
+import type { Actor } from '../../modules/actor.js';
 import type { Comparison, RfxDetail } from '../../modules/sourcing/rfx.service.js';
+import type { Services } from '../../services.js';
 import { defineTool } from '../types.js';
 
 const READ = { readOnlyHint: true, openWorldHint: false } as const;
@@ -63,6 +66,56 @@ function detailOut(prefix: string, d: RfxDetail) {
   return { text: detailText(prefix, d), data: { kind: 'rfx', rfx: d } };
 }
 
+/** A draft also lists the AVL suppliers of its items that are not invited yet. */
+async function draftOut(prefix: string, d: RfxDetail, services: Services, actor: Actor) {
+  const res = detailOut(prefix, d);
+  if (d.status !== 'draft' || !d.lines.length || !actor.permissions.has('rfx:read')) return res;
+  const invited = new Set(d.suppliers.map((s) => s.supplier.id));
+  const { itemCount, suppliers } = await services.rfx.suggestSuppliers(
+    { itemIds: [...new Set(d.lines.map((l) => l.item.id))], itemCodes: [], rfxType: d.rfxType },
+    actor,
+  );
+  const more = suppliers.filter((s) => s.usable && s.eligible && !invited.has(s.id)).slice(0, 10);
+  const hint = more.length
+    ? t`초대할 수 있는 AVL 협력사(아직 초대 안 함): ${more
+        .map((s) => t`${s.name} (${s.code}, 품목 ${s.items}/${itemCount}) supplierId=${s.id}`)
+        .join(', ')}`
+    : invited.size
+      ? ''
+      : t`이 품목들의 AVL에 초대할 수 있는 협력사가 없습니다. 협력사를 직접 지정하세요.`;
+  return hint ? { ...res, text: `${res.text}\n${hint}` } : res;
+}
+
+/** One line's supplier cost breakdowns against its should-cost, by category. */
+async function costOut(rfxId: string, lineId: string, services: Services, actor: Actor) {
+  const c = await services.rfx.costDetail(rfxId, lineId, actor);
+  const label = (k: string) => COST_CATEGORY_LABELS[k as keyof typeof COST_CATEGORY_LABELS] ?? k;
+  const rows = c.suppliers.map((s) => {
+    if (!s.breakdown) return t`  ${s.name} ${won(s.unitPrice)}: 원가 내역 미제출`;
+    const cats = ordered(s.breakdown.totals).map(([k, v]) => {
+      const d = (s.categoryDiffPct as Record<string, number | null>)[k];
+      return `${label(k)} ${won(v)}${d !== null && d !== undefined ? `(${d > 0 ? '+' : ''}${d}%)` : ''}`;
+    });
+    return `  ${s.name} ${won(s.unitPrice)}${s.vsShouldCostPct !== null ? t` (적정 원가 대비 ${s.vsShouldCostPct > 0 ? '+' : ''}${s.vsShouldCostPct}%)` : ''}: ${cats.join(', ')}`;
+  });
+  const sc = c.shouldCost
+    ? t`적정 원가 ${won(c.shouldCost.total)} (${ordered(c.shouldCost.totals)
+        .map(([k, v]) => `${label(k)} ${won(v)}`)
+        .join(', ')})`
+    : t`적정 원가 미등록`;
+  return {
+    text: [
+      t`${c.rfx.code} ${c.line.lineNo} ${c.line.item.code} ${c.line.item.name} 원가 분석 (${c.rfx.currency}). ${sc}`,
+      ...rows,
+    ].join('\n'),
+    data: { kind: 'rfx_cost', cost: c },
+  };
+}
+
+/** Category totals in the canonical order (jsonb does not keep key order). */
+const ordered = (totals: Partial<Record<string, number>>) =>
+  COST_CATEGORIES.filter((k) => totals[k]).map((k) => [k, totals[k]!] as const);
+
 function compareText(c: Comparison) {
   const sup = new Map(c.suppliers.map((s) => [s.supplierId, s.name]));
   const rows = c.lines.map((l) => {
@@ -88,14 +141,6 @@ function compareText(c: Comparison) {
     t`낙찰은 사용자가 비교 화면에서 선택해 결재를 올려야 합니다.`,
   ].join('\n');
 }
-
-const suggestInput = z
-  .object({
-    itemIds: z.array(z.uuid()).max(300).default([]),
-    itemCodes: z.array(z.string().trim().max(60)).max(300).default([]),
-    rfxType: z.enum(RFX_TYPES).default('rfq'),
-  })
-  .refine((v) => v.itemIds.length + v.itemCodes.length > 0, '품목을 하나 이상 지정하세요');
 
 export const rfxTools = [
   defineTool({
@@ -132,44 +177,21 @@ export const rfxTools = [
     input: rfxRefInput,
     annotations: READ,
     ui: { view: 'rfx' },
-    handler: async ({ rfxId }, { services, actor }) => detailOut('', await services.rfx.detail(rfxId, actor)),
-  }),
-
-  defineTool({
-    name: 'rfx_suggest_suppliers',
-    title: 'RFx 협력사 추천',
-    description:
-      '품목의 AVL(승인 협력사 목록)을 바탕으로 초대할 협력사를 추천합니다. usable=사용 가능한 AVL 등록, eligible=이 유형의 RFx에 초대할 수 있는 거래 상태(RFQ/RFP는 승인된 협력사만).',
-    permission: 'rfx:read',
-    input: suggestInput,
-    annotations: READ,
-    handler: async (input, { services, actor }) => {
-      const { itemCount, suppliers: list } = await services.rfx.suggestSuppliers(input, actor);
-      return {
-        text: list.length
-          ? t`추천 협력사 ${list.length}곳:\n${list
-              .map(
-                (s) =>
-                  t`  ${s.code} ${s.name} — 품목 ${s.items}/${itemCount}${s.usable ? '' : t` (AVL 사용불가)`}${s.eligible ? '' : t` (초대 불가 상태)`} · supplierId=${s.id}`,
-              )
-              .join('\n')}`
-          : t`이 품목들의 AVL에 등록된 협력사가 없습니다. 협력사를 직접 지정하세요.`,
-        data: { kind: 'rfx_suppliers', suppliers: list },
-      };
-    },
+    handler: async ({ rfxId }, { services, actor }) =>
+      draftOut('', await services.rfx.detail(rfxId, actor), services, actor),
   }),
 
   defineTool({
     name: 'rfx_create',
     title: 'RFx 작성',
     description:
-      'RFI/RFQ/RFP를 작성중 상태로 만듭니다(아직 협력사에게 보내지 않음). 라인은 품목·수량으로 주거나 fromBom으로 BOM의 구매 자재 소요량에서 만들 수 있습니다. inviteAvl=true면 AVL 협력사를 자동 초대합니다. 마감 일시는 사용자의 시간대를 포함한 ISO 8601로 주세요. costBreakdown(none/optional/required)으로 협력사에게 원가 내역(재료비·가공비·경비·물류·이윤) 제출을 요청할 수 있습니다. 발송은 사용자가 화면에서 확인 후 합니다.',
+      'RFI/RFQ/RFP를 작성중 상태로 만듭니다(아직 협력사에게 보내지 않음). 라인은 품목·수량으로 주거나 fromBom으로 BOM의 구매 자재 소요량에서 만들 수 있습니다. inviteAvl=true면 AVL 협력사를 자동 초대하고, 아니면 초대할 수 있는 AVL 협력사를 결과에서 알려줍니다. 마감 일시는 사용자의 시간대를 포함한 ISO 8601로 주세요. costBreakdown(none/optional/required)으로 협력사에게 원가 내역(재료비·가공비·경비·물류·이윤) 제출을 요청할 수 있습니다. 발송은 사용자가 화면에서 확인 후 합니다.',
     permission: 'rfx:write',
     input: rfxCreateInput,
     annotations: DRAFT,
     ui: { view: 'rfx' },
     handler: async (input, { services, actor }) =>
-      detailOut(t`작성했습니다: `, await services.rfx.create(input, actor)),
+      draftOut(t`작성했습니다: `, await services.rfx.create(input, actor), services, actor),
   }),
 
   defineTool({
@@ -181,7 +203,7 @@ export const rfxTools = [
     annotations: DRAFT,
     ui: { view: 'rfx' },
     handler: async (input, { services, actor }) =>
-      detailOut(t`수정했습니다: `, await services.rfx.update(input, actor)),
+      draftOut(t`수정했습니다: `, await services.rfx.update(input, actor), services, actor),
   }),
 
   defineTool({
@@ -239,12 +261,13 @@ export const rfxTools = [
     name: 'rfx_compare',
     title: 'RFx 견적 비교',
     description:
-      '개찰된 견적을 라인×협력사로 비교합니다: 단가, 금액, 리드타임, MOQ, 일회성 비용, 총소유비용(TCO) 순위, 목표가 대비, 직전 차수 대비, 현재 유효 단가, 적정 원가 대비, 라인별 최저 조합과 단일 협력사 최저안. 원가 내역이 있는 라인은 rfx_cost로 항목별 분석을 볼 수 있습니다.',
+      '개찰된 견적을 라인×협력사로 비교합니다: 단가, 금액, 리드타임, MOQ, 일회성 비용, 총소유비용(TCO) 순위, 목표가 대비, 직전 차수 대비, 현재 유효 단가, 적정 원가 대비, 라인별 최저 조합과 단일 협력사 최저안. lineId를 주면 그 라인의 협력사별 원가 내역(재료비·가공비 등)을 적정 원가와 항목별로 비교해 협상 포인트(적정 원가보다 크게 높은 항목)를 찾습니다.',
     permission: 'rfx:read',
-    input: rfxRefInput,
+    input: rfxCompareInput,
     annotations: READ,
     ui: { view: 'rfx' },
-    handler: async ({ rfxId }, { services, actor }) => {
+    handler: async ({ rfxId, lineId }, { services, actor }) => {
+      if (lineId) return costOut(rfxId, lineId, services, actor);
       const c = await services.rfx.compare(rfxId, actor);
       return { text: compareText(c), data: { kind: 'rfx_compare', comparison: c } };
     },

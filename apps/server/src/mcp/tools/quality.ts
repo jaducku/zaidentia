@@ -5,7 +5,6 @@ import {
   inspectionPlanSaveInput,
   inspectionRecordInput,
   inspectionRefInput,
-  inspectionSamplingInput,
   ncrAttachmentAddInput,
   ncrAttachmentOpenInput,
   ncrCancelInput,
@@ -36,7 +35,7 @@ import type {
   PpapSummary,
 } from '../../modules/quality/quality.service.js';
 import { aqlText, samplingText } from '../../modules/quality/quality.service.js';
-import { aqlPlan } from '../../modules/quality/sampling.js';
+import { lotSampling } from '../../modules/quality/sampling.js';
 import { signFileLink } from '../../platform/signed-link.js';
 import { defineTool } from '../types.js';
 
@@ -186,20 +185,25 @@ export const qualityTools = [
     name: 'inspection_plan_get',
     title: '수입검사 기준 보기',
     description:
-      '품목(과 협력사)에 적용되는 수입검사 기준을 보여줍니다. 협력사 전용 기준이 공통 기준보다 우선합니다.',
+      '품목(과 협력사)에 적용되는 수입검사 기준을 보여줍니다. 협력사 전용 기준이 공통 기준보다 우선합니다. lotSize를 주면 그 로트의 샘플 수와 합격·불합격 판정 개수를 계산하고, aql을 함께 주면 등록된 기준 대신 그 AQL(ISO 2859-1 일반 검사 수준 II, 보통 1회)로 계산합니다.',
     permission: 'quality:read',
     input: inspectionPlanGetInput,
     annotations: READ,
     ui: { view: VIEW },
     handler: async (input, { services, actor }) => {
       const r = await services.quality.getPlan(input, actor);
+      const text = r.plan
+        ? r.supplier
+          ? t`${r.supplier.name}에 적용 기준: ${planText(r.plan)}`
+          : t`적용 기준: ${planText(r.plan)}`
+        : t`${r.item.code} ${r.item.name}에는 수입검사 기준이 없습니다 (입고 즉시 합격).`;
+      const { lotSize } = input;
+      const sampling = lotSize
+        ? lotSampling(lotSize, input.aql ? { mode: 'aql', aql: input.aql } : r.plan)
+        : null;
       return {
-        text: r.plan
-          ? r.supplier
-            ? t`${r.supplier.name}에 적용 기준: ${planText(r.plan)}`
-            : t`적용 기준: ${planText(r.plan)}`
-          : t`${r.item.code} ${r.item.name}에는 수입검사 기준이 없습니다 (입고 즉시 합격).`,
-        data: { kind: 'inspection_plan', ...r },
+        text: lotSize && sampling ? `${text}\n${t`로트 ${n(lotSize)}, ${samplingText(sampling)}`}` : text,
+        data: { kind: 'inspection_plan', ...r, ...(sampling ? { lotSize, sampling } : {}) },
       };
     },
   }),
@@ -216,23 +220,6 @@ export const qualityTools = [
     handler: async (input, { services, actor }) => {
       const plan = await services.quality.savePlan(input, actor);
       return { text: t`저장했습니다: ${planText(plan)}`, data: { kind: 'inspection_plan_saved', plan } };
-    },
-  }),
-
-  defineTool({
-    name: 'inspection_sampling',
-    title: '샘플링 계산',
-    description:
-      '로트 크기와 AQL로 ISO 2859-1(일반 검사 수준 II, 보통 1회) 샘플 크기와 합격·불합격 판정 개수를 계산합니다.',
-    permission: 'quality:read',
-    input: inspectionSamplingInput,
-    annotations: READ,
-    handler: async ({ lotSize, aql }) => {
-      const plan = aqlPlan(lotSize, aql);
-      return {
-        text: t`로트 ${n(lotSize)}, ${samplingText(plan)}`,
-        data: { kind: 'inspection_sampling', lotSize, plan },
-      };
     },
   }),
 
@@ -429,11 +416,11 @@ export const qualityTools = [
   defineTool({
     name: 'ncr_attachment_open',
     title: '부적합 첨부 열기',
-    description: '부적합 보고서 첨부 파일의 다운로드 링크(5분 유효)를 만듭니다.',
+    description: '부적합 보고서 첨부 파일의 다운로드 링크(5분 유효)를 만듭니다 (화면 전용).',
     permission: 'quality:read',
     input: ncrAttachmentOpenInput,
     annotations: READ,
-    ui: { view: VIEW },
+    ui: { view: VIEW, visibility: ['app'] },
     handler: async ({ ncrId, fileId }, { services, actor }) => {
       const file = await services.quality.ncrFile(ncrId, fileId, actor);
       const url = signFileLink(services.options.fileLinkKey, services.options.publicUrl, file.id);
@@ -559,11 +546,11 @@ export const qualityTools = [
   defineTool({
     name: 'ppap_file_open',
     title: 'PPAP 자료 열기',
-    description: '협력사가 제출한 PPAP 자료의 다운로드 링크(5분 유효)를 만듭니다.',
+    description: '협력사가 제출한 PPAP 자료의 다운로드 링크(5분 유효)를 만듭니다 (화면 전용).',
     permission: 'quality:read',
     input: ppapFileOpenInput,
     annotations: READ,
-    ui: { view: VIEW },
+    ui: { view: VIEW, visibility: ['app'] },
     handler: async ({ ppapId, fileId }, { services, actor }) => {
       const file = await services.quality.ppapFile(ppapId, fileId, actor);
       const url = signFileLink(services.options.fileLinkKey, services.options.publicUrl, file.id);

@@ -76,7 +76,7 @@ import { qualifyItemSource } from '../masterdata/avl.service.js';
 import { daysBetween } from '../onboarding/documents.service.js';
 import { addDays, today } from '../pricing/price.service.js';
 import type { PoService, ReceiptInspection } from '../procurement/po.service.js';
-import { aqlPlan, fixedPlan, fullPlan } from './sampling.js';
+import { lotSampling } from './sampling.js';
 
 type PlanRow = typeof inspectionPlans.$inferSelect;
 type LotRow = typeof inspectionLots.$inferSelect;
@@ -611,12 +611,7 @@ export class QualityService {
     for (const l of receipt.lines) {
       const plan = await this.effectivePlan(tx, l.itemId, receipt.po.supplierId);
       if (!plan?.active || plan.mode === 'skip') continue;
-      const sampling =
-        plan.mode === 'aql'
-          ? aqlPlan(l.qty, plan.aql!)
-          : plan.mode === 'fixed'
-            ? fixedPlan(l.qty, plan.sampleSize!, plan.acceptNo!)
-            : fullPlan(l.qty);
+      const sampling = lotSampling(l.qty, plan)!;
       const code = await nextNumber(tx, 'inspection_lot', {
         prefix: 'IL',
         period: String(new Date().getFullYear()),
