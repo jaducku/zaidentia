@@ -1,12 +1,12 @@
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
-import { mcpToolCalls, mcpToolPolicies, roles, userRoles, users } from '@zaidentia/db';
+import { avlEntries, mcpToolCalls, mcpToolPolicies, roles, suppliers, userRoles, users } from '@zaidentia/db';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { McpAuthInfo } from '../src/auth/access-token.js';
 import { createLogger } from '../src/logger.js';
 import { createMcpServerFactory } from '../src/mcp/server.js';
 import { createServices } from '../src/services.js';
-import { describeDb, testDb } from './helpers.js';
+import { bizRegNo, describeDb, testDb } from './helpers.js';
 
 describeDb('MCP server (RBAC-filtered tools)', () => {
   let db: Awaited<ReturnType<typeof testDb>>['db'];
@@ -112,11 +112,178 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
     expect(calls.find((c) => c.outcome === 'error')?.errorCode).toBe('CONFLICT');
   });
 
+  /** Registers an item as an engineer and returns its code. */
+  async function itemCode(name: string) {
+    const engineer = await connect(await userWithRole('engineer'));
+    const r = await engineer.callTool({
+      name: 'item_create',
+      arguments: { name, itemType: 'component', uom: 'EA' },
+    });
+    return (r.structuredContent as { item: { code: string } }).item.code;
+  }
+  const textOf = (r: { content?: unknown }) => (r.content as Array<{ text: string }>)[0]!.text;
+
+  it('checks for duplicates when registering, and goes on once a person confirmed', async () => {
+    const buyer = await connect(await userWithRole('buyer'));
+    const engineer = await connect(await userWithRole('engineer'));
+    const create = (name: string, seed: number, extra = {}) =>
+      buyer.callTool({ name: 'supplier_create', arguments: { name, bizRegNo: bizRegNo(seed), ...extra } });
+    const first = await create('(주)가람누리정밀', 771_000_001);
+    expect(first.isError).toBeFalsy();
+    const code = (first.structuredContent as { supplier: { code: string } }).supplier.code;
+
+    // The legal form and spaces do not hide a duplicate; the candidates are named.
+    const similar = await create('가람 누리 정밀 주식회사', 771_000_002);
+    expect(similar.isError).toBe(true);
+    expect(textOf(similar)).toContain(code);
+    // The legal form alone does not make two companies similar.
+    expect((await create('(주)도솔', 771_000_003)).isError).toBeFalsy();
+    // Confirmed by a person: registered. The same business number is refused all the same.
+    expect((await create('가람누리정밀', 771_000_002, { allowSimilar: true })).isError).toBeFalsy();
+    const exact = await create('전혀 다른 이름', 771_000_001, { allowSimilar: true });
+    expect(exact.isError).toBe(true);
+    expect(textOf(exact)).toContain(code);
+
+    // Inviting runs the same check, unless the invitation is for that supplier.
+    const invite = (extra = {}) =>
+      buyer.callTool({
+        name: 'onboarding_invite',
+        arguments: {
+          companyName: '가람누리정밀',
+          email: `dup${Math.random()}@vendor.example`,
+          contactName: '담당',
+          ...extra,
+        },
+      });
+    expect((await invite()).isError).toBe(true);
+    expect((await invite({ allowSimilar: true })).isError).toBeFalsy();
+    const id = (first.structuredContent as { supplier: { id: string } }).supplier.id;
+    expect((await invite({ supplierId: id })).isError).toBeFalsy();
+
+    // Items: same name and spec, drawing or maker part number stop; another size is only pointed out.
+    const item = (args: Record<string, unknown>) =>
+      engineer.callTool({
+        name: 'item_create',
+        arguments: { name: '가람육각볼트', itemType: 'component', ...args },
+      });
+    const bolt = await item({ spec: 'M6 x 20', makerPartNo: 'GR-620' });
+    expect(bolt.isError).toBeFalsy();
+    const boltCode = (bolt.structuredContent as { item: { code: string } }).item.code;
+    expect(textOf(await item({ spec: 'm6x20' }))).toContain(boltCode);
+    expect((await item({ spec: 'm6x20' })).isError).toBe(true);
+    expect((await item({ name: '다른 이름', makerPartNo: 'gr-620' })).isError).toBe(true);
+    const m8 = await item({ spec: 'M8 x 20' });
+    expect(m8.isError).toBeFalsy();
+    expect(textOf(m8)).toContain(boltCode);
+    expect((await item({ spec: 'M6 x 20', allowSimilar: true })).isError).toBeFalsy();
+  });
+
+  it('keeps merged tools within their arguments and file links in the views', async () => {
+    const manager = await connect(await userWithRole('purchasing_manager'));
+    const tools = (await manager.listTools()).tools;
+    for (const name of [
+      'supplier_document_open',
+      'car_attachment_open',
+      'ncr_attachment_open',
+      'ppap_file_open',
+      'esg_file_open',
+      'asn_packing_open',
+      'asn_get',
+      'price_get',
+      'risk_recompute',
+      'notification_read',
+      'onboarding_invitation_resend',
+    ]) {
+      const meta = tools.find((t) => t.name === name)?._meta as { ui?: { visibility?: string[] } };
+      expect(meta?.ui?.visibility, name).toEqual(['app']);
+    }
+    const call = async (name: string, args: Record<string, unknown> = {}) => {
+      const r = await manager.callTool({ name, arguments: args });
+      expect(r.isError, `${name}: ${textOf(r)}`).toBeFalsy();
+      return r;
+    };
+    const kind = async (name: string, args?: Record<string, unknown>) =>
+      ((await call(name, args)).structuredContent as { kind: string }).kind;
+
+    expect(await kind('contract_template_list')).toBe('contract_templates');
+    expect(await kind('contract_template_list', { code: 'STD-MASTER' })).toBe('contract_template');
+    expect(await kind('evaluation_template_list', { code: 'STD-ANNUAL' })).toBe('evaluation_template');
+    expect(await kind('esg_questionnaire_list', { code: 'STD-ESG' })).toBe('esg_questionnaire');
+    expect(await kind('analytics_performance')).toBe('delivery');
+    expect(await kind('analytics_performance', { metric: 'quality' })).toBe('quality');
+
+    // Settings: without arguments it only reads; with preferences it saves first.
+    const email = async (args?: Record<string, unknown>) =>
+      (
+        (await call('notification_settings', args)).structuredContent as {
+          preferences: Array<{ topic: string; email: string }>;
+        }
+      ).preferences.find((p) => p.topic === 'order')?.email;
+    expect(await email()).toBe('immediate');
+    expect(await email({ preferences: [{ topic: 'order', email: 'digest' }] })).toBe('digest');
+    expect(await email()).toBe('digest');
+
+    // One import batch opens from the list tool, with its rows for the view.
+    const engineer = await connect(await userWithRole('engineer'));
+    const staged = await engineer.callTool({
+      name: 'import_stage',
+      arguments: { kind: 'items', rows: [{ 품목명: `배치 ${Date.now()}`, 품목유형: '부품' }] },
+    });
+    const batchId = (staged.structuredContent as { batch: { id: string } }).batch.id;
+    const batch = await engineer.callTool({ name: 'import_batches', arguments: { batchId } });
+    expect(batch.structuredContent).toMatchObject({ kind: 'import_batch', batch: { id: batchId } });
+    expect((batch._meta as { viewOnly: { rows: unknown[] } }).viewOnly.rows).toHaveLength(1);
+  });
+
+  it('suggests AVL suppliers on an RFx draft and shows sourcing in the BOM explosion', async () => {
+    const buyer = await connect(await userWithRole('buyer'));
+    const code = await itemCode(`MCP 추천 ${Date.now()}`);
+    const draft = await buyer.callTool({
+      name: 'rfx_create',
+      arguments: {
+        title: '추천 확인',
+        dueAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+        lines: [{ itemCode: code, qty: 10 }],
+      },
+    });
+    expect(draft.isError, textOf(draft)).toBeFalsy();
+    expect(textOf(draft)).toContain('AVL에 초대할 수 있는 협력사가 없습니다');
+
+    const made = await buyer.callTool({
+      name: 'supplier_create',
+      arguments: { name: '새벽하늘테크', bizRegNo: bizRegNo(771_000_009) },
+    });
+    const supplierId = (made.structuredContent as { supplier: { id: string } }).supplier.id;
+    await db.update(suppliers).set({ status: 'approved' }).where(eq(suppliers.id, supplierId));
+    const avl = await buyer.callTool({ name: 'avl_upsert', arguments: { supplierId, itemCode: code } });
+    const avlId = (avl.structuredContent as { entry: { id: string } }).entry.id;
+    await db.update(avlEntries).set({ status: 'approved' }).where(eq(avlEntries.id, avlId));
+    const rfxId = (draft.structuredContent as { rfx: { id: string } }).rfx.id;
+    const again = await buyer.callTool({ name: 'rfx_get', arguments: { rfxId } });
+    expect(textOf(again)).toContain(`supplierId=${supplierId}`);
+
+    const engineer = await connect(await userWithRole('engineer'));
+    const parent = await itemCode(`MCP 소싱 모품목 ${Date.now()}`);
+    const bom = await engineer.callTool({
+      name: 'bom_create',
+      arguments: { itemCode: parent, lines: [{ itemCode: code, qty: 1 }] },
+    });
+    const bomId = (bom.structuredContent as { bom: { header: { id: string } } }).bom.header.id;
+    await engineer.callTool({ name: 'bom_release', arguments: { bomId, reason: '시험 확정' } });
+    const plain = await engineer.callTool({ name: 'bom_explode', arguments: { bomId } });
+    expect(plain.structuredContent).toMatchObject({ kind: 'bom_explosion' });
+    const cov = await engineer.callTool({ name: 'bom_explode', arguments: { bomId, sourcing: true } });
+    expect(cov.structuredContent).toMatchObject({
+      kind: 'bom_coverage',
+      rows: [{ coverage: { risk: 'single' } }],
+    });
+  });
+
   it('lets engineers author BOMs and buyers maintain the AVL', async () => {
     const engineer = await connect(await userWithRole('engineer'));
     const engNames = (await engineer.listTools()).tools.map((t) => t.name);
     expect(engNames).toEqual(
-      expect.arrayContaining(['bom_create', 'bom_edit_lines', 'avl_list', 'bom_sourcing_coverage']),
+      expect.arrayContaining(['bom_create', 'bom_edit_lines', 'avl_list', 'bom_explode']),
     );
     expect(engNames).not.toContain('avl_upsert');
     const buyerNames = (await (await connect(await userWithRole('buyer'))).listTools()).tools.map(
@@ -286,7 +453,7 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
     expect(inbox.isError).toBeFalsy();
 
     // Price master: buyers read and write prices by conversation; ending one happens in the view.
-    for (const name of ['price_list', 'price_set', 'should_cost_set', 'should_cost_get', 'rfx_cost']) {
+    for (const name of ['price_list', 'price_set', 'should_cost_set', 'should_cost_get']) {
       expect(ui(name)?.visibility, name).toBeUndefined();
     }
     expect(ui('price_end')?.visibility).toEqual(['app']);
@@ -328,10 +495,9 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
       'contract_create',
       'contract_update',
       'contract_diff',
-      'contract_renew',
-      'contract_amend',
+      'contract_derive',
       'contract_clause_list',
-      'contract_template_get',
+      'contract_template_list',
     ]) {
       expect(ui(name)?.visibility, name).toBeUndefined();
     }
@@ -399,8 +565,6 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
       'po_update',
       'po_change_request',
       'asn_list',
-      'asn_get',
-      'asn_packing_open',
     ]) {
       expect(ui(name)?.visibility, name).toBeUndefined();
     }
@@ -430,12 +594,10 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
       'ncr_get',
       'ncr_create',
       'ncr_update',
-      'ncr_attachment_open',
       'ppap_list',
       'ppap_get',
       'ppap_create',
       'ppap_update',
-      'ppap_file_open',
     ]) {
       expect(qui(name)?.visibility, name).toBeUndefined();
     }
@@ -460,9 +622,10 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
     expect(buyerTools).not.toContain('ncr_create');
     expect(executive).toContain('ncr_list');
     expect(executive).not.toContain('ncr_create');
+    const code = await itemCode(`MCP 샘플링 ${Date.now()}`);
     const sampling = await buyer.callTool({
-      name: 'inspection_sampling',
-      arguments: { lotSize: 1000, aql: 2.5 },
+      name: 'inspection_plan_get',
+      arguments: { item: code, lotSize: 1000, aql: 2.5 },
     });
     expect(JSON.stringify(sampling.content)).toContain('샘플 80개');
 
@@ -475,7 +638,6 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
       'risk_dashboard',
       'risk_list',
       'risk_get',
-      'risk_recompute',
       'risk_single_source',
       'risk_event_list',
       'risk_event_create',
@@ -483,14 +645,12 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
       'risk_financial_list',
       'risk_financial_set',
       'esg_questionnaire_list',
-      'esg_questionnaire_get',
       'esg_questionnaire_save',
       'esg_campaign_list',
       'esg_campaign_get',
       'esg_campaign_create',
       'esg_campaign_update',
       'esg_response_get',
-      'esg_file_open',
       'esg_minerals_report',
     ]) {
       expect(
@@ -525,8 +685,7 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
       'analytics_overview',
       'analytics_spend',
       'analytics_savings',
-      'analytics_delivery',
-      'analytics_quality',
+      'analytics_performance',
       'analytics_supplier',
       'fx_rate_list',
       'fx_rate_set',
@@ -541,7 +700,7 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
     expect(buyerTools).toEqual(expect.arrayContaining(['analytics_spend', 'analytics_savings']));
     expect(buyerTools).not.toContain('fx_rate_set');
     // Quality sees delivery and quality analytics, not spend.
-    expect(quality).toEqual(expect.arrayContaining(['analytics_overview', 'analytics_quality']));
+    expect(quality).toEqual(expect.arrayContaining(['analytics_overview', 'analytics_performance']));
     expect(quality).not.toContain('analytics_spend');
     expect(executive).toEqual(expect.arrayContaining(['analytics_spend', 'analytics_savings']));
     const ov = await buyer.callTool({ name: 'analytics_overview', arguments: {} });
@@ -555,7 +714,6 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
           'notification_list',
           'notification_read',
           'notification_settings',
-          'notification_settings_set',
         ]),
       );
     }

@@ -443,26 +443,25 @@ function Nav({
   spend?: boolean;
 }) {
   const p = period ? { from: period.from, to: period.to } : {};
-  const items: Array<[string, string, Query]> = [
-    ['analytics_overview', t`현황`, p],
-    ['analytics_spend', t`지출`, p],
-    ['analytics_savings', t`절감`, p],
-    ['analytics_delivery', t`납기`, p],
-    ['analytics_quality', t`품질`, p],
-    ['fx_rate_list', t`환율`, {}],
+  /** Key (what `active` names), label, tool and its arguments. */
+  const items: Array<[string, string, string, Query]> = [
+    ['analytics_overview', t`현황`, 'analytics_overview', p],
+    ['analytics_spend', t`지출`, 'analytics_spend', p],
+    ['analytics_savings', t`절감`, 'analytics_savings', p],
+    ['delivery', t`납기`, 'analytics_performance', { ...p, metric: 'delivery' }],
+    ['quality', t`품질`, 'analytics_performance', { ...p, metric: 'quality' }],
+    ['fx_rate_list', t`환율`, 'fx_rate_list', {}],
   ];
-  const shown = items.filter(
-    ([tool]) => spend || (tool !== 'analytics_spend' && tool !== 'analytics_savings'),
-  );
+  const shown = items.filter(([key]) => spend || (key !== 'analytics_spend' && key !== 'analytics_savings'));
   return (
     <Segments
       label={t`분석 화면`}
       value={active}
-      options={shown.map(([tool, label]) => [tool, label])}
+      options={shown.map(([key, label]) => [key, label])}
       busy={busy}
-      onChange={(tool) => {
-        const item = shown.find(([k]) => k === tool);
-        if (item) void go(tool, item[2]);
+      onChange={(key) => {
+        const item = shown.find(([k]) => k === key);
+        if (item) void go(item[2], item[3]);
       }}
     />
   );
@@ -853,7 +852,7 @@ function OverviewView({ o, view }: { o: Overview; view: View }) {
           tone={vsTarget(o.delivery.otd, o.targets.otd)}
           sub={targetNote(o.delivery.otd, o.targets.otd, '%')}
           disabled={busy}
-          onClick={() => void go('analytics_delivery', p)}
+          onClick={() => void go('analytics_performance', { ...p, metric: 'delivery' })}
         />
         <Kpi
           label={t`현재 지연 라인`}
@@ -861,7 +860,7 @@ function OverviewView({ o, view }: { o: Overview; view: View }) {
           tone={o.delivery.overdue ? 'warn' : 'ok'}
           sub={t`납기 경과·미입고`}
           disabled={busy}
-          onClick={() => void go('analytics_delivery', p)}
+          onClick={() => void go('analytics_performance', { ...p, metric: 'delivery' })}
         />
         <Kpi
           label={t`입고 불량 PPM`}
@@ -869,7 +868,7 @@ function OverviewView({ o, view }: { o: Overview; view: View }) {
           tone={vsTarget(o.quality.ppm, o.targets.ppm, true)}
           sub={targetNote(o.quality.ppm, o.targets.ppm, '', true)}
           disabled={busy}
-          onClick={() => void go('analytics_quality', p)}
+          onClick={() => void go('analytics_performance', { ...p, metric: 'quality' })}
         />
         <Kpi
           label={t`로트 합격률`}
@@ -877,7 +876,7 @@ function OverviewView({ o, view }: { o: Overview; view: View }) {
           tone={vsTarget(o.quality.lar, o.targets.lar)}
           sub={targetNote(o.quality.lar, o.targets.lar, '%')}
           disabled={busy}
-          onClick={() => void go('analytics_quality', p)}
+          onClick={() => void go('analytics_performance', { ...p, metric: 'quality' })}
         />
         <Kpi
           label={t`부적합(NCR)`}
@@ -1557,14 +1556,16 @@ function OverdueTable({ rows, view }: { rows: Overdue[]; view: View }) {
 function DeliveryView({ d, view }: { d: Delivery; view: View }) {
   const { busy, go } = useRunner(view);
   const run = (extra: Query) =>
-    go('analytics_delivery', {
+    go('analytics_performance', {
+      metric: 'delivery',
       from: d.period.from,
       to: d.period.to,
       by: d.by,
       ...filterArgs(d.filters),
       ...extra,
     });
-  rememberList('analytics_delivery', {
+  rememberList('analytics_performance', {
+    metric: 'delivery',
     from: d.period.from,
     to: d.period.to,
     by: d.by,
@@ -1580,7 +1581,7 @@ function DeliveryView({ d, view }: { d: Delivery; view: View }) {
             {t`${d.period.from} ~ ${d.period.to} · 확정 납기(없으면 요청 납기) + ${d.graceDays}일 안에 전량 입고되면 정시`}
           </p>
         </div>
-        <Nav go={go} busy={busy} active="analytics_delivery" period={d.period} spend={d.can?.spend ?? true} />
+        <Nav go={go} busy={busy} active="delivery" period={d.period} spend={d.can?.spend ?? true} />
       </div>
       <PeriodBar period={d.period} busy={busy} onApply={(p) => void run(p)} />
       <FilterTags filters={d.filters} onRemove={(k) => void run({ [k]: undefined })} />
@@ -1691,14 +1692,16 @@ function QualityTable({
 function QualityView({ q, view }: { q: Quality; view: View }) {
   const { busy, go } = useRunner(view);
   const run = (extra: Query) =>
-    go('analytics_quality', {
+    go('analytics_performance', {
+      metric: 'quality',
       from: q.period.from,
       to: q.period.to,
       by: q.by,
       ...filterArgs(q.filters),
       ...extra,
     });
-  rememberList('analytics_quality', {
+  rememberList('analytics_performance', {
+    metric: 'quality',
     from: q.period.from,
     to: q.period.to,
     by: q.by,
@@ -1715,7 +1718,7 @@ function QualityView({ q, view }: { q: Quality; view: View }) {
             {t`${q.period.from} ~ ${q.period.to} · 입고 불량률(PPM), 수입검사 로트 합격률, 부적합(NCR)`}
           </p>
         </div>
-        <Nav go={go} busy={busy} active="analytics_quality" period={q.period} spend={q.can?.spend ?? true} />
+        <Nav go={go} busy={busy} active="quality" period={q.period} spend={q.can?.spend ?? true} />
       </div>
       <PeriodBar period={q.period} busy={busy} onApply={(p) => void run(p)} />
       <FilterTags filters={q.filters} onRemove={(k) => void run({ [k]: undefined })} />
@@ -1800,7 +1803,12 @@ function SupplierView({ s, view }: { s: SupplierReport; view: View }) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <BackToList go={go} busy={busy} tool="analytics_delivery" args={{ ...p, by: 'supplier' }} />
+          <BackToList
+            go={go}
+            busy={busy}
+            tool="analytics_performance"
+            args={{ ...p, metric: 'delivery', by: 'supplier' }}
+          />
           <Nav go={go} busy={busy} active="analytics_supplier" period={s.period} spend={s.can.spend} />
         </div>
       </div>

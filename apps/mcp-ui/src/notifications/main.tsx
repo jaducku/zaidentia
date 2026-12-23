@@ -571,7 +571,7 @@ function SettingsView({ prefs, view }: { prefs: Preference[]; view: View }) {
           size="sm"
           disabled={busy || !changed.length}
           onClick={async () => {
-            const r = await go('notification_settings_set', {
+            const r = await go('notification_settings', {
               preferences: changed.map((p) => ({ topic: p.topic, email: draft[p.topic] })),
             });
             if (r) {

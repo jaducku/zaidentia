@@ -80,5 +80,3 @@ export type ShouldCostSetInput = z.infer<typeof shouldCostSetInput>;
 export const shouldCostGetInput = z
   .object({ ...itemRef })
   .refine((v) => !!v.itemId !== !!v.itemCode, '품목은 itemId 또는 itemCode 중 하나로 지정하세요');
-
-export const rfxCostInput = z.object({ rfxId: z.uuid(), lineId: z.uuid().describe('RFx 라인 ID') });

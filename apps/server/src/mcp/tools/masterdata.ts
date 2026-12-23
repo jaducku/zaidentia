@@ -1,10 +1,10 @@
 import {
-  itemCreateInput,
   itemGetInput,
+  itemRegisterInput,
   itemSearchInput,
   itemUpdateInput,
   SUPPLIER_STATUS_LABELS,
-  supplierCreateInput,
+  supplierRegisterInput,
   supplierSearchInput,
   supplierStatusSchema,
   supplierUpdateInput,
@@ -12,6 +12,7 @@ import {
 import { t, tr } from '@zaidentia/shared/i18n';
 import { z } from 'zod';
 import { requirePermission } from '../../modules/actor.js';
+import { conflict } from '../../platform/errors.js';
 import { defineTool } from '../types.js';
 
 const READ = { readOnlyHint: true, openWorldHint: false } as const;
@@ -62,40 +63,16 @@ export const supplierTools = [
   }),
 
   defineTool({
-    name: 'supplier_check_duplicates',
-    title: '협력사 중복 확인',
-    description:
-      '신규 등록 전에 유사한 이름이나 같은 사업자등록번호의 협력사가 있는지 확인합니다. supplier_create 전에 반드시 호출하세요.',
-    permission: 'supplier:read',
-    input: z.object({
-      name: z.string().trim().min(1).describe('협력사명'),
-      bizRegNo: z.string().trim().optional().describe('사업자등록번호'),
-    }),
-    annotations: READ,
-    handler: async ({ name, bizRegNo }, { services }) => {
-      const candidates = await services.suppliers.findDuplicates(name, bizRegNo);
-      const exact = candidates.find((c) => c.exactBizRegNo);
-      return {
-        text: exact
-          ? t`동일 사업자등록번호의 협력사가 이미 있습니다: ${exact.name} (${exact.code})`
-          : candidates.length
-            ? t`유사한 협력사 ${candidates.length}건: ${candidates.map((c) => `${c.name}(${c.code})`).join(', ')}`
-            : t`중복 후보가 없습니다.`,
-        data: { candidates },
-      };
-    },
-  }),
-
-  defineTool({
     name: 'supplier_create',
     title: '협력사 등록',
     description:
-      '신규 협력사를 "잠재" 상태로 등록합니다. 승인(거래 개시)은 담당 권한자가 협력사 화면에서 직접 처리합니다. 사업자등록번호는 체크섬을 검증합니다.',
+      '신규 협력사를 "잠재" 상태로 등록합니다. 승인(거래 개시)은 담당 권한자가 협력사 화면에서 직접 처리합니다. 등록할 때 중복을 확인합니다: 같은 사업자등록번호는 거부하고, 이름이 비슷한 협력사가 있으면 등록하지 않고 후보를 알려줍니다.',
     permission: 'supplier:write',
-    input: supplierCreateInput,
+    input: supplierRegisterInput,
     annotations: WRITE,
     ui: { view: 'suppliers' },
     handler: async (args, { services, actor, principal }) => {
+      await services.suppliers.assertNotDuplicate(args);
       const supplier = await services.suppliers.create(args, actor);
       return {
         text: t`협력사를 등록했습니다: ${supplier.name} (${supplier.code}), 상태 ${supplier.statusLabel}`,
@@ -208,15 +185,26 @@ export const itemTools = [
     name: 'item_create',
     title: '품목 등록',
     description:
-      '신규 품목을 등록합니다. 등록 전 item_search로 유사 품목이 있는지 확인하세요. 코드를 생략하면 품목유형별 채번 규칙으로 생성합니다.',
+      '신규 품목을 등록합니다. 등록할 때 중복을 확인합니다: 이름·규격, 도면번호, 제조사 품번이 같은 품목이 있으면 등록하지 않고 후보를 알려줍니다. 코드를 생략하면 품목유형별 채번 규칙으로 생성합니다.',
     permission: 'masterdata:write',
-    input: itemCreateInput,
+    input: itemRegisterInput,
     annotations: WRITE,
     ui: { view: 'items' },
     handler: async (args, { services, actor }) => {
+      const found = await services.items.findDuplicates(args);
+      const list = (rows: typeof found) =>
+        rows.map((i) => `${i.code} ${i.name}${i.spec ? ` [${i.spec}]` : ''}`).join(', ');
+      const same = found.filter((i) => i.same);
+      if (same.length && !args.allowSimilar) {
+        throw conflict(
+          t`같은 품목으로 보이는 품목이 있어 등록하지 않았습니다: ${list(same)}. 기존 품목을 쓸지 확인하고, 다른 품목이면 '비슷해도 진행'(allowSimilar)을 켜고 다시 실행하세요.`,
+          { candidates: same.map((i) => i.id) },
+        );
+      }
       const item = await services.items.create(args, actor);
+      const saved = t`품목을 등록했습니다: ${item.code} ${item.name}`;
       return {
-        text: t`품목을 등록했습니다: ${item.code} ${item.name}`,
+        text: found.length ? `${saved}\n${t`이름이 비슷한 기존 품목: ${list(found)}`}` : saved,
         data: { kind: 'item_detail', item },
       };
     },

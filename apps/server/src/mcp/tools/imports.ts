@@ -141,28 +141,19 @@ export const importTools = [
   }),
 
   defineTool({
-    name: 'import_get',
-    title: '일괄 등록 배치 조회',
-    description: '일괄 등록 배치의 검증 결과(행별 신규/수정/건너뜀/오류)와 반영 결과를 보여줍니다.',
-    permission: 'masterdata:read',
-    input: importRefInput,
-    annotations: READ,
-    ui: { view: 'imports' },
-    handler: async ({ batchId }, { services }) => {
-      const { batch, report } = await services.imports.get(batchId);
-      return batchOutput('', batch, report);
-    },
-  }),
-
-  defineTool({
     name: 'import_batches',
     title: '일괄 등록 이력',
-    description: '최근 일괄 등록 배치 목록입니다. 대상과 상태로 거를 수 있습니다.',
+    description:
+      '최근 일괄 등록 배치 목록입니다. 대상과 상태로 거를 수 있습니다. batchId를 주면 그 배치의 검증 결과(행별 신규/수정/건너뜀/오류)와 반영 결과를 보여줍니다.',
     permission: 'masterdata:read',
     input: importListInput,
     annotations: READ,
     ui: { view: 'imports' },
-    handler: async (args, { services }) => {
+    handler: async ({ batchId, ...args }, { services }) => {
+      if (batchId) {
+        const { batch, report } = await services.imports.get(batchId);
+        return batchOutput('', batch, report);
+      }
       const page = await services.imports.list(args);
       const lines = page.items
         .slice(0, 15)

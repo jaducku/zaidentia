@@ -1,7 +1,6 @@
 import {
-  analyticsDeliveryInput,
   analyticsOverviewInput,
-  analyticsQualityInput,
+  analyticsPerformanceInput,
   analyticsSavingsInput,
   analyticsSpendInput,
   analyticsSupplierInput,
@@ -10,7 +9,10 @@ import {
   fxRateSetInput,
 } from '@zaidentia/shared';
 import { currentLocale, intlLocale, t } from '@zaidentia/shared/i18n';
+import type { z } from 'zod';
+import type { Actor } from '../../modules/actor.js';
 import type { PerfRow, QualityRow, SpendRow } from '../../modules/analytics/analytics.service.js';
+import type { Services } from '../../services.js';
 import { defineTool } from '../types.js';
 
 const VIEW = 'analytics';
@@ -73,6 +75,51 @@ function perfLine(r: PerfRow) {
 
 function qualityLine(r: QualityRow) {
   return t`${label(r)} PPM ${num(r.ppm)} (입고 ${num(r.received)}, 불합격 ${num(r.rejected)}) · 로트 합격률 ${pct(r.lar)} (${r.lotsAccepted}/${r.lots}) · NCR ${r.ncrs}건`;
+}
+
+type PerformanceInput = z.infer<typeof analyticsPerformanceInput>;
+
+async function deliveryOut(input: PerformanceInput, services: Services, actor: Actor) {
+  const d = await services.analytics.delivery(input, actor);
+  return {
+    text: [
+      t`납기 준수 ${period(d.period)}: ${pct(d.totals.otd)} (목표 ${d.target}%) · 정시 ${d.totals.onTime} / 측정 ${d.totals.measured}${
+        d.totals.late ? t` · 지연 ${d.totals.late}건 평균 ${d.totals.avgDaysLate}일` : ''
+      }`,
+      d.rows.length ? t`${d.byLabel}별:\n${d.rows.map((r) => `  ${perfLine(r)}`).join('\n')}` : '',
+      d.overdue.length
+        ? t`현재 지연 라인 ${d.overdue.length}개:\n${d.overdue
+            .slice(0, 10)
+            .map(
+              (l) =>
+                t`  ${l.poCode}-${l.lineNo} ${l.supplier.name} ${l.item.name} 미입고 ${num(l.open)}${l.item.uom} · 납기 ${l.due} (${l.daysLate}일 지연)`,
+            )
+            .join('\n')}`
+        : t`현재 납기가 지난 미입고 라인은 없습니다.`,
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    data: { kind: 'delivery', delivery: d, query: input },
+  };
+}
+
+async function qualityOut(input: PerformanceInput, services: Services, actor: Actor) {
+  const q = await services.analytics.quality(input, actor);
+  const tot = q.totals;
+  return {
+    text: [
+      t`품질 ${period(q.period)}: PPM ${num(tot.ppm)} (목표 ${q.targets.ppm}) · 로트 합격률 ${pct(tot.lar)} (목표 ${q.targets.lar}%) · NCR ${tot.ncrs}건${
+        tot.claims ? t` · 클레임 ${krw(tot.claims)}` : ''
+      }`,
+      q.rows.length ? t`${q.byLabel}별:\n${q.rows.map((r) => `  ${qualityLine(r)}`).join('\n')}` : '',
+      q.defectTypes.length
+        ? t`불량 유형: ${q.defectTypes.map((d) => `${d.label} ${d.count}`).join(', ')}`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    data: { kind: 'quality', quality: q, query: input },
+  };
 }
 
 export const analyticsTools = [
@@ -177,66 +224,16 @@ export const analyticsTools = [
   }),
 
   defineTool({
-    name: 'analytics_delivery',
-    title: '납기 준수율 (OTD)',
+    name: 'analytics_performance',
+    title: '납기·품질 지표',
     description:
-      '기간에 납기(확정 납기, 없으면 요청 납기)가 든 발주 라인의 정시 입고율을 협력사·대분류·품목·월별로 보여줍니다. 납기+1일 안에 전량 입고되면 정시, 납기가 아직 안 지난 미입고 라인은 제외(도래 전)합니다. 현재 납기가 지난 미입고 라인 목록도 함께 줍니다.',
+      '기간의 납기 또는 품질 실적을 협력사·대분류·품목·월별로 보여줍니다. metric=delivery: 납기 준수율(OTD) — 확정 납기(없으면 요청 납기)+1일 안에 전량 입고되면 정시, 납기가 아직 안 지난 미입고 라인은 제외(도래 전)하며 현재 지연 라인 목록도 줍니다. metric=quality: 입고 불량률(PPM: 불합격 수량/입고 수량×100만), 수입검사 로트 합격률(LAR), 부적합(NCR) 건수·클레임과 불량 유형 분포.',
     permission: 'analytics:read',
-    input: analyticsDeliveryInput,
+    input: analyticsPerformanceInput,
     annotations: READ,
     ui: { view: VIEW },
-    handler: async (input, { services, actor }) => {
-      const d = await services.analytics.delivery(input, actor);
-      return {
-        text: [
-          t`납기 준수 ${period(d.period)}: ${pct(d.totals.otd)} (목표 ${d.target}%) · 정시 ${d.totals.onTime} / 측정 ${d.totals.measured}${
-            d.totals.late ? t` · 지연 ${d.totals.late}건 평균 ${d.totals.avgDaysLate}일` : ''
-          }`,
-          d.rows.length ? t`${d.byLabel}별:\n${d.rows.map((r) => `  ${perfLine(r)}`).join('\n')}` : '',
-          d.overdue.length
-            ? t`현재 지연 라인 ${d.overdue.length}개:\n${d.overdue
-                .slice(0, 10)
-                .map(
-                  (l) =>
-                    t`  ${l.poCode}-${l.lineNo} ${l.supplier.name} ${l.item.name} 미입고 ${num(l.open)}${l.item.uom} · 납기 ${l.due} (${l.daysLate}일 지연)`,
-                )
-                .join('\n')}`
-            : t`현재 납기가 지난 미입고 라인은 없습니다.`,
-        ]
-          .filter(Boolean)
-          .join('\n'),
-        data: { kind: 'delivery', delivery: d, query: input },
-      };
-    },
-  }),
-
-  defineTool({
-    name: 'analytics_quality',
-    title: '품질 지표 (PPM·로트 합격률)',
-    description:
-      '기간의 입고 불량률(PPM: 불합격 수량/입고 수량×100만), 수입검사 로트 합격률(LAR), 부적합(NCR) 건수·클레임을 협력사·대분류·품목·월별로 보여주고 불량 유형 분포를 줍니다.',
-    permission: 'analytics:read',
-    input: analyticsQualityInput,
-    annotations: READ,
-    ui: { view: VIEW },
-    handler: async (input, { services, actor }) => {
-      const q = await services.analytics.quality(input, actor);
-      const tot = q.totals;
-      return {
-        text: [
-          t`품질 ${period(q.period)}: PPM ${num(tot.ppm)} (목표 ${q.targets.ppm}) · 로트 합격률 ${pct(tot.lar)} (목표 ${q.targets.lar}%) · NCR ${tot.ncrs}건${
-            tot.claims ? t` · 클레임 ${krw(tot.claims)}` : ''
-          }`,
-          q.rows.length ? t`${q.byLabel}별:\n${q.rows.map((r) => `  ${qualityLine(r)}`).join('\n')}` : '',
-          q.defectTypes.length
-            ? t`불량 유형: ${q.defectTypes.map((d) => `${d.label} ${d.count}`).join(', ')}`
-            : '',
-        ]
-          .filter(Boolean)
-          .join('\n'),
-        data: { kind: 'quality', quality: q, query: input },
-      };
-    },
+    handler: async (input, { services, actor }) =>
+      input.metric === 'quality' ? qualityOut(input, services, actor) : deliveryOut(input, services, actor),
   }),
 
   defineTool({

@@ -6,7 +6,7 @@ import {
   documentListInput,
   documentReviewInput,
   invitationListInput,
-  supplierInviteInput,
+  supplierInviteToolInput,
 } from '@zaidentia/shared';
 import { t, tr } from '@zaidentia/shared/i18n';
 import { z } from 'zod';
@@ -46,12 +46,18 @@ export const onboardingTools = [
     name: 'onboarding_invite',
     title: '협력사 등록 초대',
     description:
-      '신규 협력사 담당자에게 협력사 포털 자가 등록 초대를 보냅니다. 초대받은 담당자가 회사 정보·계정을 만들고 등록 신청서와 서류(사업자등록증, 통장 사본 등)를 제출하면 심사 대기열에 올라옵니다. 이미 잠재 협력사로 등록해 둔 회사면 supplierId를 지정하세요.',
+      '신규 협력사 담당자에게 협력사 포털 자가 등록 초대를 보냅니다. 초대받은 담당자가 회사 정보·계정을 만들고 등록 신청서와 서류(사업자등록증, 통장 사본 등)를 제출하면 심사 대기열에 올라옵니다. 이미 잠재 협력사로 등록해 둔 회사면 supplierId를 지정하세요. 이름이 비슷한 협력사가 이미 있으면 초대하지 않고 후보를 알려줍니다.',
     permission: 'supplier:write',
-    input: supplierInviteInput,
+    input: supplierInviteToolInput,
     annotations: WRITE,
     ui: { view: 'onboarding' },
     handler: async (args, { services, actor }) => {
+      // The service refuses a registered business number itself (and says how to invite a prospect).
+      if (!args.supplierId)
+        await services.suppliers.assertNotDuplicate({
+          name: args.companyName,
+          allowSimilar: args.allowSimilar,
+        });
       const { invitation, link } = await services.onboarding.invite(args, actor);
       const mail = services.options.mailEnabled
         ? t`${invitation.email}로 초대 메일을 발송합니다.`
@@ -96,11 +102,11 @@ export const onboardingTools = [
   defineTool({
     name: 'onboarding_invitation_resend',
     title: '협력사 초대 재발송',
-    description: '아직 가입하지 않은 초대의 링크를 새로 발급해 다시 보냅니다 (이전 링크는 무효).',
+    description: '아직 가입하지 않은 초대의 링크를 새로 발급해 다시 보냅니다 (이전 링크는 무효, 화면 전용).',
     permission: 'supplier:write',
     input: z.object({ invitationId: z.uuid(), validDays: z.number().int().min(1).max(60).default(14) }),
     annotations: WRITE,
-    ui: { view: 'onboarding' },
+    ui: { view: 'onboarding', visibility: ['app'] },
     handler: async ({ invitationId, validDays }, { services, actor }) => {
       const { invitation, link } = await services.onboarding.resendInvitation(invitationId, validDays, actor);
       return {
@@ -263,11 +269,11 @@ export const onboardingTools = [
   defineTool({
     name: 'supplier_document_open',
     title: '협력사 서류 파일 열기',
-    description: '서류 파일을 여는 5분짜리 링크를 발급합니다.',
+    description: '서류 파일을 여는 5분짜리 링크를 발급합니다 (화면 전용).',
     permission: 'supplier:read',
     input: z.object({ documentId: z.uuid() }),
     annotations: READ,
-    ui: { view: 'onboarding' },
+    ui: { view: 'onboarding', visibility: ['app'] },
     handler: async ({ documentId }, { services }) => {
       const doc = await services.documents.get(documentId);
       const url = signFileLink(services.options.fileLinkKey, services.options.publicUrl, doc.file.id);

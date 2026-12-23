@@ -82,6 +82,13 @@ export type RfxUpdateInput = z.infer<typeof rfxUpdateInput>;
 
 export const rfxRefInput = z.object({ rfxId: z.uuid().describe('RFx ID') });
 
+export const rfxCompareInput = rfxRefInput.extend({
+  lineId: z
+    .uuid()
+    .optional()
+    .describe('주면 이 라인의 협력사별 원가 내역을 적정 원가와 항목별로 비교 (비교 결과의 lineId)'),
+});
+
 export const rfxListInput = z.object({
   query: z.string().trim().max(200).optional().describe('번호, 제목, 품목 검색어'),
   status: z.array(z.enum(RFX_STATUSES)).optional(),

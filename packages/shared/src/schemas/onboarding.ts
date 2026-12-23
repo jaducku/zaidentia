@@ -24,6 +24,14 @@ export const supplierInviteInput = z.object({
 });
 export type SupplierInviteInput = z.infer<typeof supplierInviteInput>;
 
+/** What `onboarding_invite` takes: the invitation itself checks for duplicates, and this confirms past it. */
+export const supplierInviteToolInput = supplierInviteInput.extend({
+  allowSimilar: z
+    .boolean()
+    .default(false)
+    .describe('비슷한 이름의 협력사가 있어도 초대 (다른 회사임을 사용자가 확인한 뒤에만 true)'),
+});
+
 export const invitationListInput = z.object({
   status: z.array(z.enum(['sent', 'registered', 'revoked', 'expired'])).optional(),
   query: z.string().trim().max(200).optional().describe('회사명/이메일 검색'),

@@ -985,7 +985,7 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
                     onClick={async () => {
                       try {
                         view.setData(
-                          await view.call<ViewData>('rfx_cost', { rfxId: c.rfx.id, lineId: l.lineId }),
+                          await view.call<ViewData>('rfx_compare', { rfxId: c.rfx.id, lineId: l.lineId }),
                         );
                         view.setError(null);
                       } catch (err) {

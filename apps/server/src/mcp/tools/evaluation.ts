@@ -20,7 +20,6 @@ import {
   evaluationScoreSaveInput,
   evaluationSheetInput,
   evaluationTemplateListInput,
-  evaluationTemplateRefInput,
   evaluationTemplateSaveInput,
 } from '@zaidentia/shared';
 import { t, tx } from '@zaidentia/shared/i18n';
@@ -217,12 +216,17 @@ export const evaluationTools = [
   defineTool({
     name: 'evaluation_template_list',
     title: '협력사 평가표 목록',
-    description: '협력사 평가표(QCDD+ESG 항목, 배점, 등급 기준)를 보여줍니다.',
+    description:
+      '협력사 평가표(QCDD+ESG 항목, 배점, 등급 기준)를 보여줍니다. templateId나 code를 주면 그 평가표의 항목, 배점, 측정 방식, 구간표, 등급 기준을 보여줍니다.',
     permission: 'evaluation:read',
     input: evaluationTemplateListInput,
     annotations: READ,
     ui: { view: VIEW },
     handler: async (input, { services, actor }) => {
+      if (input.templateId || input.code) {
+        const template = await services.evaluations.getTemplate(input, actor);
+        return { text: templateText('', template), data: { kind: 'evaluation_template', template } };
+      }
       const templates = await services.evaluations.listTemplates(input, actor);
       return {
         text: templates.length
@@ -235,20 +239,6 @@ export const evaluationTools = [
           : t`평가표가 없습니다.`,
         data: { kind: 'evaluation_templates', templates },
       };
-    },
-  }),
-
-  defineTool({
-    name: 'evaluation_template_get',
-    title: '협력사 평가표 보기',
-    description: '평가표의 항목, 배점, 측정 방식, 구간표, 등급 기준을 보여줍니다.',
-    permission: 'evaluation:read',
-    input: evaluationTemplateRefInput,
-    annotations: READ,
-    ui: { view: VIEW },
-    handler: async (input, { services, actor }) => {
-      const template = await services.evaluations.getTemplate(input, actor);
-      return { text: templateText('', template), data: { kind: 'evaluation_template', template } };
     },
   }),
 
@@ -608,11 +598,11 @@ export const carTools = [
   defineTool({
     name: 'car_attachment_open',
     title: '시정조치 첨부 열기',
-    description: '협력사가 올린 증빙 파일을 여는 5분짜리 링크를 발급합니다.',
+    description: '협력사가 올린 증빙 파일을 여는 5분짜리 링크를 발급합니다 (화면 전용).',
     permission: 'car:read',
     input: z.object({ carId: z.uuid(), fileId: z.uuid() }),
     annotations: READ,
-    ui: { view: VIEW },
+    ui: { view: VIEW, visibility: ['app'] },
     handler: async ({ carId, fileId }, { services, actor }) => {
       const file = await services.cars.attachmentFile(carId, fileId, actor);
       const url = signFileLink(services.options.fileLinkKey, services.options.publicUrl, file.id);

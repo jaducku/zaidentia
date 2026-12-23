@@ -60,7 +60,7 @@ draft ──submit──▶ approving ──approved──▶ signing ──supp
 
 **Renewals and amendments.**
 
-- `contract_renew` starts a new contract for the next period; `contract_amend` starts one that replaces the current text.
+- `contract_renew` starts a new contract for the next period; `contract_amend` starts one that replaces the current text. Both are now `contract_derive` (ADR-0031).
 - Both are linked by `previousContractId` and go through the same approval and signature.
 - A signed amendment marks the old contract `superseded`. A signed renewal turns off the old contract's automatic renewal.
 

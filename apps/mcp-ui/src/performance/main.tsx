@@ -470,7 +470,7 @@ function TemplatesView({ templates, view }: { templates: Template[]; view: View 
               <TableRow
                 key={tpl.id}
                 className="clickable"
-                onClick={() => void go('evaluation_template_get', { templateId: tpl.id })}
+                onClick={() => void go('evaluation_template_list', { templateId: tpl.id })}
               >
                 <TableCell className="mono">{tpl.code}</TableCell>
                 <TableCell>

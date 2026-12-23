@@ -275,7 +275,6 @@ export const en: Catalog = {
     'Shows supplier scorecards (QCDD+ESG criteria, weights, grade thresholds).',
   '{0} {1} r{2} — {3} · 항목 {4}개': '{0} {1} r{2} — {3} · {4} criteria',
   '평가표가 없습니다.': 'No scorecards.',
-  '협력사 평가표 보기': 'View supplier scorecard',
   '평가표의 항목, 배점, 측정 방식, 구간표, 등급 기준을 보여줍니다.':
     "Shows a scorecard's criteria, weights, measurement methods, score bands and grade thresholds.",
   '협력사 평가표 등록·수정': 'Create or update supplier scorecard',
@@ -365,8 +364,6 @@ export const en: Catalog = {
   '시정조치 요구를 취소합니다. 발행한 경우 협력사에 알립니다. 화면에서 실행합니다.':
     'Cancels a corrective action request. If it was issued, the supplier is notified. Run from the screen.',
   '시정조치 첨부 열기': 'Open corrective action attachment',
-  '협력사가 올린 증빙 파일을 여는 5분짜리 링크를 발급합니다.':
-    'Issues a 5-minute link to open an evidence file the supplier uploaded.',
   '{0} 링크 (5분간 유효): {1}': '{0} link (valid for 5 minutes): {1}',
   '기간 없음': 'No end date',
   ' (자동 갱신)': ' (auto-renew)',
@@ -409,7 +406,6 @@ export const en: Catalog = {
   ' 자동 갱신': ' auto-renew',
   ' (사용 중지)': ' (inactive)',
   '템플릿이 없습니다.': 'No templates.',
-  '계약 템플릿 보기': 'View contract template',
   '템플릿의 조항 구성과 본문, 기본 변수를 보여줍니다.':
     "Shows a template's clause structure, text and default variables.",
   '기본 변수: {0}': 'Default variables: {0}',
@@ -459,12 +455,8 @@ export const en: Catalog = {
     'Terminates an active contract on a set termination date and notifies the supplier. Run from the screen.',
   '해지했습니다: ': 'Terminated: ',
   '갱신 계약 작성': 'Create renewal contract',
-  '체결(또는 만료)된 계약을 바탕으로 다음 기간의 갱신 계약 초안을 만듭니다. 기본 시작일은 기존 종료일 다음 날, 기간은 같습니다.':
-    'Creates a draft renewal contract for the next term based on an active (or expired) contract. By default it starts the day after the current end date, with the same term length.',
   '갱신 계약을 작성했습니다: ': 'Renewal contract created: ',
   '변경 계약 작성': 'Create amendment contract',
-  '체결된 계약의 조건이나 조항을 바꾸는 변경 계약 초안을 만듭니다. 변경 계약이 체결되면 기존 계약은 "변경계약으로 대체" 상태가 됩니다.':
-    'Creates a draft amendment contract that changes the terms or clauses of an active contract. When the amendment is signed, the original contract becomes "superseded by amendment".',
   '변경 계약을 작성했습니다: ': 'Amendment contract created: ',
   ' (전년 대비 {0}{1}%)': ' ({0}{1}% year over year)',
   '\n환율이 없어 제외된 금액: {0} — fx_rate_set으로 환율을 등록하세요.':
@@ -507,8 +499,6 @@ export const en: Catalog = {
   '단가 효과(직전 1년 평균 단가 대비): {0} · 가격 지수 {1} · 비교 가능 지출 {2} ({3})':
     "Price effect (vs. previous year's average price): {0} · price index {1} · comparable spend {2} ({3})",
   '납기 준수율 (OTD)': 'On-time delivery (OTD)',
-  '기간에 납기(확정 납기, 없으면 요청 납기)가 든 발주 라인의 정시 입고율을 협력사·대분류·품목·월별로 보여줍니다. 납기+1일 안에 전량 입고되면 정시, 납기가 아직 안 지난 미입고 라인은 제외(도래 전)합니다. 현재 납기가 지난 미입고 라인 목록도 함께 줍니다.':
-    'Shows the on-time receipt rate of PO lines due in the period (confirmed date, or requested date if none) by supplier, category, item or month. A line is on time if fully received within the due date + 1 day; open lines not yet due are excluded (not yet due). Also returns the open lines currently past due.',
   '납기 준수 {0}: {1} (목표 {2}%) · 정시 {3} / 측정 {4}{5}':
     'On-time delivery {0}: {1} (target {2}%) · on time {3} / measured {4}{5}',
   ' · 지연 {0}건 평균 {1}일': ' · {0} late, {1} days late on average',
@@ -517,9 +507,6 @@ export const en: Catalog = {
   '  {0}-{1} {2} {3} 미입고 {4}{5} · 납기 {6} ({7}일 지연)':
     '  {0}-{1} {2} {3} open {4}{5} · due {6} ({7} days late)',
   '현재 납기가 지난 미입고 라인은 없습니다.': 'No open lines are currently past due.',
-  '품질 지표 (PPM·로트 합격률)': 'Quality metrics (PPM, lot acceptance rate)',
-  '기간의 입고 불량률(PPM: 불합격 수량/입고 수량×100만), 수입검사 로트 합격률(LAR), 부적합(NCR) 건수·클레임을 협력사·대분류·품목·월별로 보여주고 불량 유형 분포를 줍니다.':
-    "Shows the period's incoming defect rate (PPM: rejected quantity / received quantity × 1,000,000), incoming inspection lot acceptance rate (LAR), and nonconformance (NCR) counts and claims by supplier, category, item or month, with the distribution of defect types.",
   '품질 {0}: PPM {1} (목표 {2}) · 로트 합격률 {3} (목표 {4}%) · NCR {5}건{6}':
     'Quality {0}: PPM {1} (target {2}) · lot acceptance rate {3} (target {4}%) · {5} NCRs{6}',
   '불량 유형: {0}': 'Defect types: {0}',
@@ -574,9 +561,6 @@ export const en: Catalog = {
   '새 리비전 BOM ID': 'New revision BOM ID',
   '{0} 리비전 {1} → {2}: 추가 {3}, 삭제 {4}, 변경 {5}, 동일 {6}':
     '{0} revision {1} → {2}: added {3}, removed {4}, changed {5}, unchanged {6}',
-  'BOM 소싱 커버리지': 'BOM sourcing coverage',
-  'BOM을 정전개해 구매 자재마다 사용 가능한 승인 협력사(AVL) 수를 확인합니다. 공급처가 없는 자재와 단일 공급처 자재를 찾아 소싱 리스크를 보여줍니다.':
-    'Explodes a BOM and checks how many usable approved suppliers (AVL) each purchased material has. Finds materials with no source and single-source materials to show sourcing risk.',
   '{0} 리비전 {1} 구매 자재 {2}종: 공급처 없음 {3}, 단일 공급처 {4}, 복수 공급처 {5}':
     '{0} revision {1}: {2} purchased materials: no source {3}, single source {4}, multiple sources {5}',
   '공급처 없음: {0}': 'No source: {0}',
@@ -731,16 +715,7 @@ export const en: Catalog = {
   '협력사 상세 정보(담당자, 공급 품목군, 상태)를 조회하고 상세 화면을 표시합니다.':
     "Gets a supplier's details (contacts, supplied categories, status) and shows the detail screen.",
   '{0} ({1}) · 상태 {2} · 담당자 {3}명': '{0} ({1}) · status {2} · {3} contacts',
-  '협력사 중복 확인': 'Check for duplicate suppliers',
-  '신규 등록 전에 유사한 이름이나 같은 사업자등록번호의 협력사가 있는지 확인합니다. supplier_create 전에 반드시 호출하세요.':
-    'Before registering, checks whether a supplier with a similar name or the same business registration number exists. Always call it before supplier_create.',
-  '동일 사업자등록번호의 협력사가 이미 있습니다: {0} ({1})':
-    'A supplier with the same business registration number already exists: {0} ({1})',
-  '유사한 협력사 {0}건: {1}': '{0} similar suppliers: {1}',
-  '중복 후보가 없습니다.': 'No duplicate candidates.',
   '협력사 등록': 'Register supplier',
-  '신규 협력사를 "잠재" 상태로 등록합니다. 승인(거래 개시)은 담당 권한자가 협력사 화면에서 직접 처리합니다. 사업자등록번호는 체크섬을 검증합니다.':
-    'Registers a new supplier in "potential" status. Approval (start of business) is done by an authorized user on the suppliers screen. The business registration number checksum is validated.',
   '협력사를 등록했습니다: {0} ({1}), 상태 {2}': 'Supplier registered: {0} ({1}), status {2}',
   '협력사 정보 수정': 'Update supplier',
   '협력사 기본정보와 공급 가능 품목군을 수정합니다. 상태 변경은 이 도구로 할 수 없습니다.':
@@ -754,8 +729,6 @@ export const en: Catalog = {
     'Searches items (materials) by name, code, specification, drawing number or manufacturer part number. Supports similarity search and shows results on the items screen.',
   '품목 {0}건 중 {1}건을 표시합니다.\n{2}': 'Showing {1} of {0} items.\n{2}',
   '품목 등록': 'Register item',
-  '신규 품목을 등록합니다. 등록 전 item_search로 유사 품목이 있는지 확인하세요. 코드를 생략하면 품목유형별 채번 규칙으로 생성합니다.':
-    'Registers a new item. Check for similar items with item_search first. If the code is omitted, it is generated by the numbering rule for the item type.',
   '품목을 등록했습니다: {0} {1}': 'Item registered: {0} {1}',
   '품목 수정': 'Update item',
   '품목의 이름, 규격, 품목군, 도면번호, 제조사 정보를 수정합니다. 품목유형과 단위는 BOM·단가에 영향을 주므로 바꿀 수 없습니다. null을 주면 값을 지웁니다.':
@@ -783,4 +756,70 @@ export const en: Catalog = {
   '할 일·알림': 'To-dos & notifications',
   환율: 'Exchange rates',
   '입력 화면': 'Input forms',
+  '납기·품질 지표': 'Delivery and quality metrics',
+  '기간의 납기 또는 품질 실적을 협력사·대분류·품목·월별로 보여줍니다. metric=delivery: 납기 준수율(OTD) — 확정 납기(없으면 요청 납기)+1일 안에 전량 입고되면 정시, 납기가 아직 안 지난 미입고 라인은 제외(도래 전)하며 현재 지연 라인 목록도 줍니다. metric=quality: 입고 불량률(PPM: 불합격 수량/입고 수량×100만), 수입검사 로트 합격률(LAR), 부적합(NCR) 건수·클레임과 불량 유형 분포.':
+    'Shows delivery or quality performance for a period by supplier, main category, item or month. metric=delivery: on-time delivery (OTD) — on time when fully received within the promised date (or the requested date if none) + 1 day; open lines not yet due are left out (not yet due), and the lines late now are listed. metric=quality: incoming defect rate (PPM: rejected / received quantity × 1,000,000), incoming inspection lot acceptance rate (LAR), nonconformance (NCR) counts and claims, and the defect type distribution.',
+  '확정된 BOM을 다단계로 전개해 생산 수량 기준 소요량(손실률 반영)을 계산합니다. 자작(make) 라인만 하위로 전개하며, 구매 자재별 총소요량을 함께 반환합니다. sourcing=true면 구매 자재마다 사용 가능한 승인 협력사(AVL) 수를 확인해 공급처가 없는 자재와 단일 공급처 자재(소싱 리스크)를 보여줍니다.':
+    'Explodes a released BOM through all levels and calculates requirements for a production quantity (scrap included). Only make lines are exploded further, and total requirements per purchased material are returned. With sourcing=true it checks the number of usable approved suppliers (AVL) for each purchased material and shows materials with no source or a single source (sourcing risk).',
+  '계약서 템플릿(기본거래계약서, 품질보증협약서, 비밀유지계약서 등)을 보여줍니다. templateId나 code를 주면 그 템플릿의 조항 구성과 본문, 기본 변수를 보여줍니다.':
+    'Shows contract templates (master purchase agreement, quality assurance agreement, NDA, …). With templateId or code, shows the clauses with their text and the default variables of that template.',
+  '갱신·변경 계약 작성': 'Draft renewal or amendment contract',
+  '기존 계약을 바탕으로 새 계약 초안을 만듭니다. relation=renewal(갱신)은 체결·만료된 계약의 다음 기간 계약으로, 기본 시작일은 기존 종료일 다음 날이고 기간은 같습니다. relation=amendment(변경)는 체결된 계약의 조건이나 조항을 바꾸는 계약으로, 체결되면 기존 계약은 "변경계약으로 대체" 상태가 됩니다.':
+    'Creates a new draft contract from an existing one. relation=renewal is the contract for the next period of a signed or expired contract; by default it starts the day after the current end date and keeps the same length. relation=amendment changes the terms or clauses of a signed contract; when it is signed, the existing contract becomes "Superseded by amendment".',
+  '협력사 평가표(QCDD+ESG 항목, 배점, 등급 기준)를 보여줍니다. templateId나 code를 주면 그 평가표의 항목, 배점, 측정 방식, 구간표, 등급 기준을 보여줍니다.':
+    'Shows supplier evaluation templates (QCDD+ESG criteria, weights, grade rules). With templateId or code, shows the criteria, weights, measurement methods, bands and grade rules of that template.',
+  '협력사가 올린 증빙 파일을 여는 5분짜리 링크를 발급합니다 (화면 전용).':
+    'Issues a 5-minute link to an evidence file uploaded by the supplier (screen only).',
+  '비슷해도 진행': 'Proceed despite similar records',
+  '계약 구분': 'Contract relation',
+  '최근 일괄 등록 배치 목록입니다. 대상과 상태로 거를 수 있습니다. batchId를 주면 그 배치의 검증 결과(행별 신규/수정/건너뜀/오류)와 반영 결과를 보여줍니다.':
+    'Lists recent bulk import batches. Can be filtered by target and status. With batchId, shows the validation result (create/update/skip/error per row) and the commit result of that batch.',
+  '신규 협력사를 "잠재" 상태로 등록합니다. 승인(거래 개시)은 담당 권한자가 협력사 화면에서 직접 처리합니다. 등록할 때 중복을 확인합니다: 같은 사업자등록번호는 거부하고, 이름이 비슷한 협력사가 있으면 등록하지 않고 후보를 알려줍니다.':
+    'Registers a new supplier in "Prospect" status. A person with approval permission approves it (opens it for business) on the suppliers screen. Duplicates are checked on registration: the same business registration number is refused, and if a supplier has a similar name nothing is registered and the candidates are returned.',
+  '신규 품목을 등록합니다. 등록할 때 중복을 확인합니다: 이름·규격, 도면번호, 제조사 품번이 같은 품목이 있으면 등록하지 않고 후보를 알려줍니다. 코드를 생략하면 품목유형별 채번 규칙으로 생성합니다.':
+    'Registers a new item. Duplicates are checked on registration: if an item has the same name and specification, drawing number or manufacturer part number, nothing is registered and the candidates are returned. If the code is omitted, it is generated by the numbering rule of the item type.',
+  "같은 품목으로 보이는 품목이 있어 등록하지 않았습니다: {0}. 기존 품목을 쓸지 확인하고, 다른 품목이면 '비슷해도 진행'(allowSimilar)을 켜고 다시 실행하세요.":
+    "Not registered because what looks like the same item exists: {0}. Check whether to use the existing item; if it is a different item, turn on 'Proceed despite similar records' (allowSimilar) and run again.",
+  '이름이 비슷한 기존 품목: {0}': 'Existing items with a similar name: {0}',
+  '알림을 읽음으로 표시합니다. all=true면 내 알림을 모두 읽음 처리합니다 (화면 전용).':
+    'Marks notifications as read. all=true marks all of my notifications as read (screen only).',
+  '주제(결재, RFx·역경매, 계약, 발주·납품, 품질 등)별 알림 메일 수신 방식을 보여줍니다. preferences를 주면 그 주제의 방식을 바꿉니다: immediate 즉시, digest 하루 한 번 요약(오전 8시), off 받지 않음. 어떤 경우에도 알림함에는 남습니다.':
+    'Shows how notification e-mail is received per topic (approvals, RFx and reverse auctions, contracts, orders and deliveries, quality, …). With preferences, changes the given topics: immediate, digest (one daily summary at 8 a.m.), off (none). Notifications always stay in the inbox.',
+  '신규 협력사 담당자에게 협력사 포털 자가 등록 초대를 보냅니다. 초대받은 담당자가 회사 정보·계정을 만들고 등록 신청서와 서류(사업자등록증, 통장 사본 등)를 제출하면 심사 대기열에 올라옵니다. 이미 잠재 협력사로 등록해 둔 회사면 supplierId를 지정하세요. 이름이 비슷한 협력사가 이미 있으면 초대하지 않고 후보를 알려줍니다.':
+    'Sends a new supplier contact an invitation to self-register in the supplier portal. When the contact has created the company details and account and submitted the application and documents (business registration certificate, bankbook copy, …), it appears in the review queue. If the company is already registered as a prospective supplier, specify supplierId. If a supplier with a similar name exists, no invitation is sent and the candidates are returned.',
+  '아직 가입하지 않은 초대의 링크를 새로 발급해 다시 보냅니다 (이전 링크는 무효, 화면 전용).':
+    'Issues a new link for an invitation that has not been used yet and sends it again (the old link stops working; screen only).',
+  '서류 파일을 여는 5분짜리 링크를 발급합니다 (화면 전용).':
+    'Issues a 5-minute link to a document file (screen only).',
+  '출하 통지의 라인·LOT·운송 정보와 포장 명세서를 보여줍니다 (화면 전용).':
+    'Shows the lines, lots, transport details and packing list of a shipping notice (screen only).',
+  '출하 통지에 첨부된 포장 명세서의 다운로드 링크(5분 유효)를 만듭니다 (화면 전용).':
+    'Creates a download link (valid 5 minutes) for the packing list attached to a shipping notice (screen only).',
+  '단가 한 건의 세부 정보(품목, 협력사, 금액, 수량 구간, 유효기간, 출처, 등록자)를 보여줍니다 (화면 전용).':
+    'Shows the details of one price (item, supplier, amount, quantity break, validity, source, registrant) (screen only).',
+  '품목(과 협력사)에 적용되는 수입검사 기준을 보여줍니다. 협력사 전용 기준이 공통 기준보다 우선합니다. lotSize를 주면 그 로트의 샘플 수와 합격·불합격 판정 개수를 계산하고, aql을 함께 주면 등록된 기준 대신 그 AQL(ISO 2859-1 일반 검사 수준 II, 보통 1회)로 계산합니다.':
+    'Shows the incoming inspection plan that applies to an item (and supplier). A supplier-specific plan takes precedence over the common one. With lotSize, calculates the sample size and the accept/reject numbers for that lot; with aql as well, calculates with that AQL (ISO 2859-1 general inspection level II, normal single sampling) instead of the registered plan.',
+  '부적합 보고서 첨부 파일의 다운로드 링크(5분 유효)를 만듭니다 (화면 전용).':
+    'Creates a download link (valid 5 minutes) for a nonconformance report attachment (screen only).',
+  '협력사가 제출한 PPAP 자료의 다운로드 링크(5분 유효)를 만듭니다 (화면 전용).':
+    'Creates a download link (valid 5 minutes) for PPAP material submitted by the supplier (screen only).',
+  '초대할 수 있는 AVL 협력사(아직 초대 안 함): {0}':
+    'AVL suppliers that can be invited (not invited yet): {0}',
+  '{0} ({1}, 품목 {2}/{3}) supplierId={4}': '{0} ({1}, items {2}/{3}) supplierId={4}',
+  '이 품목들의 AVL에 초대할 수 있는 협력사가 없습니다. 협력사를 직접 지정하세요.':
+    'No supplier on the AVL of these items can be invited. Specify suppliers yourself.',
+  'RFI/RFQ/RFP를 작성중 상태로 만듭니다(아직 협력사에게 보내지 않음). 라인은 품목·수량으로 주거나 fromBom으로 BOM의 구매 자재 소요량에서 만들 수 있습니다. inviteAvl=true면 AVL 협력사를 자동 초대하고, 아니면 초대할 수 있는 AVL 협력사를 결과에서 알려줍니다. 마감 일시는 사용자의 시간대를 포함한 ISO 8601로 주세요. costBreakdown(none/optional/required)으로 협력사에게 원가 내역(재료비·가공비·경비·물류·이윤) 제출을 요청할 수 있습니다. 발송은 사용자가 화면에서 확인 후 합니다.':
+    "Creates an RFI/RFQ/RFP as a draft (not yet sent to suppliers). Give lines as items and quantities, or build them from a BOM's purchased material requirements with fromBom. inviteAvl=true invites AVL suppliers automatically; otherwise the result names the AVL suppliers that can be invited. Give the due date and time as ISO 8601 including the user's time zone. costBreakdown (none/optional/required) asks suppliers to submit a cost breakdown (material, processing, overhead, logistics, profit). The user sends it after checking it in the view.",
+  '개찰된 견적을 라인×협력사로 비교합니다: 단가, 금액, 리드타임, MOQ, 일회성 비용, 총소유비용(TCO) 순위, 목표가 대비, 직전 차수 대비, 현재 유효 단가, 적정 원가 대비, 라인별 최저 조합과 단일 협력사 최저안. lineId를 주면 그 라인의 협력사별 원가 내역(재료비·가공비 등)을 적정 원가와 항목별로 비교해 협상 포인트(적정 원가보다 크게 높은 항목)를 찾습니다.':
+    "Compares opened quotes by line × supplier: unit price, amount, lead time, MOQ, one-time costs, total cost of ownership (TCO) ranking, vs target price, vs previous round, current valid price, vs should-cost, the lowest per-line combination and the lowest single-supplier option. With lineId, compares the suppliers' cost breakdowns of that line (material, processing, …) with the should-cost by category to find negotiation points (categories well above the should-cost).",
+  '협력사 리스크 점수를 지금 다시 계산합니다 (평소 6시간마다 자동). supplier를 생략하면 전체를 계산합니다 (화면 전용).':
+    'Recalculates supplier risk scores now (normally automatic every 6 hours). If supplier is omitted, all are recalculated (screen only).',
+  'ESG 자가진단 설문지(최신 버전)를 보여줍니다. 기본으로 표준 설문 STD-ESG가 있습니다. code를 주면 그 설문지의 문항, 배점, 증빙 요구를 보여줍니다(version 생략 시 최신).':
+    'Shows ESG self-assessment questionnaires (latest versions). The standard questionnaire STD-ESG is provided. With code, shows the questions, points and evidence requirements of that questionnaire (latest version if version is omitted).',
+  '협력사가 올린 ESG 증빙 파일의 다운로드 링크(5분 유효)를 만듭니다 (화면 전용).':
+    'Creates a download link (valid 5 minutes) for an ESG evidence file uploaded by the supplier (screen only).',
+  '이미 등록된 사업자등록번호입니다: {0} ({1}, {2})':
+    'This business registration no. is already registered: {0} ({1}, {2})',
+  "이름이 비슷한 협력사가 있어 진행하지 않았습니다: {0}. 같은 회사인지 확인하고, 다른 회사이면 '비슷해도 진행'(allowSimilar)을 켜고 다시 실행하세요.":
+    "Stopped because suppliers with a similar name exist: {0}. Check whether it is the same company; if it is a different one, turn on 'Proceed despite similar records' (allowSimilar) and run again.",
 };

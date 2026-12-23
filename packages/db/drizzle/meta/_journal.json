@@ -134,6 +134,13 @@
       "when": 1797291599676,
       "tag": "0018_mcp_access_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798004873434,
+      "tag": "0019_merged_mcp_tools",
+      "breakpoints": true
     }
   ]
 }

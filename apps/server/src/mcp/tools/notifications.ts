@@ -2,10 +2,9 @@ import {
   agendaInput,
   notificationListInput,
   notificationMarkReadInput,
-  notificationPreferencesSetInput,
+  notificationSettingsInput,
 } from '@zaidentia/shared';
 import { t } from '@zaidentia/shared/i18n';
-import { z } from 'zod';
 import type { AgendaItem } from '../../modules/notifications/agenda.service.js';
 import { defineTool } from '../types.js';
 
@@ -80,11 +79,11 @@ export const notificationTools = [
   defineTool({
     name: 'notification_read',
     title: '알림 읽음 처리',
-    description: '알림을 읽음으로 표시합니다. all=true면 내 알림을 모두 읽음 처리합니다.',
+    description: '알림을 읽음으로 표시합니다. all=true면 내 알림을 모두 읽음 처리합니다 (화면 전용).',
     permission: 'masterdata:read',
     input: notificationMarkReadInput,
     annotations: WRITE,
-    ui: { view: VIEW },
+    ui: { view: VIEW, visibility: ['app'] },
     handler: async (input, { services, actor }) => {
       const r = await services.notifications.markRead(input, actor);
       const list = await services.notifications.list({ unreadOnly: false, limit: 30 }, actor);
@@ -98,34 +97,20 @@ export const notificationTools = [
   defineTool({
     name: 'notification_settings',
     title: '알림 메일 설정',
-    description: '주제(결재, RFx·역경매, 계약, 발주·납품, 품질 등)별 알림 메일 수신 방식을 보여줍니다.',
-    permission: 'masterdata:read',
-    input: z.object({}),
-    annotations: READ,
-    ui: { view: VIEW },
-    handler: async (_input, { services, actor }) => {
-      const preferences = await services.notifications.preferences(actor);
-      return {
-        text: preferences.map((p) => `- ${p.label}: ${p.emailLabel}`).join('\n'),
-        data: { kind: 'settings', preferences },
-      };
-    },
-  }),
-
-  defineTool({
-    name: 'notification_settings_set',
-    title: '알림 메일 설정 변경',
     description:
-      '주제별 알림 메일 수신 방식을 바꿉니다: immediate 즉시, digest 하루 한 번 요약(오전 8시), off 받지 않음. 어떤 경우에도 알림함에는 남습니다.',
+      '주제(결재, RFx·역경매, 계약, 발주·납품, 품질 등)별 알림 메일 수신 방식을 보여줍니다. preferences를 주면 그 주제의 방식을 바꿉니다: immediate 즉시, digest 하루 한 번 요약(오전 8시), off 받지 않음. 어떤 경우에도 알림함에는 남습니다.',
     permission: 'masterdata:read',
-    input: notificationPreferencesSetInput,
+    input: notificationSettingsInput,
     annotations: WRITE,
     ui: { view: VIEW },
-    handler: async (input, { services, actor }) => {
-      const preferences = await services.notifications.setPreferences(input, actor);
+    handler: async ({ preferences: changes }, { services, actor }) => {
+      const preferences = changes
+        ? await services.notifications.setPreferences({ preferences: changes }, actor)
+        : await services.notifications.preferences(actor);
+      const lines = preferences.map((p) => `- ${p.label}: ${p.emailLabel}`).join('\n');
       return {
-        text: t`알림 메일 설정을 저장했습니다.\n${preferences.map((p) => `- ${p.label}: ${p.emailLabel}`).join('\n')}`,
-        data: { kind: 'settings', preferences, saved: true },
+        text: changes ? t`알림 메일 설정을 저장했습니다.\n${lines}` : lines,
+        data: { kind: 'settings', preferences, ...(changes ? { saved: true } : {}) },
       };
     },
   }),

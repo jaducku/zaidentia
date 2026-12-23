@@ -108,7 +108,7 @@ The horizon defaults to 14 days. Overdue items and items waiting on the user are
 
 - **MCP (internal users).** The view is `notifications`; every tool needs only `masterdata:read`, which every internal role holds.
   - `agenda_get` (내 할 일) is described so that "오늘 할 일" or "밀린 일" calls it first.
-  - `notification_list`, `notification_read`, `notification_settings` and `notification_settings_set` complete the set.
+  - `notification_list`, `notification_read`, `notification_settings` and `notification_settings_set` complete the set. ADR-0031 merged the last two and made `notification_read` app-only.
   - Opening a to-do or a notification asks the assistant in the conversation (`ui/message`, for example "발주 PO-2026-0412 보여줘"). The document then opens in its own view; views cannot embed each other.
 - **Portal.** Suppliers land on **홈 (할 일)**, which shows the to-do list and new notifications. The **알림** page holds the inbox and e-mail settings, and its menu entry shows the unread count, refreshed every minute. "관련 화면 열기" opens the order, RFx, NCR or other document page.
 - **Console.** **메일 발송함** (`admin:system`) lists the outbox by status. Failed or undelivered messages (no SMTP) can be queued again after SMTP is fixed; the retry is audited.

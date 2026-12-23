@@ -103,6 +103,10 @@ export const bomExplodeInput = z
     bomType: bomTypeSchema.default('manufacturing'),
     qty: qty.default(1).describe('모품목 생산 수량'),
     maxDepth: z.number().int().min(1).max(20).default(10),
+    sourcing: z
+      .boolean()
+      .optional()
+      .describe('true면 구매 자재별 사용 가능한 승인 협력사(AVL) 수와 소싱 리스크를 함께 확인'),
   })
   .refine((v) => !!v.bomId || !!v.itemId || !!v.itemCode, 'bomId, itemId, itemCode 중 하나가 필요합니다');
 export type BomExplodeInput = z.infer<typeof bomExplodeInput>;

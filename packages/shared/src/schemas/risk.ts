@@ -183,11 +183,12 @@ const question = z
   });
 export type EsgQuestionInput = z.infer<typeof question>;
 
-export const esgQuestionnaireListInput = z.object({});
-export const esgQuestionnaireGetInput = z.object({
-  code: z.string().trim().min(1).max(40),
-  version: z.number().int().min(1).optional(),
-});
+export const esgQuestionnaireListInput = z
+  .object({
+    code: z.string().trim().min(1).max(40).optional().describe('주면 이 설문지 한 건의 문항·배점·증빙'),
+    version: z.number().int().min(1).optional().describe('code의 버전 (생략하면 최신)'),
+  })
+  .refine((v) => v.version === undefined || !!v.code, 'version은 code와 함께 주세요');
 export const esgQuestionnaireSaveInput = z
   .object({
     code: z

@@ -20,6 +20,16 @@ export const notificationMarkReadInput = z
   .refine((v) => v.all === true || (v.ids?.length ?? 0) > 0, { message: 'ids 또는 all을 지정하세요.' });
 export type NotificationMarkReadInput = z.infer<typeof notificationMarkReadInput>;
 
+/** `notification_settings`: shows the settings, and saves the given ones first. */
+export const notificationSettingsInput = z.object({
+  preferences: z
+    .array(z.object({ topic: z.enum(NOTIFICATION_TOPICS), email: z.enum(EMAIL_MODES) }))
+    .min(1)
+    .max(NOTIFICATION_TOPICS.length)
+    .optional()
+    .describe('바꿀 주제별 이메일 수신 방식: immediate 즉시, digest 하루 한 번 요약, off 받지 않음'),
+});
+
 export const notificationPreferencesSetInput = z.object({
   preferences: z
     .array(z.object({ topic: z.enum(NOTIFICATION_TOPICS), email: z.enum(EMAIL_MODES) }))

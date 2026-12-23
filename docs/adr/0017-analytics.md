@@ -110,7 +110,7 @@ Quality engineers see delivery and quality without purchase amounts. For them, `
 
 ### Tools and views
 
-- Conversational tools render the `analytics` view: `analytics_overview`, `analytics_spend`, `analytics_savings`, `analytics_delivery`, `analytics_quality`, `analytics_supplier`, `fx_rate_list` and `fx_rate_set`.
+- Conversational tools render the `analytics` view: `analytics_overview`, `analytics_spend`, `analytics_savings`, `analytics_delivery`, `analytics_quality`, `analytics_supplier`, `fx_rate_list` and `fx_rate_set`. ADR-0031 merged delivery and quality into `analytics_performance`.
 - The view has period presets, drill-down (click a row to filter or split), bar charts with hover values, and a table beside every chart.
 - The text result summarises the headline figures for the model.
 

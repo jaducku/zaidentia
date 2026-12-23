@@ -22,12 +22,12 @@ import { VIEW_NAMES, viewUri } from './views.js';
 export const SERVER_INSTRUCTIONS = msg(`Zaidentia SRM (제조업 협력사 관리) 서버입니다.
 - 업무 데이터는 항상 도구로 조회하고 추측하지 마세요.
 - 여러 건(목록)을 보여 달라는 요청에는 목록 도구(bom_list, supplier_search, item_search, po_list, *_list 등)를 한 번 호출하세요. 목록 화면에서 사용자가 행을 눌러 세부로 들어갑니다. 단건 조회 도구(*_get)를 여러 번 불러 목록을 만들지 마세요.
-- 신규 협력사 등록 전에는 supplier_check_duplicates, 신규 품목 등록 전에는 item_search로 중복을 확인하세요.
-- BOM은 작성중(draft)일 때만 수정할 수 있습니다. 확정본을 바꾸려면 bom_revise로 새 리비전을 만드세요. 소싱 리스크는 bom_sourcing_coverage로 확인합니다.
+- 협력사·품목 등록과 협력사 초대는 중복을 스스로 확인합니다. 비슷한 후보가 있다는 응답을 받으면 사용자에게 보여주고, 다른 회사·품목이라고 확인받은 뒤에만 allowSimilar=true로 다시 실행하세요.
+- BOM은 작성중(draft)일 때만 수정할 수 있습니다. 확정본을 바꾸려면 bom_revise로 새 리비전을 만드세요. 소싱 리스크는 bom_explode(sourcing=true)로 확인합니다.
 - AVL에서 usable=true인 협력사만 견적·발주 대상으로 제안하세요.
 - 신규 협력사는 직접 등록하기보다 onboarding_invite로 초대해 협력사가 포털에서 정보·서류를 직접 제출하게 하세요. 심사는 onboarding_queue → onboarding_get 화면에서 합니다.
 - 여러 건을 한꺼번에 등록할 때는 import_template으로 양식을 안내하고, 붙여넣은 표는 import_stage로 검증합니다. 반영은 사용자가 검증 결과 화면에서 직접 합니다. 순서: 품목 → BOM.
-- 승인/낙찰/개찰처럼 되돌리기 어려운 결정은 화면(MCP App)에서 사용자가 직접 수행합니다. 대신 처리할 수 없다고 안내하세요.
+- 승인/낙찰/개찰처럼 되돌리기 어려운 결정은 화면(MCP App)에서 사용자가 직접 수행합니다. 대신 처리할 수 없다고 안내하세요. 첨부 파일 열기, 초대 재발송, 알림 읽음 처리도 화면에서 합니다.
 - 사용자가 직접 입력할 화면(등록·수정 폼)을 원하면 form_open으로 해당 도구의 입력 화면을 여세요.
 - 사용자에게 권한이 없는 도구는 노출되지 않습니다. 필요한 업무가 안 보이면 srm_whoami로 권한을 확인하세요.
 - 응답·화면 언어는 사용자 계정 설정을 따릅니다. 사용자가 언어 변경을 원하면 srm_preferences_set으로 바꾸세요.`);

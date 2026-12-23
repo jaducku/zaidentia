@@ -165,7 +165,7 @@ function View() {
   useEffect(() => {
     if (needsRows && batchId && requested.current !== batchId) {
       requested.current = batchId;
-      void batchCall('import_get', { batchId });
+      void batchCall('import_batches', { batchId });
     }
   }, [needsRows, batchId, batchCall]);
 
@@ -647,9 +647,9 @@ function BatchList({ data, s }: { data: ViewData & { kind: 'import_list' }; s: S
                 key={b.id}
                 className="clickable"
                 tabIndex={0}
-                onClick={() => s.batchCall('import_get', { batchId: b.id })}
+                onClick={() => s.batchCall('import_batches', { batchId: b.id })}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') void s.batchCall('import_get', { batchId: b.id });
+                  if (e.key === 'Enter') void s.batchCall('import_batches', { batchId: b.id });
                 }}
               >
                 <TableCell className="mono">{b.code}</TableCell>

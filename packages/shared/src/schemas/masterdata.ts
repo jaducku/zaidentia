@@ -33,6 +33,14 @@ export const supplierCreateInput = z.object({
 });
 export type SupplierCreateInput = z.infer<typeof supplierCreateInput>;
 
+/** What `supplier_create` takes: registration itself checks for duplicates, and this confirms past it. */
+export const supplierRegisterInput = supplierCreateInput.extend({
+  allowSimilar: z
+    .boolean()
+    .default(false)
+    .describe('비슷한 이름의 협력사가 있어도 등록 (다른 회사임을 사용자가 확인한 뒤에만 true)'),
+});
+
 export const supplierUpdateInput = supplierCreateInput
   .omit({ bizRegNo: true, contacts: true })
   .partial()
@@ -80,6 +88,14 @@ export const itemCreateInput = z.object({
   attributes: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}),
 });
 export type ItemCreateInput = z.infer<typeof itemCreateInput>;
+
+/** What `item_create` takes: registration itself checks for duplicates, and this confirms past it. */
+export const itemRegisterInput = itemCreateInput.extend({
+  allowSimilar: z
+    .boolean()
+    .default(false)
+    .describe('같은 품목으로 보이는 품목이 있어도 등록 (다른 품목임을 사용자가 확인한 뒤에만 true)'),
+});
 
 export const itemUpdateInput = z.object({
   id: z.uuid().describe('품목 ID'),

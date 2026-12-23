@@ -92,3 +92,14 @@ export function fixedPlan(lotSize: number, sampleSize: number, accept: number): 
 export function fullPlan(lotSize: number): SamplingPlan {
   return { mode: 'full', aql: null, codeLetter: null, sampleSize: Math.ceil(lotSize), accept: 0, reject: 1 };
 }
+
+/** The sampling a plan gives for a lot; null when the lot is not inspected (no plan, or skip). */
+export function lotSampling(
+  lotSize: number,
+  plan: { mode: string; aql: number | null; sampleSize?: number | null; acceptNo?: number | null } | null,
+): SamplingPlan | null {
+  if (!plan || plan.mode === 'skip') return null;
+  if (plan.mode === 'aql') return aqlPlan(lotSize, plan.aql!);
+  if (plan.mode === 'fixed') return fixedPlan(lotSize, plan.sampleSize!, plan.acceptNo!);
+  return fullPlan(lotSize);
+}
