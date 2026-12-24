@@ -1,6 +1,6 @@
 import { intlLocale, msg, t, tr, tx } from '@zaidentia/shared/i18n';
 import { RFX_STATUS_LABELS, RFX_STATUSES } from '@zaidentia/shared/labels';
-import { StrictMode, useState } from 'react';
+import { Fragment, StrictMode, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToolCallError, useSrmView } from '../shared/bridge.js';
 import { FilterBar, MultiSelect } from '../shared/filters.js';
@@ -18,11 +18,13 @@ import {
   Tag,
 } from '../shared/ui.js';
 import '../shared/styles.css';
+import './compare.css';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
 type RfxStatus = 'draft' | 'published' | 'closed' | 'opened' | 'awarding' | 'awarded' | 'cancelled';
@@ -838,7 +840,10 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
   const [pick, setPick] = useState<Pick>({});
   const [reason, setReason] = useState('');
   const [round, setRound] = useState<{ ids: Set<string>; due: string; message: string } | null>(null);
+  const [full, setFull] = useState(false);
+  const reasonRef = useRef<HTMLTextAreaElement>(null);
   const canAct = c.rfx.status === 'opened';
+  const canPick = canAct && c.rfx.rfxType !== 'rfi';
   const name = new Map(c.suppliers.map((s) => [s.supplierId, s.name]));
 
   const applyPerLine = () => {
@@ -869,10 +874,19 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
   const awards = Object.entries(pick).flatMap(([lineId, m]) =>
     Object.entries(m).map(([supplierId, q]) => ({ lineId, supplierId, qty: Number(q.replace(/,/g, '')) })),
   );
-  const total = awards.reduce((s, a) => {
+  /** `total` is the approval amount (unit price × qty); `totalCost` is on the same basis as the ranking. */
+  let total = 0;
+  let totalCost = 0;
+  for (const a of awards) {
     const cell = c.lines.find((l) => l.lineId === a.lineId)?.cells.find((x) => x.supplierId === a.supplierId);
-    return s + (cell?.unitPrice ?? 0) * (Number.isFinite(a.qty) ? a.qty : 0);
-  }, 0);
+    if (!cell || cell.unitPrice === null || !(a.qty > 0)) continue;
+    total += cell.unitPrice * a.qty;
+    totalCost += cell.unitPrice * Math.max(a.qty, cell.moq ?? 0) + (cell.toolingCost ?? 0);
+  }
+  const pickedLines = new Set(awards.filter((a) => a.qty > 0).map((a) => a.lineId)).size;
+  // Totals compare only between suppliers that quoted every line.
+  const lowestTotal = c.recommendation.singleSupplier?.tco ?? null;
+  const perLineWinners = new Set(c.recommendation.perLine.map((r) => r.supplierId));
   const overLines = c.lines.filter(
     (l) => awards.filter((a) => a.lineId === l.lineId).reduce((s, a) => s + a.qty, 0) > l.qty + 1e-9,
   );
@@ -920,16 +934,15 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
   }
 
   return (
-    <>
+    <div className="quote-compare">
       <div className="header">
         <div>
           <div className="row">
             <h1 className="title">{t`견적 비교 · ${c.rfx.title}`}</h1>
             <Badge tone={STATUS_TONE[c.rfx.status]}>{c.rfx.statusLabel}</Badge>
           </div>
-          <p className="subtitle mono">
-            {c.rfx.code} · {t`${c.openedRounds.join(', ')}차 개찰분`} · {c.rfx.currency} ·{' '}
-            {t`순위는 총소유비용(단가×max(수량, MOQ)+일회성 비용) 기준`}
+          <p className="subtitle">
+            {c.rfx.code} · {t`${c.openedRounds.join(', ')}차 개찰분`} · {c.rfx.currency}
           </p>
         </div>
         <Button
@@ -948,163 +961,76 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
         </Button>
       </div>
 
-      <Table className="matrix">
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t`라인 / 품목`}</TableHead>
-            {c.suppliers.map((s) => (
-              <TableHead key={s.supplierId} className="num">
-                {s.name}
-                <div className="muted font-normal">
-                  {t`${s.round}차`} · {t`${s.linesBid}/${c.lines.length}라인`}
-                </div>
-              </TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {c.lines.map((l) => (
-            <TableRow key={l.lineId}>
-              <TableCell>
-                <strong>
-                  {l.lineNo} {l.item.name}
-                </strong>
-                <div className="mono">
-                  {l.item.code} · {fmtQty(l.qty)} {l.uom}
-                </div>
-                <div className="muted text-xs">
-                  {t`목표 ${money(l.targetPrice)}`} · {t`현재 단가 ${money(l.currentPrice?.unitPrice)}`}
-                  {l.shouldCost !== null && t` · 적정 원가 ${money(l.shouldCost)}`}
-                </div>
-                {(l.shouldCost !== null || l.cells.some((x) => x.hasCostBreakdown)) && (
-                  <Button
-                    variant="link"
-                    size="sm"
-                    className="h-auto p-0"
-                    disabled={busy}
-                    onClick={async () => {
-                      try {
-                        view.setData(
-                          await view.call<ViewData>('rfx_compare', { rfxId: c.rfx.id, lineId: l.lineId }),
-                        );
-                        view.setError(null);
-                      } catch (err) {
-                        view.setError(errText(err));
-                      }
-                    }}
-                  >
-                    {t`원가 분석`}
-                  </Button>
-                )}
-              </TableCell>
-              {c.suppliers.map((s) => {
-                const x = l.cells.find((cell) => cell.supplierId === s.supplierId);
-                const chosen = pick[l.lineId]?.[s.supplierId];
-                if (!x || x.unitPrice === null) {
-                  return (
-                    <TableCell key={s.supplierId} className="num muted">
-                      {x?.noBid ? t`미응찰` : '-'}
-                    </TableCell>
-                  );
-                }
-                return (
-                  <TableCell
-                    key={s.supplierId}
-                    className={`num${x.rank === 1 ? ' best' : ''}${chosen !== undefined ? ' picked' : ''}`}
-                  >
-                    <div>
-                      <strong>{money(x.unitPrice)}</strong>
-                      {x.rank !== null && <span className="rank">#{x.rank}</span>}
-                    </div>
-                    <div className="muted text-xs">
-                      TCO {money(x.tco)}
-                      {x.vsTargetPct !== null && t` · 목표 ${x.vsTargetPct > 0 ? '+' : ''}${x.vsTargetPct}%`}
-                      {x.vsShouldCostPct !== null &&
-                        t` · 적정원가 ${x.vsShouldCostPct > 0 ? '+' : ''}${x.vsShouldCostPct}%`}
-                      {x.hasCostBreakdown && t` · 원가내역`}
-                    </div>
-                    <div className="muted text-xs">
-                      {[
-                        x.leadTimeDays !== null ? t`${x.leadTimeDays}일` : null,
-                        x.moq ? `MOQ ${fmtQty(x.moq)}` : null,
-                        x.toolingCost ? t`일회성 ${money(x.toolingCost)}` : null,
-                        x.prevRoundPrice !== null ? t`직전 ${money(x.prevRoundPrice)}` : null,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </div>
-                    {x.remark && <div className="text-xs">{x.remark}</div>}
-                    {canAct && c.rfx.rfxType !== 'rfi' && (
-                      <div className="mt-1 flex flex-wrap items-center justify-end gap-1">
-                        {chosen !== undefined && (
-                          <Input
-                            className="h-8 w-[90px] text-right"
-                            aria-label={t`${s.name} 낙찰 수량`}
-                            value={chosen}
-                            onChange={(e) => setQty(l.lineId, s.supplierId, e.target.value)}
-                          />
-                        )}
-                        <Button
-                          variant={chosen !== undefined ? 'default' : 'outline'}
-                          size="sm"
-                          onClick={() => toggle(l.lineId, s.supplierId, l.qty)}
-                        >
-                          {chosen !== undefined ? t`선택됨` : tx('action')`선택`}
-                        </Button>
-                      </div>
-                    )}
-                  </TableCell>
-                );
-              })}
-            </TableRow>
-          ))}
-          <TableRow>
-            <TableCell>
-              <strong>{t`합계`}</strong>
-            </TableCell>
-            {c.suppliers.map((s) => (
-              <TableCell key={s.supplierId} className="num">
-                <strong>{money(s.total)}</strong>
-                <div className="muted text-xs">
-                  TCO {money(s.tco)}
-                  {s.avgLeadTimeDays !== null ? t` · 평균 ${s.avgLeadTimeDays}일` : ''}
-                </div>
-                {s.paymentTerms && <div className="muted text-xs">{s.paymentTerms}</div>}
-                {s.validUntil && <div className="muted text-xs">{t`유효 ${s.validUntil}`}</div>}
-              </TableCell>
-            ))}
-          </TableRow>
-        </TableBody>
-      </Table>
-
-      <div className="row">
-        <span className="muted">
-          {t`라인별 최저 조합 ${money(c.recommendation.perLineTotal)}`}
-          {c.recommendation.singleSupplier
-            ? t` · 단일 협력사 최저 ${c.recommendation.singleSupplier.name} ${money(c.recommendation.singleSupplier.tco)}`
-            : ''}
-        </span>
-      </div>
-
-      {canAct && c.rfx.rfxType !== 'rfi' && (
-        <Section title={t`낙찰 상신`}>
-          <div className="row">
-            <Button variant="outline" size="sm" onClick={applyPerLine}>
-              {t`라인별 최저 적용`}
-            </Button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Tabs value={full ? 'full' : 'core'} onValueChange={(v) => setFull(v === 'full')}>
+          <TabsList>
+            <TabsTrigger value="core">{t`핵심`}</TabsTrigger>
+            <TabsTrigger value="full">{t`전체 조건`}</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        {canPick && (
+          <div className="flex flex-wrap items-center gap-2">
+            {/* One supplier lowest on every line: both buttons would pick the same. */}
+            {(perLineWinners.size > 1 || !c.recommendation.singleSupplier) && (
+              <Button variant="outline" size="sm" onClick={applyPerLine}>
+                {t`라인별 최저 적용`} · {money(c.recommendation.perLineTotal)}
+              </Button>
+            )}
             {c.recommendation.singleSupplier && (
               <Button
                 variant="outline"
                 size="sm"
+                className="h-auto min-h-8 whitespace-normal py-1"
                 onClick={() => applySingle(c.recommendation.singleSupplier!.supplierId)}
               >
                 {t`${c.recommendation.singleSupplier.name} 일괄 적용`}
               </Button>
             )}
+          </div>
+        )}
+      </div>
+
+      <CompareTable
+        c={c}
+        full={full}
+        lowestTotal={lowestTotal}
+        pick={canPick ? pick : null}
+        busy={busy}
+        onToggle={toggle}
+        onQty={setQty}
+        onCost={async (lineId) => {
+          try {
+            view.setData(await view.call<ViewData>('rfx_compare', { rfxId: c.rfx.id, lineId }));
+            view.setError(null);
+          } catch (err) {
+            view.setError(errText(err));
+          }
+        }}
+      />
+      <p className="muted m-0 text-xs">
+        {t`총비용(TCO) = 단가×max(수량, MOQ)+일회성 비용. 최저 표시는 총비용 기준입니다.`}
+        {perLineWinners.size > 1 && ` ${t`라인별 최저 조합 ${money(c.recommendation.perLineTotal)}`}`}
+      </p>
+
+      {canPick && awards.length > 0 && (
+        <div className="award-bar">
+          <div>
+            <span>{t`${pickedLines}/${c.lines.length}라인 선택`}</span>
+            <strong>{t`총비용 ${money(totalCost)} ${c.rfx.currency}`}</strong>
+          </div>
+          <div className="flex gap-2">
             <Button variant="ghost" size="sm" onClick={() => setPick({})}>
               {tx('action')`선택 해제`}
             </Button>
+            <Button size="sm" onClick={() => reasonRef.current?.focus()}>
+              {t`낙찰 사유 쓰기`}
+            </Button>
           </div>
+        </div>
+      )}
+
+      {canPick && (
+        <Section title={t`낙찰 상신`}>
           {awards.length === 0 ? (
             <div className="muted">
               {t`비교표에서 라인별 낙찰 협력사를 선택하세요. 한 라인에 여러 곳을 고르면 수량을 나눠 입력합니다.`}
@@ -1132,13 +1058,14 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
                   );
                 })}
               </ul>
-              <strong>{t`합계 ${money(total)} ${c.rfx.currency}`}</strong>
+              <strong>{t`결재 금액 ${money(total)} ${c.rfx.currency}`}</strong>
               {overLines.length > 0 && (
                 <Notice tone="error">
                   {t`낙찰 수량이 요청 수량을 넘는 라인: ${overLines.map((l) => l.lineNo).join(', ')}`}
                 </Notice>
               )}
               <Textarea
+                ref={reasonRef}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder={t`낙찰 사유 (결재 문서에 기록, 2자 이상)`}
@@ -1236,9 +1163,244 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
             : t`개찰 완료 상태에서 낙찰·재견적을 할 수 있습니다.`}
         </Notice>
       )}
-    </>
+    </div>
   );
 }
+
+/**
+ * Quotes side by side: one column per supplier, one group of rows per line, one condition per row, so
+ * every figure lines up across suppliers. The largest figure is the total cost, which is what ranks them.
+ */
+function CompareTable({
+  c,
+  full,
+  lowestTotal,
+  pick,
+  busy,
+  onToggle,
+  onQty,
+  onCost,
+}: {
+  c: Comparison;
+  full: boolean;
+  lowestTotal: number | null;
+  /** null when nothing can be awarded (RFI, or not in the opened state). */
+  pick: Pick | null;
+  busy: boolean;
+  onToggle: (lineId: string, supplierId: string, qty: number) => void;
+  onQty: (lineId: string, supplierId: string, v: string) => void;
+  onCost: (lineId: string) => void;
+}) {
+  const span = c.suppliers.length + 1;
+  const terms: Array<[string, (s: Comparison['suppliers'][number]) => string | null]> = [
+    [t`차수`, (s) => t`${s.round}차`],
+    [t`평균 리드타임`, (s) => (s.avgLeadTimeDays !== null ? t`${s.avgLeadTimeDays}일` : null)],
+    [t`결제 조건`, (s) => s.paymentTerms],
+    [t`견적 유효기한`, (s) => s.validUntil],
+    [t`비고`, (s) => s.note],
+  ];
+  return (
+    <Table className="matrix quotes" style={{ minWidth: 104 + c.suppliers.length * 152 }}>
+      <colgroup>
+        <col className="w-[104px]" />
+        {c.suppliers.map((s) => (
+          <col key={s.supplierId} />
+        ))}
+      </colgroup>
+      <TableHeader>
+        <TableRow>
+          <TableHead className="align-bottom">{t`총비용 합계`}</TableHead>
+          {c.suppliers.map((s) => {
+            const complete = s.linesBid === c.lines.length;
+            const gap = complete && lowestTotal !== null ? s.tco - lowestTotal : null;
+            return (
+              <TableHead key={s.supplierId} className="num">
+                <div className="supplier" title={s.name}>
+                  {s.name}
+                </div>
+                <div className="total">{money(s.tco)}</div>
+                {gap === null ? (
+                  <div className="over">{t`${s.linesBid}/${c.lines.length}라인만 견적`}</div>
+                ) : gap <= 0 ? (
+                  <div className="lowest">{t`최저`}</div>
+                ) : (
+                  <div>
+                    +{money(gap)}
+                    {lowestTotal ? ` (+${((gap / lowestTotal) * 100).toFixed(1)}%)` : ''}
+                  </div>
+                )}
+              </TableHead>
+            );
+          })}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {c.lines.map((l) => {
+          const cells = c.suppliers.map((s) => l.cells.find((x) => x.supplierId === s.supplierId));
+          const bids = cells.filter((x): x is Cell => !!x && x.unitPrice !== null);
+          // Same number of decimals across the line, so the prices line up digit by digit.
+          const decimals = bids.some((x) => !Number.isInteger(x.unitPrice)) ? 2 : 0;
+          const price = (n: number) =>
+            n.toLocaleString(intlLocale(), { minimumFractionDigits: decimals, maximumFractionDigits: 2 });
+          const row = (label: string, value: (x: Cell) => React.ReactNode, className?: string) => (
+            <TableRow className={className}>
+              <TableHead scope="row">{label}</TableHead>
+              {c.suppliers.map((s, i) => {
+                const x = cells[i];
+                return (
+                  <TableCell key={s.supplierId} className={`num${x?.rank === 1 ? ' best' : ''}`}>
+                    {x && x.unitPrice !== null ? (value(x) ?? <span className="muted">-</span>) : null}
+                  </TableCell>
+                );
+              })}
+            </TableRow>
+          );
+          return (
+            <Fragment key={l.lineId}>
+              <TableRow className="line">
+                <TableCell colSpan={span}>
+                  <div>
+                    <strong>
+                      {l.lineNo} · {l.item.name}
+                    </strong>
+                    <span>{l.item.code}</span>
+                    <span>
+                      {fmtQty(l.qty)} {l.uom}
+                    </span>
+                    {l.targetPrice !== null && <span>{t`목표 ${money(l.targetPrice)}`}</span>}
+                    {l.currentPrice && (
+                      <span title={l.currentPrice.supplierName}>
+                        {t`현재 단가 ${money(l.currentPrice.unitPrice)}`}
+                      </span>
+                    )}
+                    {l.shouldCost !== null && <span>{t`적정 원가 ${money(l.shouldCost)}`}</span>}
+                    {(l.shouldCost !== null || bids.some((x) => x.hasCostBreakdown)) && (
+                      <Button
+                        variant="link"
+                        size="sm"
+                        className="h-auto p-0 underline"
+                        disabled={busy}
+                        onClick={() => onCost(l.lineId)}
+                      >
+                        {t`원가 분석`}
+                      </Button>
+                    )}
+                  </div>
+                </TableCell>
+              </TableRow>
+              <TableRow className="cost">
+                <TableHead scope="row">{t`총비용`}</TableHead>
+                {c.suppliers.map((s, i) => {
+                  const x = cells[i];
+                  if (!x || x.unitPrice === null)
+                    return (
+                      <TableCell key={s.supplierId} className="num muted">
+                        {x?.noBid ? t`미응찰` : '-'}
+                      </TableCell>
+                    );
+                  return (
+                    <TableCell key={s.supplierId} className={`num amount${x.rank === 1 ? ' best' : ''}`}>
+                      {x.rank === 1 && <span className="lowest">{t`최저`}</span>} {money(x.tco)}
+                    </TableCell>
+                  );
+                })}
+              </TableRow>
+              {row(
+                t`단가`,
+                (x) => (
+                  <>
+                    {price(x.unitPrice!)}
+                    {x.vsTargetPct !== null && (
+                      <span
+                        className={`vs-target ${diffTone(x.vsTargetPct)}`}
+                      >{t`목표 ${pct(x.vsTargetPct)}`}</span>
+                    )}
+                  </>
+                ),
+                'price',
+              )}
+              {bids.some((x) => x.prevRoundPrice !== null) &&
+                row(t`직전 차수 단가`, (x) => (x.prevRoundPrice !== null ? price(x.prevRoundPrice) : null))}
+              {row(t`리드타임`, (x) => (x.leadTimeDays !== null ? t`${x.leadTimeDays}일` : null))}
+              {bids.some((x) => x.toolingCost) &&
+                row(t`일회성 비용`, (x) => (x.toolingCost ? money(x.toolingCost) : null))}
+              {/* An MOQ above the requested quantity raises the total cost, so it always shows. */}
+              {(full || bids.some((x) => (x.moq ?? 0) > l.qty)) &&
+                row('MOQ', (x) =>
+                  x.moq ? <span className={x.moq > l.qty ? 'over' : ''}>{fmtQty(x.moq)}</span> : null,
+                )}
+              {full &&
+                l.shouldCost !== null &&
+                row(t`적정 원가 대비`, (x) => (x.vsShouldCostPct !== null ? pct(x.vsShouldCostPct) : null))}
+              {full && row(t`원가 내역`, (x) => (x.hasCostBreakdown ? t`제출` : null))}
+              {bids.some((x) => x.remark) && row(t`비고`, (x) => x.remark, 'note')}
+              {pick && (
+                <TableRow className="pick">
+                  <TableHead scope="row">{t`낙찰 선택`}</TableHead>
+                  {c.suppliers.map((s, i) => {
+                    const x = cells[i];
+                    const chosen = pick[l.lineId]?.[s.supplierId];
+                    return (
+                      <TableCell key={s.supplierId} className={`num${x?.rank === 1 ? ' best' : ''}`}>
+                        {x && x.unitPrice !== null && (
+                          <div className="grid gap-1.5">
+                            <Button
+                              variant={chosen !== undefined ? 'default' : 'outline'}
+                              size="sm"
+                              aria-pressed={chosen !== undefined}
+                              onClick={() => onToggle(l.lineId, s.supplierId, l.qty)}
+                            >
+                              {chosen !== undefined ? t`선택됨` : tx('action')`선택`}
+                            </Button>
+                            {chosen !== undefined && (
+                              <Input
+                                className="h-8 text-right"
+                                aria-label={t`${s.name} 낙찰 수량`}
+                                value={chosen}
+                                onChange={(e) => onQty(l.lineId, s.supplierId, e.target.value)}
+                              />
+                            )}
+                          </div>
+                        )}
+                      </TableCell>
+                    );
+                  })}
+                </TableRow>
+              )}
+            </Fragment>
+          );
+        })}
+        {full && (
+          <>
+            <TableRow className="line">
+              <TableCell colSpan={span}>
+                <div>
+                  <strong>{t`견적 조건`}</strong>
+                </div>
+              </TableCell>
+            </TableRow>
+            {terms.map(
+              ([label, value]) =>
+                c.suppliers.some((s) => value(s)) && (
+                  <TableRow key={label} className="note">
+                    <TableHead scope="row">{label}</TableHead>
+                    {c.suppliers.map((s) => (
+                      <TableCell key={s.supplierId} className="num">
+                        {value(s) ?? <span className="muted">-</span>}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ),
+            )}
+          </>
+        )}
+      </TableBody>
+    </Table>
+  );
+}
+
+/** Below target is good; only a clear overshoot is flagged, so the red stays meaningful. */
+const diffTone = (v: number) => (v < 0 ? 'under' : v > 5 ? 'over' : 'muted');
 
 const pct = (v: number | null | undefined) =>
   v === null || v === undefined ? '' : `${v > 0 ? '+' : ''}${v}%`;
