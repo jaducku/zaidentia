@@ -30,9 +30,9 @@ export const supplierTools = [
     ui: { view: 'suppliers' },
     handler: async (args, { services }) => {
       const page = await services.suppliers.search(args);
-      const lines = page.items
-        .slice(0, 10)
-        .map((s) => `- ${s.name} (${s.code}, ${s.bizRegNo}, ${s.statusLabel}) id=${s.id}`);
+      const lines = page.items.map(
+        (s) => `- ${s.name} (${s.code}, ${s.bizRegNo}, ${s.statusLabel}) id=${s.id}`,
+      );
       return {
         text: t`협력사 ${page.total}건 중 ${page.items.length}건을 표시합니다.\n${lines.join('\n')}`,
         data: { kind: 'supplier_list', query: args, ...page },
@@ -158,12 +158,10 @@ export const itemTools = [
     ui: { view: 'items' },
     handler: async (args, { services }) => {
       const page = await services.items.search(args);
-      const lines = page.items
-        .slice(0, 10)
-        .map(
-          (i) =>
-            `- ${i.code} ${i.name}${i.spec ? ` [${i.spec}]` : ''} (${i.itemTypeLabel}, ${i.uom}) id=${i.id}`,
-        );
+      const lines = page.items.map(
+        (i) =>
+          `- ${i.code} ${i.name}${i.spec ? ` [${i.spec}]` : ''} (${i.itemTypeLabel}, ${i.uom}) id=${i.id}`,
+      );
       return {
         text: t`품목 ${page.total}건 중 ${page.items.length}건을 표시합니다.\n${lines.join('\n')}`,
         data: { kind: 'item_list', query: args, ...page },

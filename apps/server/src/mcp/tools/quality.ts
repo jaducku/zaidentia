@@ -80,8 +80,11 @@ function planText(p: InspectionPlanView) {
   }`;
 }
 
+/** A supplier as a row names it: the code is what these tools take in place of an id. */
+const named = (s: { name: string; code: string }) => `${s.name}(${s.code})`;
+
 function lotLine(l: LotSummary) {
-  return t`${l.code} ${l.statusLabel} · ${l.supplier.name} ${l.item.code} ${l.item.name} ${n(l.lotQty)} ${l.item.uom}${
+  return t`${l.code} ${l.statusLabel} · ${named(l.supplier)} ${l.item.code} ${l.item.name} ${n(l.lotQty)} ${l.item.uom}${
     l.lotNo ? ` LOT ${l.lotNo}` : ''
   } · ${l.po.code}-${l.po.lineNo} 입고 ${l.receivedOn}${l.waitingDays ? t` (${l.waitingDays}일 대기)` : ''} · 샘플 ${l.sampling.sampleSize} Ac ${
     l.sampling.accept
@@ -101,7 +104,7 @@ function lotText(prefix: string, l: LotDetail) {
 }
 
 function ncrLine(r: NcrSummary) {
-  return `${r.code} ${r.statusLabel} · ${r.sourceLabel} · ${r.supplier.name}${r.item ? ` ${r.item.code}` : ''} · ${r.title} · ${
+  return `${r.code} ${r.statusLabel} · ${r.sourceLabel} · ${named(r.supplier)}${r.item ? ` ${r.item.code}` : ''} · ${r.title} · ${
     r.severityLabel
   }${r.dispositionLabel ? t` · 처분 ${r.dispositionLabel}` : t` · 처분 전`}${r.ack ? (r.ack.disputed ? t` · 협력사 이의` : t` · 협력사 확인`) : ''}${
     r.car ? ` · 8D ${r.car.code} ${r.car.statusLabel}` : ''
@@ -132,7 +135,7 @@ function ncrText(prefix: string, d: NcrDetail) {
 }
 
 function ppapLine(p: PpapSummary) {
-  return t`${p.code} ${p.statusLabel}${p.round > 1 ? t` (${p.round}차)` : ''} · ${p.supplier.name} ${p.item.code} ${p.item.name} · ${
+  return t`${p.code} ${p.statusLabel}${p.round > 1 ? t` (${p.round}차)` : ''} · ${named(p.supplier)} ${p.item.code} ${p.item.name} · ${
     p.levelLabel
   } · ${p.reasonLabel} · 요소 ${p.progress.accepted}/${p.progress.total} 승인${p.dueDate && p.status === 'requested' ? t` · 기한 ${p.dueDate}` : ''}${
     p.overdueDays ? t` (${p.overdueDays}일 초과)` : ''

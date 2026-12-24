@@ -67,6 +67,7 @@ describeDb('MCP traffic recording and metrics', () => {
   let app: FastifyInstance;
   let recorder: McpTrafficRecorder;
   let userId: string;
+  let englishUserId: string;
   const clientId = `traffic-${Date.now()}`;
   const ACCEPT = 'application/json, text/event-stream';
 
@@ -93,17 +94,31 @@ describeDb('MCP traffic recording and metrics', () => {
     userId = u!.id;
     const [role] = await db.select().from(roles).where(eq(roles.code, 'buyer'));
     await db.insert(userRoles).values({ userId, roleId: role!.id });
+    const [english] = await db
+      .insert(users)
+      .values({
+        email: `traffic.en.${Date.now()}@test.example`,
+        name: 'Traffic test',
+        userType: 'internal',
+        locale: 'en',
+      } as never)
+      .returning();
+    englishUserId = english!.id;
+    await db.insert(userRoles).values({ userId: englishUserId, roleId: role!.id });
 
     const verifier: OAuthTokenVerifier = {
       verifyAccessToken: async (token: string) => {
-        if (token !== 'good') throw new OAuthError(OAuthErrorCode.InvalidToken, 'token expired');
+        if (token !== 'good' && token !== 'english') {
+          throw new OAuthError(OAuthErrorCode.InvalidToken, 'token expired');
+        }
+        const who = token === 'english' ? englishUserId : userId;
         return {
           token,
           clientId,
           scopes: ['srm'],
           expiresAt: Math.floor(Date.now() / 1000) + 3600,
           resource: new URL('http://localhost/mcp'),
-          extra: { userId, subject: userId },
+          extra: { userId: who, subject: who },
         } as McpAuthInfo;
       },
     };
@@ -279,5 +294,86 @@ describeDb('MCP traffic recording and metrics', () => {
       method: 'tools/list',
       userId,
     });
+  });
+
+  it('reads the options of a URL strictly and only once (ADR-0032)', async () => {
+    const list = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
+    const toolsOf = (body: string) => {
+      const data = body.split('\n').find((line) => line.startsWith('data:'));
+      return (
+        JSON.parse(data ? data.slice(5) : body) as {
+          result: { tools: Array<{ name: string; annotations?: { readOnlyHint?: boolean } }> };
+        }
+      ).result.tools;
+    };
+    const writable = toolsOf((await post(list, 'good', 'goose/1.0', '/mcp')).body);
+    expect(writable.some((tool) => tool.annotations?.readOnlyHint === false)).toBe(true);
+
+    // A capital letter is read as meant; a misspelling is refused, not answered with everything.
+    const camel = await post(list, 'good', 'goose/1.0', '/mcp?readOnly=1');
+    expect(camel.statusCode).toBe(200);
+    expect(toolsOf(camel.body).every((tool) => tool.annotations?.readOnlyHint === true)).toBe(true);
+    const typo = await post(list, 'good', 'goose/1.0', '/mcp?readonyl=1');
+    expect(typo.statusCode).toBe(400);
+    expect(typo.json().error.message).toContain('readonyl');
+
+    // The profile is the one the route read. A Host header with a query of its own used to
+    // make the SDK's copy of the URL read differently, and wider.
+    const odd = await app.inject({
+      method: 'POST',
+      url: '/mcp?readonly=1',
+      headers: {
+        'content-type': 'application/json',
+        accept: ACCEPT,
+        'mcp-protocol-version': '2025-06-18',
+        authorization: 'Bearer good',
+        host: 'x?readonly=0&',
+      },
+      payload: list,
+    });
+    expect(odd.statusCode).toBe(200);
+    expect(toolsOf(odd.body).every((tool) => tool.annotations?.readOnlyHint === true)).toBe(true);
+
+    // The refusal is written in the account's language, whatever the request headers say.
+    const english = await post(list, 'english', 'goose/1.0', '/mcp?toolsets=order');
+    expect(english.statusCode).toBe(400);
+    expect(english.json().error.message).toMatch(/^Unknown toolsets 'order'/);
+    const korean = await app.inject({
+      method: 'POST',
+      url: '/mcp?toolsets=order',
+      headers: {
+        'content-type': 'application/json',
+        accept: ACCEPT,
+        'accept-language': 'en-US',
+        authorization: 'Bearer good',
+      },
+      payload: list,
+    });
+    expect(korean.json().error.message).toContain('알 수 없습니다');
+
+    // A NUL byte in a value cannot be stored as text; it must not cost the other records.
+    await recorder.flush();
+    const before = await db.select({ id: mcpRequests.id }).from(mcpRequests);
+    const known = new Set(before.map((row) => row.id));
+    await post(list, 'good', 'goose/1.0', '/mcp');
+    const nul = await post(list, 'good', 'goose/1.0', '/mcp?profile=%00x');
+    expect(nul.statusCode).toBe(400);
+    await post({ jsonrpc: '2.0', id: 7, method: 'tools/\u0000list' }, 'good', 'goose/1.0', '/mcp');
+    // The name a client gives itself is stored too.
+    const named = {
+      jsonrpc: '2.0',
+      id: 8,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-06-18',
+        capabilities: {},
+        clientInfo: { name: 'nul\u0000client', version: '1\u0000' },
+      },
+    };
+    expect((await post(named, 'good', 'nul-agent/1.0', '/mcp')).statusCode).toBe(200);
+    await recorder.flush();
+    const stored = (await db.select().from(mcpRequests)).filter((row) => !known.has(row.id));
+    expect(stored.map((row) => row.status).sort()).toEqual(['http_error', 'ok', 'ok', 'rpc_error']);
+    expect(stored.map((row) => row.clientName)).toContain('nulclient');
   });
 });

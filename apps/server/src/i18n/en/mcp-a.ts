@@ -589,8 +589,8 @@ export const en: Catalog = {
   'AVL(승인 협력사) 조회': 'Approved vendor list (AVL)',
   '승인 협력사 목록(AVL)을 조회합니다. 인자 없이 부르면 전체 AVL 목록(검색 q, 상태, 페이지)을, 품목·품목군·협력사를 주면 그 대상의 AVL을 보여줍니다. 품목으로 조회하면 품목군에 등록된 협력사도 함께 보여줍니다. usable=true인 협력사만 발주·견적 대상으로 쓸 수 있습니다.':
     "Looks up the approved vendor list (AVL). Called with no arguments it lists the whole AVL (search q, status, page); given an item, category or supplier it shows that target's AVL. Looking up by item also shows suppliers registered for the item's category. Only suppliers with usable=true may be used for POs and RFQs.",
-  '- {0} ({1}) → {2} · {3}{4} · 우선순위 {5}{6}{7} id={8}':
-    '- {0} ({1}) → {2} · {3}{4} · priority {5}{6}{7} id={8}',
+  '- {0} ({1}) → {2} · {3}{4} · 우선순위 {5}{6}{7} supplierId={8}':
+    '- {0} ({1}) → {2} · {3}{4} · priority {5}{6}{7} supplierId={8}',
   ' ✓사용가능': ' ✓usable',
   ' (품목군)': ' (category)',
   'AVL {0}건:': '{0} AVL entries:',
@@ -646,6 +646,8 @@ export const en: Catalog = {
   ' (대결자 후보 {0}명)': ' ({0} delegate candidates)',
   '결재 권한이 없어 위임을 등록할 수 없습니다.':
     'You cannot delegate because you have no approval authority.',
+  '이 연결에는 화면이 없어 위임을 등록할 수 없습니다. 사용자에게 SRM 화면의 결재 위임에서 직접 등록하라고 안내하세요.':
+    'This connection has no views, so the delegation cannot be registered here. Tell the user to register it under approval delegation on the SRM screen.',
   '대결자 찾기': 'Find delegate',
   '결재 위임을 받을 수 있는 사내 사용자를 이름·이메일·부서로 찾습니다. 화면에서 사용합니다.':
     'Finds internal users who can receive delegated approvals, by name, email or department. Used by the screen.',
