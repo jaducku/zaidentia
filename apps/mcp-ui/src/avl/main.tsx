@@ -376,8 +376,9 @@ function AvlView() {
               >
                 <TableCell>
                   <strong>{e.supplier.name}</strong>
-                  <div className="muted text-xs whitespace-nowrap">
-                    <span className="mono">{e.supplier.code}</span> · {t`협력사 ${e.supplier.statusLabel}`}
+                  <div className="muted text-xs">
+                    <span className="mono whitespace-nowrap">{e.supplier.code}</span> ·{' '}
+                    {t`협력사 ${e.supplier.statusLabel}`}
                   </div>
                 </TableCell>
                 {showTarget && (
@@ -406,7 +407,7 @@ function AvlView() {
                 <TableCell className="num">{e.sharePct != null ? `${e.sharePct}%` : '-'}</TableCell>
                 <TableCell className="num">{e.leadTimeDays != null ? t`${e.leadTimeDays}일` : '-'}</TableCell>
                 <TableCell className="num">{e.moq != null ? fmtQty(e.moq) : '-'}</TableCell>
-                <TableCell className="mono">{e.supplierPartNo ?? '-'}</TableCell>
+                <TableCell className="mono whitespace-normal">{e.supplierPartNo ?? '-'}</TableCell>
                 <TableCell className="muted">{validity(e) ?? '-'}</TableCell>
                 {data.canEdit && !all && (
                   <TableCell>

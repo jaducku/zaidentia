@@ -38,16 +38,9 @@
     /* Width of the label column in key/value rows (fields and table cards). */
     --label-w: 92px;
   }
-  html,
-  body {
-    font-size: 14px;
-  }
   .app {
     padding: 14px 12px 16px;
     gap: 12px;
-  }
-  .title {
-    font-size: 17px;
   }
 
   /* Header: the title keeps its line; a group of actions that does not fit drops below it. */
@@ -86,11 +79,8 @@
    * top and one "heading  value" line per remaining cell. Other tables keep their columns and
    * scroll sideways inside .table-wrap instead of squeezing text into one-character columns.
    */
-  .table-wrap > table:not([data-cards]) :is(th, td) {
-    overflow-wrap: break-word;
-  }
-  table:not([data-cards]) td.mono {
-    white-space: nowrap;
+  table[data-cards] {
+    font-size: 14px;
   }
   /* Comparison matrix and score sheet: the row's name stays put while the columns scroll. */
   :is(.matrix, .sheet) :is(th, td) {

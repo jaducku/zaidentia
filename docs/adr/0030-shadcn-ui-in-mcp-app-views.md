@@ -34,6 +34,10 @@ controls were drawn from scratch:
   frame has no room above either), and while one is open the view pads the end of the page by as much as it
   sticks out (`lib/popover-room.ts`), so the host grows the frame to fit it. The E2E host now sizes its frame
   from the view's `size-changed` notifications like real hosts do, so a clipped popover shows up in tests.
+- **Type scale.** The root font size stays at the browser's 16px, because Tailwind's sizes are rem-based: the
+  views used to set 13px on `html`, which shrank `text-sm` to 11.4px, `text-xs` to 9.75px and every control
+  with them. Body text is 14px, table cells 13px, secondary text and table headings 12px. Table text breaks
+  only between words, and codes and dates stay on one line.
 - **Cascade layers**: `theme, base, legacy, components, utilities, responsive`. The pre-shadcn stylesheet lives
   in `legacy.css` in the `legacy` layer, below the components' utilities, and keeps only layout rules (page,
   header, detail fields, charts and other view-specific drawings). The phone layout (ADR-0029) is its own
