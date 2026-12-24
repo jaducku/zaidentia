@@ -2,9 +2,20 @@ import { PERMISSIONS } from '@zaidentia/shared';
 import { LOCALE_NAMES, LOCALES, t, tr } from '@zaidentia/shared/i18n';
 import { z } from 'zod';
 import { runWithLocale } from '../../platform/i18n.js';
+import { isStandard, type McpProfile } from '../profile.js';
 import { defineTool } from '../types.js';
 
 const languages = () => LOCALES.map((code) => ({ code, name: LOCALE_NAMES[code] }));
+
+/** How this connection was narrowed (ADR-0032), so a person can check the URL they configured. */
+function connectionText(profile: McpProfile): string {
+  return [
+    profile.compact ? t`소형 컨텍스트(compact)` : t`표준(standard)`,
+    ...(profile.toolsets ? [t`도구 묶음 ${[...profile.toolsets].join(', ')}`] : []),
+    ...(profile.readOnly ? [t`조회 전용`] : []),
+    ...(profile.ui ? [] : [t`화면 없음`]),
+  ].join(' · ');
+}
 
 export const systemTools = [
   defineTool({
@@ -15,11 +26,15 @@ export const systemTools = [
     permission: 'masterdata:read',
     input: z.object({}),
     annotations: { readOnlyHint: true, openWorldHint: false },
-    handler: async (_args, { principal }) => {
+    handler: async (_args, { principal, profile }) => {
       const permissions = [...principal.permissions].map((p) => ({ code: p, label: tr(PERMISSIONS[p]) }));
       const roles = principal.roles.join(', ') || t`없음`;
+      const narrowed = profile && !isStandard(profile) ? profile : null;
       return {
-        text: t`${principal.name}(${principal.email}) · 역할: ${roles} · 언어: ${LOCALE_NAMES[principal.locale]}`,
+        text: [
+          t`${principal.name}(${principal.email}) · 역할: ${roles} · 언어: ${LOCALE_NAMES[principal.locale]}`,
+          ...(narrowed ? [t`이 연결: ${connectionText(narrowed)}`] : []),
+        ].join('\n'),
         data: {
           name: principal.name,
           email: principal.email,
@@ -27,6 +42,16 @@ export const systemTools = [
           locale: principal.locale,
           languages: languages(),
           permissions,
+          ...(narrowed
+            ? {
+                connection: {
+                  profile: narrowed.compact ? 'compact' : 'standard',
+                  toolsets: narrowed.toolsets ? [...narrowed.toolsets] : null,
+                  readOnly: narrowed.readOnly,
+                  ui: narrowed.ui,
+                },
+              }
+            : {}),
         },
       };
     },

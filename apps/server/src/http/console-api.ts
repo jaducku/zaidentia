@@ -27,6 +27,7 @@ import type { PortalAuthService } from '../auth/portal-auth.js';
 import type { SessionStore } from '../auth/sessions.js';
 import type { IdpAdmin } from '../idp/idp-admin.js';
 import { TOOL_CATALOG, toolGroup } from '../mcp/catalog.js';
+import { TOOLSET_NAMES } from '../mcp/profile.js';
 import { toolParams } from '../mcp/tool-params.js';
 import { FORM_TOOLS } from '../mcp/tools/forms.js';
 import { McpTrafficMetrics, TRAFFIC_RANGES, type TrafficRange } from '../mcp/traffic-metrics.js';
@@ -674,6 +675,8 @@ export async function registerConsoleApi(
         audience: ctx.config.mcpTokenAudience,
         requiredScope: ctx.config.MCP_REQUIRED_SCOPE ?? null,
         idpAdmin: deps.idpAdmin.provider,
+        // What `?toolsets=` accepts in the MCP URL (ADR-0032).
+        toolsets: TOOLSET_NAMES,
         portal: {
           url: `${ctx.config.portalUrl}/portal/`,
           mfaRequired: ctx.config.PORTAL_MFA_REQUIRED,

@@ -56,7 +56,15 @@ function detailText(prefix: string, d: RfxDetail) {
   if (d.status === 'draft') next.push(t`발송은 사용자가 화면에서 [발송]을 눌러야 합니다.`);
   if (d.sealedNow && d.status !== 'draft') next.push(t`밀봉 견적: 개찰 전에는 가격을 볼 수 없습니다.`);
   if (d.canOpen) next.push(t`지금 개찰할 수 있습니다 (화면의 [개찰], rfx:open 권한).`);
-  if (d.unansweredQuestions) next.push(t`답변하지 않은 협력사 질문 ${d.unansweredQuestions}건이 있습니다.`);
+  if (d.unansweredQuestions) {
+    next.push(t`답변하지 않은 협력사 질문 ${d.unansweredQuestions}건이 있습니다.`);
+    // rfx_answer takes the question's id, and this text is the only place a model can read it.
+    const open = d.messages.filter((m) => m.authorType === 'supplier' && !m.answered);
+    for (const q of open.slice(0, 5)) {
+      const body = q.body.length > 120 ? `${q.body.slice(0, 120)}…` : q.body;
+      next.push(`  ${q.supplier?.name ?? ''}: ${body.replace(/\s+/g, ' ')} · questionId=${q.id}`);
+    }
+  }
   if (d.costBreakdown !== 'none') next.push(t`원가 내역: ${d.costBreakdownLabel}`);
   if (d.approval) next.push(t`낙찰 결재 ${d.approval.code}: ${d.approval.statusLabel}`);
   return [head, ...lines, sup, ...next].join('\n');

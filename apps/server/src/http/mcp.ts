@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import {
   bearerAuthChallengeResponse,
@@ -9,9 +10,11 @@ import {
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { McpAuthInfo } from '../auth/access-token.js';
 import { isPatToken } from '../auth/pat.js';
+import { type McpProfile, parseProfile } from '../mcp/profile.js';
 import type { createMcpServerFactory } from '../mcp/server.js';
 import { captureResponse, describeRequest, McpTrafficRecorder, outcomeOf } from '../mcp/traffic.js';
 import type { AppContext } from '../platform/context.js';
+import { runWithLocale } from '../platform/i18n.js';
 
 async function sendWebResponse(reply: FastifyReply, res: Response) {
   reply.code(res.status);
@@ -46,8 +49,16 @@ export async function registerMcpEndpoint(
   app.get('/.well-known/oauth-protected-resource/mcp', async () => metadata);
   app.get('/.well-known/oauth-protected-resource', async () => metadata);
 
+  // The profile comes from the URL each request carries (ADR-0032), since the endpoint is
+  // stateless. The route reads it once and the factory gets that reading: read a second time
+  // from the URL the SDK rebuilds, it could come out differently, and wider.
+  const requestProfile = new AsyncLocalStorage<McpProfile>();
   const handler = createMcpHandler(
-    (reqCtx) => opts.factory.build(reqCtx.authInfo as McpAuthInfo | undefined),
+    (reqCtx) => {
+      const profile = requestProfile.getStore();
+      if (!profile) throw new Error('MCP request without a connection profile');
+      return opts.factory.build(reqCtx.authInfo as McpAuthInfo | undefined, profile);
+    },
     {
       legacy: 'stateless',
       onerror: (err) => ctx.logger.warn({ err: err.message }, 'mcp handler error'),
@@ -115,6 +126,36 @@ export async function registerMcpEndpoint(
         });
         return sendWebResponse(reply, res);
       }
+      const query = new URL(request.url, resourceUrl).searchParams;
+      let profile: McpProfile;
+      try {
+        profile = parseProfile(query);
+      } catch {
+        // A mistyped option: say so, in the account's language, instead of listing something else.
+        const locale = await opts.factory.localeOf(auth);
+        const message = runWithLocale(locale, () => {
+          try {
+            parseProfile(query);
+            return '';
+          } catch (err) {
+            return (err as Error).message;
+          }
+        });
+        const body = { jsonrpc: '2.0', error: { code: -32602, message }, id: null };
+        traffic.record({
+          ...base,
+          userId: auth.extra?.userId ?? null,
+          clientId: auth.clientId || null,
+          status: 'http_error',
+          authMethod: auth.extra?.authMethod ?? 'oauth',
+          httpStatus: 400,
+          errorCode: 'invalid_profile',
+          errorMessage: message.slice(0, 300),
+          durationMs: Math.round(performance.now() - started),
+          responseBytes: bytesOf(body),
+        });
+        return reply.code(400).send(body);
+      }
       reply.hijack();
       const raw = request.raw as typeof request.raw & { auth?: McpAuthInfo };
       raw.auth = auth;
@@ -143,7 +184,7 @@ export async function registerMcpEndpoint(
       };
       reply.raw.once('finish', done);
       reply.raw.once('close', done);
-      await nodeHandler(raw, reply.raw, request.body);
+      await requestProfile.run(profile, () => nodeHandler(raw, reply.raw, request.body));
     },
   });
 

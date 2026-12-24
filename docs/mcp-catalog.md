@@ -4,6 +4,8 @@ Tools are registered per user: a tool appears only if the user's roles grant its
 
 App-only tools are hidden from the model. The views call them when a person presses the button or opens the link. ADR-0031 records which tools were merged, and into what.
 
+A connection can narrow this list further through its URL: fewer work areas, read-only, or a compact form for small context windows. See [Connection profiles](#connection-profiles).
+
 | Tool                             | Title                      | Permission                                                        | Kind                                                 | View          |
 | -------------------------------- | -------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------- | ------------- |
 | `srm_whoami`                     | 내 정보 및 권한            | masterdata:read                                                   | read                                                 | —             |
@@ -17,7 +19,7 @@ App-only tools are hidden from the model. The views call them when a person pres
 | `item_search`                    | 품목 검색                  | masterdata:read                                                   | read                                                 | items         |
 | `item_get`                       | 품목 보기                  | masterdata:read                                                   | read                                                 | items         |
 | `item_create`                    | 품목 등록                  | masterdata:write                                                  | write (stops on duplicates)                          | items         |
-| `masterdata_reference`           | 기준정보 코드 조회         | masterdata:read                                                   | read                                                 | —             |
+| `masterdata_reference`           | 기준정보 코드 조회         | masterdata:read                                                   | read (`query` filters the categories)                | —             |
 | `bom_list`                       | BOM 목록                   | bom:read                                                          | read                                                 | bom           |
 | `bom_get`                        | BOM 조회                   | bom:read                                                          | read                                                 | bom           |
 | `bom_explode`                    | BOM 정전개                 | bom:read                                                          | read (`sourcing`: AVL coverage, + supplier:read)     | bom           |
@@ -312,10 +314,60 @@ App-only tools are hidden from the model. The views call them when a person pres
 - `agenda_get` is computed on read from the documents the caller may see: what waits on them (overdue, today, within 3 days, later) and, within the horizon, what they wait on from suppliers, buyers or approvers. Suppliers see the same list on the portal home.
 - The console 메일 발송함 lists outbound mail for `admin:system` and re-queues failed or unsent mail after SMTP is fixed. See ADR-0018.
 
+## Connection profiles
+
+The endpoint URL decides what one connection lists and returns (ADR-0032). Permissions and administrator switches apply first; a profile only narrows. Option names are read without regard to capitals, `-` and `_`, and `toolset` is accepted for `toolsets`. An option or a value the server does not know, and an option given twice with different values, is refused with HTTP 400 instead of being ignored.
+
+| Parameter  | Values                          | Effect                                                                                                                                                                                            |
+| ---------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `profile`  | `standard` (default), `compact` | `compact` is for small context windows: listed schemas without lengths and upper limits, short instructions with a map from business words to tool names, and result text within a budget (below) |
+| `toolsets` | names below, or `all` (default) | Only these work areas plus `core` are offered to the model. The other tools stay callable by views (app-only), or are not listed at all with `ui=off`                                             |
+| `readonly` | `1`, `0` (default)              | No tool that changes data is listed, for the model or for views. `form_open` goes too                                                                                                             |
+| `ui`       | `on` (default), `off`           | `off` is for hosts without MCP Apps: no views, no app-only tools, no `_meta.ui`, no `form_open`, and instructions that say there is no screen; with `compact`, results are text only              |
+
+Example: `https://<mcp-host>/mcp?profile=compact&toolsets=orders,suppliers,items`
+
+Result text on a compact connection:
+
+- **A paged list** (a read tool that takes `page` and `pageSize`) is sent as a page that fits in about 800 tokens. When the page that was asked for is longer, the server reads a smaller one that starts at the same row. Every page that has rows after it ends with the `page` and `pageSize` to go on with, so no row is skipped or repeated, and a page without that line is the last. The view still gets the page that was asked for.
+- **Any other result** is sent whole up to about 1,500 tokens. Beyond that the middle is left out: the text keeps its start and its end (the closing lines often carry the IDs and the buttons of the view), and a line in between says how many lines are missing.
+- **An error** carries its code (`VALIDATION`, `NOT_FOUND`, ...) in the text. Arguments a schema refuses are answered by the server in the account's language, like any other tool error.
+
+The instructions follow the connection too: a rule that names a tool is said only where that tool is offered, and a read-only or text-only connection is told what it cannot do.
+
+A toolset is the tools of one view (the View column above); `core` holds the tools without a view. Cost of each on a compact connection, in tokens of the Gemma tokenizer for an account with every permission, Korean:
+
+| Toolset         | Tool name prefixes                  | Tools | Tokens | Read-only tools | Tokens |
+| --------------- | ----------------------------------- | ----: | -----: | --------------: | -----: |
+| `core`          | `srm_`, `masterdata_`               |     3 |    289 |               2 |    167 |
+| `suppliers`     | `supplier_`                         |     4 |    827 |               2 |    248 |
+| `items`         | `item_`                             |     4 |    708 |               2 |    242 |
+| `bom`           | `bom_`                              |     8 |  1,994 |               5 |    901 |
+| `avl`           | `avl_`                              |     2 |    588 |               1 |    246 |
+| `onboarding`    | `onboarding_`, `supplier_documents` |     5 |  1,040 |               4 |    668 |
+| `imports`       | `import_`                           |     3 |    628 |               2 |    367 |
+| `rfx`           | `rfx_`                              |     7 |  1,957 |               3 |    495 |
+| `approvals`     | `approval_`                         |     3 |    451 |               3 |    451 |
+| `prices`        | `price_`, `should_cost_`            |     4 |  1,161 |               2 |    399 |
+| `auctions`      | `auction_`                          |     4 |  1,512 |               2 |    192 |
+| `contracts`     | `contract_`                         |    11 |  3,051 |               5 |    788 |
+| `performance`   | `evaluation_`, `car_`               |    14 |  3,209 |               7 |    811 |
+| `orders`        | `po_`, `asn_`                       |     7 |  1,927 |               4 |    653 |
+| `quality`       | `inspection_`, `ncr_`, `ppap_`      |    13 |  3,033 |               8 |  1,378 |
+| `risk`          | `risk_`, `esg_`                     |    17 |  3,683 |              11 |  1,573 |
+| `analytics`     | `analytics_`, `fx_rate_`            |     7 |  1,648 |               6 |  1,469 |
+| `notifications` | `agenda_`, `notification_`          |     3 |    621 |               2 |    414 |
+| `forms`         | `form_open`                         |     1 |    344 |               — |      — |
+| All             |                                     |   120 | 28,636 |              71 | 11,428 |
+
+Without any parameter the 120 tools cost 33,030 tokens (58,775 before ADR-0032). [Small context windows](small-context-hosts.md) has the settings for Goose with a local model.
+
 ## Conventions
 
 - Names are `<domain>_<verb>`. The prefix groups tools in the console.
 - Input schemas are Zod (`packages/shared/src/schemas`). Descriptions are in Korean for the end users' prompts.
-- Results return a short text summary for the model plus `structuredContent` for the view.
+- The listed JSON Schema is the Zod schema without what a model does not need (`$schema`, a `pattern` beside a `format`, largest-safe-integer limits). Calls are validated by Zod, so the listing never changes what a call accepts.
+- Results return a short text summary for the model plus `structuredContent` for the view. Some hosts pass only the text to the model, so the text carries what the next call needs, above all IDs.
+- A new tool has to fit the token budgets in `apps/server/test/mcp-profile.test.ts`, or raise them on purpose.
 - Errors come back as tool results with `isError: true` and a stable code (`NOT_FOUND`, `CONFLICT`, `VALIDATION`, `FORBIDDEN`, `INVALID_STATE`). Internal errors are never leaked.
 - Read-only tools set `readOnlyHint`, so hosts can skip confirmation prompts.

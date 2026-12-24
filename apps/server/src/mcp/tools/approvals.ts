@@ -140,15 +140,18 @@ export const approvalTools = [
     input: delegationListInput,
     annotations: READ,
     ui: { view: 'approvals' },
-    handler: async ({ draft }, { services, actor }) => {
+    handler: async ({ draft }, { services, actor, profile }) => {
       const mine = await services.delegations.mine(actor);
       const matches = draft?.delegate ? await services.delegations.candidates(draft.delegate, actor, 5) : [];
-      const hint =
-        draft && mine.canDelegate
-          ? t`화면에 위임 등록 양식을 채워 두었습니다${draft.delegate ? t` (대결자 후보 ${matches.length}명)` : ''}. 사용자가 확인하고 [위임 등록]을 누르면 적용됩니다.`
-          : draft
-            ? t`결재 권한이 없어 위임을 등록할 수 없습니다.`
-            : '';
+      // The form is in the view; a connection without views (ADR-0032) has nowhere to put it.
+      const noScreen = profile?.ui === false;
+      const hint = !draft
+        ? ''
+        : !mine.canDelegate
+          ? t`결재 권한이 없어 위임을 등록할 수 없습니다.`
+          : noScreen
+            ? t`이 연결에는 화면이 없어 위임을 등록할 수 없습니다. 사용자에게 SRM 화면의 결재 위임에서 직접 등록하라고 안내하세요.`
+            : t`화면에 위임 등록 양식을 채워 두었습니다${draft.delegate ? t` (대결자 후보 ${matches.length}명)` : ''}. 사용자가 확인하고 [위임 등록]을 누르면 적용됩니다.`;
       return {
         text: delegationText(hint, mine),
         data: { kind: 'delegations', mine, draft: draft ? { ...draft, matches } : null },

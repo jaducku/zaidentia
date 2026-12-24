@@ -184,6 +184,8 @@ export const en: Catalog = {
   '입력 화면 열기': 'Open input form',
   '등록·수정 업무의 입력 화면(폼)을 엽니다. 사용자가 "협력사 등록 화면", "발주 입력 폼"처럼 직접 입력할 화면을 원할 때 호출하세요. 수정 화면은 먼저 조회 도구로 현재 값을 확인해 prefill로 넘기면 채워진 상태로 열립니다. 사용자가 화면에서 저장하면 해당 도구가 실행됩니다. 대상: {0}':
     'Opens the input screen (form) for a create/update task. Call it when the user wants a screen to enter data by hand, such as "supplier registration screen" or "purchase order entry form". For an update screen, first read the current values with a lookup tool and pass them as prefill so the form opens filled in. When the user saves on the screen, the target tool runs. Targets: {0}',
+  '등록·수정 업무의 입력 화면(폼)을 엽니다. 사용자가 직접 입력할 화면을 원하거나 넣을 값이 많을 때 호출하세요. tool에 대상 도구 이름을 넣습니다. 사용자가 화면에서 저장하면 그 도구가 실행됩니다.':
+    'Opens the input screen (form) for a create/update task. Call it when the user wants to enter data by hand or there are many values to fill in. Pass the target tool name as tool. When the user saves on the screen, that tool runs.',
   '입력 화면을 열 도구 이름': 'Name of the tool whose input screen to open',
   '미리 채울 값 (대상 도구의 입력 필드 이름 기준)':
     "Values to prefill (keyed by the target tool's input field names)",
@@ -387,8 +389,8 @@ export const en: Catalog = {
   '계약서에 쓰는 표준 조항을 검색합니다. 조항 코드는 템플릿과 계약 수정에 씁니다.':
     'Searches the standard clauses used in contracts. Clause codes are used in templates and contract edits.',
   '조항 {0}개:\n{1}': '{0} clauses:\n{1}',
-  '  {0} {1} [{2}{3}{4}] rev{5} · 템플릿 {6}\n    {7}':
-    '  {0} {1} [{2}{3}{4}] rev{5} · templates {6}\n    {7}',
+  '  {0} {1} [{2}{3}{4}] rev{5} · 템플릿 {6} · clauseId={7}\n    {8}':
+    '  {0} {1} [{2}{3}{4}] rev{5} · templates {6} · clauseId={7}\n    {8}',
   ', 사용 중지': ', inactive',
   '조항이 없습니다.': 'No clauses.',
   '계약 조항 등록·수정': 'Create or update contract clause',
@@ -587,8 +589,8 @@ export const en: Catalog = {
   'AVL(승인 협력사) 조회': 'Approved vendor list (AVL)',
   '승인 협력사 목록(AVL)을 조회합니다. 인자 없이 부르면 전체 AVL 목록(검색 q, 상태, 페이지)을, 품목·품목군·협력사를 주면 그 대상의 AVL을 보여줍니다. 품목으로 조회하면 품목군에 등록된 협력사도 함께 보여줍니다. usable=true인 협력사만 발주·견적 대상으로 쓸 수 있습니다.':
     "Looks up the approved vendor list (AVL). Called with no arguments it lists the whole AVL (search q, status, page); given an item, category or supplier it shows that target's AVL. Looking up by item also shows suppliers registered for the item's category. Only suppliers with usable=true may be used for POs and RFQs.",
-  '- {0} ({1}) → {2} · {3}{4} · 우선순위 {5}{6}{7} id={8}':
-    '- {0} ({1}) → {2} · {3}{4} · priority {5}{6}{7} id={8}',
+  '- {0} ({1}) → {2} · {3}{4} · 우선순위 {5}{6}{7} supplierId={8}':
+    '- {0} ({1}) → {2} · {3}{4} · priority {5}{6}{7} supplierId={8}',
   ' ✓사용가능': ' ✓usable',
   ' (품목군)': ' (category)',
   'AVL {0}건:': '{0} AVL entries:',
@@ -644,6 +646,8 @@ export const en: Catalog = {
   ' (대결자 후보 {0}명)': ' ({0} delegate candidates)',
   '결재 권한이 없어 위임을 등록할 수 없습니다.':
     'You cannot delegate because you have no approval authority.',
+  '이 연결에는 화면이 없어 위임을 등록할 수 없습니다. 사용자에게 SRM 화면의 결재 위임에서 직접 등록하라고 안내하세요.':
+    'This connection has no views, so the delegation cannot be registered here. Tell the user to register it under approval delegation on the SRM screen.',
   '대결자 찾기': 'Find delegate',
   '결재 위임을 받을 수 있는 사내 사용자를 이름·이메일·부서로 찾습니다. 화면에서 사용합니다.':
     'Finds internal users who can receive delegated approvals, by name, email or department. Used by the screen.',
@@ -714,13 +718,17 @@ export const en: Catalog = {
   '협력사 상세': 'Supplier details',
   '협력사 상세 정보(담당자, 공급 품목군, 상태)를 조회하고 상세 화면을 표시합니다.':
     "Gets a supplier's details (contacts, supplied categories, status) and shows the detail screen.",
-  '{0} ({1}) · 상태 {2} · 담당자 {3}명': '{0} ({1}) · status {2} · {3} contacts',
+  '{0} ({1}) · 상태 {2} · 담당자 {3}명 · id={4}': '{0} ({1}) · status {2} · {3} contacts · id={4}',
+  '사업자등록번호 {0} · 국가 {1} · 통화 {2}': 'Business registration no. {0} · country {1} · currency {2}',
+  '공급 품목군: {0}': 'Supplied categories: {0}',
+  '주 담당자: {0}{1}': 'Primary contact: {0}{1}',
   '협력사 등록': 'Register supplier',
-  '협력사를 등록했습니다: {0} ({1}), 상태 {2}': 'Supplier registered: {0} ({1}), status {2}',
+  '협력사를 등록했습니다: {0} ({1}), 상태 {2} · id={3}':
+    'Supplier registered: {0} ({1}), status {2} · id={3}',
   '협력사 정보 수정': 'Update supplier',
   '협력사 기본정보와 공급 가능 품목군을 수정합니다. 상태 변경은 이 도구로 할 수 없습니다.':
     "Updates a supplier's basic information and supplied categories. Status cannot be changed with this tool.",
-  '협력사 정보를 수정했습니다: {0} ({1})': 'Supplier updated: {0} ({1})',
+  '협력사 정보를 수정했습니다: {0} ({1}) · id={2}': 'Supplier updated: {0} ({1}) · id={2}',
   '협력사 상태 변경': 'Change supplier status',
   '협력사 상태를 변경합니다 (화면 전용).': "Changes a supplier's status (screen only).",
   '협력사 상태를 {0}(으)로 변경했습니다: {1}': 'Changed supplier status to {0}: {1}',
@@ -735,9 +743,13 @@ export const en: Catalog = {
     "Updates an item's name, specification, category, drawing number and manufacturer information. Item type and unit cannot be changed because they affect BOMs and prices. Passing null clears a value.",
   '품목을 수정했습니다: {0} {1}': 'Item updated: {0} {1}',
   '기준정보 코드 조회': 'Master data codes',
-  '품목군(카테고리) 목록과 단위(UoM) 목록을 조회합니다. 품목/협력사 등록 시 ID와 코드를 찾을 때 사용하세요.':
-    'Lists item categories and units of measure (UoM). Use it to find IDs and codes when registering items or suppliers.',
-  '품목군 {0}개, 단위 {1}개': '{0} categories, {1} units',
+  '품목군(카테고리) 목록과 단위(UoM) 목록을 조회합니다. 품목/협력사 등록 시 ID와 코드를 찾을 때 사용하세요. query를 주면 코드나 이름에 그 말이 들어간 품목군만 보여줍니다.':
+    'Lists item categories and units of measure (UoM). Use it to find IDs and codes when registering items or suppliers. With query, only the categories whose code or name contains it are listed.',
+  '품목군 코드 또는 이름의 일부': 'Part of a category code or name',
+  '단위 {0}개: {1}': '{0} units: {1}',
+  "품목군 {0}개 중 '{1}'에 맞는 {2}개 (코드 이름 id):":
+    "{2} of {0} categories matching '{1}' (code name id):",
+  '품목군 {0}개 (코드 이름 id):': '{0} categories (code name id):',
   공통: 'General',
   기준정보: 'Master data',
   'AVL(승인 협력사)': 'AVL (approved vendors)',
