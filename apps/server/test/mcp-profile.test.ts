@@ -455,7 +455,7 @@ describeDb('MCP server per connection profile (ADR-0032)', () => {
     const client = await connect(everything);
     const created = await client.callTool({
       name: 'supplier_create',
-      arguments: { name: `프로필 정밀(주) ${Date.now()}`, bizRegNo: '2208162517', allowSimilar: true },
+      arguments: { name: `프로필 정밀(주) ${Date.now()}`, bizRegNo: '3148160250', allowSimilar: true },
     });
     expect(created.isError).toBeFalsy();
     const supplier = (created.structuredContent as { supplier: { id: string; code: string } }).supplier;
@@ -463,7 +463,7 @@ describeDb('MCP server per connection profile (ADR-0032)', () => {
     const got = await client.callTool({ name: 'supplier_get', arguments: { id: supplier.id } });
     const gotText = (got.content as Array<{ text: string }>)[0]!.text;
     expect(gotText).toContain(`id=${supplier.id}`);
-    expect(gotText).toContain('220-81-62517');
+    expect(gotText).toContain('314-81-60250');
 
     const clauses = await client.callTool({ name: 'contract_clause_list', arguments: {} });
     const items = (clauses.structuredContent as { page: { items: Array<{ id: string }> } }).page.items;
