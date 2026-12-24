@@ -49,6 +49,8 @@ export const en: Catalog = {
     'MCP connector settings for the Messages API request body.',
   'MCP Streamable HTTP 규격의 클라이언트·스크립트에서 사용합니다.':
     'For clients and scripts that use MCP Streamable HTTP.',
+  '로컬 LLM처럼 컨텍스트 창이 작은 모델을 쓸 때의 Goose 설정입니다. {0}는 모델 서버에 설정한 컨텍스트 길이와 같게 맞추세요. 창이 큰 모델이면 위의 두 줄과 {1}는 빼도 됩니다.':
+    'Goose settings for a model with a small context window, such as a local LLM. Set {0} to the context length configured in the model server. With a large window, the first two lines and {1} can be left out.',
   닫기: 'Close',
   '메뉴 닫기': 'Close menu',
   콘솔: 'Console',
@@ -80,6 +82,19 @@ export const en: Catalog = {
     'How users connect. Sign-in goes through your company IdP (SSO).',
   'MCP 서버 주소': 'MCP server URL',
   'Claude·ChatGPT 커넥터에 등록할 주소입니다.': 'The URL to register as a Claude or ChatGPT connector.',
+  '주소 옵션': 'URL options',
+  'MCP 서버 주소 뒤에 옵션을 붙이면 그 연결이 받는 도구 목록과 결과가 줄어듭니다. 로컬 LLM처럼 컨텍스트 창이 작은 모델을 쓰는 호스트(Goose 등)에서 씁니다. 사용자의 권한은 넓어지지 않습니다.':
+    "Options after the MCP server URL shrink the tool list and the results of that connection. Use them for hosts whose model has a small context window, such as Goose with a local LLM. They never widen the user's permissions.",
+  '컨텍스트 창이 작은 모델용입니다. 도구의 입력 형식과 안내문을 줄이고, 긴 결과 글은 앞부분만 보냅니다.':
+    'For models with a small context window. Shortens the tool input schemas and the instructions, and sends only the start of a long result text.',
+  '고른 업무 영역의 도구만 모델에 제공합니다. 쓸 수 있는 값: {0}':
+    'Offers the model only the tools of the chosen work areas. Available: {0}',
+  '조회 도구만 제공합니다. 이 연결로는 데이터를 바꿀 수 없습니다.':
+    'Offers read tools only. This connection cannot change data.',
+  '화면(MCP App)을 표시하지 못하는 호스트용입니다. 화면과 화면 전용 도구를 목록에서 뺍니다.':
+    'For hosts that cannot show views (MCP Apps). Leaves out the views and the tools only views call.',
+  '주소를 바꾼 뒤에는 호스트에서 연결을 새로 고쳐야 도구 목록이 바뀝니다. 알 수 없는 값을 쓰면 서버가 오류(HTTP 400)로 알려줍니다.':
+    'After changing the URL, refresh the connection in the host for the tool list to change. The server answers an unknown value with an error (HTTP 400).',
   '조직 관리자: 설정 → 커넥터 → 사용자 지정 커넥터 추가에 위 주소를 등록합니다.':
     'Organization admin: add the URL above under Settings → Connectors → Add custom connector.',
   '사용자: 커넥터 목록에서 연결을 누르면 SSO 로그인 창이 열립니다.':

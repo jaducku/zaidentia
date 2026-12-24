@@ -70,10 +70,10 @@ describeDb('MCP traffic recording and metrics', () => {
   const clientId = `traffic-${Date.now()}`;
   const ACCEPT = 'application/json, text/event-stream';
 
-  const post = (body: unknown, token: string | null = 'good', ua = 'Claude-User') =>
+  const post = (body: unknown, token: string | null = 'good', ua = 'Claude-User', url = '/mcp') =>
     app.inject({
       method: 'POST',
-      url: '/mcp',
+      url,
       headers: {
         'content-type': 'application/json',
         accept: ACCEPT,
@@ -228,5 +228,56 @@ describeDb('MCP traffic recording and metrics', () => {
       durationMs: 3,
     });
     expect(await purgeMcpRequests(db, 30)).toBeGreaterThanOrEqual(1);
+  });
+
+  it('narrows a connection by its URL and refuses a profile it does not know (ADR-0032)', async () => {
+    const listTools = async (query: string) => {
+      const res = await post(
+        { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+        'good',
+        'goose/1.0',
+        `/mcp${query}`,
+      );
+      expect(res.statusCode).toBe(200);
+      const data = res.body.split('\n').find((line) => line.startsWith('data:'));
+      const reply = JSON.parse(data ? data.slice(5) : res.body) as {
+        result: { tools: Array<{ name: string; _meta?: { ui?: unknown } }> };
+      };
+      return reply.result.tools;
+    };
+    const all = await listTools('');
+    const narrowed = await listTools('?profile=compact&toolsets=notifications&ui=off');
+    expect(all.length).toBeGreaterThan(narrowed.length);
+    expect(narrowed.map((tool) => tool.name)).toEqual(
+      expect.arrayContaining(['srm_whoami', 'agenda_get', 'notification_list']),
+    );
+    expect(narrowed.map((tool) => tool.name)).not.toContain('supplier_search');
+    expect(narrowed.every((tool) => !tool._meta?.ui)).toBe(true);
+
+    // Discovery comes first: without a token the answer is still the OAuth challenge.
+    const anonymous = await post(
+      { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+      null,
+      'goose/1.0',
+      '/mcp?profile=tiny',
+    );
+    expect(anonymous.statusCode).toBe(401);
+    const refused = await post(
+      { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+      'good',
+      'goose/1.0',
+      '/mcp?profile=tiny&toolsets=orders',
+    );
+    expect(refused.statusCode).toBe(400);
+    expect(refused.json()).toMatchObject({ jsonrpc: '2.0', error: { code: -32602 } });
+    expect(refused.json().error.message).toContain('tiny');
+    await recorder.flush();
+    const rows = await db.select().from(mcpRequests).where(eq(mcpRequests.errorCode, 'invalid_profile'));
+    expect(rows.at(-1)).toMatchObject({
+      status: 'http_error',
+      httpStatus: 400,
+      method: 'tools/list',
+      userId,
+    });
   });
 });

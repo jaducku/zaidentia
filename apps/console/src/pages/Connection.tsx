@@ -4,7 +4,7 @@ import { Check, Copy } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../api';
 import { Mono, Notice, PageHeader } from '../components/app';
-import { PatUsage } from '../components/pat';
+import { CodeBlock, PatUsage } from '../components/pat';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../components/ui/card';
 import { Separator } from '../components/ui/misc';
@@ -15,6 +15,7 @@ interface Connection {
   audience: string;
   requiredScope: string | null;
   idpAdmin: string;
+  toolsets: string[];
 }
 
 function Steps({ items }: { items: string[] }) {
@@ -111,6 +112,42 @@ export function ConnectionPage() {
             </CardContent>
             <CardFooter>
               <p className="text-muted-foreground text-xs">{t`SRM에 등록된 사용자만 접속할 수 있습니다. IdP 계정은 이메일(검증됨)로 SRM 사용자와 연결되며, 권한은 SRM 역할로 관리됩니다.`}</p>
+            </CardFooter>
+          </Card>
+          <Card className="xl:col-span-2">
+            <CardHeader>
+              <CardTitle>{t`주소 옵션`}</CardTitle>
+              <CardDescription>{t`MCP 서버 주소 뒤에 옵션을 붙이면 그 연결이 받는 도구 목록과 결과가 줄어듭니다. 로컬 LLM처럼 컨텍스트 창이 작은 모델을 쓰는 호스트(Goose 등)에서 씁니다. 사용자의 권한은 넓어지지 않습니다.`}</CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-4">
+              <CodeBlock code={`${data.mcpUrl}?profile=compact&toolsets=orders,suppliers,items`} />
+              <dl className="grid gap-4 text-sm md:grid-cols-2">
+                {[
+                  [
+                    'profile=compact',
+                    t`컨텍스트 창이 작은 모델용입니다. 도구의 입력 형식과 안내문을 줄이고, 긴 결과 글은 앞부분만 보냅니다.`,
+                  ],
+                  [
+                    'toolsets=orders,quality',
+                    t`고른 업무 영역의 도구만 모델에 제공합니다. 쓸 수 있는 값: ${data.toolsets.join(', ')}`,
+                  ],
+                  ['readonly=1', t`조회 도구만 제공합니다. 이 연결로는 데이터를 바꿀 수 없습니다.`],
+                  [
+                    'ui=off',
+                    t`화면(MCP App)을 표시하지 못하는 호스트용입니다. 화면과 화면 전용 도구를 목록에서 뺍니다.`,
+                  ],
+                ].map(([k, v]) => (
+                  <div key={k} className="grid content-start gap-1">
+                    <dt>
+                      <Mono>{k}</Mono>
+                    </dt>
+                    <dd className="text-muted-foreground">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </CardContent>
+            <CardFooter>
+              <p className="text-muted-foreground text-xs">{t`주소를 바꾼 뒤에는 호스트에서 연결을 새로 고쳐야 도구 목록이 바뀝니다. 알 수 없는 값을 쓰면 서버가 오류(HTTP 400)로 알려줍니다.`}</p>
             </CardFooter>
           </Card>
           <Card className="xl:col-span-2">
