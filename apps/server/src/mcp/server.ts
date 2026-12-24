@@ -5,7 +5,7 @@ import {
 } from '@modelcontextprotocol/ext-apps/server';
 import { type CallToolResult, McpServer } from '@modelcontextprotocol/server';
 import { type Db, mcpToolCalls, mcpToolPolicies } from '@zaidentia/db';
-import { type Locale, msg, t, tr, translateJsonSchema } from '@zaidentia/shared/i18n';
+import { type Locale, msg, t, tr, translate, translateJsonSchema } from '@zaidentia/shared/i18n';
 import { eq } from 'drizzle-orm';
 import { ZodError } from 'zod';
 import type { McpAuthInfo } from '../auth/access-token.js';
@@ -15,7 +15,10 @@ import type { Actor } from '../modules/actor.js';
 import { DomainError } from '../platform/errors.js';
 import { defaultLocale, runWithLocale, toolTitle } from '../platform/i18n.js';
 import type { Services } from '../services.js';
-import { TOOL_CATALOG } from './catalog.js';
+import { COMPACT_TEXT_TOKENS, fitText } from './budget.js';
+import { TOOL_CATALOG, TOOL_GROUPS } from './catalog.js';
+import { exposureOf, type McpProfile, STANDARD_PROFILE } from './profile.js';
+import { type SchemaDetail, slimJsonSchema } from './schema-diet.js';
 import type { ToolContext, ToolDefinition, ToolOutput } from './types.js';
 import { VIEW_NAMES, viewUri } from './views.js';
 
@@ -32,6 +35,63 @@ export const SERVER_INSTRUCTIONS = msg(`Zaidentia SRM (제조업 협력사 관�
 - 사용자에게 권한이 없는 도구는 노출되지 않습니다. 필요한 업무가 안 보이면 srm_whoami로 권한을 확인하세요.
 - 응답·화면 언어는 사용자 계정 설정을 따릅니다. 사용자가 언어 변경을 원하면 srm_preferences_set으로 바꾸세요.`);
 
+/**
+ * Instructions for a compact connection (ADR-0032): the rules that hold for every tool, in a
+ * third of the tokens. What is particular to one area (BOM revisions, AVL, imports) is in the
+ * descriptions of its tools, which a host with deferred tool loading reads only when needed.
+ */
+const COMPACT_INTRO = msg('Zaidentia SRM(제조업 협력사 관리) 서버입니다.');
+const COMPACT_RULES = {
+  data: msg(
+    '- 업무 데이터는 반드시 도구로 조회하고 추측하지 마세요. ID는 조회 결과에 나온 값을 그대로 쓰고 지어내지 마세요.',
+  ),
+  listOnScreen: msg(
+    '- 여러 건을 보여 달라는 요청에는 목록 도구(*_list, *_search)를 한 번만 호출하세요. 결과 글은 앞부분만 오고 전체 목록은 화면에 표시됩니다. 더 필요하면 조건을 좁혀 다시 조회하세요.',
+  ),
+  listTextOnly: msg(
+    '- 여러 건을 보여 달라는 요청에는 목록 도구(*_list, *_search)를 한 번만 호출하세요. 결과 글은 앞부분만 옵니다. 더 필요하면 조건을 좁히거나 다음 페이지를 조회하세요.',
+  ),
+  decideOnScreen: msg(
+    '- 승인·낙찰·개찰·발송처럼 되돌리기 어려운 결정은 사용자가 화면에서 직접 합니다. 대신 처리할 수 없다고 안내하세요.',
+  ),
+  decideElsewhere: msg(
+    '- 승인·낙찰·개찰·발송처럼 되돌리기 어려운 결정은 이 연결에서 할 수 없습니다. 사용자에게 SRM 화면에서 직접 하라고 안내하세요.',
+  ),
+  form: msg('- 등록·수정에 넣을 값이 많으면 form_open으로 입력 화면을 열어 사용자가 직접 입력하게 하세요.'),
+  readOnly: msg('- 이 연결은 조회 전용입니다. 등록·수정 요청은 할 수 없다고 안내하세요.'),
+  names: msg('- 업무별 도구 이름: {0}'),
+} as const;
+
+/** "협력사 supplier_*, 발주 po_*": maps the words people use to the tool names a host lists. */
+function toolGlossary(names: readonly string[]): string {
+  const byLabel = new Map<string, string[]>();
+  for (const name of names) {
+    const prefix = name.split('_')[0] ?? '';
+    const label = TOOL_GROUPS[prefix];
+    if (!label) continue;
+    const prefixes = byLabel.get(label) ?? [];
+    if (!prefixes.includes(prefix)) prefixes.push(prefix);
+    byLabel.set(label, prefixes);
+  }
+  return [...byLabel]
+    .map(([label, prefixes]) => `${label} ${prefixes.map((p) => `${p}_*`).join('/')}`)
+    .join(', ');
+}
+
+/** Must be called in the account's locale: the group labels are read in the current one. */
+function instructionsFor(profile: McpProfile, locale: Locale, modelTools: readonly string[]): string {
+  if (!profile.compact) return tr(SERVER_INSTRUCTIONS, locale);
+  const rules: string[] = [COMPACT_INTRO, COMPACT_RULES.data];
+  rules.push(profile.ui ? COMPACT_RULES.listOnScreen : COMPACT_RULES.listTextOnly);
+  rules.push(profile.ui ? COMPACT_RULES.decideOnScreen : COMPACT_RULES.decideElsewhere);
+  if (modelTools.includes('form_open')) rules.push(COMPACT_RULES.form);
+  if (profile.readOnly) rules.push(COMPACT_RULES.readOnly);
+  const lines = rules.map((rule) => tr(rule, locale));
+  const glossary = toolGlossary(modelTools);
+  if (glossary) lines.push(translate(COMPACT_RULES.names, [glossary], locale));
+  return lines.join('\n');
+}
+
 /** Sets `<html lang>` so a view renders in the account's language from its first paint. */
 function withLang(html: string, locale: Locale): string {
   return html.replace(/<html(\s[^>]*)?>/i, (tag) =>
@@ -44,10 +104,11 @@ function withLang(html: string, locale: Locale): string {
 const schemaCache = new Map<string, Record<string, unknown>>();
 
 /**
- * The tool's zod input schema, listed with its descriptions in `locale`. Validation stays
- * zod's own; only the JSON Schema shown to the client is translated.
+ * The tool's zod input schema, listed with its descriptions in `locale` and without what a
+ * model does not need (ADR-0032). Validation stays zod's own; only the JSON Schema shown to
+ * the client changes.
  */
-function localizedSchema(def: ToolDefinition, locale: Locale) {
+function listedSchema(def: ToolDefinition, locale: Locale, detail: SchemaDetail) {
   const std = def.input['~standard'] as unknown as {
     jsonSchema: {
       input: (o: unknown) => Record<string, unknown>;
@@ -55,10 +116,10 @@ function localizedSchema(def: ToolDefinition, locale: Locale) {
     };
   };
   const convert = (io: 'input' | 'output') => (options: unknown) => {
-    const key = `${def.name}|${io}|${locale}|${JSON.stringify(options)}`;
+    const key = `${def.name}|${io}|${locale}|${detail}|${JSON.stringify(options)}`;
     let json = schemaCache.get(key);
     if (!json) {
-      json = translateJsonSchema(std.jsonSchema[io](options), locale);
+      json = slimJsonSchema(translateJsonSchema(std.jsonSchema[io](options), locale), detail);
       schemaCache.set(key, json);
     }
     return json;
@@ -102,6 +163,31 @@ class TtlCache<T> {
   clear(): void {
     this.entries.clear();
   }
+}
+
+/**
+ * `_meta.locale` tells views which language to render in (the account's, ADR-0027). A compact
+ * connection gets the text cut to its budget; the view still gets the whole result. Without
+ * views nothing reads the structured result, so a compact connection leaves it out as well:
+ * a host that hands it to the model would spend several times the text on it.
+ */
+export function toResult(out: ToolOutput, locale: Locale, profile: McpProfile): CallToolResult {
+  const text = profile.compact ? fitText(out.text, COMPACT_TEXT_TOKENS, profile.ui) : out.text;
+  const structured = profile.compact && !profile.ui ? undefined : out.data;
+  return {
+    content: [{ type: 'text', text }],
+    ...(structured ? { structuredContent: structured } : {}),
+    _meta: { locale, ...(profile.ui && out.viewOnly ? { viewOnly: out.viewOnly } : {}) },
+  };
+}
+
+function errorResult(message: string, code: string, locale: Locale): CallToolResult {
+  return {
+    isError: true,
+    content: [{ type: 'text', text: message }],
+    structuredContent: { error: { code, message } },
+    _meta: { locale },
+  };
 }
 
 export interface McpServerDeps {
@@ -159,26 +245,9 @@ export function createMcpServerFactory(deps: McpServerDeps) {
     }
   }
 
-  /** `_meta.locale` tells views which language to render in (the account's, ADR-0027). */
-  function toResult(out: ToolOutput, locale: Locale): CallToolResult {
-    return {
-      content: [{ type: 'text', text: out.text }],
-      ...(out.data ? { structuredContent: out.data } : {}),
-      _meta: { locale, ...(out.viewOnly ? { viewOnly: out.viewOnly } : {}) },
-    };
-  }
-
-  function errorResult(message: string, code: string, locale: Locale): CallToolResult {
-    return {
-      isError: true,
-      content: [{ type: 'text', text: message }],
-      structuredContent: { error: { code, message } },
-      _meta: { locale },
-    };
-  }
-
   function wrap(def: ToolDefinition, toolCtx: ToolContext, clientId: string) {
     const locale = toolCtx.principal.locale;
+    const profile = toolCtx.profile ?? STANDARD_PROFILE;
     return (args: unknown): Promise<CallToolResult> => runWithLocale(locale, () => run(args));
     async function run(args: unknown): Promise<CallToolResult> {
       const started = performance.now();
@@ -186,7 +255,7 @@ export function createMcpServerFactory(deps: McpServerDeps) {
         const parsed = def.input.parse(args ?? {});
         const out = await def.handler(parsed, toolCtx);
         void logCall(toolCtx.principal, clientId, def.name, 'success', started);
-        return toResult(out, locale);
+        return toResult(out, locale, profile);
       } catch (err) {
         if (err instanceof DomainError) {
           void logCall(
@@ -222,65 +291,85 @@ export function createMcpServerFactory(deps: McpServerDeps) {
     }
   }
 
-  /** Builds an McpServer exposing only the tools this user may use, in the user's language. */
-  async function build(authInfo: McpAuthInfo | undefined): Promise<McpServer> {
+  /**
+   * Builds an McpServer exposing only the tools this user may use, in the user's language,
+   * narrowed to what the connection's profile asks for (ADR-0032).
+   */
+  async function build(
+    authInfo: McpAuthInfo | undefined,
+    profile: McpProfile = STANDARD_PROFILE,
+  ): Promise<McpServer> {
     const userId = authInfo?.extra?.userId;
     const principal = userId ? await principalFor(userId) : null;
     const locale = principal?.locale ?? defaultLocale();
+    const internal = principal?.userType === 'internal' ? principal : null;
+    const disabled = internal ? await disabledTools() : new Set<string>();
+
+    const listed = internal
+      ? TOOL_CATALOG.filter((def) => !disabled.has(def.name) && internal.permissions.has(def.permission))
+          .map((def) => ({ def, exposure: exposureOf(def, profile) }))
+          .filter((entry) => entry.exposure !== 'none')
+      : [];
+    const modelTools = listed.filter((entry) => entry.exposure === 'model').map((entry) => entry.def.name);
+
     const server = new McpServer(
       { name: 'zaidentia-srm', title: 'Zaidentia SRM', version: deps.version },
-      { instructions: tr(SERVER_INSTRUCTIONS, locale) },
+      { instructions: runWithLocale(locale, () => instructionsFor(profile, locale, modelTools)) },
     );
 
-    for (const view of VIEW_NAMES) {
-      const uri = viewUri(view);
-      registerAppResource(
-        server,
-        `SRM ${view}`,
-        uri,
-        { description: `Zaidentia SRM ${view} view` },
-        async () => ({
-          contents: [
-            { uri, mimeType: RESOURCE_MIME_TYPE, text: withLang(deps.views.get(view) ?? '', locale) },
-          ],
-        }),
-      );
+    if (profile.ui) {
+      for (const view of VIEW_NAMES) {
+        const uri = viewUri(view);
+        registerAppResource(
+          server,
+          `SRM ${view}`,
+          uri,
+          { description: `Zaidentia SRM ${view} view` },
+          async () => ({
+            contents: [
+              { uri, mimeType: RESOURCE_MIME_TYPE, text: withLang(deps.views.get(view) ?? '', locale) },
+            ],
+          }),
+        );
+      }
     }
 
-    if (principal?.userType !== 'internal') return server;
+    if (!internal) return server;
 
     const clientId = authInfo?.clientId ?? '';
     const actor: Actor = {
-      userId: principal.userId,
-      name: principal.name,
-      permissions: principal.permissions,
+      userId: internal.userId,
+      name: internal.name,
+      permissions: internal.permissions,
       supplierId: null,
-      audit: { channel: 'mcp', actorType: 'user', actorUserId: principal.userId, clientId },
+      audit: { channel: 'mcp', actorType: 'user', actorUserId: internal.userId, clientId },
     };
-    const disabled = await disabledTools();
     const byName = new Map(TOOL_CATALOG.map((t) => [t.name, t]));
     const isAvailable = (name: string) => {
       const def = byName.get(name);
-      return !!def && !disabled.has(name) && principal.permissions.has(def.permission);
+      return !!def && !disabled.has(name) && internal.permissions.has(def.permission);
     };
     const toolCtx: ToolContext = {
-      principal,
+      principal: internal,
       actor,
       services: deps.services,
       isAvailable,
-      refreshPrincipal: () => principals.delete(principal.userId),
+      refreshPrincipal: () => principals.delete(internal.userId),
+      profile,
     };
 
-    for (const def of TOOL_CATALOG) {
-      if (disabled.has(def.name) || !principal.permissions.has(def.permission)) continue;
+    const detail: SchemaDetail = profile.compact ? 'compact' : 'standard';
+    for (const { def, exposure } of listed) {
       const config = {
         title: toolTitle(def.title, locale),
-        description: tr(def.description, locale),
-        inputSchema: localizedSchema(def, locale),
+        description: tr((profile.compact && def.compactDescription) || def.description, locale),
+        inputSchema: listedSchema(def, locale, detail),
         ...(def.annotations ? { annotations: def.annotations } : {}),
       };
       const handler = wrap(def, toolCtx, clientId);
-      if (def.ui) {
+      if (def.ui && profile.ui) {
+        // Outside the chosen toolsets a tool stays callable from views, hidden from the model.
+        const visibility = exposure === 'app' ? (['app'] as const) : def.ui.visibility;
         registerAppTool(
           server,
           def.name,
@@ -289,7 +378,7 @@ export function createMcpServerFactory(deps: McpServerDeps) {
             _meta: {
               ui: {
                 resourceUri: viewUri(def.ui.view),
-                ...(def.ui.visibility ? { visibility: def.ui.visibility } : {}),
+                ...(visibility ? { visibility: [...visibility] } : {}),
               },
             },
           },

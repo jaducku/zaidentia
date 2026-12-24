@@ -50,8 +50,15 @@ export const supplierTools = [
     ui: { view: 'suppliers' },
     handler: async ({ id }, { services, principal }) => {
       const supplier = await services.suppliers.get(id);
+      const primary = supplier.contacts.find((c) => c.isPrimary) ?? supplier.contacts[0];
+      const categories = supplier.categories.map((c) => `${c.code} ${tr(c.name)}`).join(', ');
       return {
-        text: t`${supplier.name} (${supplier.code}) · 상태 ${supplier.statusLabel} · 담당자 ${supplier.contacts.length}명`,
+        text: [
+          t`${supplier.name} (${supplier.code}) · 상태 ${supplier.statusLabel} · 담당자 ${supplier.contacts.length}명 · id=${supplier.id}`,
+          t`사업자등록번호 ${supplier.bizRegNo} · 국가 ${supplier.country} · 통화 ${supplier.currency}`,
+          ...(categories ? [t`공급 품목군: ${categories}`] : []),
+          ...(primary ? [t`주 담당자: ${primary.name}${primary.email ? ` <${primary.email}>` : ''}`] : []),
+        ].join('\n'),
         data: {
           kind: 'supplier_detail',
           supplier,
@@ -75,7 +82,7 @@ export const supplierTools = [
       await services.suppliers.assertNotDuplicate(args);
       const supplier = await services.suppliers.create(args, actor);
       return {
-        text: t`협력사를 등록했습니다: ${supplier.name} (${supplier.code}), 상태 ${supplier.statusLabel}`,
+        text: t`협력사를 등록했습니다: ${supplier.name} (${supplier.code}), 상태 ${supplier.statusLabel} · id=${supplier.id}`,
         data: {
           kind: 'supplier_detail',
           supplier,
@@ -97,7 +104,7 @@ export const supplierTools = [
     handler: async (args, { services, actor, principal }) => {
       const supplier = await services.suppliers.update(args, actor);
       return {
-        text: t`협력사 정보를 수정했습니다: ${supplier.name} (${supplier.code})`,
+        text: t`협력사 정보를 수정했습니다: ${supplier.name} (${supplier.code}) · id=${supplier.id}`,
         data: {
           kind: 'supplier_detail',
           supplier,
@@ -232,22 +239,33 @@ export const itemTools = [
     name: 'masterdata_reference',
     title: '기준정보 코드 조회',
     description:
-      '품목군(카테고리) 목록과 단위(UoM) 목록을 조회합니다. 품목/협력사 등록 시 ID와 코드를 찾을 때 사용하세요.',
+      '품목군(카테고리) 목록과 단위(UoM) 목록을 조회합니다. 품목/협력사 등록 시 ID와 코드를 찾을 때 사용하세요. query를 주면 코드나 이름에 그 말이 들어간 품목군만 보여줍니다.',
     permission: 'masterdata:read',
-    input: z.object({}),
+    input: z.object({
+      query: z.string().trim().max(100).optional().describe('품목군 코드 또는 이름의 일부'),
+    }),
     annotations: READ,
-    handler: async (_args, { services }) => {
-      const [categories, uoms] = await Promise.all([
-        services.items.listCategories(),
-        services.items.listUoms(),
-      ]);
+    handler: async ({ query }, { services }) => {
+      const [all, uoms] = await Promise.all([services.items.listCategories(), services.items.listUoms()]);
+      // Seeded names are translated; names people entered pass through unchanged.
+      const named = all.map((c) => ({ ...c, name: tr(c.name) }));
+      const needle = query?.toLowerCase();
+      const categories = needle
+        ? named.filter((c) => c.code.toLowerCase().includes(needle) || c.name.toLowerCase().includes(needle))
+        : named;
+      const units = uoms.map((u) => ({ code: u.code, name: tr(u.name) }));
       return {
-        text: t`품목군 ${categories.length}개, 단위 ${uoms.length}개`,
-        data: {
-          // Seeded names are translated; names people entered pass through unchanged.
-          categories: categories.map((c) => ({ ...c, name: tr(c.name) })),
-          uoms: uoms.map((u) => ({ code: u.code, name: tr(u.name) })),
-        },
+        // The lists themselves, not their sizes: a host may hand the model nothing but this text.
+        text: [
+          t`단위 ${units.length}개: ${units.map((u) => `${u.code}(${u.name})`).join(', ')}`,
+          needle
+            ? t`품목군 ${all.length}개 중 '${query}'에 맞는 ${categories.length}개 (코드 이름 id):`
+            : t`품목군 ${categories.length}개 (코드 이름 id):`,
+          ...categories.map(
+            (c) => `${'  '.repeat(Math.max(0, c.level - 1))}- ${c.code} ${c.name} id=${c.id}`,
+          ),
+        ].join('\n'),
+        data: { categories, uoms: units },
       };
     },
   }),
