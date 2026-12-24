@@ -38,14 +38,20 @@ const LOOSE_LIMITS = new Set([
   'multipleOf',
 ]);
 
+/**
+ * Formats a model knows by name. zod also writes names of its own (`lowercase`, `e164`, a
+ * custom string format), and there the expression is the only statement of the rule.
+ */
+const KNOWN_FORMATS = new Set(['uuid', 'date', 'date-time', 'time', 'email']);
+
 function slim(node: unknown, detail: SchemaDetail): unknown {
   if (Array.isArray(node)) return node.map((child) => slim(child, detail));
   if (!node || typeof node !== 'object') return node;
   const source = node as Json;
   const out: Json = {};
   for (const [key, value] of Object.entries(source)) {
-    // `format` says the same thing as the expression zod generates for it.
-    if (key === 'pattern' && typeof source.format === 'string') continue;
+    // For these formats the expression zod writes says what the name already tells a model.
+    if (key === 'pattern' && typeof source.format === 'string' && KNOWN_FORMATS.has(source.format)) continue;
     if (key === 'maximum' && value === Number.MAX_SAFE_INTEGER) continue;
     if (key === 'minimum' && value === -Number.MAX_SAFE_INTEGER) continue;
     if (detail === 'compact' && LOOSE_LIMITS.has(key) && typeof value === 'number') continue;

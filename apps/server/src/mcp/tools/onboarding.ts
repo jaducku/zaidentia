@@ -231,12 +231,10 @@ export const onboardingTools = [
         text: page.items.length
           ? [
               t`서류 ${page.total}건:`,
-              ...page.items
-                .slice(0, 40)
-                .map(
-                  (d) =>
-                    `- ${d.supplier.name} · ${d.docTypeLabel} · ${d.statusLabel}${d.expiresOn ? t` · 만료 ${d.expiresOn}${d.daysToExpiry !== null && d.daysToExpiry < 0 ? t` (만료됨)` : d.daysToExpiry !== null ? t` (${d.daysToExpiry}일 남음)` : ''}` : ''} documentId=${d.id}`,
-                ),
+              ...page.items.map(
+                (d) =>
+                  `- ${d.supplier.name} · ${d.docTypeLabel} · ${d.statusLabel}${d.expiresOn ? t` · 만료 ${d.expiresOn}${d.daysToExpiry !== null && d.daysToExpiry < 0 ? t` (만료됨)` : d.daysToExpiry !== null ? t` (${d.daysToExpiry}일 남음)` : ''}` : ''} documentId=${d.id}`,
+              ),
             ].join('\n')
           : t`조건에 맞는 서류가 없습니다.`,
         data: {

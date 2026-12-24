@@ -36,61 +36,99 @@ export function toolsetOf(def: Pick<ToolDefinition, 'ui'>): Toolset {
 
 export class ProfileError extends Error {}
 
-const ON = new Set(['1', 'true', 'on', 'yes']);
+const ON = new Set(['', '1', 'true', 'on', 'yes']);
 const OFF = new Set(['0', 'false', 'off', 'no']);
 
-function flag(params: URLSearchParams, name: string, fallback: boolean): boolean {
-  const raw = params.get(name);
-  if (raw === null) return fallback;
-  const value = raw.trim().toLowerCase();
-  if (ON.has(value)) return true;
-  if (OFF.has(value)) return false;
-  throw new ProfileError(t`MCP 주소의 ${name} 값 '${raw}'을(를) 알 수 없습니다. on 또는 off를 쓰세요.`);
+/** The options of the address, by the name people may type them with. */
+const OPTIONS: Record<string, 'profile' | 'toolsets' | 'readonly' | 'ui'> = {
+  profile: 'profile',
+  toolsets: 'toolsets',
+  toolset: 'toolsets',
+  readonly: 'readonly',
+  ui: 'ui',
+};
+
+/** A value from the address as it is repeated in a message: short and without control characters. */
+function shown(value: string): string {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is removed
+  const clean = value.replace(/[\u0000-\u001f\u007f]/g, '');
+  return clean.length > 40 ? `${clean.slice(0, 40)}…` : clean;
+}
+
+function flag(name: string, values: string[], fallback: boolean): boolean {
+  let result: boolean | undefined;
+  for (const raw of values) {
+    const value = raw.trim().toLowerCase();
+    const on = ON.has(value);
+    if (!on && !OFF.has(value)) {
+      throw new ProfileError(
+        t`MCP 주소의 ${name} 값 '${shown(raw)}'을(를) 알 수 없습니다. on 또는 off를 쓰세요.`,
+      );
+    }
+    if (result !== undefined && result !== on) {
+      throw new ProfileError(t`MCP 주소에 ${name}이(가) 서로 다른 값으로 두 번 있습니다.`);
+    }
+    result = on;
+  }
+  return result ?? fallback;
 }
 
 /**
- * Reads the profile from the endpoint's query string. A value the server does not know is an
- * error rather than a silent fallback: a mistyped toolset would otherwise list the wrong tools.
- * Parameters it does not know are ignored.
+ * Reads the profile from the endpoint's query string. Whatever the server does not understand
+ * is an error rather than a silent fallback, names included: `?readOnly=1` is read as meant,
+ * and `?readonyl=1` is refused instead of answered with a connection that can write.
+ * Names are compared without regard to case, `-` and `_`.
  */
 export function parseProfile(params: URLSearchParams): McpProfile {
-  const name = (params.get('profile') ?? 'standard').trim().toLowerCase();
-  if (name !== 'standard' && name !== 'compact') {
+  const given: Record<'profile' | 'toolsets' | 'readonly' | 'ui', string[]> = {
+    profile: [],
+    toolsets: [],
+    readonly: [],
+    ui: [],
+  };
+  for (const [name, value] of params) {
+    const option = OPTIONS[name.toLowerCase().replace(/[-_]/g, '')];
+    if (!option) {
+      throw new ProfileError(
+        t`MCP 주소의 '${shown(name)}'은(는) 모르는 옵션입니다. 쓸 수 있는 옵션: profile, toolsets, readonly, ui`,
+      );
+    }
+    given[option].push(value);
+  }
+
+  const names = new Set(given.profile.map((value) => value.trim().toLowerCase()));
+  const unknownProfile = [...names].find((name) => name !== 'standard' && name !== 'compact');
+  if (unknownProfile !== undefined) {
     throw new ProfileError(
-      t`MCP 주소의 profile 값 '${name}'을(를) 알 수 없습니다. standard 또는 compact를 쓰세요.`,
+      t`MCP 주소의 profile 값 '${shown(unknownProfile)}'을(를) 알 수 없습니다. standard 또는 compact를 쓰세요.`,
     );
   }
-  const requested = params
-    .getAll('toolsets')
+  if (names.size > 1)
+    throw new ProfileError(t`MCP 주소에 ${'profile'}이(가) 서로 다른 값으로 두 번 있습니다.`);
+
+  const requested = given.toolsets
     .flatMap((value) => value.split(','))
     .map((value) => value.trim().toLowerCase())
     .filter(Boolean);
-  let toolsets: Set<Toolset> | null = null;
-  if (requested.length && !requested.includes('all')) {
-    const unknown = requested.filter((value) => !(TOOLSET_NAMES as readonly string[]).includes(value));
-    if (unknown.length) {
-      throw new ProfileError(
-        t`MCP 주소의 toolsets 값 '${unknown.join(', ')}'을(를) 알 수 없습니다. 쓸 수 있는 값: ${TOOLSET_NAMES.join(', ')}`,
-      );
-    }
-    toolsets = new Set([CORE_TOOLSET, ...(requested as Toolset[])]);
+  const unknown = requested.filter(
+    (value) => value !== 'all' && !(TOOLSET_NAMES as readonly string[]).includes(value),
+  );
+  if (unknown.length) {
+    throw new ProfileError(
+      t`MCP 주소의 toolsets 값 '${shown(unknown.join(', '))}'을(를) 알 수 없습니다. 쓸 수 있는 값: ${TOOLSET_NAMES.join(', ')}`,
+    );
   }
-  return {
-    compact: name === 'compact',
-    toolsets,
-    readOnly: flag(params, 'readonly', false),
-    ui: flag(params, 'ui', true),
-  };
-}
+  const toolsets =
+    requested.length && !requested.includes('all')
+      ? new Set<Toolset>([CORE_TOOLSET, ...(requested as Toolset[])])
+      : null;
 
-/** The profile of a request URL; the route has already rejected the ones that do not parse. */
-export function profileOfUrl(url: string | undefined): McpProfile {
-  if (!url) return STANDARD_PROFILE;
-  try {
-    return parseProfile(new URL(url, 'http://localhost').searchParams);
-  } catch {
-    return STANDARD_PROFILE;
-  }
+  return {
+    compact: names.has('compact'),
+    toolsets,
+    readOnly: flag('readonly', given.readonly, false),
+    ui: flag('ui', given.ui, true),
+  };
 }
 
 export function isStandard(profile: McpProfile): boolean {

@@ -174,12 +174,14 @@ export class McpTrafficRecorder {
       });
     }
     const learned = key ? this.known.get(key) : undefined;
-    this.buffer.push({
-      ...rest,
-      clientName: rest.clientName ?? learned?.name ?? null,
-      clientVersion: rest.clientVersion ?? learned?.version ?? null,
-      host: learned?.host ?? hostOf(rest.clientName, userAgent),
-    });
+    this.buffer.push(
+      storable({
+        ...rest,
+        clientName: rest.clientName ?? learned?.name ?? null,
+        clientVersion: rest.clientVersion ?? learned?.version ?? null,
+        host: learned?.host ?? hostOf(rest.clientName, userAgent),
+      }),
+    );
     if (this.buffer.length >= (this.opts.maxBatch ?? 200)) void this.flush();
     else this.timer ??= setTimeout(() => void this.flush(), this.opts.flushMs ?? 2000);
   }
@@ -196,6 +198,18 @@ export class McpTrafficRecorder {
       this.logger.warn({ err, rows: rows.length }, 'failed to record MCP requests');
     }
   }
+}
+
+/**
+ * PostgreSQL refuses U+0000 in text, and one refused row would lose its whole batch. What
+ * is recorded comes from the request (method name, tool name, a value repeated in an error).
+ */
+function storable<T extends object>(row: T): T {
+  const clean = { ...row } as Record<string, unknown>;
+  for (const [key, value] of Object.entries(clean)) {
+    if (typeof value === 'string' && value.includes('\u0000')) clean[key] = value.replaceAll('\u0000', '');
+  }
+  return clean as T;
 }
 
 /** Deletes traffic rows older than the retention period. */

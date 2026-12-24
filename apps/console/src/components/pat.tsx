@@ -85,7 +85,7 @@ export function PatUsage({ mcpUrl, token }: { mcpUrl: string; token?: string }) 
   // For a model with a small context window (ADR-0032): the real window, tool definitions on
   // demand, and the compact profile of this server.
   const goose = [
-    '# ~/.config/goose/config.yaml',
+    '# ~/.config/goose/config.yaml (Windows: %APPDATA%\\Block\\goose\\config\\config.yaml)',
     'GOOSE_CONTEXT_LIMIT: 16384',
     'GOOSE_TOOL_DEFERRAL: lookup',
     'extensions:',
@@ -133,8 +133,8 @@ export function PatUsage({ mcpUrl, token }: { mcpUrl: string; token?: string }) 
         <CodeBlock code={goose} />
         <p className="text-muted-foreground text-xs">
           {withCode(
-            t`로컬 LLM처럼 컨텍스트 창이 작은 모델을 쓸 때의 Goose 설정입니다. ${'GOOSE_CONTEXT_LIMIT'}는 모델 서버에 설정한 컨텍스트 길이와 같게 맞추세요. 창이 큰 모델이면 위의 두 줄과 ${'?profile=compact'}는 빼도 됩니다.`,
-            ['GOOSE_CONTEXT_LIMIT', '?profile=compact'],
+            t`로컬 LLM처럼 컨텍스트 창이 작은 모델을 쓸 때의 Goose 설정입니다. ${'GOOSE_CONTEXT_LIMIT'}는 모델 서버에 설정한 컨텍스트 길이와 같게 맞추세요. 화면을 보여 주지 못하는 Goose 명령줄에서는 주소 끝에 ${'&ui=off'}를 붙이세요. 창이 큰 모델이면 ${'GOOSE_CONTEXT_LIMIT'}, ${'GOOSE_TOOL_DEFERRAL'} 줄과 ${'?profile=compact'}는 빼도 됩니다.`,
+            ['GOOSE_CONTEXT_LIMIT', 'GOOSE_TOOL_DEFERRAL', '&ui=off', '?profile=compact'],
           )}
         </p>
       </TabsContent>

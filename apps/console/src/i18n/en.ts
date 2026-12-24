@@ -49,8 +49,8 @@ export const en: Catalog = {
     'MCP connector settings for the Messages API request body.',
   'MCP Streamable HTTP 규격의 클라이언트·스크립트에서 사용합니다.':
     'For clients and scripts that use MCP Streamable HTTP.',
-  '로컬 LLM처럼 컨텍스트 창이 작은 모델을 쓸 때의 Goose 설정입니다. {0}는 모델 서버에 설정한 컨텍스트 길이와 같게 맞추세요. 창이 큰 모델이면 위의 두 줄과 {1}는 빼도 됩니다.':
-    'Goose settings for a model with a small context window, such as a local LLM. Set {0} to the context length configured in the model server. With a large window, the first two lines and {1} can be left out.',
+  '로컬 LLM처럼 컨텍스트 창이 작은 모델을 쓸 때의 Goose 설정입니다. {0}는 모델 서버에 설정한 컨텍스트 길이와 같게 맞추세요. 화면을 보여 주지 못하는 Goose 명령줄에서는 주소 끝에 {1}를 붙이세요. 창이 큰 모델이면 {2}, {3} 줄과 {4}는 빼도 됩니다.':
+    'Goose settings for a model with a small context window, such as a local LLM. Set {0} to the context length configured in the model server. On the Goose command line, which cannot show views, add {1} to the end of the URL. With a large window, the {2} and {3} lines and {4} can be left out.',
   닫기: 'Close',
   '메뉴 닫기': 'Close menu',
   콘솔: 'Console',
@@ -85,16 +85,16 @@ export const en: Catalog = {
   '주소 옵션': 'URL options',
   'MCP 서버 주소 뒤에 옵션을 붙이면 그 연결이 받는 도구 목록과 결과가 줄어듭니다. 로컬 LLM처럼 컨텍스트 창이 작은 모델을 쓰는 호스트(Goose 등)에서 씁니다. 사용자의 권한은 넓어지지 않습니다.':
     "Options after the MCP server URL shrink the tool list and the results of that connection. Use them for hosts whose model has a small context window, such as Goose with a local LLM. They never widen the user's permissions.",
-  '컨텍스트 창이 작은 모델용입니다. 도구의 입력 형식과 안내문을 줄이고, 긴 결과 글은 앞부분만 보냅니다.':
-    'For models with a small context window. Shortens the tool input schemas and the instructions, and sends only the start of a long result text.',
+  '컨텍스트 창이 작은 모델용입니다. 도구의 입력 형식과 안내문을 줄입니다. 긴 목록은 몇 건씩 나누어 보내고, 긴 단건 결과는 가운데를 줄여 보냅니다.':
+    'For models with a small context window. Shortens the tool input schemas and the instructions. A long list is sent a few rows at a time, and a long single record with its middle left out.',
   '고른 업무 영역의 도구만 모델에 제공합니다. 쓸 수 있는 값: {0}':
     'Offers the model only the tools of the chosen work areas. Available: {0}',
   '조회 도구만 제공합니다. 이 연결로는 데이터를 바꿀 수 없습니다.':
     'Offers read tools only. This connection cannot change data.',
-  '화면(MCP App)을 표시하지 못하는 호스트용입니다. 화면과 화면 전용 도구를 목록에서 뺍니다.':
-    'For hosts that cannot show views (MCP Apps). Leaves out the views and the tools only views call.',
-  '주소를 바꾼 뒤에는 호스트에서 연결을 새로 고쳐야 도구 목록이 바뀝니다. 알 수 없는 값을 쓰면 서버가 오류(HTTP 400)로 알려줍니다.':
-    'After changing the URL, refresh the connection in the host for the tool list to change. The server answers an unknown value with an error (HTTP 400).',
+  '화면(MCP App)을 표시하지 못하는 호스트(Goose 명령줄 등)용입니다. 화면과 화면 전용 도구를 목록에서 빼고, 결과를 글로 전하라고 모델에 알립니다.':
+    'For hosts that cannot show views (MCP Apps), such as the Goose command line. Leaves out the views and the tools only views call, and tells the model to give results in text.',
+  '주소를 바꾼 뒤에는 호스트에서 연결을 새로 고쳐야 도구 목록이 바뀝니다. 모르는 옵션이나 값이 있으면 서버가 무시하지 않고 오류(HTTP 400)로 알려줍니다.':
+    'After changing the URL, refresh the connection in the host for the tool list to change. The server does not ignore an option or a value it does not know; it answers with an error (HTTP 400).',
   '조직 관리자: 설정 → 커넥터 → 사용자 지정 커넥터 추가에 위 주소를 등록합니다.':
     'Organization admin: add the URL above under Settings → Connectors → Add custom connector.',
   '사용자: 커넥터 목록에서 연결을 누르면 SSO 로그인 창이 열립니다.':

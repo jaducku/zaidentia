@@ -125,7 +125,7 @@ export function ConnectionPage() {
                 {[
                   [
                     'profile=compact',
-                    t`컨텍스트 창이 작은 모델용입니다. 도구의 입력 형식과 안내문을 줄이고, 긴 결과 글은 앞부분만 보냅니다.`,
+                    t`컨텍스트 창이 작은 모델용입니다. 도구의 입력 형식과 안내문을 줄입니다. 긴 목록은 몇 건씩 나누어 보내고, 긴 단건 결과는 가운데를 줄여 보냅니다.`,
                   ],
                   [
                     'toolsets=orders,quality',
@@ -134,7 +134,7 @@ export function ConnectionPage() {
                   ['readonly=1', t`조회 도구만 제공합니다. 이 연결로는 데이터를 바꿀 수 없습니다.`],
                   [
                     'ui=off',
-                    t`화면(MCP App)을 표시하지 못하는 호스트용입니다. 화면과 화면 전용 도구를 목록에서 뺍니다.`,
+                    t`화면(MCP App)을 표시하지 못하는 호스트(Goose 명령줄 등)용입니다. 화면과 화면 전용 도구를 목록에서 빼고, 결과를 글로 전하라고 모델에 알립니다.`,
                   ],
                 ].map(([k, v]) => (
                   <div key={k} className="grid content-start gap-1">
@@ -147,7 +147,7 @@ export function ConnectionPage() {
               </dl>
             </CardContent>
             <CardFooter>
-              <p className="text-muted-foreground text-xs">{t`주소를 바꾼 뒤에는 호스트에서 연결을 새로 고쳐야 도구 목록이 바뀝니다. 알 수 없는 값을 쓰면 서버가 오류(HTTP 400)로 알려줍니다.`}</p>
+              <p className="text-muted-foreground text-xs">{t`주소를 바꾼 뒤에는 호스트에서 연결을 새로 고쳐야 도구 목록이 바뀝니다. 모르는 옵션이나 값이 있으면 서버가 무시하지 않고 오류(HTTP 400)로 알려줍니다.`}</p>
             </CardFooter>
           </Card>
           <Card className="xl:col-span-2">

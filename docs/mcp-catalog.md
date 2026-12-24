@@ -316,23 +316,31 @@ A connection can narrow this list further through its URL: fewer work areas, rea
 
 ## Connection profiles
 
-The endpoint URL decides what one connection lists and returns (ADR-0032). Permissions and administrator switches apply first; a profile only narrows. A value the server does not know is refused with HTTP 400.
+The endpoint URL decides what one connection lists and returns (ADR-0032). Permissions and administrator switches apply first; a profile only narrows. Option names are read without regard to capitals, `-` and `_`, and `toolset` is accepted for `toolsets`. An option or a value the server does not know, and an option given twice with different values, is refused with HTTP 400 instead of being ignored.
 
-| Parameter  | Values                          | Effect                                                                                                                                                                                                       |
-| ---------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `profile`  | `standard` (default), `compact` | `compact` is for small context windows: listed schemas without lengths and upper limits, short instructions with a map from business words to tool names, result text cut after about 800 tokens with a note |
-| `toolsets` | names below, or `all` (default) | Only these work areas plus `core` are offered to the model. The other tools stay callable by views (app-only), or are not listed at all with `ui=off`                                                        |
-| `readonly` | `1`, `0` (default)              | No tool that changes data is listed, for the model or for views. `form_open` goes too                                                                                                                        |
-| `ui`       | `on` (default), `off`           | `off` is for hosts without MCP Apps: no views, no app-only tools, no `_meta.ui`, no `form_open`; with `compact`, results are text only                                                                       |
+| Parameter  | Values                          | Effect                                                                                                                                                                                            |
+| ---------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `profile`  | `standard` (default), `compact` | `compact` is for small context windows: listed schemas without lengths and upper limits, short instructions with a map from business words to tool names, and result text within a budget (below) |
+| `toolsets` | names below, or `all` (default) | Only these work areas plus `core` are offered to the model. The other tools stay callable by views (app-only), or are not listed at all with `ui=off`                                             |
+| `readonly` | `1`, `0` (default)              | No tool that changes data is listed, for the model or for views. `form_open` goes too                                                                                                             |
+| `ui`       | `on` (default), `off`           | `off` is for hosts without MCP Apps: no views, no app-only tools, no `_meta.ui`, no `form_open`, and instructions that say there is no screen; with `compact`, results are text only              |
 
 Example: `https://<mcp-host>/mcp?profile=compact&toolsets=orders,suppliers,items`
+
+Result text on a compact connection:
+
+- **A paged list** (a read tool that takes `page` and `pageSize`) is sent as a page that fits in about 800 tokens. When the page that was asked for is longer, the server reads a smaller one that starts at the same row. Every page that has rows after it ends with the `page` and `pageSize` to go on with, so no row is skipped or repeated, and a page without that line is the last. The view still gets the page that was asked for.
+- **Any other result** is sent whole up to about 1,500 tokens. Beyond that the middle is left out: the text keeps its start and its end (the closing lines often carry the IDs and the buttons of the view), and a line in between says how many lines are missing.
+- **An error** carries its code (`VALIDATION`, `NOT_FOUND`, ...) in the text. Arguments a schema refuses are answered by the server in the account's language, like any other tool error.
+
+The instructions follow the connection too: a rule that names a tool is said only where that tool is offered, and a read-only or text-only connection is told what it cannot do.
 
 A toolset is the tools of one view (the View column above); `core` holds the tools without a view. Cost of each on a compact connection, in tokens of the Gemma tokenizer for an account with every permission, Korean:
 
 | Toolset         | Tool name prefixes                  | Tools | Tokens | Read-only tools | Tokens |
 | --------------- | ----------------------------------- | ----: | -----: | --------------: | -----: |
 | `core`          | `srm_`, `masterdata_`               |     3 |    289 |               2 |    167 |
-| `suppliers`     | `supplier_`                         |     4 |    831 |               2 |    248 |
+| `suppliers`     | `supplier_`                         |     4 |    827 |               2 |    248 |
 | `items`         | `item_`                             |     4 |    708 |               2 |    242 |
 | `bom`           | `bom_`                              |     8 |  1,994 |               5 |    901 |
 | `avl`           | `avl_`                              |     2 |    588 |               1 |    246 |
@@ -350,9 +358,9 @@ A toolset is the tools of one view (the View column above); `core` holds the too
 | `analytics`     | `analytics_`, `fx_rate_`            |     7 |  1,648 |               6 |  1,469 |
 | `notifications` | `agenda_`, `notification_`          |     3 |    621 |               2 |    414 |
 | `forms`         | `form_open`                         |     1 |    344 |               — |      — |
-| All             |                                     |   120 | 28,640 |              71 | 11,428 |
+| All             |                                     |   120 | 28,636 |              71 | 11,428 |
 
-Without any parameter the 120 tools cost 33,034 tokens (58,775 before ADR-0032). [Small context windows](small-context-hosts.md) has the settings for Goose with a local model.
+Without any parameter the 120 tools cost 33,030 tokens (58,775 before ADR-0032). [Small context windows](small-context-hosts.md) has the settings for Goose with a local model.
 
 ## Conventions
 

@@ -100,16 +100,24 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
       arguments: { name: 'x', bizRegNo: '1234567890' },
     });
     expect(bad.isError).toBe(true);
+    // Arguments the schema refuses are answered like any other tool error: with a code, and
+    // in the account's language (the SDK would answer first, in the language of the process).
+    expect(bad.structuredContent).toMatchObject({ error: { code: 'VALIDATION' } });
+    expect(textOf(bad)).toContain('입력값 오류');
 
-    // Schema validation failures are rejected by the SDK before the handler, so only the
-    // two executed calls are recorded (asynchronously, off the response path).
+    // Every call is recorded (asynchronously, off the response path), refused ones included.
     const calls = await vi.waitFor(async () => {
       const rows = await db.select().from(mcpToolCalls).where(eq(mcpToolCalls.userId, userId));
-      expect(rows).toHaveLength(2);
+      expect(rows).toHaveLength(3);
       return rows;
     });
-    expect(calls.map((c) => c.outcome).sort()).toEqual(['error', 'success']);
-    expect(calls.find((c) => c.outcome === 'error')?.errorCode).toBe('CONFLICT');
+    expect(calls.map((c) => c.outcome).sort()).toEqual(['error', 'error', 'success']);
+    expect(
+      calls
+        .filter((c) => c.outcome === 'error')
+        .map((c) => c.errorCode)
+        .sort(),
+    ).toEqual(['CONFLICT', 'VALIDATION']);
   });
 
   /** Registers an item as an engineer and returns its code. */
