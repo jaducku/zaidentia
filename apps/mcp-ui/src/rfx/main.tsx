@@ -980,7 +980,7 @@ function CompareView({ c, view }: { c: Comparison; view: View }) {
               <Button
                 variant="outline"
                 size="sm"
-                className="h-auto min-h-8 whitespace-normal py-1"
+                className="h-auto min-h-8 max-w-full shrink py-1 whitespace-normal"
                 onClick={() => applySingle(c.recommendation.singleSupplier!.supplierId)}
               >
                 {t`${c.recommendation.singleSupplier.name} 일괄 적용`}

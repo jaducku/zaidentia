@@ -1,13 +1,7 @@
 /*
  * Quote comparison. Unlayered, so these rules win over the shared table and phone styles.
- *
- * The page's root font size is 13px, which shrinks every rem-based Tailwind size (text-sm becomes 11.4px,
- * text-xs 9.75px). This view sets the scale in px to get the sizes the components were designed for.
  */
 .quote-compare {
-  --text-xs: 12px;
-  --text-sm: 14px;
-  --spacing: 4px;
   display: flex;
   flex-direction: column;
   gap: 14px;

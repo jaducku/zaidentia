@@ -18,7 +18,14 @@ function Table({
         frameClassName,
       )}
     >
-      <table data-slot="table" className={cn('w-full caption-bottom text-sm', className)} {...props} />
+      <table
+        data-slot="table"
+        className={cn(
+          'w-full caption-bottom text-[13px] [&_[data-variant=link]]:text-[length:inherit]',
+          className,
+        )}
+        {...props}
+      />
     </div>
   );
 }
@@ -49,7 +56,7 @@ function TableHead({ className, ...props }: React.ComponentProps<'th'>) {
     <th
       data-slot="table-head"
       className={cn(
-        'text-muted-foreground h-10 px-3 text-left align-middle text-xs font-medium whitespace-nowrap [&:has([role=checkbox])]:pr-0',
+        'text-muted-foreground h-10 px-3 text-left align-middle text-xs font-medium wrap-break-word [&.num]:text-right [&:has([role=checkbox])]:pr-0',
         className,
       )}
       {...props}
@@ -61,7 +68,7 @@ function TableCell({ className, ...props }: React.ComponentProps<'td'>) {
   return (
     <td
       data-slot="table-cell"
-      className={cn('px-3 py-2.5 align-middle [&:has([role=checkbox])]:pr-0', className)}
+      className={cn('px-3 py-2.5 align-middle wrap-break-word [&:has([role=checkbox])]:pr-0', className)}
       {...props}
     />
   );
