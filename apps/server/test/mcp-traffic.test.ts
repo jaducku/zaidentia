@@ -316,6 +316,14 @@ describeDb('MCP traffic recording and metrics', () => {
     const typo = await post(list, 'good', 'goose/1.0', '/mcp?readonyl=1');
     expect(typo.statusCode).toBe(400);
     expect(typo.json().error.message).toContain('readonyl');
+    // A name every object answers to is an unknown option too, said in the same words.
+    const inherited = await post(list, 'good', 'goose/1.0', '/mcp?constructor=1');
+    expect(inherited.statusCode).toBe(400);
+    expect(inherited.json().error.message).toBe(typo.json().error.message.replace('readonyl', 'constructor'));
+    // `toolsets=` names nothing; it is not read as every toolset.
+    const empty = await post(list, 'good', 'goose/1.0', '/mcp?profile=compact&toolsets=');
+    expect(empty.statusCode).toBe(400);
+    expect(empty.json().error.message).toContain('toolsets');
 
     // The profile is the one the route read. A Host header with a query of its own used to
     // make the SDK's copy of the URL read differently, and wider.

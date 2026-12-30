@@ -12,8 +12,8 @@ lists fewer tools and costs less.
 
 | Setup                                           | First request to the model | Share of 16,384 |
 | ----------------------------------------------- | -------------------------: | --------------: |
-| Before ADR-0032: fresh Goose install, plain URL |                     63,650 |            389% |
-| Now: fresh Goose install, plain URL             |                     37,952 |            232% |
+| Before ADR-0032: fresh Goose install, plain URL |                     63,650 |            388% |
+| Now: fresh Goose install, plain URL             |                     37,944 |            232% |
 
 Two things fail at once:
 
@@ -56,9 +56,9 @@ without screens (see [Other options](#other-options)).
    long list comes as a page that fits in about 800 tokens and ends with the `page` and `pageSize` to read on
    with; a single record is sent whole up to about 1,500 tokens, and beyond that with its middle left out and a
    line that says so.
-4. **Goose's own extensions** (developer, analyze, apps, extension manager, summon) cost 3,424 tokens in a fresh
-   install, 21% of the window, and stay loaded with deferral on. Switch off the ones SRM work does not use, on the
-   Extensions page or with `goose configure`.
+4. **Goose's own extensions** (developer, analyze, apps, extension manager, summon) add about 3,350 tokens to
+   every request in a fresh install, a fifth of the window, and stay loaded with deferral on. Switch off the ones
+   SRM work does not use, on the Extensions page or with `goose configure`.
 
 The token comes from the console (내 MCP 토큰). It is stored in the config file as plain text, so treat the file
 as a secret; a token can be revoked in the console at any time. A short extension name such as `srm` keeps the
@@ -94,7 +94,7 @@ extensions:
 | Sourcing          | `rfx,prices`                                          |    14 |  3,403 |
 | Sourcing, all     | `rfx,auctions,prices,suppliers`                       |    22 |  5,738 |
 | Contracts         | `contracts,suppliers`                                 |    18 |  4,163 |
-| Engineering       | `bom,avl,items`                                       |    17 |  3,573 |
+| Engineering       | `bom,avl,items`                                       |    17 |  3,565 |
 | Incoming quality  | `quality`                                             |    16 |  3,320 |
 | Quality, all      | `quality,performance`                                 |    30 |  6,527 |
 | Supplier base     | `onboarding,suppliers,imports`                        |    15 |  2,778 |
@@ -105,17 +105,17 @@ extensions:
 `docs/mcp-catalog.md` lists every toolset with its cost. Adding `readonly=1` removes the tools that change data,
 which is most of the cost of an area: the purchase-order set drops from 3,745 to 1,304 tokens.
 
-The rows of a result name the records the tools of the same area take: a quality row gives the supplier's code, an
-AVL row the supplier's id. Add `suppliers` (4 tools, 827 tokens) to a set when the work starts from a supplier's
-name instead, since `supplier_search` is what turns a name into a code and an id.
+The rows of a result name the records the tools of the same area take: a quality row and an inspection plan give
+the supplier's code, an AVL row the supplier's id. Add `suppliers` (4 tools, 827 tokens) to a set when the work
+starts from a supplier's name instead, since `supplier_search` is what turns a name into a code and an id.
 
 | Setup, no deferred loading                                             | First request | After one list call |
 | ---------------------------------------------------------------------- | ------------: | ------------------: |
 | `profile=compact`, three toolsets, Goose's own extensions off          |   4,689 (29%) |         5,435 (33%) |
 | `profile=compact`, three toolsets, Goose's own extensions as installed |   8,040 (49%) |         8,786 (54%) |
 | the first with `readonly=1`                                            |   2,333 (14%) |         3,079 (19%) |
-| `profile=compact&readonly=1`, every area                               |  13,314 (81%) |        14,060 (86%) |
-| `profile=compact`, every area                                          | 30,146 (184%) |                   — |
+| `profile=compact&readonly=1`, every area                               |  13,306 (81%) |        14,052 (86%) |
+| `profile=compact`, every area                                          | 30,138 (184%) |                   — |
 
 The last two rows show the limit: without deferred loading, a 16K window needs toolsets.
 
@@ -130,11 +130,12 @@ repeats the three `core` tools (289 tokens).
   this connection. On a compact connection the results are text only, errors included. Goose Desktop shows the
   views; leave it out there.
 - **`readonly=1`** is also a safety setting for unattended or exploratory use: nothing on that connection can
-  change data, from the model or from a view.
+  change data, from the model or from a view. The views show the same data without their buttons, and looking
+  something up stores nothing; the server still records the calls themselves.
 - The instructions follow the connection: a rule about a tool is said only where that tool is offered.
 - Option names are read without regard to capitals, `-` and `_` (`readOnly=1` works, and so does `toolset=`).
-  Anything else the server does not know, a name or a value, is refused with HTTP 400 instead of being ignored:
-  a mistyped `readonly` must not come out as a connection that can write.
+  Anything else the server does not know, a name or a value, is refused with HTTP 400 instead of being ignored,
+  and so is `toolsets=` without a name: a mistyped `readonly` must not come out as a connection that can write.
 - `srm_whoami` reports the connection's profile, so a person can ask the assistant which one is in effect.
 
 ## If it still does not fit

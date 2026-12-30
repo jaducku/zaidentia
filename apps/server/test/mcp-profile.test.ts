@@ -1,8 +1,8 @@
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
-import { roles, userRoles, users } from '@zaidentia/db';
+import { mcpToolCalls, roles, supplierRiskScores, suppliers, userRoles, users } from '@zaidentia/db';
 import { ALL_PERMISSIONS } from '@zaidentia/shared';
-import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { and, eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { McpAuthInfo } from '../src/auth/access-token.js';
 import { createLogger } from '../src/logger.js';
 import {
@@ -22,9 +22,11 @@ import {
   STANDARD_PROFILE,
   TOOLSET_NAMES,
   toolsetOf,
+  withoutActions,
 } from '../src/mcp/profile.js';
 import { slimJsonSchema } from '../src/mcp/schema-diet.js';
-import { createMcpServerFactory, toResult } from '../src/mcp/server.js';
+import { createMcpServerFactory, instructionsFor, toResult } from '../src/mcp/server.js';
+import { outcomeOf } from '../src/mcp/traffic.js';
 import { createServices } from '../src/services.js';
 import { bizRegNo, describeDb, testDb } from './helpers.js';
 
@@ -88,6 +90,96 @@ describe('MCP connection profile (ADR-0032)', () => {
     };
     expect(message('ui=a%00b%0Ac')).toContain("'abc'");
     expect(message(`profile=${'x'.repeat(500)}`).length).toBeLessThan(160);
+    // A name every object answers to is an unknown option like any other, not a crash.
+    for (const name of ['constructor', 'Constructor', 'toString', 'hasOwnProperty', '__proto__', 'valueOf']) {
+      expect(() => profile(`${name}=1`), name).toThrow(ProfileError);
+      expect(message(`${name}=1`), name).toContain(`'${name}'`);
+    }
+    // `toolsets` that names nothing is not "every toolset": that is the widest list there is.
+    for (const query of [
+      'toolsets=',
+      'toolsets',
+      'toolsets=,',
+      'toolsets=%20',
+      'toolsets=orders&toolsets=',
+    ]) {
+      expect(() => profile(query), query).toThrow(ProfileError);
+      expect(message(query), query).toContain('toolsets');
+    }
+    expect([...profile('toolsets=orders,').toolsets!].sort()).toEqual(['core', 'orders']);
+  });
+
+  it('turns off what may be done on a read-only connection, and keeps what may be seen', () => {
+    const data = {
+      kind: 'supplier_detail',
+      canEdit: true,
+      canApprove: true,
+      canSeeSuppliers: true,
+      cancelled: true,
+      canText: 'yes',
+      supplier: { id: 's1', can: { edit: true, submit: true, spend: true, note: 'x' } },
+      rows: [{ canRevoke: true, name: '가' }, { can: { review: true } }, null, 3],
+      when: new Date(0),
+    };
+    const before = structuredClone(data);
+    expect(withoutActions(data)).toEqual({
+      kind: 'supplier_detail',
+      canEdit: false,
+      canApprove: false,
+      canSeeSuppliers: true,
+      cancelled: true,
+      canText: 'yes',
+      supplier: { id: 's1', can: { edit: false, submit: false, spend: true, note: 'x' } },
+      rows: [{ canRevoke: false, name: '가' }, { can: { review: false } }, null, 3],
+      when: new Date(0),
+    });
+    // What the handler built is left as it was.
+    expect(data).toEqual(before);
+    expect(withoutActions(undefined)).toBeUndefined();
+    expect(withoutActions(null)).toBeNull();
+  });
+
+  it('names in its rules only tools the connection offers, whatever took one away', () => {
+    const catalog = new Set(TOOL_CATALOG.map((def) => def.name));
+    for (const query of [
+      '',
+      'ui=off',
+      'readonly=1',
+      'toolsets=bom,onboarding',
+      'profile=compact',
+      'profile=compact&ui=off',
+    ]) {
+      const narrowed = profile(query);
+      const offered = TOOL_CATALOG.filter((def) => exposureOf(def, narrowed) === 'model').map(
+        (def) => def.name,
+      );
+      expect(offered.length, query).toBeGreaterThan(10);
+      // One tool less, as for a role without its permission or a tool an admin switched off.
+      for (const gone of offered) {
+        const rest = offered.filter((name) => name !== gone);
+        const said = instructionsFor(narrowed, 'ko', rest).match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [];
+        for (const name of said) {
+          if (catalog.has(name)) expect(rest, `${query || 'standard'} without ${gone}`).toContain(name);
+        }
+      }
+    }
+    // What is left of a rule when the tool it sends the model to is gone.
+    const all = TOOL_CATALOG.map((def) => def.name);
+    const without = (...gone: string[]) =>
+      instructionsFor(
+        STANDARD_PROFILE,
+        'ko',
+        all.filter((name) => !gone.includes(name)),
+      );
+    expect(without('srm_whoami')).toContain('권한이 없는 도구는 노출되지 않습니다.');
+    expect(without('bom_explode')).toContain('bom_revise로 새 리비전을 만드세요.');
+    expect(without('bom_explode')).not.toContain('소싱 리스크');
+    expect(without('onboarding_get')).toContain('onboarding_invite');
+    expect(without('onboarding_get')).not.toContain('onboarding_queue');
+    // Nothing taken away: the rules as they were before connections could be narrowed.
+    expect(without()).toContain('bom_explode(sourcing=true)');
+    expect(without()).toContain('onboarding_queue → onboarding_get');
+    expect(without()).toContain('srm_whoami로 권한을 확인하세요.');
   });
 
   it('gives every tool a toolset and says whether it changes data', () => {
@@ -277,6 +369,66 @@ describe('result budget (ADR-0032)', () => {
     expect(/[\ud800-\udbff]$/.test(emoji.slice(0, -1))).toBe(false);
   });
 
+  it('shortens prose without spaces where the room ends, not after its first word', () => {
+    // A cause analysis in Korean runs to thousands of characters with no space near the cut.
+    const prose = '가'.repeat(6000);
+    for (const line of [`  ${prose}`, `근거: ${prose}`, `  근본 원인: ${prose}`]) {
+      const cut = cutMiddle(line, COMPACT_RECORD_TOKENS, note).split('\n');
+      expect(cut, line.slice(0, 10)).toHaveLength(2);
+      expect(cut[0]!.startsWith(line.slice(0, 30))).toBe(true);
+      expect(cut[0]!.length).toBeGreaterThan(400);
+      expect(cut[1]).toBe(note(0));
+      expect(estimateTokens(cut.join('\n'))).toBeLessThanOrEqual(COMPACT_RECORD_TOKENS);
+    }
+    // In a record the lines after it are kept as well, within the same budget.
+    const record = [
+      'CAR-0001 시정조치 — 진행중',
+      `  근본 원인: ${prose}`,
+      ...Array.from({ length: 30 }, (_, i) => `  조치 ${i}: 완료`),
+    ].join('\n');
+    const cut = cutMiddle(record, COMPACT_RECORD_TOKENS, note);
+    expect(estimateTokens(cut)).toBeLessThanOrEqual(COMPACT_RECORD_TOKENS);
+    expect(cut.split('\n')[1]!.length).toBeGreaterThan(300);
+    expect(cut.split('\n').at(-1)).toBe('  조치 29: 완료');
+    // A value near the cut is still left whole.
+    const ids = Array.from(
+      { length: 200 },
+      (_, i) => `supplierId=01a2a5da-0484-7845-af88-${String(i).padStart(12, '0')}`,
+    );
+    const first = cutMiddle(ids.join(' '), 400, note).split('\n')[0]!;
+    expect(first).toMatch(/-\d{12}…$/);
+  });
+
+  it('never returns more than the budget', () => {
+    let seed = 7;
+    const random = (below: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % below;
+    };
+    const piece = () =>
+      [
+        () => '가'.repeat(1 + random(400)),
+        () => 'word '.repeat(1 + random(80)),
+        () => `id=01a2a5da-0484-7845-af88-${String(random(1_000_000_000)).padStart(12, '0')}`,
+        () => '😀'.repeat(1 + random(50)),
+        () => ' '.repeat(random(6)),
+        () => 'x'.repeat(1 + random(300)),
+        () => `${random(100000)},${random(1000)}.${random(100)} · `,
+      ][random(7)]!();
+    for (let round = 0; round < 300; round++) {
+      const lines = Array.from({ length: 1 + random(40) }, () =>
+        Array.from({ length: 1 + random(6) }, piece).join(random(2) ? ' ' : ''),
+      );
+      const text = lines.join('\n');
+      for (const budget of [120, COMPACT_LIST_TOKENS, COMPACT_RECORD_TOKENS]) {
+        const cut = cutMiddle(text, budget, note);
+        expect(estimateTokens(cut), `round ${round}, budget ${budget}`).toBeLessThanOrEqual(budget);
+        if (estimateTokens(text) > budget) expect(cut).toContain('…');
+        else expect(cut).toBe(text);
+      }
+    }
+  });
+
   it('says how much of a page fits', () => {
     expect(shareThatFits('한 줄', 100)).toBe(1);
     const share = shareThatFits(long, 400);
@@ -392,6 +544,19 @@ describe('result budget (ADR-0032)', () => {
     expect(textOnly._meta).toEqual({ locale: 'ko' });
     expect((textOnly.content[0] as { text: string }).text).not.toContain('화면');
     expect(toResult(out, 'ko', profile('ui=off')).structuredContent).toEqual(out.data);
+
+    // Read-only with views: no flag says something may be done, and the view is told why.
+    const acting = {
+      text: '발주 상세',
+      data: { kind: 'po', can: { submit: true }, canEdit: true },
+      viewOnly: { canEdit: true },
+    };
+    const readOnly = toResult(acting, 'ko', profile('readonly=1'));
+    expect(readOnly.structuredContent).toEqual({ kind: 'po', can: { submit: false }, canEdit: false });
+    expect(readOnly._meta).toEqual({ locale: 'ko', readOnly: true, viewOnly: { canEdit: false } });
+    const writable = toResult(acting, 'ko', STANDARD_PROFILE);
+    expect(writable.structuredContent).toEqual(acting.data);
+    expect(writable._meta).toEqual({ locale: 'ko', viewOnly: { canEdit: true } });
   });
 });
 
@@ -479,7 +644,7 @@ describeDb('MCP server per connection profile (ADR-0032)', () => {
 
   it('keeps the tool list a model reads within budget', async () => {
     // Estimated tokens for an account with every permission. Measured with the Gemma tokenizer
-    // when these were set: 58,775 before ADR-0032, 33,030 standard, 28,636 compact.
+    // when these were set: 58,775 before ADR-0032, 33,022 standard, 28,628 compact.
     const standard = forModel(await tools());
     const compact = forModel(await tools('profile=compact'));
     expect(standard.map((tool) => tool.name)).toEqual(compact.map((tool) => tool.name));
@@ -706,7 +871,79 @@ describeDb('MCP server per connection profile (ADR-0032)', () => {
         .flatMap((holder) => [holder?.items, holder?.entries, holder?.rows])
         .find(Array.isArray);
       expect(rows, tool.name).toBeDefined();
+      // ...and how many the whole list has: only then is there a next page to send the model to.
+      const total = holders.map((holder) => holder?.total).find((value) => typeof value === 'number');
+      expect(total, tool.name).toBeDefined();
     }
+  });
+
+  it('pages the AVL of one supplier like any other list', async () => {
+    const writer = await connect(everything);
+    const tag = `AVL쪽${Date.now()}`;
+    const made = await writer.callTool({
+      name: 'supplier_create',
+      arguments: {
+        name: `${tag} 전자`,
+        bizRegNo: bizRegNo((Date.now() % 800_000_000) + 900),
+        allowSimilar: true,
+      },
+    });
+    expect(made.isError, JSON.stringify(made.content)).toBeFalsy();
+    const supplierId = (made.structuredContent as { supplier: { id: string } }).supplier.id;
+    const codes: string[] = [];
+    for (let i = 0; i < 23; i++) {
+      const item = await writer.callTool({
+        name: 'item_create',
+        arguments: { name: `${tag} 부품 ${i}`, itemType: 'component', uom: 'EA', allowSimilar: true },
+      });
+      expect(item.isError, JSON.stringify(item.content)).toBeFalsy();
+      const code = (item.structuredContent as { item: { code: string } }).item.code;
+      codes.push(code);
+      const entry = await writer.callTool({ name: 'avl_upsert', arguments: { supplierId, itemCode: code } });
+      expect(entry.isError, JSON.stringify(entry.content)).toBeFalsy();
+    }
+
+    type Avl = {
+      entries: Array<{ item: { code: string } }>;
+      page: number;
+      pageSize: number;
+      total: number;
+      summary: { usable: number; sharePct: number };
+    };
+    const whole = await writer.callTool({ name: 'avl_list', arguments: { supplierId, pageSize: 100 } });
+    const all = (whole.structuredContent as Avl).entries.map((entry) => entry.item.code);
+    expect([...all].sort()).toEqual([...codes].sort());
+    // The page that was asked for, and beside it what holds for the whole list.
+    const second = await writer.callTool({
+      name: 'avl_list',
+      arguments: { supplierId, page: 2, pageSize: 10 },
+    });
+    const page = second.structuredContent as Avl;
+    expect(page).toMatchObject({ page: 2, pageSize: 10, total: 23, summary: { usable: 0, sharePct: 0 } });
+    expect(page.entries.map((entry) => entry.item.code)).toEqual(all.slice(10, 20));
+    expect((second.content as Array<{ text: string }>)[0]!.text).toContain('AVL 23');
+    const past = await writer.callTool({ name: 'avl_list', arguments: { supplierId, page: 9 } });
+    expect((past.structuredContent as Avl).entries).toHaveLength(0);
+    expect((past.content as Array<{ text: string }>)[0]!.text).toContain('23');
+
+    // A compact connection reads on by the line each page ends with, and comes to the end.
+    // The supplier's AVL used to come whole whatever the page: the line led to the same rows.
+    const client = await connect(everything, 'profile=compact&ui=off');
+    const seen: string[] = [];
+    let args: Record<string, unknown> | undefined = { supplierId };
+    let pages = 0;
+    while (args && pages < 30) {
+      const result = await client.callTool({ name: 'avl_list', arguments: args });
+      const text = (result.content as Array<{ text: string }>)[0]!.text;
+      expect(estimateTokens(text)).toBeLessThanOrEqual(COMPACT_LIST_TOKENS);
+      seen.push(...[...text.matchAll(/→ (\S+) ·/g)].map((match) => match[1]!));
+      pages++;
+      const next = /page=(\d+), pageSize=(\d+)/.exec(text);
+      args = next ? { supplierId, page: Number(next[1]), pageSize: Number(next[2]) } : undefined;
+    }
+    expect(seen).toEqual(all);
+    expect(pages).toBeGreaterThan(1);
+    expect(pages).toBeLessThan(12);
   });
 
   it('changes only what an update names', async () => {
@@ -739,6 +976,11 @@ describeDb('MCP server per connection profile (ADR-0032)', () => {
     // Left out means unchanged: these used to fall back to KR, KRW and no category.
     expect(after).toMatchObject({ country: 'CN', currency: 'USD', phone: '+86-769-5550-0100' });
     expect(after.categories).toHaveLength(categories.length ? 1 : 0);
+    // An update of the categories replaces the set by id, so the text names the ids it has now.
+    if (categories.length) {
+      const got = await client.callTool({ name: 'supplier_get', arguments: { id } });
+      expect((got.content as Array<{ text: string }>)[0]!.text).toContain(`categoryId=${categories[0]!.id}`);
+    }
   });
 
   it('offers no tool that changes data on a read-only connection', async () => {
@@ -750,14 +992,173 @@ describeDb('MCP server per connection profile (ADR-0032)', () => {
     expect(names).toContain('supplier_search');
     expect(names).not.toContain('supplier_create');
     expect(names).not.toContain('form_open');
-    // Not hidden: gone. A view cannot change data over this connection either.
-    const refused = await client
-      .callTool({ name: 'supplier_create', arguments: { name: '읽기전용(주)', bizRegNo: '1018204019' } })
+    // Not hidden: gone. A view cannot change data over this connection either. The answer has to
+    // be that there is no such tool: a call refused for what it asked would prove nothing.
+    const name = `읽기전용 ${Date.now()}(주)`;
+    const reason = await client
+      .callTool({
+        name: 'supplier_create',
+        arguments: { name, bizRegNo: bizRegNo((Date.now() % 800_000_000) + 1300) },
+      })
       .then(
-        (result) => result.isError === true,
-        () => true,
+        (result) => (result.isError ? (result.content as Array<{ text: string }>)[0]!.text : 'done'),
+        (err: Error) => err.message,
       );
-    expect(refused).toBe(true);
+    // The words a view reads to tell the user why (apps/mcp-ui/src/shared/bridge.tsx).
+    expect(reason).toMatch(/\bTool supplier_create not found\b/);
+    expect(await db.select().from(suppliers).where(eq(suppliers.name, name))).toHaveLength(0);
+  });
+
+  it('shows a read-only connection nothing it could press', async () => {
+    const writer = await connect(everything);
+    const made = await writer.callTool({
+      name: 'supplier_create',
+      arguments: {
+        name: `조회전용 화면 ${Date.now()}`,
+        bizRegNo: bizRegNo((Date.now() % 800_000_000) + 1700),
+        allowSimilar: true,
+      },
+    });
+    expect(made.isError, JSON.stringify(made.content)).toBeFalsy();
+    const id = (made.structuredContent as { supplier: { id: string } }).supplier.id;
+    const full = await writer.callTool({ name: 'supplier_get', arguments: { id } });
+    expect(full.structuredContent).toMatchObject({ canEdit: true, canApprove: true });
+    expect(full._meta).not.toHaveProperty('readOnly');
+
+    const client = await connect(everything, 'readonly=1');
+    const got = await client.callTool({ name: 'supplier_get', arguments: { id } });
+    // The suppliers view shows its status buttons by these, and their tool is not there.
+    expect(got.structuredContent).toMatchObject({ canEdit: false, canApprove: false, supplier: { id } });
+    expect(got._meta).toMatchObject({ readOnly: true });
+
+    /** Where a result says that something may be done. */
+    const acting = (value: unknown, path = ''): string[] => {
+      if (Array.isArray(value)) return value.flatMap((item, i) => acting(item, `${path}[${i}]`));
+      if (typeof value !== 'object' || value === null) return [];
+      return Object.entries(value).flatMap(([key, member]) => {
+        const here = `${path}.${key}`;
+        if (key === 'can' && typeof member === 'object' && member !== null) {
+          return Object.entries(member)
+            .filter(([flag, allowed]) => allowed === true && flag !== 'spend')
+            .map(([flag]) => `${here}.${flag}`);
+        }
+        if (member === true && /^can[A-Z]/.test(key) && key !== 'canSeeSuppliers') return [here];
+        return acting(member, here);
+      });
+    };
+    // Every result a view opens without being asked for one record.
+    let checked = 0;
+    let flagged = 0;
+    for (const tool of (await client.listTools()).tools) {
+      if (((tool.inputSchema.required ?? []) as string[]).length) continue;
+      const readOnly = await client.callTool({ name: tool.name, arguments: {} });
+      // Some need one of several arguments, which a schema cannot call required.
+      if (readOnly.isError) continue;
+      checked++;
+      expect(acting(readOnly.structuredContent), tool.name).toEqual([]);
+      expect(acting((readOnly._meta as { viewOnly?: unknown }).viewOnly), tool.name).toEqual([]);
+      flagged += acting((await writer.callTool({ name: tool.name, arguments: {} })).structuredContent).length;
+    }
+    expect(checked).toBeGreaterThan(30);
+    // The same results do carry such flags on a connection that can act on them.
+    expect(flagged).toBeGreaterThan(0);
+
+    // A delegation drafted for the user cannot be registered here, and the text says so.
+    const draft = { delegate: '프로필', startsOn: '2031-03-02', endsOn: '2031-03-06', reason: '휴가' };
+    const drafted = await client.callTool({ name: 'approval_delegation_list', arguments: { draft } });
+    const draftedText = (drafted.content as Array<{ text: string }>)[0]!.text;
+    expect(draftedText).toContain('조회 전용이라 위임을 등록할 수 없습니다');
+    expect(draftedText).not.toContain('[위임 등록]');
+    expect(drafted.structuredContent).toMatchObject({ draft: null, mine: { canDelegate: false } });
+    const filled = await writer.callTool({ name: 'approval_delegation_list', arguments: { draft } });
+    expect((filled.content as Array<{ text: string }>)[0]!.text).toContain('[위임 등록]');
+    expect(filled.structuredContent).toMatchObject({
+      draft: { reason: '휴가' },
+      mine: { canDelegate: true },
+    });
+  });
+
+  it('changes nothing on a read-only connection, a first look at a supplier included', async () => {
+    const writer = await connect(everything);
+    const made = await writer.callTool({
+      name: 'supplier_create',
+      arguments: {
+        name: `첫 조회 ${Date.now()}`,
+        bizRegNo: bizRegNo((Date.now() % 800_000_000) + 2100),
+        allowSimilar: true,
+      },
+    });
+    expect(made.isError, JSON.stringify(made.content)).toBeFalsy();
+    const supplier = (made.structuredContent as { supplier: { id: string; code: string } }).supplier;
+    const scores = () =>
+      db.select().from(supplierRiskScores).where(eq(supplierRiskScores.supplierId, supplier.id));
+    expect(await scores()).toHaveLength(0);
+
+    const readOnly = await connect(everything, 'readonly=1');
+    const looked = await readOnly.callTool({ name: 'risk_get', arguments: { supplier: supplier.code } });
+    expect(looked.isError, JSON.stringify(looked.content)).toBeFalsy();
+    expect((looked.content as Array<{ text: string }>)[0]!.text).toContain(supplier.code);
+    // Scored for the answer, and not kept.
+    expect(await scores()).toHaveLength(0);
+    // Elsewhere the first look keeps the score, so that the nightly run follows the supplier.
+    const kept = await writer.callTool({ name: 'risk_get', arguments: { supplier: supplier.code } });
+    expect(kept.isError, JSON.stringify(kept.content)).toBeFalsy();
+    expect((kept.content as Array<{ text: string }>)[0]!.text).toBe(
+      (looked.content as Array<{ text: string }>)[0]!.text,
+    );
+    expect(await scores()).toHaveLength(1);
+  });
+
+  it('keeps an error short on a compact connection, and its code where the log reads it', async () => {
+    const textOf = (result: { content?: unknown }) => (result.content as Array<{ text: string }>)[0]!.text;
+    const wrong = { status: Array.from({ length: 12 }, (_, i) => `bogus${i}`) };
+    const standard = await (await connect(everything)).callTool({ name: 'avl_list', arguments: wrong });
+    expect(standard.isError).toBe(true);
+    expect(textOf(standard).match(/status\.\d+:/g)).toHaveLength(12);
+
+    // A small window is told where to start and how much more there is.
+    const compact = await (await connect(everything, 'profile=compact')).callTool({
+      name: 'avl_list',
+      arguments: wrong,
+    });
+    expect(textOf(compact).match(/status\.\d+:/g)).toHaveLength(5);
+    expect(textOf(compact)).toContain('외 7건');
+    expect(compact.structuredContent).toEqual({ error: { code: 'VALIDATION', message: textOf(compact) } });
+    expect(compact._meta).toEqual({ locale: 'ko' });
+
+    // A pasted table that is wrong in every row: hundreds of messages on other connections.
+    const client = await connect(everything, 'profile=compact&ui=off');
+    const rows = Array.from({ length: 400 }, () => 5);
+    const table = await client.callTool({ name: 'import_stage', arguments: { kind: 'items', rows } });
+    expect(table.isError).toBe(true);
+    expect(textOf(table)).toContain('외 395건');
+    expect(estimateTokens(textOf(table))).toBeLessThan(200);
+
+    // Text only: the code is not said twice, and still is where the traffic log reads it.
+    expect(table).not.toHaveProperty('structuredContent');
+    expect(table._meta).toEqual({ locale: 'ko', code: 'VALIDATION' });
+    expect(
+      outcomeOf(200, 'application/json', JSON.stringify({ jsonrpc: '2.0', id: 1, result: table })),
+    ).toMatchObject({ status: 'tool_error', errorCode: 'VALIDATION' });
+
+    // A message that repeats a name from the call is recorded whatever that name holds.
+    const nul = await client.callTool({
+      name: 'item_create',
+      arguments: {
+        name: 'x',
+        itemType: 'component',
+        uom: 'EA',
+        attributes: { 'k\u0000x': { nested: true } },
+      },
+    });
+    expect(nul.isError).toBe(true);
+    await vi.waitFor(async () => {
+      const recorded = await db
+        .select()
+        .from(mcpToolCalls)
+        .where(and(eq(mcpToolCalls.userId, everything), eq(mcpToolCalls.errorCode, 'VALIDATION')));
+      expect(recorded.some((call) => call.errorMessage?.includes('attributes.kx'))).toBe(true);
+    });
   });
 
   it('tells the model which connection it is on, and what its text can stand in for', async () => {
@@ -818,6 +1219,25 @@ describeDb('MCP server per connection profile (ADR-0032)', () => {
     expect(items.length).toBeGreaterThan(0);
     // `contract_clause_save` updates by clauseId and by nothing else.
     expect((clauses.content as Array<{ text: string }>)[0]!.text).toContain(`clauseId=${items[0]!.id}`);
+
+    // An inspection plan of one supplier names it by code: that is what the quality tools take.
+    const item = await client.callTool({
+      name: 'item_create',
+      arguments: {
+        name: `검사 기준 부품 ${Date.now()}`,
+        itemType: 'component',
+        uom: 'EA',
+        allowSimilar: true,
+      },
+    });
+    const itemCode = (item.structuredContent as { item: { code: string } }).item.code;
+    const plan = await client.callTool({
+      name: 'inspection_plan_save',
+      arguments: { item: itemCode, supplier: supplier.code, mode: 'fixed', sampleSize: 5, acceptNo: 0 },
+    });
+    expect(plan.isError, JSON.stringify(plan.content)).toBeFalsy();
+    const plans = await client.callTool({ name: 'inspection_plan_list', arguments: { q: itemCode } });
+    expect((plans.content as Array<{ text: string }>)[0]!.text).toContain(`(${supplier.code}) 전용`);
   });
 
   it('answers in the account language on a compact connection too', async () => {
@@ -853,5 +1273,8 @@ describeDb('MCP server per connection profile (ADR-0032)', () => {
     const again = await textOnly.callTool({ name: 'po_list', arguments: { pageSize: 5000 } });
     expect(again.isError).toBe(true);
     expect(again).not.toHaveProperty('structuredContent');
+    // The text is the message alone; the code is beside it, where it costs the model nothing.
+    expect((again.content as Array<{ text: string }>)[0]!.text).toMatch(/^Invalid input - pageSize: /);
+    expect(again._meta).toEqual({ locale: 'en', code: 'VALIDATION' });
   });
 });

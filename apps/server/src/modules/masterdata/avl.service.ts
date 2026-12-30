@@ -138,12 +138,18 @@ export class AvlService {
    * AVL of an item including entries inherited from its categories (an item-level entry of
    * the same supplier wins), or the entries of a category or a supplier.
    */
+  /**
+   * The AVL of one item, category or supplier, or every entry. Always one page of it: a caller
+   * that reads on by `page` must get other rows, whichever of the four it asked for.
+   */
   async list(input: AvlListInput): Promise<{
     target: Record<string, unknown>;
     entries: AvlEntryView[];
-    page?: number;
-    pageSize?: number;
-    total?: number;
+    page: number;
+    pageSize: number;
+    total: number;
+    /** Over the whole AVL of an item, category or supplier, not only the page shown. */
+    summary?: { usable: number; sharePct: number };
   }> {
     const statusFilter: SQL[] = input.status?.length ? [inArray(avlEntries.status, input.status)] : [];
     const itemId = await this.resolveItemId(input);
@@ -188,13 +194,30 @@ export class AvlService {
       );
       target = { kind: 'supplier', supplier };
     }
+    // The id last: without it, entries that tie could change places between two pages.
+    const targetCode = (e: AvlEntryView) => e.item?.code ?? e.category?.code ?? '';
     entries.sort(
       (a, b) =>
         Number(b.usable) - Number(a.usable) ||
         a.priority - b.priority ||
-        a.supplier.name.localeCompare(b.supplier.name, 'ko'),
+        a.supplier.name.localeCompare(b.supplier.name, 'ko') ||
+        targetCode(a).localeCompare(targetCode(b)) ||
+        a.id.localeCompare(b.id),
     );
-    return { target, entries };
+    const usable = entries.filter((e) => e.usable);
+    const start = (input.page - 1) * input.pageSize;
+    return {
+      target,
+      entries: entries.slice(start, start + input.pageSize),
+      page: input.page,
+      pageSize: input.pageSize,
+      total: entries.length,
+      summary: {
+        usable: usable.length,
+        // Shares are kept per item; an entry inherited from the category has none of its own.
+        sharePct: usable.reduce((sum, e) => sum + (e.scope === 'item' ? (e.sharePct ?? 0) : 0), 0),
+      },
+    };
   }
 
   /** Every AVL entry (item and category level), searchable and paged: the list a detail opens from. */

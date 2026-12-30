@@ -51,11 +51,13 @@ type ListData = {
   kind: 'avl_list';
   query: Record<string, unknown>;
   target: Target;
+  /** One page of the list. */
   entries: Entry[];
-  /** Paging of the whole-AVL list (target kind `all`). */
   page?: number;
   pageSize?: number;
   total?: number;
+  /** Of every entry of an item, category or supplier, not only the page shown. */
+  summary?: { usable: number; sharePct: number };
   canEdit: boolean;
   canApprove: boolean;
 };
@@ -281,8 +283,11 @@ function AvlView() {
   }
 
   const { title, sub } = targetTitle(data.target);
-  const usable = data.entries.filter((e) => e.usable);
-  const share = usable.reduce((s, e) => s + (e.scope === 'item' ? (e.sharePct ?? 0) : 0), 0);
+  const shownUsable = data.entries.filter((e) => e.usable);
+  const usableCount = data.summary?.usable ?? shownUsable.length;
+  const share =
+    data.summary?.sharePct ??
+    shownUsable.reduce((s, e) => s + (e.scope === 'item' ? (e.sharePct ?? 0) : 0), 0);
 
   rememberList('avl_list', data.query);
   const list = data;
@@ -329,8 +334,8 @@ function AvlView() {
       </FilterBar>
       {!all && (
         <div className="row">
-          <Badge tone={usable.length === 0 ? 'bad' : usable.length === 1 ? 'warn' : 'ok'}>
-            {t`사용 가능 ${usable.length}곳`}
+          <Badge tone={usableCount === 0 ? 'bad' : usableCount === 1 ? 'warn' : 'ok'}>
+            {t`사용 가능 ${usableCount}곳`}
           </Badge>
           {data.target.kind === 'item' && share > 0 && (
             <Badge tone={share === 100 ? 'ok' : 'info'}>{t`배분 합계 ${share}%`}</Badge>
@@ -427,7 +432,7 @@ function AvlView() {
           </TableBody>
         </Table>
       )}
-      {all && data.page && data.pageSize && (
+      {data.page && data.pageSize && (all || (data.total ?? 0) > data.pageSize) && (
         <Pager
           page={data.page}
           pageSize={data.pageSize}

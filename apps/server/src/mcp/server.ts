@@ -24,7 +24,7 @@ import {
   smallerPage,
 } from './budget.js';
 import { TOOL_CATALOG, TOOL_GROUPS } from './catalog.js';
-import { exposureOf, type McpProfile, STANDARD_PROFILE } from './profile.js';
+import { exposureOf, type McpProfile, STANDARD_PROFILE, withoutActions } from './profile.js';
 import { type SchemaDetail, slimJsonSchema } from './schema-diet.js';
 import type { ToolContext, ToolDefinition, ToolOutput } from './types.js';
 import { VIEW_NAMES, viewUri } from './views.js';
@@ -46,7 +46,7 @@ const offersAll =
 /** The list tools the first rule names as examples. */
 const LIST_EXAMPLES = offersAll('bom_list', 'supplier_search', 'item_search', 'po_list');
 const reviewsOnScreen: NonNullable<Rule['when']> = (profile, tools) =>
-  profile.ui && tools.has('onboarding_queue');
+  profile.ui && tools.has('onboarding_queue') && tools.has('onboarding_get');
 /** The buttons a decision is made with call write tools, so a read-only connection has none. */
 const decidesOnScreen = (profile: McpProfile) => profile.ui && !profile.readOnly;
 
@@ -62,8 +62,10 @@ const NO_SCREEN = msg(
 /**
  * What the model is told at `initialize`. A rule is said only where the connection offers what
  * it is about (ADR-0032): a read-only connection is not told how to revise a BOM, and one
- * without views is not sent to a screen. An account that may use everything, on a connection
- * that narrows nothing, gets all of the rules without a condition on `ui` being off.
+ * without views is not sent to a screen. A rule that names a tool is said only where that tool
+ * is offered, whatever took it away: the profile, the account's role or the tool being switched
+ * off. An account that may use everything, on a connection that narrows nothing, gets all of
+ * the rules without a condition on `ui` being off.
  */
 const STANDARD_RULES: readonly Rule[] = [
   { text: msg('Zaidentia SRM (제조업 협력사 관리) 서버입니다.') },
@@ -90,7 +92,13 @@ const STANDARD_RULES: readonly Rule[] = [
     text: msg(
       '- BOM은 작성중(draft)일 때만 수정할 수 있습니다. 확정본을 바꾸려면 bom_revise로 새 리비전을 만드세요. 소싱 리스크는 bom_explode(sourcing=true)로 확인합니다.',
     ),
-    when: offers('bom_revise'),
+    when: offersAll('bom_revise', 'bom_explode'),
+  },
+  {
+    text: msg(
+      '- BOM은 작성중(draft)일 때만 수정할 수 있습니다. 확정본을 바꾸려면 bom_revise로 새 리비전을 만드세요.',
+    ),
+    when: (_profile, tools) => tools.has('bom_revise') && !tools.has('bom_explode'),
   },
   {
     text: msg('- 소싱 리스크는 bom_explode(sourcing=true)로 확인합니다.'),
@@ -136,6 +144,11 @@ const STANDARD_RULES: readonly Rule[] = [
     text: msg(
       '- 사용자에게 권한이 없는 도구는 노출되지 않습니다. 필요한 업무가 안 보이면 srm_whoami로 권한을 확인하세요.',
     ),
+    when: offers('srm_whoami'),
+  },
+  {
+    text: msg('- 사용자에게 권한이 없는 도구는 노출되지 않습니다.'),
+    when: (_profile, tools) => !tools.has('srm_whoami'),
   },
   {
     text: msg(
@@ -319,13 +332,14 @@ function totalIn(data: Record<string, unknown> | undefined): number | undefined 
   return undefined;
 }
 
-/** The line that stands where a result was cut: how much is missing and where the rest is. */
-function cutNote(omitted: number, onScreen: boolean): string {
+/**
+ * The line that stands where a text was cut: how much is missing and, for a result, where the
+ * rest is (`rest`: on the screen, or behind a narrower query).
+ */
+function cutNote(omitted: number, rest?: 'screen' | 'narrower'): string {
   const cut = omitted ? t`… 가운데 ${omitted}줄은 줄였습니다.` : t`… 긴 줄은 뒷부분을 줄였습니다.`;
-  const rest = onScreen
-    ? t`전체 내용은 화면에 표시됩니다.`
-    : t`조건을 좁힐 수 있으면 좁혀서 다시 조회하세요.`;
-  return `${cut} ${rest}`;
+  if (!rest) return cut;
+  return `${cut} ${rest === 'screen' ? t`전체 내용은 화면에 표시됩니다.` : t`조건을 좁힐 수 있으면 좁혀서 다시 조회하세요.`}`;
 }
 
 /**
@@ -345,7 +359,9 @@ function pageNote(next: { page: number; pageSize: number }, onScreen: boolean, s
  * connection gets a long text with its middle left out; the view still gets the whole result
  * (`hasView`: the tool opens one). Without views nothing reads the structured result, so a
  * compact connection leaves it out as well: a host that hands it to the model would spend
- * several times the text on it. Must be called in the account's locale.
+ * several times the text on it. A read-only connection has none of the tools behind a view's
+ * buttons, so its results say that nothing may be done (`withoutActions`) and the view is told
+ * why (`_meta.readOnly`). Must be called in the account's locale.
  */
 export function toResult(
   out: ToolOutput,
@@ -355,26 +371,44 @@ export function toResult(
 ): CallToolResult {
   const onScreen = profile.ui && hasView;
   const text = profile.compact
-    ? cutMiddle(out.text, COMPACT_RECORD_TOKENS, (omitted) => cutNote(omitted, onScreen))
+    ? cutMiddle(out.text, COMPACT_RECORD_TOKENS, (omitted) =>
+        cutNote(omitted, onScreen ? 'screen' : 'narrower'),
+      )
     : out.text;
-  const structured = profile.compact && !profile.ui ? undefined : out.data;
+  const forView = <T>(value: T): T => (profile.readOnly ? withoutActions(value) : value);
+  const structured = profile.compact && !profile.ui ? undefined : forView(out.data);
   return {
     content: [{ type: 'text', text }],
     ...(structured ? { structuredContent: structured } : {}),
-    _meta: { locale, ...(profile.ui && out.viewOnly ? { viewOnly: out.viewOnly } : {}) },
+    _meta: {
+      locale,
+      ...(profile.ui && profile.readOnly ? { readOnly: true } : {}),
+      ...(profile.ui && out.viewOnly ? { viewOnly: forView(out.viewOnly) } : {}),
+    },
   };
 }
 
-/** The structured error repeats the text; a text-only compact connection gets it once. */
+/**
+ * The structured error repeats the text; a text-only compact connection gets it once, and its
+ * code in `_meta`, which costs the model nothing and is what the traffic log reads. A compact
+ * connection gets a long message (one line per wrong row of a table) with its middle left out.
+ * Must be called in the account's locale.
+ */
 function errorResult(message: string, code: string, locale: Locale, profile: McpProfile): CallToolResult {
   const textOnly = profile.compact && !profile.ui;
+  const text = profile.compact
+    ? cutMiddle(message, COMPACT_RECORD_TOKENS, (omitted) => cutNote(omitted))
+    : message;
   return {
     isError: true,
-    content: [{ type: 'text', text: message }],
-    ...(textOnly ? {} : { structuredContent: { error: { code, message } } }),
-    _meta: { locale },
+    content: [{ type: 'text', text }],
+    ...(textOnly ? {} : { structuredContent: { error: { code, message: text } } }),
+    _meta: { locale, ...(textOnly ? { code } : {}) },
   };
 }
+
+/** How many of the things wrong with a call a compact connection is told at once. */
+const COMPACT_ISSUES = 5;
 
 export interface McpServerDeps {
   db: Db;
@@ -424,7 +458,8 @@ export function createMcpServerFactory(deps: McpServerDeps) {
         outcome,
         durationMs: Math.round(performance.now() - started),
         errorCode: error?.code ?? null,
-        errorMessage: error?.message.slice(0, 1000) ?? null,
+        // PostgreSQL refuses U+0000 in text, and a message may repeat a value of the call.
+        errorMessage: error?.message.replaceAll('\u0000', '').slice(0, 1000) ?? null,
       });
     } catch (err) {
       deps.logger.warn({ err }, 'failed to record tool call');
@@ -448,6 +483,8 @@ export function createMcpServerFactory(deps: McpServerDeps) {
       if (typeof page !== 'number' || typeof pageSize !== 'number') return out;
       const rows = rowsIn(out.data);
       const total = totalIn(out.data);
+      // Without a total the rows were not read by page: the "next page" would be the same rows.
+      if (rows === undefined || total === undefined) return out;
       const offset = (page - 1) * pageSize;
       // Room for the rows: the budget less the longest line that can follow them.
       const longest = pageNote({ page: offset + 2, pageSize: Math.max(pageSize, 50) }, onScreen, pageSize);
@@ -461,8 +498,7 @@ export function createMcpServerFactory(deps: McpServerDeps) {
         return { page: next / nextSize + 1, pageSize: nextSize };
       };
 
-      // Rows after this page: by the total where the result has one, else when the page is full.
-      const more = rows !== undefined && (total !== undefined ? offset + rows < total : rows >= pageSize);
+      const more = offset + rows < total;
       const whole = more
         ? { ...out, text: `${out.text}\n${pageNote(after(out.text, rows, pageSize), onScreen)}` }
         : out;
@@ -517,14 +553,18 @@ export function createMcpServerFactory(deps: McpServerDeps) {
           return errorResult(err.message, err.code, locale, profile);
         }
         if (err instanceof ZodError) {
-          const message = err.issues
-            .map((i) => `${i.path.join('.') || t`입력`}: ${tr(i.message)}`)
-            .join('; ');
+          const issues = err.issues.map((i) => `${i.path.join('.') || t`입력`}: ${tr(i.message)}`);
+          const message = issues.join('; ');
           void logCall(toolCtx.principal, clientId, def.name, 'error', started, {
             code: 'VALIDATION',
             message,
           });
-          return errorResult(t`입력값 오류 - ${message}`, 'VALIDATION', locale, profile);
+          // A pasted table can be wrong in every row; a small window is told where to start.
+          const said =
+            profile.compact && issues.length > COMPACT_ISSUES
+              ? `${issues.slice(0, COMPACT_ISSUES).join('; ')} ${t`…외 ${issues.length - COMPACT_ISSUES}건`}`
+              : message;
+          return errorResult(t`입력값 오류 - ${said}`, 'VALIDATION', locale, profile);
         }
         deps.logger.error({ err, tool: def.name }, 'tool failed');
         void logCall(toolCtx.principal, clientId, def.name, 'error', started, {

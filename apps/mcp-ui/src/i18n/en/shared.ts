@@ -11,6 +11,8 @@ export const en: Catalog = {
   '이 화면에서는 열 수 없습니다. 대화창에 “{0}”라고 요청하세요.':
     'This view cannot open it. Ask in the chat: “{0}”.',
   '요청을 처리하지 못했습니다.': 'The request could not be processed.',
+  '조회 전용 연결이라 변경할 수 없습니다.': 'This connection is read-only; nothing can be changed here.',
+  '이 계정이나 연결에서는 할 수 없는 작업입니다.': 'This account or connection cannot do that.',
   '요청이 취소되었습니다.': 'The request was cancelled.',
   '호스트와 연결되지 않았습니다.': 'Not connected to the host.',
   '총 {0}건 · {1}/{2} 페이지': '{0} total · page {1} of {2}',

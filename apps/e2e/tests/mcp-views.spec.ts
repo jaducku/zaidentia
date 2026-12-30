@@ -1,4 +1,7 @@
 // Every MCP App view, opened from a real tool result the way Claude/ChatGPT would open it.
+import { randomUUID } from 'node:crypto';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { BASE_URL } from './lib/env.js';
 import { expect, type Mcp, type ToolResult, test } from './lib/fixtures.js';
 
 /** One read-only entry tool per view. The data is the demo seed on a freshly wiped database (codes are deterministic). */
@@ -431,4 +434,86 @@ test('an exchange-rate currency opens its rate history and returns to the curren
   await frame.getByRole('button', { name: '목록' }).click();
   await expect(frame.locator('h1.title')).toHaveText('환율');
   expect(host.errors).toEqual([]);
+});
+
+// ---- read-only connections (ADR-0032) ----
+
+/** A second connection of the same account, with `?readonly=1`: none of the tools that change data. */
+async function readOnlyConnection(pat: string) {
+  const client = new Client({ name: 'zaidentia-e2e-readonly', version: '1' });
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(`${BASE_URL}/mcp?readonly=1`), {
+      requestInit: { headers: { Authorization: `Bearer ${pat}` } },
+    }),
+  );
+  return client;
+}
+
+test('a read-only connection shows a supplier without the buttons that change it', async ({
+  mcp,
+  pat,
+  host,
+}) => {
+  const found = await mcp.data<{ items: Array<{ id: string; status: string }> }>('supplier_search', {
+    status: ['approved'],
+  });
+  const id = found.items[0]!.id;
+  // The account may suspend the supplier, and on a connection that can, the view offers it.
+  const writable = await mcp.data<{ canEdit: boolean }>('supplier_get', { id });
+  expect(writable.canEdit).toBe(true);
+
+  const client = await readOnlyConnection(pat);
+  const detail = await client.callTool({ name: 'supplier_get', arguments: { id } });
+  expect(detail.structuredContent).toMatchObject({ canEdit: false, canApprove: false });
+  const frame = await host.open('suppliers', detail, 'light');
+  await expect(frame.locator('h1.title')).toBeVisible();
+  // What is left is the way back to the list.
+  await expect(frame.locator('main.app > .row').getByRole('button')).toHaveCount(0);
+  expect(host.errors).toEqual([]);
+  await client.close();
+});
+
+test('a read-only connection opens a notification without marking it read', async ({
+  pat,
+  host,
+  page,
+  sql,
+  adminId,
+}) => {
+  // An unread notification of its own, so the test does not lean on what other tests left behind.
+  const id = randomUUID();
+  await sql`insert into notifications (id, user_id, topic, title, body, email)
+    values (${id}, ${adminId}, 'general', '조회 전용 연결 확인', '읽지 않은 채로 남아야 합니다.', 'none')`;
+  const readAt = async () => {
+    const [row] = await sql<{ read_at: Date | null }[]>`select read_at from notifications where id = ${id}`;
+    return row!.read_at;
+  };
+
+  const client = await readOnlyConnection(pat);
+  const calls: string[] = [];
+  await page.exposeFunction('callReadOnly', (name: string, args: Record<string, unknown>) => {
+    calls.push(name);
+    return client.callTool({ name, arguments: args });
+  });
+  const list = await client.callTool({ name: 'notification_list', arguments: { unreadOnly: true } });
+  expect(list._meta).toMatchObject({ readOnly: true });
+  const frame = await host.open('notifications', list, 'light');
+  await page.evaluate(() => {
+    window.callTool = (window as unknown as { callReadOnly: typeof window.callTool }).callReadOnly;
+  });
+  await expect(frame.getByRole('tab', { name: '할 일' })).toBeVisible();
+  // Mail settings are read and saved by one tool, and marking read is a change: neither is offered.
+  await expect(frame.getByRole('tab', { name: '메일 설정' })).toHaveCount(0);
+  await expect(frame.getByRole('button', { name: '모두 읽음' })).toHaveCount(0);
+  // Opening an unread notification shows it and asks the server for nothing.
+  await frame.locator('ul.inbox li.unread button').filter({ hasText: '조회 전용 연결 확인' }).click();
+  await expect(frame.locator('ul.inbox')).toHaveCount(0);
+  await expect(frame.locator('body')).toContainText('읽지 않은 채로 남아야 합니다.');
+  // Reading on still works.
+  await frame.getByRole('tab', { name: '할 일' }).click();
+  await expect(frame.getByRole('tab', { name: '할 일' })).toHaveAttribute('aria-selected', 'true');
+  expect(calls).toEqual(['agenda_get']);
+  expect(await readAt()).toBeNull();
+  expect(host.errors).toEqual([]);
+  await client.close();
 });

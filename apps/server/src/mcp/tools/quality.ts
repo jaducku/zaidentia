@@ -64,7 +64,7 @@ function planText(p: InspectionPlanView) {
       : p.mode === 'fixed'
         ? t`샘플 ${p.sampleSize}개 Ac ${p.acceptNo}`
         : p.modeLabel;
-  return t`${p.item.code} ${p.item.name}${p.supplier ? t` (${p.supplier.name} 전용)` : t` (공통)`} — ${how}${
+  return t`${p.item.code} ${p.item.name}${p.supplier ? t` (${named(p.supplier)} 전용)` : t` (공통)`} — ${how}${
     p.active ? '' : t` · 사용 안 함`
   } · 항목 ${p.characteristics.length}개 · 개정 ${p.revision}${
     p.characteristics.length

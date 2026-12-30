@@ -435,7 +435,6 @@ export const en: Catalog = {
     'Specify exactly one of itemId, itemCode or categoryId',
   '전체 목록에서 협력사·품목·품목군 이름/코드 검색':
     'Search the whole list by supplier, item or category name/code',
-  '전체 목록의 페이지': 'Page of the whole list',
   '생략하면 전체 협력사의 최근 재무 목록': "Omit for every supplier's latest financials",
   '협력사명·코드 검색 (전체 목록)': 'Search by supplier name or code (whole list)',
   'registered: 재무 정보 있음, missing: 없음 (전체 목록)':

@@ -13,6 +13,8 @@ export const en: Catalog = {
     '- Registering a supplier or item and inviting a supplier check for duplicates themselves. If the answer names similar candidates, show them to the user and run again with allowSimilar=true only after the user confirmed that it is a different company or item.',
   '- BOM은 작성중(draft)일 때만 수정할 수 있습니다. 확정본을 바꾸려면 bom_revise로 새 리비전을 만드세요. 소싱 리스크는 bom_explode(sourcing=true)로 확인합니다.':
     '- A BOM can be edited only while it is a draft. To change a released BOM, create a new revision with bom_revise. Check sourcing risk with bom_explode(sourcing=true).',
+  '- BOM은 작성중(draft)일 때만 수정할 수 있습니다. 확정본을 바꾸려면 bom_revise로 새 리비전을 만드세요.':
+    '- A BOM can be edited only while it is a draft. To change a released BOM, create a new revision with bom_revise.',
   '- AVL에서 usable=true인 협력사만 견적·발주 대상으로 제안하세요.':
     '- Propose only suppliers with usable=true in the AVL for RFQs and purchase orders.',
   '- 신규 협력사는 직접 등록하기보다 onboarding_invite로 초대해 협력사가 포털에서 정보·서류를 직접 제출하게 하세요. 심사는 onboarding_queue → onboarding_get 화면에서 합니다.':
@@ -25,6 +27,8 @@ export const en: Catalog = {
     "- If the user wants to enter data themselves (a create or edit form), open the tool's input view with form_open.",
   '- 사용자에게 권한이 없는 도구는 노출되지 않습니다. 필요한 업무가 안 보이면 srm_whoami로 권한을 확인하세요.':
     "- Tools the user has no permission for are not listed. If a needed task is missing, check the user's permissions with srm_whoami.",
+  '- 사용자에게 권한이 없는 도구는 노출되지 않습니다.':
+    '- Tools the user has no permission for are not listed.',
   '- 응답·화면 언어는 사용자 계정 설정을 따릅니다. 사용자가 언어 변경을 원하면 srm_preferences_set으로 바꾸세요.':
     "- Responses and views follow the language set on the user's account. If the user wants another language, change it with srm_preferences_set.",
   '- 여러 건(목록)을 보여 달라는 요청에는 목록 도구(*_list, *_search)를 한 번 호출하세요. 단건 조회 도구(*_get)를 여러 번 불러 목록을 만들지 마세요.':
@@ -74,6 +78,8 @@ export const en: Catalog = {
     "Unknown profile '{0}' in the MCP URL. Use standard or compact.",
   "MCP 주소의 toolsets 값 '{0}'을(를) 알 수 없습니다. 쓸 수 있는 값: {1}":
     "Unknown toolsets '{0}' in the MCP URL. Available: {1}",
+  'MCP 주소의 toolsets에 값이 없습니다. 쓸 수 있는 값: {0}':
+    'toolsets in the MCP URL names nothing. Available: {0}',
   입력: 'input',
   '입력값 오류 - {0}': 'Invalid input - {0}',
   '처리 중 오류가 발생했습니다. 잠시 후 다시 시도하세요.': 'Something went wrong. Please try again shortly.',

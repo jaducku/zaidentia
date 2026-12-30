@@ -167,7 +167,10 @@ export function nextPageSize(
   return pageSize;
 }
 
-/** The start of `line` that fits in `room`, ending between two of its parts where it has any. */
+/** The longest `name=value` a result line ends a part with: a name and a UUID. */
+const VALUE_LENGTH = 64;
+
+/** The start of `line` that fits in `room`, ending between two of its parts where one is near. */
 function startOf(line: string, room: number): string {
   if (room < 12) return '';
   let low = 0;
@@ -179,9 +182,10 @@ function startOf(line: string, room: number): string {
   }
   let end = low;
   if (end < line.length) {
-    // Not inside a value: half an id would be passed on as if it were one.
+    // Not inside a value: half an id would be passed on as if it were one. Only as far back as
+    // a value is long: prose without spaces (Korean, Japanese) would lose all but its first word.
     const space = line.lastIndexOf(' ', end);
-    if (space > 0) end = space;
+    if (space > 0 && end - space <= VALUE_LENGTH) end = space;
     // Not between the two halves of a character outside the basic plane.
     const last = line.charCodeAt(end - 1);
     if (last >= 0xd800 && last <= 0xdbff) end--;
@@ -219,7 +223,7 @@ export function cutMiddle(text: string, budget: number, note: (omitted: number) 
     const line = lines[i]!;
     if (used + cost(line) > room) {
       // A line that does not fit whole still says more than nothing: keep its start.
-      const start = startOf(line, room - used - WEIGHT.line) || (i === 0 ? startOf(line, room) : '');
+      const start = startOf(line, room - used - WEIGHT.line);
       if (start) {
         head.push(start);
         shortened = true;

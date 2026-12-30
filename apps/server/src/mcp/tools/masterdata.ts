@@ -51,7 +51,10 @@ export const supplierTools = [
     handler: async ({ id }, { services, principal }) => {
       const supplier = await services.suppliers.get(id);
       const primary = supplier.contacts.find((c) => c.isPrimary) ?? supplier.contacts[0];
-      const categories = supplier.categories.map((c) => `${c.code} ${tr(c.name)}`).join(', ');
+      // supplier_update replaces the whole set by id, so what is there now has to be readable.
+      const categories = supplier.categories
+        .map((c) => `${c.code} ${tr(c.name)} categoryId=${c.id}`)
+        .join(', ');
       return {
         text: [
           t`${supplier.name} (${supplier.code}) · 상태 ${supplier.statusLabel} · 담당자 ${supplier.contacts.length}명 · id=${supplier.id}`,

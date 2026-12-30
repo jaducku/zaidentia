@@ -10,7 +10,7 @@ import {
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { McpAuthInfo } from '../auth/access-token.js';
 import { isPatToken } from '../auth/pat.js';
-import { type McpProfile, parseProfile } from '../mcp/profile.js';
+import { type McpProfile, ProfileError, parseProfile } from '../mcp/profile.js';
 import type { createMcpServerFactory } from '../mcp/server.js';
 import { captureResponse, describeRequest, McpTrafficRecorder, outcomeOf } from '../mcp/traffic.js';
 import type { AppContext } from '../platform/context.js';
@@ -130,15 +130,16 @@ export async function registerMcpEndpoint(
       let profile: McpProfile;
       try {
         profile = parseProfile(query);
-      } catch {
+      } catch (refused) {
+        if (!(refused instanceof ProfileError)) throw refused;
         // A mistyped option: say so, in the account's language, instead of listing something else.
         const locale = await opts.factory.localeOf(auth);
         const message = runWithLocale(locale, () => {
           try {
             parseProfile(query);
-            return '';
+            return refused.message;
           } catch (err) {
-            return (err as Error).message;
+            return err instanceof ProfileError ? err.message : refused.message;
           }
         });
         const body = { jsonrpc: '2.0', error: { code: -32602, message }, id: null };

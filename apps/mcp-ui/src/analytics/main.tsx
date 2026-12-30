@@ -1,7 +1,7 @@
 import { currentLocale, intlLocale, msg, t, tr, tx } from '@zaidentia/shared/i18n';
 import { createContext, StrictMode, useContext, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ToolCallError, useSrmView } from '../shared/bridge.js';
+import { readOnlyConnection, ToolCallError, useSrmView } from '../shared/bridge.js';
 import { MultiSelect } from '../shared/filters.js';
 import { BackToList, openInOwnView, rememberList } from '../shared/nav.js';
 import { Badge, Empty, Kpi, Kpis, Loading, Notice, Section, Tag } from '../shared/ui.js';
@@ -1918,6 +1918,8 @@ function FxView({ fx, view }: { fx: Fx; view: View }) {
   const rateValue = Number(rateText.replaceAll(',', ''));
   const valid = currency && validFrom && rateText && Number.isFinite(rateValue) && rateValue > 0;
   const missing = fx.currencies.filter((c) => c.missing);
+  // Rates are set and deleted by tools a read-only connection does not have.
+  const editable = !readOnlyConnection();
   return (
     <>
       <div className="header">
@@ -1947,68 +1949,70 @@ function FxView({ fx, view }: { fx: Fx; view: View }) {
           {t`발주에 쓰였지만 환율이 없는 통화: ${missing.map((c) => c.code).join(', ')} — 이 통화의 금액은 지출·절감 합계에서 빠집니다.`}
         </Notice>
       )}
-      <Section title={t`환율 등록`}>
-        <div className="row">
-          <NativeSelect
-            className={picked ? 'hidden' : 'w-auto [&>select]:h-8'}
-            aria-label={t`통화`}
-            value={currency}
-            disabled={busy}
-            onChange={(e) => setCurrency(e.target.value)}
-          >
-            {fx.currencies.map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.code} {c.name}
-              </option>
-            ))}
-          </NativeSelect>
-          <Input
-            className="h-8 w-auto"
-            type="date"
-            aria-label={t`적용 시작일`}
-            value={validFrom}
-            onChange={(e) => setValidFrom(e.target.value)}
-          />
-          <Input
-            className="h-8 w-36"
-            inputMode="decimal"
-            aria-label={t`1 단위당 원화`}
-            placeholder={t`1 단위당 원화`}
-            value={rateText}
-            onChange={(e) => setRateText(e.target.value)}
-          />
-          <Input
-            className="h-8 w-auto min-w-0 flex-1"
-            aria-label={t`출처`}
-            placeholder={t`출처 (선택)`}
-            value={source}
-            onChange={(e) => setSource(e.target.value)}
-          />
-          <Button
-            size="sm"
-            disabled={busy || !valid}
-            onClick={async () => {
-              const next = await go('fx_rate_set', {
-                currency,
-                validFrom,
-                rate: rateValue,
-                source: source.trim() || null,
-              });
-              if (next) {
-                setRateText('');
-                setSource('');
-                setNotice(t`${currency} ${num(rateValue, 4)}원 (${validFrom}부터) 등록했습니다.`);
-                await view.informModel(
-                  t`사용자가 환율을 등록했습니다: ${currency} ${rateValue}원, ${validFrom}부터.`,
-                );
-              }
-            }}
-          >
-            {tx('action')`등록`}
-          </Button>
-        </div>
-        <p className="muted">{t`같은 통화·적용일이 있으면 덮어씁니다. 다음 적용일 전까지 유효합니다.`}</p>
-      </Section>
+      {editable && (
+        <Section title={t`환율 등록`}>
+          <div className="row">
+            <NativeSelect
+              className={picked ? 'hidden' : 'w-auto [&>select]:h-8'}
+              aria-label={t`통화`}
+              value={currency}
+              disabled={busy}
+              onChange={(e) => setCurrency(e.target.value)}
+            >
+              {fx.currencies.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.code} {c.name}
+                </option>
+              ))}
+            </NativeSelect>
+            <Input
+              className="h-8 w-auto"
+              type="date"
+              aria-label={t`적용 시작일`}
+              value={validFrom}
+              onChange={(e) => setValidFrom(e.target.value)}
+            />
+            <Input
+              className="h-8 w-36"
+              inputMode="decimal"
+              aria-label={t`1 단위당 원화`}
+              placeholder={t`1 단위당 원화`}
+              value={rateText}
+              onChange={(e) => setRateText(e.target.value)}
+            />
+            <Input
+              className="h-8 w-auto min-w-0 flex-1"
+              aria-label={t`출처`}
+              placeholder={t`출처 (선택)`}
+              value={source}
+              onChange={(e) => setSource(e.target.value)}
+            />
+            <Button
+              size="sm"
+              disabled={busy || !valid}
+              onClick={async () => {
+                const next = await go('fx_rate_set', {
+                  currency,
+                  validFrom,
+                  rate: rateValue,
+                  source: source.trim() || null,
+                });
+                if (next) {
+                  setRateText('');
+                  setSource('');
+                  setNotice(t`${currency} ${num(rateValue, 4)}원 (${validFrom}부터) 등록했습니다.`);
+                  await view.informModel(
+                    t`사용자가 환율을 등록했습니다: ${currency} ${rateValue}원, ${validFrom}부터.`,
+                  );
+                }
+              }}
+            >
+              {tx('action')`등록`}
+            </Button>
+          </div>
+          <p className="muted">{t`같은 통화·적용일이 있으면 덮어씁니다. 다음 적용일 전까지 유효합니다.`}</p>
+        </Section>
+      )}
       {!picked && (
         <Section title={t`통화별 최신 환율`}>
           <Table className="plain wrap-rows" frameClassName={PLAIN_FRAME}>
@@ -2057,7 +2061,7 @@ function FxView({ fx, view }: { fx: Fx; view: View }) {
                     <TableCell>{r.source ?? '-'}</TableCell>
                     <TableCell className="muted">{r.createdBy ?? '-'}</TableCell>
                     <TableCell className="nowrap">
-                      {confirmId === r.id ? (
+                      {!editable ? null : confirmId === r.id ? (
                         <span className="row">
                           <Button
                             variant="destructive"

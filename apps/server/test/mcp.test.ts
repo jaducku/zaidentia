@@ -269,6 +269,21 @@ describeDb('MCP server (RBAC-filtered tools)', () => {
     const rfxId = (draft.structuredContent as { rfx: { id: string } }).rfx.id;
     const again = await buyer.callTool({ name: 'rfx_get', arguments: { rfxId } });
     expect(textOf(again)).toContain(`supplierId=${supplierId}`);
+    // An invited supplier is named with its code and, while the draft can still drop it, its id:
+    // rfx_update takes a supplier off by id, and the text is all a text-only host passes on.
+    const invited = await buyer.callTool({
+      name: 'rfx_update',
+      arguments: { rfxId, addSupplierIds: [supplierId] },
+    });
+    expect(invited.isError, textOf(invited)).toBeFalsy();
+    expect(textOf(invited)).toMatch(
+      new RegExp(`협력사 1곳: 새벽하늘테크\\(SUP-\\d+\\) [^,\\n]+ supplierId=${supplierId}`),
+    );
+    const dropped = await buyer.callTool({
+      name: 'rfx_update',
+      arguments: { rfxId, removeSupplierIds: [supplierId] },
+    });
+    expect(textOf(dropped)).toContain('협력사 0곳');
 
     const engineer = await connect(await userWithRole('engineer'));
     const parent = await itemCode(`MCP 소싱 모품목 ${Date.now()}`);

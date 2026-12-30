@@ -594,6 +594,7 @@ export const en: Catalog = {
   ' ✓사용가능': ' ✓usable',
   ' (품목군)': ' (category)',
   'AVL {0}건:': '{0} AVL entries:',
+  'AVL {0}건. 이 페이지에는 항목이 없습니다.': '{0} AVL entries. None on this page.',
   '등록된 AVL이 없습니다.': 'No AVL entries.',
   'AVL 등록/수정': 'Create or update AVL entry',
   '협력사를 품목 또는 품목군의 AVL에 후보로 등록하거나, 이미 있으면 우선순위·배분비율·리드타임·MOQ 등 조건을 수정합니다. 승인은 권한자가 AVL 화면에서 직접 합니다.':
@@ -648,6 +649,8 @@ export const en: Catalog = {
     'You cannot delegate because you have no approval authority.',
   '이 연결에는 화면이 없어 위임을 등록할 수 없습니다. 사용자에게 SRM 화면의 결재 위임에서 직접 등록하라고 안내하세요.':
     'This connection has no views, so the delegation cannot be registered here. Tell the user to register it under approval delegation on the SRM screen.',
+  '이 연결은 조회 전용이라 위임을 등록할 수 없습니다. 사용자에게 SRM 화면의 결재 위임에서 직접 등록하라고 안내하세요.':
+    'This connection is read-only, so the delegation cannot be registered here. Tell the user to register it under approval delegation on the SRM screen.',
   '대결자 찾기': 'Find delegate',
   '결재 위임을 받을 수 있는 사내 사용자를 이름·이메일·부서로 찾습니다. 화면에서 사용합니다.':
     'Finds internal users who can receive delegated approvals, by name, email or department. Used by the screen.',

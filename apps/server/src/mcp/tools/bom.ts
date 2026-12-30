@@ -302,9 +302,12 @@ export const avlTools = [
           t`- ${e.supplier.name} (${e.supplier.code}) → ${e.item?.code ?? tr(e.category?.name)} · ${e.statusLabel}${e.usable ? t` ✓사용가능` : ''} · 우선순위 ${e.priority}${e.sharePct != null ? ` · ${e.sharePct}%` : ''}${e.scope === 'category' ? t` (품목군)` : ''} supplierId=${e.supplier.id}`,
       );
       return {
+        // A page past the end has no rows, yet the AVL is not empty.
         text: res.entries.length
-          ? [t`AVL ${res.total ?? res.entries.length}건:`, ...lines].join('\n')
-          : t`등록된 AVL이 없습니다.`,
+          ? [t`AVL ${res.total}건:`, ...lines].join('\n')
+          : res.total
+            ? t`AVL ${res.total}건. 이 페이지에는 항목이 없습니다.`
+            : t`등록된 AVL이 없습니다.`,
         data: {
           kind: 'avl_list',
           query: args,

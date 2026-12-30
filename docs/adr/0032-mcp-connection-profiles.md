@@ -24,8 +24,9 @@ Three causes, in order of size:
 1. **The listed JSON Schema repeats itself.** zod writes each `format` with the regular expression that implements
    it, a `$schema` line per tool, and the largest safe integer as the limit of every integer.
 2. **Every tool is listed whatever the work at hand.** A buyer placing orders reads the schemas of ESG campaigns.
-3. **Result text has no limit.** 25 of 73 read tools returned more than 800 tokens on the demo data. Goose passes
-   only the text of a result to the model, never `structuredContent`, so the text has to be enough but not more.
+3. **Result text has no limit.** Of the 68 read tools that answered on the demo data, 25 returned more than 800
+   tokens. Goose passes only the text of a result to the model, never `structuredContent`, so the text has to be
+   enough but not more.
 
 The endpoint is stateless and does not know the client's capabilities at `tools/list`, so it cannot detect a small
 model or a host without views. A client name does not tell either: the same Goose runs a 16K local model or a 1M
@@ -53,9 +54,17 @@ Example: `https://<mcp-host>/mcp?profile=compact&toolsets=orders,suppliers,items
 The address is read strictly. Option names are compared without regard to capitals, `-` and `_` (`readOnly=1`
 is read as meant), and `toolset` is accepted for `toolsets`. Everything else the server does not know is answered
 with HTTP 400 and recorded as `invalid_profile`: an unknown option, an unknown value, an unknown toolset even
-beside `all`, and an option given twice with different values. Ignoring them would be the dangerous reading,
-because `?readonyl=1` would come out as a connection that can write, and a mistyped toolset would list the wrong
-tools without anyone noticing. The message is in the account's language and names what is valid.
+beside `all`, `toolsets` that names nothing, and `profile`, `readonly` or `ui` given twice with different values.
+(`toolsets` given more than once is added up.) Ignoring them would be the dangerous reading, because
+`?readonyl=1` would come out as a connection that can write, a mistyped toolset would list the wrong tools
+without anyone noticing, and `?toolsets=` would list all of them. The message is in the account's language and
+names what is valid.
+
+A read-only connection has none of the tools that change data, so a view on it could only offer buttons that
+fail. Its results are therefore sent with every "may do this" flag off (`canEdit`, `can.submit`, ...) and with
+`_meta.readOnly`, and the views show no control for what cannot be done. Reading changes nothing either:
+`risk_get` scores a supplier that has no score yet without keeping the score. What such a connection still
+writes is the record of its own use: tool calls, traffic, and the audit entry when a bank account is revealed.
 
 The address is parsed once per request, from the path and query the server received, and that one result decides
 what is listed, what is validated and what is recorded. The `Host` header takes no part in it.
@@ -88,10 +97,17 @@ view links to a related record. With `ui=off` there is no view to call them, so 
   for as many rows as fit: a smaller page has to start where the page asked for starts, which can leave one row,
   and the list would be read one row at a time from there on. A model that follows the line reads every row
   once; this was checked on all 28 paged tools with the demo data, the longest of 1,745 rows.
+- **A list is read on by page only where its result counts the whole list.** Without a count the rows were not
+  read by page, and the line would send the model to the same rows again. `avl_list` did that for the AVL of one
+  item, category or supplier, which it returned whole whatever the page; it is paged now like the list of all
+  entries, and every paged read tool is tested to return a count.
 - **Any other result** is sent whole up to about 1,500 tokens, which fits all but the longest records of the
   demo data. Beyond that the middle is left out and a line says how many lines are missing. The end stays
   because it carries what the next call needs: the IDs of the last sections and the buttons of the view.
-- **A single long line** keeps its start; nothing is replaced by a bare note.
+- **A single long line** keeps its start, as much of it as fits; nothing is replaced by a bare note. It ends
+  between two values where one ends nearby, so that half an id is not passed on.
+- **An error** is held to the same 1,500 tokens. Of the things wrong with a call the first five are named and
+  the rest counted: a pasted table can be wrong in every row.
 - With `ui=off` there is no view to receive `structuredContent`, so it is not sent, for errors either.
 
 The budgets are per result, not per window: 800 and 1,500 tokens are 5% and 9% of 16,384.
@@ -99,20 +115,25 @@ The budgets are per result, not per window: 800 and 1,500 tokens are 5% and 9% o
 **6. Result text carries what the next call needs**, above all IDs. `supplier_get`, `supplier_create`,
 `supplier_update`, `masterdata_reference` and `contract_clause_list` returned them only in `structuredContent`;
 a model on a host that passes text alone had to invent them. For the same reason a quality, price or AVL row
-names its supplier by code or id, `rfx_get` gives the id of each open question, and the search tools list every
-row of the page they count. `masterdata_reference` takes a `query` so it need not list every category.
+and an inspection plan name their supplier by code or id, `rfx_get` gives the id of each open question and the
+code of each invited supplier (and its id while the draft can still drop it), `supplier_get` gives the ids of
+the categories an update replaces, and the search tools list every row of the page they count.
+`masterdata_reference` takes a `query` so it need not list every category.
 
 **7. Instructions say only what holds on this connection.** Each rule is kept with its condition: one that names
-a tool is said where that tool is offered, a read-only connection is told that it cannot create or change, and a
+a tool is said where that tool is offered (whatever took it away: the profile, the account's role, or an
+administrator switching it off), a read-only connection is told that it cannot create or change, and a
 connection without views is told that there is no screen and that decisions made on a screen have to be made in
 the SRM itself. A connection with every tool and no option gets the same text as before.
 
 **8. Arguments are checked by the server's own wrapper, not by the SDK in front of it.** The SDK answers a call
 the schema refuses before the tool runs, in the language of the process and without an error code. The schema
 handed to the SDK therefore lets every call through, and the wrapper validates with the tool's zod schema: the
-model gets `VALIDATION` with the offending field in the account's language, and the call is recorded like any
-other. With limits gone from compact schemas a small model meets this answer more often, so it has to be one it
-can act on.
+model is told the offending field in the account's language, the result carries the code `VALIDATION`, and the
+call is recorded like any other. The code is in `structuredContent.error`; a compact connection without views
+sends text only and carries it in `_meta.code`, where it costs the model nothing and the traffic log reads it.
+With limits gone from compact schemas a small model meets this answer more often, so it has to be one it can
+act on.
 
 **9. Sizes are estimated in the server and tested.** `estimateTokens` counts character classes with weights
 fitted to the Gemma tokenizer on the tool lists and on 140 result texts of the demo data. It is within 1% for a
@@ -149,10 +170,10 @@ Measured after the change (same account and tokenizer):
 | Connection                                        | Tools a model sees | Tokens | Instructions |
 | ------------------------------------------------- | -----------------: | -----: | -----------: |
 | Before                                            |                120 | 58,775 |          509 |
-| Standard (every host, no setting)                 |                120 | 33,030 |          509 |
-| `profile=compact`                                 |                120 | 28,636 |          383 |
-| `profile=compact&ui=off`                          |                119 | 28,293 |          381 |
-| `profile=compact&readonly=1`                      |                 71 | 11,428 |          375 |
+| Standard (every host, no setting)                 |                120 | 33,022 |          509 |
+| `profile=compact`                                 |                120 | 28,628 |          383 |
+| `profile=compact&ui=off`                          |                119 | 28,285 |          381 |
+| `profile=compact&readonly=1`                      |                 71 | 11,420 |          375 |
 | `profile=compact&toolsets=orders,suppliers,items` |                 18 |  3,745 |          193 |
 | the same with `readonly=1`                        |                 10 |  1,304 |          218 |
 
@@ -161,11 +182,11 @@ with the Gemma tokenizer on a connection without options and on a compact one:
 
 | Result                  | Calls | Largest without options | Largest on a compact connection |
 | ----------------------- | ----: | ----------------------: | ------------------------------: |
-| Paged lists             |    42 |                   5,026 |                             812 |
+| Paged lists             |    42 |                   5,476 |                             812 |
 | Records over the budget |     4 |                   1,656 |                           1,530 |
 | Everything else         |    94 |                   1,292 |                           1,292 |
 
-All 140 together: 118,572 tokens without options, 66,521 on a compact connection. The record budget hardly shows
+All 140 together: 125,523 tokens without options, 67,035 on a compact connection. The record budget hardly shows
 on the demo data (one tool, `esg_campaign_get`, is over it by a tenth); it is the guard for records longer than
 the demo data has, such as a contract with many clauses.
 
@@ -173,7 +194,7 @@ The first request Goose 1.64 sends to the model, with the 16,384-token window as
 
 | Goose setup                                                         | Before |                                Now |
 | ------------------------------------------------------------------- | -----: | ---------------------------------: |
-| Fresh install, plain URL                                            |   389% |                               232% |
+| Fresh install, plain URL                                            |   388% |                               232% |
 | Own extensions off, `profile=compact` and three toolsets            |      — |                                29% |
 | Fresh install, `profile=compact` and three toolsets                 |      — |                                49% |
 | Own extensions off, `GOOSE_TOOL_DEFERRAL=lookup`, `profile=compact` |    15% | 14%, 20% after the first tool call |
@@ -184,14 +205,19 @@ The first request Goose 1.64 sends to the model, with the 16,384-token window as
 - Hosts cache the tool list. After changing the URL, the connection has to be refreshed or re-added.
 - A host that shows views but ignores `visibility` would offer the demoted tools to its model. Such a host needs
   `ui=off`, and then loses the views.
-- With limits gone from compact schemas, a model can send a value that is too long. It gets the `VALIDATION`
-  error with the limit and tries again; nothing invalid is stored.
+- With limits gone from compact schemas, a model can send a value that is too long. It is told the limit and
+  tries again; nothing invalid is stored.
+- A view on a read-only connection shows the same data without its controls. What a view cannot do there it
+  says in the account's language, also for a control that was missed: a call to a tool the connection does not
+  have is answered as "read-only connection", not with the SDK's English message.
 - Calls with arguments a schema refuses now appear in the tool-call records and in the traffic figures, as
   errors with the code `VALIDATION`. Before, the SDK answered them and nothing was recorded.
 - On a compact connection a model gets a long list a few rows at a time. Reading all of it takes several calls;
   the instructions tell the model to narrow the filter first. Lists that take no `page` are treated as records.
 - A record over the budget loses its middle. On a connection with views the view shows all of it; with `ui=off`
   the rest can only be read in the SRM itself.
+- An error over the budget is shortened the same way, and a call with many faults names five of them. The
+  tool-call record keeps the first 1,000 characters of the whole message.
 - A request whose address carries anything unknown fails. A host that appends parameters of its own to the
   address would be refused; Goose does not, and no other host was tried with a query string.
 - OAuth is unaffected: the protected resource stays `<host>/mcp`, the query string is not part of it. Connectors

@@ -62,6 +62,7 @@ interface RpcReply {
     isError?: unknown;
     structuredContent?: { error?: { code?: unknown } };
     content?: Array<{ text?: unknown }>;
+    _meta?: { code?: unknown };
   };
 }
 
@@ -97,7 +98,8 @@ export function outcomeOf(
     return { status: 'http_error', errorCode: String(httpStatus), errorMessage: body?.slice(0, 300) ?? null };
   const toolError = replies.find((r) => r?.result?.isError === true)?.result;
   if (toolError) {
-    const code = toolError.structuredContent?.error?.code;
+    // A text-only connection (ADR-0032) has no structured error; its code is in `_meta`.
+    const code = toolError.structuredContent?.error?.code ?? toolError._meta?.code;
     const text = toolError.content?.[0]?.text;
     return {
       status: 'tool_error',

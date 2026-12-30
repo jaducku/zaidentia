@@ -51,7 +51,13 @@ function detailText(prefix: string, d: RfxDetail) {
     (l) =>
       `  ${l.lineNo} ${l.item.code} ${l.item.name} ${won(l.qty)} ${l.uom}${l.targetPrice ? t` (목표 ${won(l.targetPrice)})` : ''}`,
   );
-  const sup = t`협력사 ${d.suppliers.length}곳: ${d.suppliers.map((s) => `${s.supplier.name}(${s.statusLabel})`).join(', ') || t`없음`}`;
+  // The code is what other tools take for a supplier. A draft's suppliers can still be taken
+  // off, and rfx_update takes those by id.
+  const invited = d.suppliers.map(
+    (s) =>
+      `${s.supplier.name}(${s.supplier.code}) ${s.statusLabel}${d.status === 'draft' ? ` supplierId=${s.supplier.id}` : ''}`,
+  );
+  const sup = t`협력사 ${d.suppliers.length}곳: ${invited.join(', ') || t`없음`}`;
   const next: string[] = [];
   if (d.status === 'draft') next.push(t`발송은 사용자가 화면에서 [발송]을 눌러야 합니다.`);
   if (d.sealedNow && d.status !== 'draft') next.push(t`밀봉 견적: 개찰 전에는 가격을 볼 수 없습니다.`);

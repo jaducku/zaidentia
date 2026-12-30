@@ -2,7 +2,7 @@ import { localized, t, tx } from '@zaidentia/shared/i18n';
 import { NOTIFICATION_TOPIC_LABELS, NOTIFICATION_TOPICS } from '@zaidentia/shared/labels';
 import { createContext, StrictMode, useContext, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ToolCallError, useSrmView } from '../shared/bridge.js';
+import { readOnlyConnection, ToolCallError, useSrmView } from '../shared/bridge.js';
 import { FilterBar, MultiSelect } from '../shared/filters.js';
 import { Badge, Empty, Kpi, Kpis, Loading, Notice, Section } from '../shared/ui.js';
 import '../shared/styles.css';
@@ -203,8 +203,9 @@ function ViewTabs({
   const tabs: Array<[ViewData['kind'], string, string]> = [
     ['agenda', t`할 일`, 'agenda_get'],
     ['notifications', unread ? t`알림 ${unread}` : t`알림`, 'notification_list'],
-    ['settings', t`메일 설정`, 'notification_settings'],
   ];
+  // Settings are read and saved by one tool, which a read-only connection does not have.
+  if (!readOnlyConnection()) tabs.push(['settings', t`메일 설정`, 'notification_settings']);
   return (
     <Tabs
       value={active}
@@ -379,6 +380,11 @@ function ListView({ list, q, view }: { list: NotificationPage; q: ListQuery; vie
   }
 
   async function openDetail(n: Notification) {
+    // A read-only connection cannot mark it read, so it stays unread here as it does on the server.
+    if (readOnlyConnection()) {
+      setOpen(n);
+      return;
+    }
     setOpen({ ...n, read: true });
     if (!n.read) {
       setItems((cur) => cur.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
@@ -421,14 +427,16 @@ function ListView({ list, q, view }: { list: NotificationPage; q: ListQuery; vie
             allLabel={t`없음`}
           />
         </FilterBar>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={busy || unread === 0}
-          onClick={() => void go('notification_read', { all: true })}
-        >
-          {t`모두 읽음`}
-        </Button>
+        {!readOnlyConnection() && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy || unread === 0}
+            onClick={() => void go('notification_read', { all: true })}
+          >
+            {t`모두 읽음`}
+          </Button>
+        )}
       </div>
       {items.length === 0 ? (
         <Empty>{unreadOnly ? t`읽지 않은 알림이 없습니다.` : t`알림이 없습니다.`}</Empty>

@@ -141,7 +141,7 @@ export const avlListInput = z.object({
   supplierId: z.uuid().optional(),
   status: z.array(avlStatusSchema).optional(),
   q: z.string().trim().max(100).optional().describe('전체 목록에서 협력사·품목·품목군 이름/코드 검색'),
-  page: z.number().int().min(1).default(1).describe('전체 목록의 페이지'),
+  page: z.number().int().min(1).default(1),
   pageSize: z.number().int().min(1).max(100).default(20),
 });
 export type AvlListInput = z.infer<typeof avlListInput>;

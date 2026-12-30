@@ -260,7 +260,7 @@ export class BomService {
       .from(bomHeaders)
       .innerJoin(items, eq(items.id, bomHeaders.itemId))
       .where(where)
-      .orderBy(asc(items.code), asc(bomHeaders.bomType), desc(bomHeaders.createdAt))
+      .orderBy(asc(items.code), asc(bomHeaders.bomType), desc(bomHeaders.createdAt), asc(bomHeaders.id))
       .limit(input.pageSize)
       .offset((input.page - 1) * input.pageSize);
     return {
