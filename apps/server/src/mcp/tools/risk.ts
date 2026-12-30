@@ -188,8 +188,8 @@ export const riskTools = [
     input: riskGetInput,
     annotations: READ,
     ui: { view: VIEW },
-    handler: async ({ supplier }, { services, actor }) => {
-      const r = await services.risk.get(supplier, actor);
+    handler: async ({ supplier }, { services, actor, profile }) => {
+      const r = await services.risk.get(supplier, actor, undefined, { keep: !profile?.readOnly });
       const parts = [riskText(r)];
       const open = r.events.filter((e) => e.status !== 'closed');
       if (open.length) parts.push(t`진행중 이벤트:\n${open.map((e) => `  ${eventLine(e)}`).join('\n')}`);

@@ -28,7 +28,7 @@ const won = (n: number | null | undefined) =>
   n === null || n === undefined ? '-' : n.toLocaleString(intlLocale());
 
 function priceLine(p: PriceView) {
-  return `  ${p.item.code} ${p.item.name} / ${p.supplier.name}: ${won(p.unitPrice)} ${p.currency}/${p.uom}${p.minQty ? t` (${won(p.minQty)} 이상)` : ''}, ${p.validFrom}~${p.validTo ?? ''} [${p.stateLabel}${p.daysToExpiry !== null ? t`, ${p.daysToExpiry}일 후 만료` : ''}] ${p.sourceLabel}${p.auction ? ` ${p.auction.code}` : p.rfx ? ` ${p.rfx.code}` : ''} · priceId=${p.id}`;
+  return `  ${p.item.code} ${p.item.name} / ${p.supplier.name}(${p.supplier.code}): ${won(p.unitPrice)} ${p.currency}/${p.uom}${p.minQty ? t` (${won(p.minQty)} 이상)` : ''}, ${p.validFrom}~${p.validTo ?? ''} [${p.stateLabel}${p.daysToExpiry !== null ? t`, ${p.daysToExpiry}일 후 만료` : ''}] ${p.sourceLabel}${p.auction ? ` ${p.auction.code}` : p.rfx ? ` ${p.rfx.code}` : ''} · priceId=${p.id}`;
 }
 
 function costText(s: ShouldCostView) {

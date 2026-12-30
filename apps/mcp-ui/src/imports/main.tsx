@@ -12,7 +12,7 @@ import {
 } from '@zaidentia/shared/labels';
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ToolCallError, useSrmView } from '../shared/bridge.js';
+import { readOnlyConnection, ToolCallError, useSrmView } from '../shared/bridge.js';
 import { FilterBar, MultiSelect } from '../shared/filters.js';
 import { BackToList, rememberList } from '../shared/nav.js';
 import { Badge, Empty, formatDate, Loading, Notice, Pager, Section } from '../shared/ui.js';
@@ -293,6 +293,8 @@ function Upload({ kind, s, label = t`파일 올려 검증` }: { kind: ImportKind
     }
   }
 
+  // Staging a file writes a batch, which a read-only connection cannot.
+  if (readOnlyConnection()) return null;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: drop target only; the file input below is the accessible path
     <div
@@ -451,7 +453,7 @@ function BatchView({ batch, s }: { batch: Batch; s: Shared }) {
         </Section>
       )}
 
-      {batch.status === 'validated' && (
+      {batch.status === 'validated' && !readOnlyConnection() && (
         <Section>
           {expired ? (
             <p className="muted">{t`검증 후 24시간이 지나 반영할 수 없습니다. 파일을 다시 올려 주세요.`}</p>

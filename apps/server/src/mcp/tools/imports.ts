@@ -155,12 +155,10 @@ export const importTools = [
         return batchOutput('', batch, report);
       }
       const page = await services.imports.list(args);
-      const lines = page.items
-        .slice(0, 15)
-        .map(
-          (b) =>
-            t`- ${b.code} ${b.kindLabel} ${b.rowCount}행 ${b.statusLabel} (${summaryText(b)}) ${b.createdAt.slice(0, 16)} batchId=${b.id}`,
-        );
+      const lines = page.items.map(
+        (b) =>
+          t`- ${b.code} ${b.kindLabel} ${b.rowCount}행 ${b.statusLabel} (${summaryText(b)}) ${b.createdAt.slice(0, 16)} batchId=${b.id}`,
+      );
       return {
         text: t`일괄 등록 ${page.total}건\n${lines.join('\n')}`,
         data: { kind: 'import_list', query: args, ...page },

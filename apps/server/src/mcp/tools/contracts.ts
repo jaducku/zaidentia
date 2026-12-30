@@ -112,7 +112,7 @@ export const contractTools = [
           ? t`조항 ${page.total}개:\n${page.items
               .map(
                 (c) =>
-                  t`  ${c.code} ${c.title} [${c.categoryLabel}${c.mandatory ? t`, 필수` : ''}${c.active ? '' : t`, 사용 중지`}] rev${c.revision} · 템플릿 ${c.usedBy.join(', ') || t`없음`}\n    ${c.body.replace(/\n/g, ' ').slice(0, 160)}`,
+                  t`  ${c.code} ${c.title} [${c.categoryLabel}${c.mandatory ? t`, 필수` : ''}${c.active ? '' : t`, 사용 중지`}] rev${c.revision} · 템플릿 ${c.usedBy.join(', ') || t`없음`} · clauseId=${c.id}\n    ${c.body.replace(/\n/g, ' ').slice(0, 160)}`,
               )
               .join('\n')}`
           : t`조항이 없습니다.`,

@@ -42,9 +42,16 @@ export const supplierRegisterInput = supplierCreateInput.extend({
 });
 
 export const supplierUpdateInput = supplierCreateInput
-  .omit({ bizRegNo: true, contacts: true })
+  .omit({ bizRegNo: true, contacts: true, country: true, currency: true, categoryIds: true })
   .partial()
-  .extend({ id: z.uuid() });
+  .extend({
+    id: z.uuid(),
+    // Declared again without their defaults: after partial() a default still fills a field that
+    // was left out, and the update would overwrite what is stored with it.
+    country: z.string().length(2).optional().describe('ISO 3166-1 alpha-2 국가코드'),
+    currency: z.string().length(3).optional(),
+    categoryIds: z.array(z.uuid()).optional().describe('공급 가능 품목군 ID (주면 전체를 바꿉니다)'),
+  });
 export type SupplierUpdateInput = z.infer<typeof supplierUpdateInput>;
 
 /** Fields a supplier may maintain itself through the portal (identity/status stay buyer-controlled). */

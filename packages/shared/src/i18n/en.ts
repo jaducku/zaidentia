@@ -435,7 +435,6 @@ export const en: Catalog = {
     'Specify exactly one of itemId, itemCode or categoryId',
   '전체 목록에서 협력사·품목·품목군 이름/코드 검색':
     'Search the whole list by supplier, item or category name/code',
-  '전체 목록의 페이지': 'Page of the whole list',
   '생략하면 전체 협력사의 최근 재무 목록': "Omit for every supplier's latest financials",
   '협력사명·코드 검색 (전체 목록)': 'Search by supplier name or code (whole list)',
   'registered: 재무 정보 있음, missing: 없음 (전체 목록)':
@@ -558,6 +557,8 @@ export const en: Catalog = {
   '사업자등록번호 (10자리, 하이픈 허용)': 'Business registration number (10 digits, hyphens allowed)',
   'ISO 3166-1 alpha-2 국가코드': 'ISO 3166-1 alpha-2 country code',
   '공급 가능 품목군 ID': 'IDs of categories the supplier can supply',
+  '공급 가능 품목군 ID (주면 전체를 바꿉니다)':
+    'IDs of categories the supplier can supply (replaces the whole list when given)',
   '대표 담당자는 한 명만 지정할 수 있습니다': 'Only one primary contact can be set',
   '협력사명, 코드, 사업자번호 검색어 (유사어 검색 지원)':
     'Search by supplier name, code or business registration number (fuzzy matching supported)',

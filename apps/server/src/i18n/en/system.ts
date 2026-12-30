@@ -7,6 +7,12 @@ export const en: Catalog = {
     'Returns the signed-in SRM user, their roles and permissions, and their language setting. Call it first to judge which tasks the user can perform.',
   없음: 'None',
   '{0}({1}) · 역할: {2} · 언어: {3}': '{0} ({1}) · Roles: {2} · Language: {3}',
+  '이 연결: {0}': 'This connection: {0}',
+  '소형 컨텍스트(compact)': 'small context (compact)',
+  '표준(standard)': 'standard',
+  '도구 묶음 {0}': 'toolsets {0}',
+  '조회 전용': 'read-only',
+  '화면 없음': 'no views',
   '언어 설정 변경': 'Change language',
   'tool\u0004협력사 통보': 'Notify supplier',
   '이 계정의 언어를 바꿉니다. 도구 응답, 화면(MCP App), 알림·메일이 이 언어로 표시됩니다. 사용자가 다른 언어로 보고 싶다고 하면 호출하세요. 도구 설명은 다음 연결(새 대화)부터 바뀔 수 있습니다.':

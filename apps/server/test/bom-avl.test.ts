@@ -229,9 +229,13 @@ describeDb('BOM and AVL', () => {
     // Category-level entry applies to every fastener.
     const ec = await svc.avl.upsert({ supplierId: a.id, categoryId: fst.id } as never, actor);
     await svc.avl.changeStatus(ec.id, 'approved', '체결부품 일괄', actor);
-    const boltAvl = await svc.avl.list({ itemId: it_.BOLT!.id } as never);
+    const boltAvl = await svc.avl.list({ itemId: it_.BOLT!.id, page: 1, pageSize: 20 } as never);
     expect(boltAvl.entries).toHaveLength(1);
     expect(boltAvl.entries[0]).toMatchObject({ scope: 'category', usable: true });
+    // One page of the item's AVL, with what holds for all of it beside the page.
+    expect(boltAvl).toMatchObject({ page: 1, pageSize: 20, total: 1, summary: { usable: 1, sharePct: 0 } });
+    const pastTheEnd = await svc.avl.list({ itemId: it_.BOLT!.id, page: 2, pageSize: 20 } as never);
+    expect(pastTheEnd).toMatchObject({ entries: [], total: 1, summary: { usable: 1 } });
 
     // With no item, category or supplier: every entry, searchable and paged.
     const all = await svc.avl.list({ page: 1, pageSize: 2 } as never);

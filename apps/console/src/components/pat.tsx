@@ -82,6 +82,23 @@ export function PatUsage({ mcpUrl, token }: { mcpUrl: string; token?: string }) 
     2,
   );
   const http = `POST ${mcpUrl}\nAuthorization: Bearer ${tok}\nContent-Type: application/json\nAccept: application/json, text/event-stream`;
+  // For a model with a small context window (ADR-0032): the real window, tool definitions on
+  // demand, and the compact profile of this server.
+  const goose = [
+    '# ~/.config/goose/config.yaml (Windows: %APPDATA%\\Block\\goose\\config\\config.yaml)',
+    'GOOSE_CONTEXT_LIMIT: 16384',
+    'GOOSE_TOOL_DEFERRAL: lookup',
+    'extensions:',
+    '  srm:',
+    '    enabled: true',
+    '    type: streamable_http',
+    '    name: srm',
+    '    description: Zaidentia SRM',
+    `    uri: "${mcpUrl}?profile=compact"`,
+    '    headers:',
+    `      Authorization: "Bearer ${tok}"`,
+    '    timeout: 300',
+  ].join('\n');
   return (
     <Tabs defaultValue="claude-code" className="min-w-0 gap-3">
       <TabsList>
@@ -89,6 +106,7 @@ export function PatUsage({ mcpUrl, token }: { mcpUrl: string; token?: string }) 
         <TabsTrigger value="mcp-json">.mcp.json</TabsTrigger>
         <TabsTrigger value="api">API</TabsTrigger>
         <TabsTrigger value="http">HTTP</TabsTrigger>
+        <TabsTrigger value="goose">Goose</TabsTrigger>
       </TabsList>
       <TabsContent value="claude-code" className="grid min-w-0 grid-cols-1 gap-2">
         <CodeBlock code={claudeCode} />
@@ -110,6 +128,15 @@ export function PatUsage({ mcpUrl, token }: { mcpUrl: string; token?: string }) 
       <TabsContent value="http" className="grid min-w-0 grid-cols-1 gap-2">
         <CodeBlock code={http} />
         <p className="text-muted-foreground text-xs">{t`MCP Streamable HTTP 규격의 클라이언트·스크립트에서 사용합니다.`}</p>
+      </TabsContent>
+      <TabsContent value="goose" className="grid min-w-0 grid-cols-1 gap-2">
+        <CodeBlock code={goose} />
+        <p className="text-muted-foreground text-xs">
+          {withCode(
+            t`로컬 LLM처럼 컨텍스트 창이 작은 모델을 쓸 때의 Goose 설정입니다. ${'GOOSE_CONTEXT_LIMIT'}는 모델 서버에 설정한 컨텍스트 길이와 같게 맞추세요. 화면을 보여 주지 못하는 Goose 명령줄에서는 주소 끝에 ${'&ui=off'}를 붙이세요. 창이 큰 모델이면 ${'GOOSE_CONTEXT_LIMIT'}, ${'GOOSE_TOOL_DEFERRAL'} 줄과 ${'?profile=compact'}는 빼도 됩니다.`,
+            ['GOOSE_CONTEXT_LIMIT', 'GOOSE_TOOL_DEFERRAL', '&ui=off', '?profile=compact'],
+          )}
+        </p>
       </TabsContent>
     </Tabs>
   );

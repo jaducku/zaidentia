@@ -21,13 +21,55 @@ export class ToolCallError extends Error {
   }
 }
 
+let readOnly = false;
+
+/**
+ * Whether the connection is read-only (ADR-0032): the server has none of the tools that change
+ * data, so a view offers nothing that would call one. Known from the first result on.
+ */
+export function readOnlyConnection(): boolean {
+  return readOnly;
+}
+
+function noteConnection(meta: { readOnly?: boolean } | undefined) {
+  if (meta?.readOnly) readOnly = true;
+}
+
+/**
+ * The server's answer for a tool the connection does not have: one that changes data on a
+ * read-only connection, or one the account may not use. It names the tool, in English.
+ */
+function unavailable(message: string | undefined): ToolCallError | null {
+  if (!message || !/\bTool \S+ not found\b/i.test(message)) return null;
+  return new ToolCallError(
+    readOnly ? t`조회 전용 연결이라 변경할 수 없습니다.` : t`이 계정이나 연결에서는 할 수 없는 작업입니다.`,
+    'UNAVAILABLE',
+  );
+}
+
 function unwrap<T>(result: ToolResultLike): T {
   if (result.isError) {
     const err = (result.structuredContent?.error ?? {}) as { code?: string; message?: string };
     const text = result.content?.find((c) => c.type === 'text')?.text;
-    throw new ToolCallError(err.message ?? text ?? t`요청을 처리하지 못했습니다.`, err.code ?? 'ERROR');
+    throw (
+      unavailable(err.message ?? text) ??
+      new ToolCallError(err.message ?? text ?? t`요청을 처리하지 못했습니다.`, err.code ?? 'ERROR')
+    );
   }
   return (result.structuredContent ?? {}) as T;
+}
+
+type CallResult<M> = ToolResultLike & { _meta?: { viewOnly?: M; locale?: string; readOnly?: boolean } };
+
+async function callTool<M>(app: App, name: string, args: Record<string, unknown>): Promise<CallResult<M>> {
+  try {
+    const result = (await app.callServerTool({ name, arguments: args })) as CallResult<M>;
+    noteConnection(result._meta);
+    return result;
+  } catch (err) {
+    // A host may pass the server's refusal on as a failed call instead of a result.
+    throw unavailable(err instanceof Error ? err.message : undefined) ?? err;
+  }
 }
 
 /**
@@ -60,7 +102,10 @@ export function useSrmView<T extends Record<string, unknown>>(name: string) {
     onAppCreated: (created: App) => {
       created.ontoolresult = (result) => {
         try {
-          const meta = (result as { _meta?: { viewOnly?: Record<string, unknown>; locale?: string } })._meta;
+          const meta = (
+            result as { _meta?: { viewOnly?: Record<string, unknown>; locale?: string; readOnly?: boolean } }
+          )._meta;
+          noteConnection(meta);
           if (setViewLocale(meta?.locale)) setLocale(meta!.locale!);
           setViewOnly(meta?.viewOnly ?? null);
           // A result the host pushes always replaces what is on screen.
@@ -90,9 +135,7 @@ export function useSrmView<T extends Record<string, unknown>>(name: string) {
   const call = useCallback(
     async <R = Record<string, unknown>>(tool: string, args: Record<string, unknown>): Promise<R> => {
       if (!app) throw new ToolCallError(t`호스트와 연결되지 않았습니다.`, 'DISCONNECTED');
-      const result = (await app.callServerTool({ name: tool, arguments: args })) as ToolResultLike & {
-        _meta?: { locale?: string };
-      };
+      const result = await callTool(app, tool, args);
       if (setViewLocale(result._meta?.locale)) setLocale(result._meta!.locale!);
       return unwrap<R>(result);
     },
@@ -134,9 +177,7 @@ export function useSrmView<T extends Record<string, unknown>>(name: string) {
       args: Record<string, unknown>,
     ): Promise<{ data: R; viewOnly: M; text: string }> => {
       if (!app) throw new ToolCallError(t`호스트와 연결되지 않았습니다.`, 'DISCONNECTED');
-      const result = (await app.callServerTool({ name: tool, arguments: args })) as ToolResultLike & {
-        _meta?: { viewOnly?: M; locale?: string };
-      };
+      const result = await callTool<M>(app, tool, args);
       if (setViewLocale(result._meta?.locale)) setLocale(result._meta!.locale!);
       return {
         data: unwrap<R>(result),

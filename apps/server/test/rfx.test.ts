@@ -1,6 +1,7 @@
 import { outboundMessages, rfxAwards, roles, suppliers, userRoles } from '@zaidentia/db';
 import { and, eq } from 'drizzle-orm';
 import { beforeAll, expect, it } from 'vitest';
+import { rfxTools } from '../src/mcp/tools/rfx.js';
 import type { Actor } from '../src/modules/actor.js';
 import { createServices, type Services } from '../src/services.js';
 import { bizRegNo, describeDb, makeActor, testDb } from './helpers.js';
@@ -150,6 +151,11 @@ describeDb('RFx and approvals', () => {
     await svc.rfx.portalAsk(rfx.id, '도금 사양이 있나요?', portal.S1!);
     const withQ = await svc.rfx.detail(rfx.id, buyer);
     expect(withQ.unansweredQuestions).toBe(1);
+    // rfx_answer takes the question's id, and some hosts hand the model nothing but the text.
+    const shown = await rfxTools
+      .find((tool) => tool.name === 'rfx_get')!
+      .handler({ rfxId: rfx.id } as never, { services: svc, actor: buyer } as never);
+    expect(shown.text).toContain(`questionId=${withQ.messages[0]!.id}`);
     await svc.rfx.answer(
       { rfxId: rfx.id, questionId: withQ.messages[0]!.id, body: '아연 도금입니다.', public: true },
       buyer,

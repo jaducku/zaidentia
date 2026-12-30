@@ -275,15 +275,32 @@ export class RiskService {
     };
   }
 
-  async get(supplierRef: string, actor: Actor, db: DbOrTx = this.db) {
+  /**
+   * A supplier's risk. One that was never scored is scored now, and the score kept so that the
+   * nightly run follows it from then on. `keep: false` scores without keeping: a read-only
+   * connection (ADR-0032) changes nothing, a first look included.
+   */
+  async get(supplierRef: string, actor: Actor, db: DbOrTx = this.db, { keep = true } = {}) {
     requirePermission(actor, 'risk:read');
     const supplier = await this.supplierRow(db, supplierRef);
     let [row] = await db
       .select()
       .from(supplierRiskScores)
       .where(eq(supplierRiskScores.supplierId, supplier.id));
-    if (!row)
-      row = await this.store(db, supplier.id, (await this.compute(db, [supplier.id])).get(supplier.id)!);
+    if (!row) {
+      const c = (await this.compute(db, [supplier.id])).get(supplier.id)!;
+      row = keep
+        ? await this.store(db, supplier.id, c)
+        : {
+            supplierId: supplier.id,
+            score: c.score,
+            level: c.level,
+            dimensions: c.dims,
+            previousLevel: null,
+            levelChangedAt: null,
+            computedAt: new Date(),
+          };
+    }
     const [summary] = await this.summaries(db, [row]);
     const events = await db
       .select()

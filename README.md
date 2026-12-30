@@ -69,5 +69,6 @@ E2E_DATABASE_URL=postgresql://srm:srm@localhost:5432/srm_e2e pnpm e2e
 - [Architecture](docs/architecture.md)
 - [SRM feature map and roadmap](docs/feature-map.md)
 - [MCP tool catalog](docs/mcp-catalog.md)
+- [Small context windows: Goose with a local model](docs/small-context-hosts.md)
 - [Deployment (on-prem, Railway, Okta)](docs/deployment.md)
 - [Architecture decision records](docs/adr/)

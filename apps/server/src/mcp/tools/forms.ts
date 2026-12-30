@@ -1,4 +1,4 @@
-import { localized, t, tr, translateJsonSchema } from '@zaidentia/shared/i18n';
+import { localized, msg, t, tr, translateJsonSchema } from '@zaidentia/shared/i18n';
 import { z } from 'zod';
 import { DomainError } from '../../platform/errors.js';
 import { defineTool, type ToolDefinition } from '../types.js';
@@ -454,6 +454,10 @@ export function formTools(catalog: ReadonlyArray<ToolDefinition>) {
       get description() {
         return t`등록·수정 업무의 입력 화면(폼)을 엽니다. 사용자가 "협력사 등록 화면", "발주 입력 폼"처럼 직접 입력할 화면을 원할 때 호출하세요. 수정 화면은 먼저 조회 도구로 현재 값을 확인해 prefill로 넘기면 채워진 상태로 열립니다. 사용자가 화면에서 저장하면 해당 도구가 실행됩니다. 대상: ${listing()}`;
       },
+      // The tool names are in the `tool` enum already; a small context cannot afford them twice.
+      compactDescription: msg(
+        '등록·수정 업무의 입력 화면(폼)을 엽니다. 사용자가 직접 입력할 화면을 원하거나 넣을 값이 많을 때 호출하세요. tool에 대상 도구 이름을 넣습니다. 사용자가 화면에서 저장하면 그 도구가 실행됩니다.',
+      ),
       permission: 'masterdata:read',
       input: z.object({
         tool: z.enum(FORM_TOOLS).describe('입력 화면을 열 도구 이름'),

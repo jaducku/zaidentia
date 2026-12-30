@@ -129,3 +129,45 @@ test('a personal access token issued in the console works for MCP', async ({ con
   expect(who.structuredContent).toMatchObject({ email: 'e2e-admin@example.com' });
   await client.close();
 });
+
+test('the connection guide gives the URL options and Goose settings, and the options work over HTTP', async ({
+  consolePage: page,
+  pat,
+}) => {
+  await page.goto('/console/mcp/connect');
+  await expect(page.getByRole('heading', { name: 'MCP 연결 안내', level: 1 })).toBeVisible();
+  // ADR-0032: what a connection may add to the URL, with the toolsets this server accepts.
+  await expect(page.getByText('주소 옵션', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText(`${BASE_URL}/mcp?profile=compact&toolsets=orders,suppliers,items`),
+  ).toBeVisible();
+  await expect(page.getByText(/쓸 수 있는 값: core, suppliers, items, bom, avl/)).toBeVisible();
+  await page.getByRole('tab', { name: 'Goose' }).click();
+  const goose = page.locator('pre').filter({ hasText: 'GOOSE_TOOL_DEFERRAL: lookup' });
+  await expect(goose).toContainText('GOOSE_CONTEXT_LIMIT: 16384');
+  await expect(goose).toContainText(`uri: "${BASE_URL}/mcp?profile=compact"`);
+  await page.screenshot({ path: 'test-results/connection-options.png', fullPage: true });
+
+  const list = async (query: string) => {
+    const client = new Client({ name: 'e2e-profile-check', version: '1' });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${BASE_URL}/mcp${query}`), {
+        requestInit: { headers: { Authorization: `Bearer ${pat}` } },
+      }),
+    );
+    const { tools } = await client.listTools();
+    const instructions = client.getInstructions() ?? '';
+    await client.close();
+    return { names: tools.map((tool) => tool.name), instructions, bytes: JSON.stringify(tools).length };
+  };
+  const all = await list('');
+  const narrowed = await list('?profile=compact&toolsets=orders&readonly=1&ui=off');
+  expect(all.names).toEqual(expect.arrayContaining(['po_list', 'po_create', 'supplier_search', 'form_open']));
+  expect(narrowed.names).toEqual(expect.arrayContaining(['po_list', 'asn_list', 'srm_whoami']));
+  for (const hidden of ['po_create', 'supplier_search', 'form_open'])
+    expect(narrowed.names).not.toContain(hidden);
+  expect(narrowed.bytes).toBeLessThan(all.bytes / 10);
+  expect(narrowed.instructions.length).toBeLessThan(all.instructions.length);
+  expect(narrowed.instructions).toContain('po_*');
+  await expect(list('?toolsets=order')).rejects.toThrow();
+});
